@@ -1,0 +1,46 @@
+# Decisions log
+
+One short entry per big decision: date, what we decided, and why. Newest at the bottom.
+
+## 2026-11-01: Logo and "Oxblood & Cream" palette
+A row of books that turns into sound-wave bars, on oxblood #5A1E24 with cream #E9D8B4.
+Why: it shows the idea of the app (reading and listening as one) and feels warm and bookish.
+
+## 2026-11-02: Android only, Kotlin + Jetpack Compose (Material 3), minSdk 26
+Why: Kotlin and Compose are Google's current standard for Android, so the whole app uses one language.
+minSdk 26 still covers almost all phones in use.
+
+## 2026-11-02: Everything on the phone, DRM-free files only
+No cloud, server, accounts or companion computer. No Audible/Kindle files.
+Why: privacy, no running costs, works offline. DRM files can't legally be read by our own code.
+
+## 2026-11-02: Media3 (ExoPlayer + MediaSessionService) for audio
+Why: it handles background play, lock-screen/notification controls and pitch-preserving speed out of the box.
+
+## 2026-11-02: Parse EPUBs ourselves with jsoup and render text natively (no WebView)
+Why: we need full control over every sentence to highlight it and scroll to it.
+
+## 2026-11-02: Sync map stores audio time, never real-world time
+Why: the player also reports audio time, so changing playback speed can never break sync.
+
+## 2026-11-02: Pause-rhythm alignment as the main sync method (no AI needed)
+Match pauses in the audio to sentence boundaries with dynamic programming.
+Why: Experiment 1 (46 min) aligned in ~3 s with 84–95% of sentences within 1 s, all on-device.
+
+## 2026-11-02: Speech-recognition landmarks must be filtered before use
+Why: unfiltered landmarks matched repeated phrases in the wrong place and made results worse.
+
+## 2026-11-02: Git and a private GitHub repo from day one
+Commit after every working step with a plain-English message. Test books/audio live in /testdata and are git-ignored.
+Why: every step can be undone, the work is backed up, and copyrighted files never leave the computer.
+
+## 2026-11-02: Four Gradle modules: :sync-engine, :epub, :data, :app
+:sync-engine is pure Kotlin with no Android imports.
+Why: the hardest logic can be tested quickly on the computer without a phone, and each part stays small.
+
+## 2026-11-02: Unit tests from the start + GitHub Actions CI
+Tests for :sync-engine and :epub, with Experiment 1 as a regression test. CI builds and tests on every push.
+Why: catches it right away if a later change makes sync worse.
+
+## 2026-11-02: Keep this decisions log
+Why: months from now, the "why" is easy to forget. This file remembers it.

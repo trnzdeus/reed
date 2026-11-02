@@ -1,0 +1,7 @@
+Reed – Oxblood & Cream palette
+Background (oxblood)   #5A1E24
+Cream (wave, accent)   #E9D8B4
+Paper (page edges)     #F6ECD8
+Page lines             #DCCAA8
+Tan cover              #C08A5B
+Red cover              #9C3D3F

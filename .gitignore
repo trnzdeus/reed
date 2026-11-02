@@ -1,0 +1,16 @@
+# Copyrighted test books/audio: never commit
+/testdata/
+
+# macOS
+.DS_Store
+
+# Android / Gradle / IDE (ready for when app code arrives)
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.keystore
+*.jks
