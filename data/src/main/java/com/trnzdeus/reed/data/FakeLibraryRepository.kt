@@ -14,6 +14,9 @@ class FakeLibraryRepository : LibraryRepository {
 
     override fun books(): Flow<List<Book>> = library.asStateFlow()
 
+    /** Sample books have no EPUB file, so there's nothing to open. */
+    override suspend fun bookForReading(bookId: String): ReadableBook? = null
+
     companion object {
         val sampleBooks: List<Book> = SampleBooks.books
     }

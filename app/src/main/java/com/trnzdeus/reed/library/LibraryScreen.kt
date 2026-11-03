@@ -55,7 +55,10 @@ private val AUDIO_TYPES = arrayOf("audio/*")
  * Connects the Library screen to its ViewModel and to Android's file picker.
  */
 @Composable
-fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)) {
+fun LibraryRoute(
+    onOpenBook: (bookId: String) -> Unit,
+    viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
+) {
     val books by viewModel.books.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -94,6 +97,7 @@ fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewMo
         },
         onCancelChooseAudio = viewModel::onChooseAudioCancelled,
         onCancelCopy = viewModel::onCancelCopy,
+        onBookClick = onOpenBook,
     )
 }
 
@@ -111,6 +115,7 @@ fun LibraryScreen(
     onChooseAudio: () -> Unit,
     onCancelChooseAudio: () -> Unit,
     onCancelCopy: () -> Unit,
+    onBookClick: (bookId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The top bar stays put; it gets a slightly darker shade once the books scroll underneath it
@@ -163,7 +168,7 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(books, key = { it.id }) { book ->
-                    BookCard(book = book)
+                    BookCard(book = book, onClick = { onBookClick(book.id) })
                 }
             }
         }
@@ -229,7 +234,7 @@ private fun PreviewLibrary(books: List<Book>, importState: ImportUiState = Impor
             books = books,
             importState = importState,
             snackbarHostState = remember { SnackbarHostState() },
-            onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {},
+            onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {}, onBookClick = {},
         )
     }
 }

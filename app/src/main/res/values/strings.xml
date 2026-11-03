@@ -18,6 +18,16 @@
     <string name="book_card_description">%1$s by %2$s, %3$s</string>
     <string name="book_progress_percent_read">%1$d%% read</string>
 
+    <string name="book_card_open">Open</string>
+
+    <!-- Reader -->
+    <string name="reader_back">Back to library</string>
+    <string name="reader_could_not_open">Couldn’t open this book.</string>
+    <string name="reader_could_not_open_body">The book’s file may be damaged or missing. Try importing it again.</string>
+    <string name="reader_no_text">This book has no text Reed can show yet.</string>
+    <string name="reader_show_sentences">Show sentences (test builds only)</string>
+    <string name="reader_scene_break" translatable="false">⁂</string>
+
     <!-- Import: step 2 dialog -->
     <string name="import_choose_audio_title">Now choose the audiobook</string>
     <string name="import_choose_audio_body">Book chosen: “%1$s” by %2$s.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>

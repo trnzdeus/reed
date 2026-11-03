@@ -23,6 +23,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true // gives the code BuildConfig.DEBUG, so test-only tools stay out of real releases
     }
 }
 

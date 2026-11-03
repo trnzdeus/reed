@@ -87,6 +87,77 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
     }
 
     /**
+     * The book's text, one spine item ("chapter") at a time, in reading order.
+     * It's a Sequence: each chapter is only read when it's asked for, so the first one can be shown quickly.
+     * Use it while the EpubFile is still open.
+     *
+     * Every spine item gets an index, even title pages or picture-only pages (which may have no blocks),
+     * so the chapter numbers inside [SentenceId]s never shift.
+     */
+    fun chapters(): Sequence<Chapter> {
+        val opfPath = findOpfPath()
+        val opf = readXml(opfPath) ?: throw EpubException.Invalid("Package file missing: $opfPath")
+        val opfFolder = opfPath.substringBeforeLast('/', missingDelimiterValue = "")
+        val itemsById = opf.firstByName("manifest")?.childrenByName("item").orEmpty().associateBy { it.id() }
+        val spine = opf.firstByName("spine")
+        val spinePaths = spine?.childrenByName("itemref").orEmpty().map { ref ->
+            itemsById[ref.attr("idref")]?.let { resolve(opfFolder, it.attr("href").substringBefore('#')) }
+        }
+        val titles = tableOfContents(opfFolder, itemsById.values.toList(), spine)
+
+        return spinePaths.asSequence().mapIndexed { index, path ->
+            val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
+            Chapter(
+                index = index,
+                title = path?.let { titles[it] },
+                blocks = body?.let { ChapterTextReader.read(it, index) }.orEmpty(),
+            )
+        }
+    }
+
+    /**
+     * Chapter names from the table of contents: file path inside the EPUB → the first name the TOC gives it.
+     * EPUB 3 uses a "nav" page; EPUB 2 uses a toc.ncx file. Empty if the book has neither.
+     */
+    private fun tableOfContents(opfFolder: String, items: List<Element>, spine: Element?): Map<String, String> {
+        val titles = linkedMapOf<String, String>()
+        fun add(path: String, label: String) {
+            val clean = label.replace(Regex("\\s+"), " ").trim()
+            if (clean.isNotEmpty()) titles.putIfAbsent(path, clean)
+        }
+
+        // EPUB 3: <item properties="nav"> → <nav epub:type="toc"> … <a href="chapter1.xhtml">Name</a>
+        items.firstOrNull { "nav" in it.attr("properties").split(' ') }?.let { navItem ->
+            val navPath = resolve(opfFolder, navItem.attr("href"))
+            val nav = readXml(navPath)
+            val navFolder = navPath.substringBeforeLast('/', "")
+            val tocNav = nav?.allByName("nav")?.let { navs ->
+                navs.firstOrNull { n -> n.attributes().any { it.key.substringAfter(':') == "type" && it.value == "toc" } }
+                    ?: navs.firstOrNull()
+            }
+            tocNav?.allByName("a")?.forEach { a ->
+                val href = a.attr("href").substringBefore('#')
+                if (href.isNotEmpty()) add(resolve(navFolder, href), a.text())
+            }
+        }
+        if (titles.isNotEmpty()) return titles
+
+        // EPUB 2: <spine toc="ncx"> → toc.ncx → <navPoint><navLabel><text>Name</text></navLabel><content src="…"/>
+        val ncxItem = items.firstOrNull { it.id() == spine?.attr("toc") }
+            ?: items.firstOrNull { it.attr("media-type") == "application/x-dtbncx+xml" }
+        ncxItem?.let { item ->
+            val ncxPath = resolve(opfFolder, item.attr("href"))
+            val ncxFolder = ncxPath.substringBeforeLast('/', "")
+            readXml(ncxPath)?.allByName("navPoint")?.forEach { point ->
+                val label = point.childrenByName("navLabel").firstOrNull()?.allByName("text")?.firstOrNull()?.text()
+                val src = point.childrenByName("content").firstOrNull()?.attr("src")?.substringBefore('#')
+                if (!label.isNullOrBlank() && !src.isNullOrEmpty()) add(resolve(ncxFolder, src), label)
+            }
+        }
+        return titles
+    }
+
+    /**
      * Streams one file out of the EPUB into [out]. Returns the number of bytes copied.
      * Stops with an error if the entry is bigger than [maxBytes] (protects against huge or broken files).
      */

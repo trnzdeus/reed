@@ -17,6 +17,9 @@ class RoomLibraryRepository(
 
     override fun books(): Flow<List<Book>> =
         bookDao.observeAll().map { rows -> rows.map { it.toBook(filesDir) } }
+
+    override suspend fun bookForReading(bookId: String): ReadableBook? =
+        bookDao.getById(bookId)?.let { ReadableBook(it.id, it.title, File(filesDir, it.epubPath)) }
 }
 
 /** Database row → the smaller book the screens use. */

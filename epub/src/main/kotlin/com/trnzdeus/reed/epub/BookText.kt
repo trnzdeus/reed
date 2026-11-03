@@ -1,0 +1,72 @@
+package com.trnzdeus.reed.epub
+
+/**
+ * The stable "address" of one sentence: which chapter (its position in the spine, counted from 0)
+ * and which sentence inside that chapter (counted from 0, headings included).
+ *
+ * The same EPUB file always produces the same IDs, so a bookmark or a sync-map entry saved today
+ * still points at the same sentence later.
+ */
+data class SentenceId(val chapter: Int, val sentence: Int) : Comparable<SentenceId> {
+    override fun compareTo(other: SentenceId): Int =
+        compareValuesBy(this, other, SentenceId::chapter, SentenceId::sentence)
+
+    override fun toString() = "$chapter:$sentence"
+}
+
+/** One sentence: its ID and where it sits inside its paragraph's text ([start] inclusive, [end] exclusive). */
+data class Sentence(val id: SentenceId, val start: Int, val end: Int)
+
+enum class TextStyle { ITALIC, BOLD }
+
+/** Part of a paragraph's text shown in italics or bold. */
+data class StyleSpan(val start: Int, val end: Int, val style: TextStyle)
+
+/** A piece of a chapter, in reading order. */
+sealed interface Block {
+    /** A chapter or section heading (level 1–6, like HTML's h1–h6). */
+    data class Heading(
+        val level: Int,
+        val text: String,
+        val sentences: List<Sentence>,
+        val styles: List<StyleSpan>,
+    ) : Block
+
+    data class Paragraph(
+        val text: String,
+        val sentences: List<Sentence>,
+        val styles: List<StyleSpan>,
+    ) : Block
+
+    /** A break between scenes (an <hr> in the book). Has no text. */
+    data object SceneBreak : Block
+}
+
+/** Text of a Heading or Paragraph, null for a SceneBreak. */
+val Block.textOrNull: String? get() = when (this) {
+    is Block.Heading -> text
+    is Block.Paragraph -> text
+    Block.SceneBreak -> null
+}
+
+/** Sentences of a Heading or Paragraph, empty for a SceneBreak. */
+val Block.sentencesOrEmpty: List<Sentence> get() = when (this) {
+    is Block.Heading -> sentences
+    is Block.Paragraph -> sentences
+    Block.SceneBreak -> emptyList()
+}
+
+/**
+ * One item of the book's spine (reading order). Usually a chapter, but it can also be a title page,
+ * copyright page or a page with only a picture (then [blocks] may be empty).
+ *
+ * @param index position in the spine, counted from 0 (the "chapter" part of every [SentenceId])
+ * @param title the name the table of contents gives this part, if any
+ */
+data class Chapter(
+    val index: Int,
+    val title: String?,
+    val blocks: List<Block>,
+) {
+    val sentenceCount: Int get() = blocks.sumOf { it.sentencesOrEmpty.size }
+}

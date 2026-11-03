@@ -161,3 +161,29 @@ DRM-free only). Font scrambling alone is allowed.
 
 ## 2026-11-03: Milestone 2 done
 Import with progress, real metadata and covers, duplicate check, database with migrations.
+
+## 2026-11-03: Chapter = one spine item, numbered from 0, including title/copyright/picture pages
+The "chapter" in every sentence ID is the position in the OPF spine. Front matter and picture-only pages keep their
+number even if they have no text, so the numbers never shift. (In Dawnshard the story's chapter "4" is spine item 11.)
+Chapter names come from the table of contents (EPUB 3 nav page, or EPUB 2 toc.ncx), else the chapter's first heading.
+
+## 2026-11-03: Sentence IDs = (chapter, sentence), counted over headings and paragraphs
+Headings count as sentences, because narrators read "Chapter Four" aloud and the sync engine needs to place it.
+The IDs depend only on the EPUB file, which never changes after import, so they're stable forever.
+
+## 2026-11-03: Sentence rule
+A sentence ends at . ! ? … (also ?! and ...) plus closing quotes/brackets, only if the next word starts with a capital,
+a digit, or an opening quote + capital. So “Stop!” she said. is one sentence; “Run.” He ran. is two.
+Known abbreviations (Mr., Mrs., Dr., St., e.g., vs., …), "No./p./Vol." before a number, and single-letter initials
+(except "I") don't end sentences. An interrupted line (—” then a new quote) does. Checked by eye on Dawnshard.
+
+## 2026-11-03: The Reader draws text natively (Compose), with italics/bold kept
+Serif 18 sp, line height 28 sp, max ~640 dp wide; centred headings; ⁂ for scene breaks. Chapters load in the
+background and appear as they're ready. Images are skipped for now.
+
+## 2026-11-03: Test-only "¶ Show sentences" switch
+Only in debug (test) builds: colours each sentence and shows its ID, to check the splitting on real books.
+
+## 2026-11-03: Simple screen switching instead of a navigation library
+MainActivity remembers which book is open (survives rotation) and Back returns to the Library. Fine for two screens;
+switch to a navigation library when the player and settings screens arrive.
