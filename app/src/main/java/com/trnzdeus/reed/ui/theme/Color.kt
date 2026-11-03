@@ -15,3 +15,19 @@ val InkOxblood = Color(0xFF1F0F11)    // dark-theme background: near-black with 
 val DeepOxblood = Color(0xFF2B1619)   // dark-theme cards / panels, a step lighter than the background
 val InkBrown = Color(0xFF2B1A1A)      // light-theme text: softer than pure black on paper
 val PaperShade = Color(0xFFEDE0C6)    // light-theme cards / panels, a step darker than paper
+
+// "Container" steps: Material 3 uses these for bars, menus and panels (lowest = closest to background)
+val PaperLowest = Color(0xFFFBF5E9)
+val PaperLow = Color(0xFFF3E7D0)
+val PaperHigh = Color(0xFFE8DABD)
+val PaperHighest = Color(0xFFE2D3B4)
+val InkLowest = Color(0xFF180B0D)
+val InkLow = Color(0xFF261315)
+val InkHigh = Color(0xFF341C1F)
+val InkHighest = Color(0xFF3D2226)
+
+// Generated book covers (until real cover images are imported).
+// Each pair is (cover colour, text colour) with good contrast.
+val CoverDarkBrown = Color(0xFF3B2A22)
+val CoverSlate = Color(0xFF3E4A59)
+val CoverOlive = Color(0xFF5B6236)

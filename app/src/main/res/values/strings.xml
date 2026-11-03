@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All text the user sees. Keeping it here (not in code) makes it easy to fix wording or translate later. -->
+<resources>
+    <string name="app_name">Reed</string>
+
+    <!-- Library screen -->
+    <string name="library_title">Library</string>
+    <string name="library_import">Import</string>
+    <string name="library_import_coming_soon">Import is coming soon</string>
+    <string name="library_empty_title">No books yet</string>
+    <string name="library_empty_body">Tap Import to add an EPUB and its audiobook.</string>
+
+    <!-- Book card -->
+    <string name="book_progress_new">New</string>
+    <string name="book_progress_finished">Finished</string>
+    <string name="book_progress_percent">%1$d%%</string>
+    <!-- Read aloud by screen readers (TalkBack): "Northwind Letters by Ada Lindqvist, 15% read" -->
+    <string name="book_card_description">%1$s by %2$s, %3$s</string>
+    <string name="book_progress_percent_read">%1$d%% read</string>
+</resources>

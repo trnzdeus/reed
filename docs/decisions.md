@@ -68,3 +68,16 @@ Why: the fine page lines stay sharper than if the phone shrinks one big image. N
 Light = Paper #F6ECD8 background, oxblood accent, dark-brown text #2B1A1A. Dark = near-black oxblood #1F0F11
 background, cream accent and text. No "Material You" wallpaper colours.
 Why: reading stays comfortable in both modes, and Reed always looks like Reed.
+
+## 2026-11-03: Screens get books through a repository (`LibraryRepository` in `:data`)
+The Library screen only receives a plain `List<Book>`. Today `FakeLibraryRepository` supplies made-up books.
+In Milestone 2 a Room-backed repository replaces it with a one-line change in `MainActivity`.
+Why: screen code and data code can change independently, and screens can be designed and previewed with fake data.
+
+## 2026-11-03: Generated covers until real cover images are imported
+Coloured block + spine + serif title. The colour is picked from the book's id (stable), from 6 brand-friendly
+colours, each paired with a readable text colour. Library grid: 3 columns on a phone.
+Why: looks bookish with no image files. Real EPUB covers can replace it later without changing the card layout.
+
+## 2026-11-03: Milestone 1 done
+Skeleton, icon, theme and Library screen with fake data all run on the emulator.

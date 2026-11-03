@@ -5,8 +5,10 @@ agp = "9.5.0"                 # Android Gradle Plugin (matches Android Studio 20
 kotlin = "2.4.21"
 composeBom = "2026.09.00"     # one version that keeps all Compose libraries in step
 activityCompose = "1.13.0"
+coroutines = "1.11.0"         # Kotlin coroutines: background work + Flow (streams of data)
 
 [libraries]
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }

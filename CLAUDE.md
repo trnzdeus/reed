@@ -150,7 +150,8 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    speed, sleep timer, chapter list.
 
 ## Build order (milestones)
-1. Project skeleton, app runs on emulator; Library screen with fake data.
+1. Project skeleton, app runs on emulator; Library screen with fake data. ✅ Done 2026-11-03
+   (4 modules, launcher icon, light/dark theme, Library grid fed by FakeLibraryRepository).
 2. Import EPUB + audio, store in Room, show in Library.
 3. EPUB parsing + Reader screen.
 4. Audio player with Media3: background play, notification, speed control.

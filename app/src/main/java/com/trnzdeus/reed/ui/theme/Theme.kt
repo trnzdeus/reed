@@ -7,10 +7,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 // "primary" is the accent: use it sparingly (current-sentence highlight, play button, progress).
+// Every colour role is set on purpose, so no default Material lavender sneaks in.
 
 private val ReedLightColors = lightColorScheme(
     primary = Oxblood,
     onPrimary = Cream,
+    primaryContainer = Oxblood,
+    onPrimaryContainer = Cream,
+    inversePrimary = Cream,
     secondary = Tan,
     onSecondary = InkBrown,
     tertiary = CoverRed,
@@ -20,13 +24,25 @@ private val ReedLightColors = lightColorScheme(
     surface = Paper,
     onSurface = InkBrown,
     surfaceVariant = PaperShade,
-    onSurfaceVariant = InkBrown,
+    onSurfaceVariant = InkBrown.copy(alpha = 0.72f),
+    surfaceTint = Paper,
+    surfaceContainerLowest = PaperLowest,
+    surfaceContainerLow = PaperLow,
+    surfaceContainer = PaperShade,
+    surfaceContainerHigh = PaperHigh,
+    surfaceContainerHighest = PaperHighest,
+    inverseSurface = InkBrown,
+    inverseOnSurface = Paper,
     outline = PageLine,
+    outlineVariant = PageLine,
 )
 
 private val ReedDarkColors = darkColorScheme(
     primary = Cream,
     onPrimary = Oxblood,
+    primaryContainer = Cream,
+    onPrimaryContainer = Oxblood,
+    inversePrimary = Oxblood,
     secondary = Tan,
     onSecondary = InkOxblood,
     tertiary = CoverRed,
@@ -36,8 +52,17 @@ private val ReedDarkColors = darkColorScheme(
     surface = InkOxblood,
     onSurface = Cream,
     surfaceVariant = DeepOxblood,
-    onSurfaceVariant = Cream,
+    onSurfaceVariant = Cream.copy(alpha = 0.72f),
+    surfaceTint = InkOxblood,
+    surfaceContainerLowest = InkLowest,
+    surfaceContainerLow = InkLow,
+    surfaceContainer = DeepOxblood,
+    surfaceContainerHigh = InkHigh,
+    surfaceContainerHighest = InkHighest,
+    inverseSurface = Cream,
+    inverseOnSurface = InkOxblood,
     outline = Oxblood,
+    outlineVariant = InkHighest,
 )
 
 /**

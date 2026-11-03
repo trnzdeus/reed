@@ -4,62 +4,33 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.trnzdeus.reed.data.FakeLibraryRepository
+import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.library.LibraryScreen
 import com.trnzdeus.reed.ui.theme.ReedTheme
 
 /** The one screen Android opens when you tap the Reed icon. */
 class MainActivity : ComponentActivity() {
+
+    // Where books come from. This is the ONLY line that knows the data is fake:
+    // in Milestone 2 it changes to the real Room-backed repository.
+    private val libraryRepository: LibraryRepository = FakeLibraryRepository()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Draw behind the status bar; Android picks dark or light status bar icons to match the phone's mode.
         enableEdgeToEdge()
         setContent {
             ReedTheme {
-                HelloReed()
+                val booksFlow = remember { libraryRepository.books() }
+                // null = "not loaded yet". We wait for the first list instead of starting with an empty one,
+                // so "No books yet" never flashes up for a moment at launch.
+                val books by booksFlow.collectAsState(initial = null)
+                books?.let { LibraryScreen(books = it) }
             }
         }
     }
-}
-
-/** "Reed" in the accent colour, with a tagline in the normal text colour. */
-@Composable
-fun HelloReed() {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "Reed",
-                style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = "Read and listen, in sync",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-    }
-}
-
-@Preview(name = "Light")
-@Composable
-private fun HelloReedLightPreview() {
-    ReedTheme(darkTheme = false) { HelloReed() }
-}
-
-@Preview(name = "Dark")
-@Composable
-private fun HelloReedDarkPreview() {
-    ReedTheme(darkTheme = true) { HelloReed() }
 }
