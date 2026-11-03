@@ -38,7 +38,9 @@ fun BookCard(book: Book, modifier: Modifier = Modifier) {
         isFinished || isNew -> progressLabel
         else -> stringResource(R.string.book_progress_percent_read, percent)
     }
-    val description = stringResource(R.string.book_card_description, book.title, book.author, spokenProgress)
+    // Imported books have no author yet (that's read from inside the EPUB in the next step)
+    val author = book.author.ifBlank { stringResource(R.string.book_unknown_author) }
+    val description = stringResource(R.string.book_card_description, book.title, author, spokenProgress)
 
     // clearAndSetSemantics: screen readers read the card as ONE sentence instead of every piece separately
     Column(modifier = modifier.clearAndSetSemantics { contentDescription = description }) {
@@ -53,7 +55,7 @@ fun BookCard(book: Book, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = book.author,
+            text = author,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

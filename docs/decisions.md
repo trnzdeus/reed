@@ -104,3 +104,31 @@ inside the creation step, so the first screen already has the books. Sample path
 ## 2026-11-03: Database tests run on the emulator (instrumented tests)
 `./gradlew :data:connectedDebugAndroidTest`. They use a throw-away in-memory database. When CI is set up, GitHub's
 servers will need an emulator for these.
+
+## 2026-11-03: Import copies files into Reed's private storage
+The Android file picker (Storage Access Framework) gives one-time read access to the chosen files. Reed copies them
+to `files/books/<book id>/` (`book.epub`, `audio-001.m4b`, …) and stores **relative** paths in the database.
+Why: the originals can be moved, renamed or deleted at any time; the copy is always there, works offline, and
+needs no ongoing permission. Relative paths keep working even if Android moves the app's folder.
+
+## 2026-11-03: Safe import: check first, copy into a ".partial" folder, then commit
+Types (EPUB must also start with "PK", i.e. be a ZIP), and free space (+ 50 MB spare) are checked before copying.
+Files are streamed in 256 KB chunks (Reed's memory stayed ~13 MB while copying the 406 MB Dawnshard audiobook).
+The folder is renamed and the row saved only when every file arrived; on failure or Cancel the partial folder is
+deleted, and leftovers from a killed app are removed at the next start.
+
+## 2026-11-03: Multi-file audiobooks are ordered by "natural" file-name order
+"Chapter 2" before "Chapter 10". Matches CLAUDE.md: file order = chapter order.
+
+## 2026-11-03: First ViewModel (`LibraryViewModel`)
+Holds the books and the import's progress, so a long copy keeps going (and the dialog comes back) when the screen
+rotates. Screens stay "draw what you're given"; the ViewModel decides.
+
+## 2026-11-03: Temporary title = tidied EPUB file name; author blank ("Unknown author")
+The real title, author and cover are read from inside the EPUB in the next step.
+
+## Known gaps (to do later)
+- Importing the same book twice creates two copies (no duplicate check yet).
+- The copy runs while the app is alive; a very long copy with the app in the background could be stopped by Android.
+  If that becomes a problem, move it to WorkManager.
+- No way to delete a book from inside the app yet.

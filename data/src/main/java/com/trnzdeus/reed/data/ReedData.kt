@@ -2,17 +2,32 @@ package com.trnzdeus.reed.data
 
 import android.content.Context
 import com.trnzdeus.reed.data.db.ReedDatabase
+import com.trnzdeus.reed.data.importing.BookImporter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * The front desk of the :data module. The app creates ONE of these and asks it for repositories.
+ * The front desk of the :data module. The app creates ONE of these and asks it for what it needs.
  * The database (Room) stays hidden inside :data, so the rest of the app never depends on it directly.
  */
 class ReedData(context: Context) {
 
     private val appContext = context.applicationContext
 
+    /** For small background jobs that belong to the whole app, not to one screen. */
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     // "by lazy" = only opened the first time something asks for it
     private val database: ReedDatabase by lazy { ReedDatabase.create(appContext) }
 
     val libraryRepository: LibraryRepository by lazy { RoomLibraryRepository(database.bookDao()) }
+
+    val bookImporter: BookImporter by lazy { BookImporter(appContext, database.bookDao()) }
+
+    init {
+        // If the app was closed in the middle of an import last time, remove the half-copied files.
+        backgroundScope.launch { bookImporter.cleanUpUnfinishedImports() }
+    }
 }

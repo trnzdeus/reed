@@ -1,6 +1,10 @@
 package com.trnzdeus.reed.library
 
+import android.content.Context
 import android.content.res.Configuration
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,40 +21,98 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.FakeLibraryRepository
 import com.trnzdeus.reed.ui.theme.ReedTheme
-import kotlinx.coroutines.launch
+
+/** File types each picker shows. Android greys out everything else. */
+private val EPUB_TYPES = arrayOf("application/epub+zip")
+private val AUDIO_TYPES = arrayOf("audio/*")
 
 /**
- * The Library: a grid of the user's books plus an Import button.
- *
- * It only receives a plain list of books. It doesn't know (or care) whether they are fake
- * or come from the database. That decision is made in MainActivity.
+ * Connects the Library screen to its ViewModel and to Android's file picker.
+ */
+@Composable
+fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)) {
+    val books by viewModel.books.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    // The two file pickers. Each gives us back what the user chose (or nothing if they backed out).
+    val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.onEpubPicked(uri)
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.onAudioPicked(uris)
+    }
+
+    // Show each message from the ViewModel in the snackbar, one after another
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            val isProblem = message !is LibraryMessage.Added && message !is LibraryMessage.Cancelled
+            snackbarHostState.showSnackbar(
+                message = message.toText(context),
+                withDismissAction = isProblem,
+                duration = if (isProblem) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+        }
+    }
+
+    // null = still loading the books: show the plain background for that split second
+    val loadedBooks = books ?: return
+    LibraryScreen(
+        books = loadedBooks,
+        importState = importState,
+        snackbarHostState = snackbarHostState,
+        onImportClick = { epubPicker.launch(EPUB_TYPES) },
+        onChooseAudio = {
+            viewModel.onChooseAudioClicked()
+            audioPicker.launch(AUDIO_TYPES)
+        },
+        onCancelChooseAudio = viewModel::onChooseAudioCancelled,
+        onCancelCopy = viewModel::onCancelCopy,
+    )
+}
+
+/**
+ * The Library: a grid of the user's books plus an Import button, and the import dialogs.
+ * It only draws what it's given; all decisions happen in [LibraryViewModel].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(books: List<Book>, modifier: Modifier = Modifier) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoon = stringResource(R.string.library_import_coming_soon)
+fun LibraryScreen(
+    books: List<Book>,
+    importState: ImportUiState,
+    snackbarHostState: SnackbarHostState,
+    onImportClick: () -> Unit,
+    onChooseAudio: () -> Unit,
+    onCancelChooseAudio: () -> Unit,
+    onCancelCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // The top bar stays put; it gets a slightly darker shade once the books scroll underneath it
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -75,8 +137,7 @@ fun LibraryScreen(books: List<Book>, modifier: Modifier = Modifier) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                // Milestone 2 replaces this with the real file picker
-                onClick = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } },
+                onClick = { if (importState == ImportUiState.Idle) onImportClick() },
                 icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
                 text = { Text(stringResource(R.string.library_import)) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -107,9 +168,35 @@ fun LibraryScreen(books: List<Book>, modifier: Modifier = Modifier) {
             }
         }
     }
+
+    when (importState) {
+        is ImportUiState.ChooseAudio -> ChooseAudioDialog(
+            epubName = importState.epubName,
+            onChooseAudio = onChooseAudio,
+            onCancel = onCancelChooseAudio,
+        )
+        is ImportUiState.Copying -> CopyingDialog(state = importState, onCancel = onCancelCopy)
+        ImportUiState.Idle, ImportUiState.PickingAudio -> Unit
+    }
 }
 
-/** Shown when there are no books yet (not reachable with fake data, but ready for the real library). */
+/** Turns a message from the ViewModel into a friendly sentence (from strings.xml). */
+private fun LibraryMessage.toText(context: Context): String = when (this) {
+    is LibraryMessage.Added -> context.getString(R.string.import_added, title)
+    LibraryMessage.Cancelled -> context.getString(R.string.import_cancelled)
+    is LibraryMessage.NotAnEpub -> context.getString(R.string.import_not_an_epub, fileName)
+    is LibraryMessage.UnsupportedAudio -> context.getString(R.string.import_unsupported_audio, fileName)
+    is LibraryMessage.NotEnoughSpace -> context.getString(
+        R.string.import_not_enough_space,
+        Formatter.formatShortFileSize(context, neededBytes),
+        Formatter.formatShortFileSize(context, availableBytes),
+    )
+    is LibraryMessage.Failed ->
+        if (fileName != null) context.getString(R.string.import_failed_file, fileName)
+        else context.getString(R.string.import_failed)
+}
+
+/** Shown when there are no books yet. */
 @Composable
 private fun EmptyLibrary(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -130,15 +217,32 @@ private fun EmptyLibrary(modifier: Modifier = Modifier) {
     }
 }
 
+// ---- Previews (Android Studio only) ----
+
+@Composable
+private fun PreviewLibrary(books: List<Book>, importState: ImportUiState = ImportUiState.Idle) {
+    ReedTheme {
+        LibraryScreen(
+            books = books,
+            importState = importState,
+            snackbarHostState = remember { SnackbarHostState() },
+            onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {},
+        )
+    }
+}
+
 @Preview(name = "Library – light", showBackground = true)
 @Preview(name = "Library – dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun LibraryScreenPreview() {
-    ReedTheme { LibraryScreen(books = FakeLibraryRepository.sampleBooks) }
-}
+private fun LibraryScreenPreview() = PreviewLibrary(FakeLibraryRepository.sampleBooks)
 
 @Preview(name = "Library – empty", showBackground = true)
 @Composable
-private fun EmptyLibraryPreview() {
-    ReedTheme { LibraryScreen(books = emptyList()) }
-}
+private fun EmptyLibraryPreview() = PreviewLibrary(emptyList())
+
+@Preview(name = "Import – copying", showBackground = true)
+@Composable
+private fun CopyingPreview() = PreviewLibrary(
+    FakeLibraryRepository.sampleBooks,
+    ImportUiState.Copying("Dawnshard.m4b", 2, 2, 150L * 1024 * 1024, 387L * 1024 * 1024),
+)
