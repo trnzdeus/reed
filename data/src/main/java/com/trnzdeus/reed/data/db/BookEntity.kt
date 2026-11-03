@@ -15,6 +15,7 @@ data class BookEntity(
     /** Unique id for the book; never changes, even if the title is edited. */
     @PrimaryKey val id: String,
     val title: String,
+    /** Author(s) as one line, e.g. "Brandon Sanderson" or "First Author, Second Author". Empty if unknown. */
     val author: String,
     /** Cover image inside the app's storage, or null if the book has none (then a cover is generated). */
     @ColumnInfo(name = "cover_path") val coverPath: String?,
@@ -26,4 +27,8 @@ data class BookEntity(
     val progress: Float,
     /** When the book was imported, in milliseconds since 1 Jan 1970 (the usual computer clock format). */
     @ColumnInfo(name = "added_at") val addedAt: Long,
+    /** The book's own ID from inside the EPUB (UUID, ISBN…), used to spot duplicates. Added in version 2. */
+    @ColumnInfo(name = "epub_identifier") val epubIdentifier: String? = null,
+    /** A fingerprint (SHA-256) of the EPUB file, used to spot the exact same file imported twice. Added in version 2. */
+    @ColumnInfo(name = "epub_sha256") val epubSha256: String? = null,
 )

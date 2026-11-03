@@ -23,12 +23,8 @@ object ImportRules {
     fun isSupportedAudio(fileName: String, mimeType: String?): Boolean =
         extensionOf(fileName) in audioExtensions || mimeType?.lowercase() in audioMimeTypes
 
-    /** Every EPUB is a ZIP file, and every ZIP file starts with the letters "PK" (its inventor's initials). */
-    fun looksLikeZip(firstBytes: ByteArray): Boolean =
-        firstBytes.size >= 2 && firstBytes[0] == 'P'.code.toByte() && firstBytes[1] == 'K'.code.toByte()
-
     /**
-     * A temporary title until we read the real one from inside the EPUB (next step).
+     * A backup title, used only if the EPUB itself has no title.
      * "Dawnshard_ From the Stormlight Archive -.epub" → "Dawnshard From the Stormlight Archive"
      */
     fun titleFromFileName(fileName: String): String {

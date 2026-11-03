@@ -1,0 +1,56 @@
+package com.trnzdeus.reed.data.db
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Checks that phones with the OLD database (version 1) are upgraded correctly:
+ * imported books are kept, the made-up sample books are removed, and the new columns exist.
+ * Uses the table descriptions Room saved in data/schemas/.
+ */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        ReedDatabase::class.java,
+        emptyList(),
+        FrameworkSQLiteOpenHelperFactory(),
+    )
+
+    @Test
+    fun version1To2KeepsRealBooksAndRemovesSamples() {
+        val name = "migration-test.db"
+        helper.createDatabase(name, 1).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at)
+                   VALUES ('fake-1', 'Sample', 'Nobody', NULL, 'samples/x.epub', 'samples/x.mp3', 0.42, 1)""",
+            )
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at)
+                   VALUES ('real-1', 'Imported', '', NULL, 'books/real-1/book.epub', 'books/real-1/audio-001.m4b', 0.0, 2)""",
+            )
+            close()
+        }
+
+        // Runs MIGRATION_1_2 and checks the result matches the version-2 table description exactly
+        val db = helper.runMigrationsAndValidate(name, 2, true, MIGRATION_1_2)
+
+        db.query("SELECT id, title, epub_identifier, epub_sha256 FROM books").use { c ->
+            assertEquals(1, c.count) // only the imported book is left
+            c.moveToFirst()
+            assertEquals("real-1", c.getString(0))
+            assertEquals("Imported", c.getString(1))
+            assertNull(c.getString(2)) // new columns are empty for old books
+            assertNull(c.getString(3))
+        }
+    }
+}

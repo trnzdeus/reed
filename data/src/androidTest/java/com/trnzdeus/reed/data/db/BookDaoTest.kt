@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,8 +19,8 @@ class BookDaoTest {
 
     private var db: ReedDatabase? = null
 
-    private fun openDatabase(seed: Boolean): ReedDatabase =
-        ReedDatabase.createInMemory(ApplicationProvider.getApplicationContext(), seed).also { db = it }
+    private fun openDatabase(): ReedDatabase =
+        ReedDatabase.createInMemory(ApplicationProvider.getApplicationContext()).also { db = it }
 
     @After
     fun closeDatabase() {
@@ -28,7 +29,7 @@ class BookDaoTest {
 
     @Test
     fun savesBookAndReadsItBack() = runTest {
-        val dao = openDatabase(seed = false).bookDao()
+        val dao = openDatabase().bookDao()
         val book = BookEntity(
             id = "test-1",
             title = "A Test of Ink",
@@ -38,6 +39,8 @@ class BookDaoTest {
             audioPaths = listOf("books/test-1/part1.mp3", "books/test-1/part2.mp3"),
             progress = 0.25f,
             addedAt = 1_793_534_400_000L,
+            epubIdentifier = "urn:uuid:test-1",
+            epubSha256 = "0123abcd",
         )
 
         dao.insert(book)
@@ -49,12 +52,26 @@ class BookDaoTest {
     }
 
     @Test
-    fun firstCreationSeedsSampleBooks() = runTest {
-        val dao = openDatabase(seed = true).bookDao()
-
-        val books = dao.observeAll().first()
-
-        // Newest first = the same order the Library has always shown
-        assertEquals(listOf("fake-1", "fake-2", "fake-3", "fake-4", "fake-5", "fake-6"), books.map { it.id })
+    fun freshDatabaseIsEmpty() = runTest {
+        // No more made-up sample books: a new library starts empty
+        val books = openDatabase().bookDao().observeAll().first()
+        assertEquals(emptyList<BookEntity>(), books)
     }
+
+    @Test
+    fun findsDuplicatesByIdentifierOrFingerprint() = runTest {
+        val dao = openDatabase().bookDao()
+        dao.insert(sample("a", identifier = "urn:uuid:123", sha256 = "abc"))
+
+        assertEquals("a", dao.findDuplicate("urn:uuid:123", "zzz")?.id) // same book ID inside the EPUB
+        assertEquals("a", dao.findDuplicate(null, "abc")?.id)           // exactly the same file
+        assertNull(dao.findDuplicate("urn:uuid:999", "zzz"))            // a different book
+        assertNull(dao.findDuplicate("", null))                         // nothing to compare: never a match
+    }
+
+    private fun sample(id: String, identifier: String?, sha256: String?) = BookEntity(
+        id = id, title = "T", author = "A", coverPath = null, epubPath = "books/$id/book.epub",
+        audioPaths = listOf("books/$id/audio-001.mp3"), progress = 0f, addedAt = 1L,
+        epubIdentifier = identifier, epubSha256 = sha256,
+    )
 }

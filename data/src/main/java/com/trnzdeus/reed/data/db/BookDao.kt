@@ -23,6 +23,20 @@ interface BookDao {
     @Query("SELECT COUNT(*) FROM books")
     suspend fun count(): Int
 
+    /**
+     * A book already in the library that is the "same book": same ID from inside the EPUB,
+     * or exactly the same EPUB file (same fingerprint). Null if there is none.
+     */
+    @Query(
+        """
+        SELECT * FROM books
+        WHERE (:identifier IS NOT NULL AND :identifier != '' AND epub_identifier = :identifier)
+           OR (:sha256 IS NOT NULL AND epub_sha256 = :sha256)
+        LIMIT 1
+        """,
+    )
+    suspend fun findDuplicate(identifier: String?, sha256: String?): BookEntity?
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)

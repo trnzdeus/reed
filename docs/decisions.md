@@ -132,3 +132,32 @@ The real title, author and cover are read from inside the EPUB in the next step.
 - The copy runs while the app is alive; a very long copy with the app in the background could be stopped by Android.
   If that becomes a problem, move it to WorkManager.
 - No way to delete a book from inside the app yet.
+
+## 2026-11-03: Read title, author and cover from inside the EPUB (`:epub`, jsoup)
+`META-INF/container.xml` → the OPF package file → `<metadata>`. Tags are matched by name without their prefix
+(`dc:title` = `title`), so EPUB 2 and 3 and different tools all work. Authors = creators with role "aut" when roles are
+given (editors etc. left out), else all creators; joined with ", ". Cover search order: EPUB 3 `cover-image` →
+EPUB 2 `<meta name="cover">` → an image named "cover" → the guide's cover page. The file name is only a backup title.
+Why: real books vary a lot (Dawnshard is a Calibre-made EPUB 2); these rules cover the common layouts.
+
+## 2026-11-03: Covers are copied into the book's folder; the generated cover stays underneath
+`books/<id>/cover.jpeg` etc. The card draws the real cover (Coil) on top of the generated one, so a book without a
+cover, or a broken image, still looks right.
+
+## 2026-11-03: Duplicate check = same book ID inside the EPUB, or the exact same EPUB file
+Each book stores the EPUB's `unique-identifier` and a SHA-256 fingerprint of the file. Checked right after the EPUB is
+picked (before the big audio copy) and again just before saving.
+
+## 2026-11-03: Database version 2; the 6 fake sample books are gone
+Migration 1→2 adds `epub_identifier` + `epub_sha256` and deletes rows with ids `fake-…`; real books are kept.
+New installs start empty. A migration test checks the upgrade against the saved schema files.
+
+## 2026-11-03: DRM-protected EPUBs are refused at import
+`META-INF/rights.xml`, or `encryption.xml` encrypting more than fonts → friendly "copy-protected" message (CLAUDE.md:
+DRM-free only). Font scrambling alone is allowed.
+
+## 2026-11-03: Test EPUBs are built by the tests themselves
+`TestEpubBuilder` writes tiny EPUBs into a temporary folder, so no real (copyrighted) book is ever committed.
+
+## 2026-11-03: Milestone 2 done
+Import with progress, real metadata and covers, duplicate check, database with migrations.

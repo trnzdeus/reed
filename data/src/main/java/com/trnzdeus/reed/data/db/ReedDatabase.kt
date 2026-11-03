@@ -10,10 +10,12 @@ import androidx.room.TypeConverters
  * Reed's database: one file on the phone ("reed.db") holding all our tables.
  * Right now there's just one table (books). Sync maps, bookmarks and settings come later.
  *
- * version = 1: when we change a table later, this number goes up and we write a "migration"
- * that upgrades existing phones' data instead of losing it.
+ * version: when a table changes, this number goes up and a "migration" (see Migrations.kt)
+ * upgrades existing phones' data instead of losing it.
+ *   1 = first version (with seeded sample books)
+ *   2 = + epub_identifier, epub_sha256 (duplicate check); sample books removed
  */
-@Database(entities = [BookEntity::class], version = 1, exportSchema = true)
+@Database(entities = [BookEntity::class], version = 2, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 
@@ -22,16 +24,14 @@ abstract class ReedDatabase : RoomDatabase() {
     companion object {
         const val FILE_NAME = "reed.db"
 
-        /** Opens (or creates and seeds) the real database. Call once per app run. */
+        /** Opens (or creates) the real database. Call once per app run. A new database starts empty. */
         fun create(context: Context): ReedDatabase =
             Room.databaseBuilder(context.applicationContext, ReedDatabase::class.java, FILE_NAME)
-                .addCallback(SeedCallback())
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
 
         /** A throw-away database that lives only in memory, for automated tests. */
-        fun createInMemory(context: Context, seed: Boolean): ReedDatabase =
-            Room.inMemoryDatabaseBuilder(context, ReedDatabase::class.java)
-                .apply { if (seed) addCallback(SeedCallback()) }
-                .build()
+        fun createInMemory(context: Context): ReedDatabase =
+            Room.inMemoryDatabaseBuilder(context, ReedDatabase::class.java).build()
     }
 }

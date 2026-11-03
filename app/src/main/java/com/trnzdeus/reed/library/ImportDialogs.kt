@@ -19,13 +19,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.trnzdeus.reed.R
 
-/** Step 2 of import: "Book chosen: X. Now choose its audio." */
+/** Step 2 of import: "Book chosen: “Title” by Author. Now choose its audio." */
 @Composable
-fun ChooseAudioDialog(epubName: String, onChooseAudio: () -> Unit, onCancel: () -> Unit) {
+fun ChooseAudioDialog(title: String, author: String, onChooseAudio: () -> Unit, onCancel: () -> Unit) {
+    val body = if (author.isNotBlank()) {
+        stringResource(R.string.import_choose_audio_body, title, author)
+    } else {
+        stringResource(R.string.import_choose_audio_body_no_author, title)
+    }
     AlertDialog(
         onDismissRequest = onCancel, // tapping outside or Back = Cancel
         title = { Text(stringResource(R.string.import_choose_audio_title)) },
-        text = { Text(stringResource(R.string.import_choose_audio_body, epubName)) },
+        text = { Text(body) },
         confirmButton = {
             TextButton(onClick = onChooseAudio) { Text(stringResource(R.string.import_choose_audio_button)) }
         },

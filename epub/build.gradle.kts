@@ -1,4 +1,4 @@
-// :epub — pure Kotlin, no Android. Will read EPUB files and split the text into sentences.
+// :epub — pure Kotlin, no Android. Reads EPUB files (title, author, cover; later: chapters and sentences).
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -15,6 +15,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.jsoup)
+
     testImplementation(kotlin("test"))
 }
 

@@ -20,7 +20,8 @@
 
     <!-- Import: step 2 dialog -->
     <string name="import_choose_audio_title">Now choose the audiobook</string>
-    <string name="import_choose_audio_body">Book chosen: “%1$s”.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
+    <string name="import_choose_audio_body">Book chosen: “%1$s” by %2$s.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
+    <string name="import_choose_audio_body_no_author">Book chosen: “%1$s”.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
     <string name="import_choose_audio_button">Choose audio</string>
     <string name="import_cancel">Cancel</string>
 
@@ -35,6 +36,8 @@
     <string name="import_added">Added “%1$s”</string>
     <string name="import_cancelled">Import cancelled. Nothing was added.</string>
     <string name="import_not_an_epub">“%1$s” doesn’t look like an EPUB book. Please choose an .epub file.</string>
+    <string name="import_already_in_library">“%1$s” is already in your library.</string>
+    <string name="import_protected">“%1$s” is copy-protected (DRM), so Reed can’t open it. Reed works with DRM-free books.</string>
     <string name="import_unsupported_audio">“%1$s” isn’t a supported audio file. Reed can use MP3, M4A and M4B.</string>
     <string name="import_not_enough_space">Not enough free space: this book needs %1$s, but only %2$s is free. Free up some space and try again.</string>
     <string name="import_failed_file">Couldn’t copy “%1$s”. Nothing was added. Please try again.</string>

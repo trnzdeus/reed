@@ -18,11 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.trnzdeus.reed.data.Book
+import java.io.File
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.CoverDarkBrown
 import com.trnzdeus.reed.ui.theme.CoverOlive
@@ -51,7 +54,8 @@ private fun coverStyleFor(book: Book): CoverStyle =
 private val CoverShape = RoundedCornerShape(6.dp)
 
 /**
- * A simple generated cover: coloured block, darker "spine" strip on the left,
+ * The book's cover. If the EPUB had a cover picture, it's shown; otherwise (or while it loads, or if the
+ * file is broken) a simple generated cover: coloured block, darker "spine" strip on the left,
  * title in a bookish serif font, author at the bottom.
  */
 @Composable
@@ -93,6 +97,16 @@ fun BookCover(book: Book, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        // The real cover, drawn on top. Until it has loaded (or if it can't be loaded),
+        // the generated cover underneath simply stays visible.
+        book.coverImagePath?.let { path ->
+            AsyncImage(
+                model = File(path),
+                contentDescription = null, // the whole card already has a description for screen readers
+                contentScale = ContentScale.Crop, // fill the 2:3 shape, trimming edges if the picture is wider/taller
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

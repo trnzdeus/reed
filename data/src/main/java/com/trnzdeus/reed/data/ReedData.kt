@@ -22,7 +22,7 @@ class ReedData(context: Context) {
     // "by lazy" = only opened the first time something asks for it
     private val database: ReedDatabase by lazy { ReedDatabase.create(appContext) }
 
-    val libraryRepository: LibraryRepository by lazy { RoomLibraryRepository(database.bookDao()) }
+    val libraryRepository: LibraryRepository by lazy { RoomLibraryRepository(database.bookDao(), appContext.filesDir) }
 
     val bookImporter: BookImporter by lazy { BookImporter(appContext, database.bookDao()) }
 

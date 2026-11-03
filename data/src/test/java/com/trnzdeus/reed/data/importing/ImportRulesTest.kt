@@ -37,13 +37,6 @@ class ImportRulesTest {
     }
 
     @Test
-    fun `ZIP check looks at the first two bytes`() {
-        assertTrue(ImportRules.looksLikeZip(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
-        assertFalse(ImportRules.looksLikeZip("Hello".toByteArray()))
-        assertFalse(ImportRules.looksLikeZip(ByteArray(0)))
-    }
-
-    @Test
     fun `natural order puts chapter 2 before chapter 10`() {
         val files = listOf("Chapter 10.mp3", "Chapter 2.mp3", "chapter 1.mp3", "Chapter 11.mp3")
         assertEquals(

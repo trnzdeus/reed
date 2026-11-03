@@ -171,12 +171,13 @@ fun LibraryScreen(
 
     when (importState) {
         is ImportUiState.ChooseAudio -> ChooseAudioDialog(
-            epubName = importState.epubName,
+            title = importState.title,
+            author = importState.author,
             onChooseAudio = onChooseAudio,
             onCancel = onCancelChooseAudio,
         )
         is ImportUiState.Copying -> CopyingDialog(state = importState, onCancel = onCancelCopy)
-        ImportUiState.Idle, ImportUiState.PickingAudio -> Unit
+        ImportUiState.Idle, ImportUiState.ReadingEpub, ImportUiState.PickingAudio -> Unit
     }
 }
 
@@ -185,6 +186,8 @@ private fun LibraryMessage.toText(context: Context): String = when (this) {
     is LibraryMessage.Added -> context.getString(R.string.import_added, title)
     LibraryMessage.Cancelled -> context.getString(R.string.import_cancelled)
     is LibraryMessage.NotAnEpub -> context.getString(R.string.import_not_an_epub, fileName)
+    is LibraryMessage.Protected -> context.getString(R.string.import_protected, fileName)
+    is LibraryMessage.AlreadyInLibrary -> context.getString(R.string.import_already_in_library, title)
     is LibraryMessage.UnsupportedAudio -> context.getString(R.string.import_unsupported_audio, fileName)
     is LibraryMessage.NotEnoughSpace -> context.getString(
         R.string.import_not_enough_space,

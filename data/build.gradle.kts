@@ -32,6 +32,9 @@ dependencies {
     // so modules using :data need to see the Flow type too.
     api(libs.kotlinx.coroutines.core)
 
+    // Our own EPUB reader (title, author, cover)
+    implementation(project(":epub"))
+
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
@@ -42,4 +45,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.room.testing) // checks database upgrades (migrations)
 }

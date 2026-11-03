@@ -1,0 +1,20 @@
+package com.trnzdeus.reed.data.db
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Upgrades phones that already have a version-1 database, WITHOUT losing their books.
+ * (Each time the tables change, the version number goes up and we add one of these.)
+ */
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // New columns for spotting duplicates. Existing books just get "no value" (NULL).
+        db.execSQL("ALTER TABLE books ADD COLUMN epub_identifier TEXT")
+        db.execSQL("ALTER TABLE books ADD COLUMN epub_sha256 TEXT")
+        // Real import works now, so the 6 made-up sample books go away. Imported books are kept.
+        db.execSQL("DELETE FROM books WHERE id LIKE 'fake-%'")
+    }
+}
+
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
