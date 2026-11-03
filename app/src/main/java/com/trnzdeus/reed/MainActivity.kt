@@ -7,7 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import com.trnzdeus.reed.data.FakeLibraryRepository
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.library.LibraryScreen
 import com.trnzdeus.reed.ui.theme.ReedTheme
@@ -15,9 +14,10 @@ import com.trnzdeus.reed.ui.theme.ReedTheme
 /** The one screen Android opens when you tap the Reed icon. */
 class MainActivity : ComponentActivity() {
 
-    // Where books come from. This is the ONLY line that knows the data is fake:
-    // in Milestone 2 it changes to the real Room-backed repository.
-    private val libraryRepository: LibraryRepository = FakeLibraryRepository()
+    // Where books come from: the app-wide Room database (see ReedApplication).
+    // The Library screen itself doesn't know or care; it just gets a list of books.
+    private val libraryRepository: LibraryRepository
+        get() = (application as ReedApplication).libraryRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

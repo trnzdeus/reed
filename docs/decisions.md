@@ -81,3 +81,26 @@ Why: looks bookish with no image files. Real EPUB covers can replace it later wi
 
 ## 2026-11-03: Milestone 1 done
 Skeleton, icon, theme and Library screen with fake data all run on the emulator.
+
+## 2026-11-03: Room 2.8.5 for the database (not Room 3.0)
+Both are current. Room 2 is mature, and almost every guide and example is written for it, which helps while learning.
+Moving to Room 3 later is a contained change inside `:data`.
+
+## 2026-11-03: `:data` hides the database; the app only sees repositories
+`ReedData` (in `:data`) opens the database and hands out `LibraryRepository`. `ReedApplication` creates one `ReedData`
+for the whole app. Why: the app never depends on Room directly (the build enforced this), so the
+database can change without touching screens. One shared database instead of one per screen.
+
+## 2026-11-03: Books table design
+Columns: id, title, author, cover_path (optional), epub_path, audio_paths, progress (0–1), added_at (ms).
+`audio_paths` is one text column holding the paths in playing order, separated by line breaks (safe because the app
+chooses the file names in its own storage). The Library shows newest first (`ORDER BY added_at DESC`).
+The table layout is exported to `data/schemas/` and committed, for future upgrades (migrations).
+
+## 2026-11-03: Seed the 6 sample books when the database is first created
+Done in Room's `onCreate` callback, which runs exactly once per database file (first launch or after clearing app data),
+inside the creation step, so the first screen already has the books. Sample paths are placeholders (`samples/…`).
+
+## 2026-11-03: Database tests run on the emulator (instrumented tests)
+`./gradlew :data:connectedDebugAndroidTest`. They use a throw-away in-memory database. When CI is set up, GitHub's
+servers will need an emulator for these.

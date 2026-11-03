@@ -1,6 +1,8 @@
-// :data — Android library. Will hold the Room database: library, bookmarks, sync maps, settings.
+// :data — Android library. Holds the Room database: library, bookmarks, sync maps, settings.
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)   // generates Room's code from our @Entity / @Dao / @Database labels
+    alias(libs.plugins.room)  // Room's Gradle helper (schema export)
 }
 
 android {
@@ -9,6 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 26
+        // Runs the tests in src/androidTest on a phone or emulator
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -17,8 +21,22 @@ android {
     }
 }
 
+room {
+    // Room writes a description of the tables here (one JSON file per database version).
+    // We commit these so future table changes (migrations) can be checked against them.
+    schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
     // "api" (not "implementation") because our public LibraryRepository returns a Flow,
     // so modules using :data need to see the Flow type too.
     api(libs.kotlinx.coroutines.core)
+
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }
