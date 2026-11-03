@@ -44,3 +44,18 @@ Why: catches it right away if a later change makes sync worse.
 
 ## 2026-11-02: Keep this decisions log
 Why: months from now, the "why" is easy to forget. This file remembers it.
+
+## 2026-11-03: App ID `com.trnzdeus.reed`
+Why: Android needs a unique reverse-domain style ID. Based on the GitHub username, so it can't clash.
+
+## 2026-11-03: Build tools: AGP 9.5.0, Gradle 9.8.2, Kotlin 2.4.21, compileSdk/targetSdk 37, Java 17 bytecode
+Why: matches Android Studio 2026.2 and the SDK already installed. AGP 9 has Kotlin built in (one less plugin).
+Java 17 output runs everywhere Android and GitHub's servers need it to.
+
+## 2026-11-03: `:epub` is pure Kotlin too (no Android), like `:sync-engine`
+Why: it only unzips files and reads XHTML with jsoup, which needs no Android. Its tests then run fast on the computer.
+
+## 2026-11-03: Download libraries from Google's Maven Central mirror first
+Why: Maven Central rate-limited this network (HTTP 404 + "retry-after"). Google's official mirror has the
+same files. Maven Central stays as the backup. The company proxy is set in `~/.gradle/gradle.properties`
+(this Mac only), not in the project, so other computers aren't affected.
