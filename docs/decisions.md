@@ -59,3 +59,12 @@ Why: it only unzips files and reads XHTML with jsoup, which needs no Android. It
 Why: Maven Central rate-limited this network (HTTP 404 + "retry-after"). Google's official mirror has the
 same files. Maven Central stays as the backup. The company proxy is set in `~/.gradle/gradle.properties`
 (this Mac only), not in the project, so other computers aren't affected.
+
+## 2026-11-03: Launcher icon = PNG layers at every screen density
+Foreground and monochrome PNGs are scaled from the 432 px source to 108/162/216/324/432 px (mdpi→xxxhdpi).
+Why: the fine page lines stay sharper than if the phone shrinks one big image. Not converted to a vector (too many paths).
+
+## 2026-11-03: Theme follows the phone's light/dark setting, with fixed brand colours
+Light = Paper #F6ECD8 background, oxblood accent, dark-brown text #2B1A1A. Dark = near-black oxblood #1F0F11
+background, cream accent and text. No "Material You" wallpaper colours.
+Why: reading stays comfortable in both modes, and Reed always looks like Reed.

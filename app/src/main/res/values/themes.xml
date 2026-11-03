@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window theme for LIGHT mode: what Android shows before our Compose screen has drawn
+     (e.g. the launch splash). Paper background, dark status bar icons. -->
+<resources>
+    <style name="Theme.Reed" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/reed_paper</item>
+        <item name="android:colorBackground">@color/reed_paper</item>
+    </style>
+</resources>

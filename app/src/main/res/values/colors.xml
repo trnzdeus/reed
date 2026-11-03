@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Oxblood & Cream" palette (CLAUDE.md). The Compose screens use the same values from Color.kt. -->
+<resources>
+    <color name="ic_launcher_background">#5A1E24</color>
+
+    <color name="reed_oxblood">#5A1E24</color>
+    <color name="reed_cream">#E9D8B4</color>
+    <color name="reed_paper">#F6ECD8</color>
+    <color name="reed_ink_oxblood">#1F0F11</color>
+</resources>

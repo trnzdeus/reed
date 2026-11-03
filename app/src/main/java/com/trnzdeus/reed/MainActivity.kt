@@ -2,10 +2,10 @@ package com.trnzdeus.reed
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,11 +20,8 @@ import com.trnzdeus.reed.ui.theme.ReedTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Our background is always dark (for now), so ask for light status/navigation bar icons.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        // Draw behind the status bar; Android picks dark or light status bar icons to match the phone's mode.
+        enableEdgeToEdge()
         setContent {
             ReedTheme {
                 HelloReed()
@@ -33,18 +30,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A full-screen oxblood background with "Reed" in the middle. */
+/** "Reed" in the accent colour, with a tagline in the normal text colour. */
 @Composable
 fun HelloReed() {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = "Reed", style = MaterialTheme.typography.displayLarge)
+        Column(
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Reed",
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "Read and listen, in sync",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
         }
     }
 }
 
-@Preview
+@Preview(name = "Light")
 @Composable
-private fun HelloReedPreview() {
-    ReedTheme { HelloReed() }
+private fun HelloReedLightPreview() {
+    ReedTheme(darkTheme = false) { HelloReed() }
+}
+
+@Preview(name = "Dark")
+@Composable
+private fun HelloReedDarkPreview() {
+    ReedTheme(darkTheme = true) { HelloReed() }
 }

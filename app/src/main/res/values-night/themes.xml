@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window theme for DARK mode ("values-night" = Android picks this folder when the phone is in dark mode).
+     Near-black oxblood background, light status bar icons. -->
+<resources>
+    <style name="Theme.Reed" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/reed_ink_oxblood</item>
+        <item name="android:colorBackground">@color/reed_ink_oxblood</item>
+    </style>
+</resources>
