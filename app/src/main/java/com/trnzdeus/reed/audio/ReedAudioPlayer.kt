@@ -116,6 +116,39 @@ class ReedAudioPlayer(
         }
     }
 
+    /**
+     * Listen from the Reader: plays [bookId] from the start of the audio chapter for the page you're reading ([spineIndex]),
+     * unless you were already listening inside that chapter (then it carries on from there). Without known chapters:
+     * a plain resume, like [load].
+     */
+    fun listenFrom(bookId: String, spineIndex: Int) {
+        mainScope.launch {
+            val chapters = chapterLoader.chapters(bookId)
+            val target = ChapterSync.audioChapterFor(chapters, spineIndex)?.let(chapters::get)
+            val book = repository.bookForListening(bookId)
+            if (target == null || book == null) return@launch load(bookId)
+            val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+            val c = controller.await()
+            if (_state.value.bookId == bookId && c.mediaItemCount > 0) {
+                // This book is already loaded: jump only if it's playing somewhere else
+                val now = time.bookPosition(AudioPosition(c.currentMediaItemIndex, c.currentPosition.coerceAtLeast(0L)))
+                if (!ChapterSync.contains(target, now)) {
+                    val start = time.filePosition(target.startMs)
+                    c.seekTo(start.fileIndex, start.positionMs)
+                }
+                c.play()
+            } else {
+                // Not loaded: make the chapter's start the saved listening position (unless you were already in it),
+                // then load as usual; the service starts from the saved position
+                val saved = book.position?.let(time::bookPosition)
+                if (saved == null || !ChapterSync.contains(target, saved)) {
+                    repository.saveListeningPosition(bookId, time.filePosition(target.startMs))
+                }
+                load(bookId)
+            }
+        }
+    }
+
     fun playPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
 
     /** Jumps forward (positive) or back (negative) by [deltaMs], staying inside the book. */

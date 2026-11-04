@@ -28,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trnzdeus.reed.library.LibraryRoute
 import com.trnzdeus.reed.player.MiniPlayer
 import com.trnzdeus.reed.player.PlayerRoute
+import com.trnzdeus.reed.audio.ChapterSync
+import com.trnzdeus.reed.reader.OpenAt
 import com.trnzdeus.reed.reader.ReaderRoute
 import com.trnzdeus.reed.ui.theme.ReedTheme
 import kotlinx.coroutines.launch
@@ -72,25 +74,28 @@ class MainActivity : ComponentActivity() {
                     if (playerState.isLoaded) MiniPlayer(playerState, onPlayPause = player::playPause, onOpen = { open(PLAYER) })
                 }
 
-                // Pressing Listen: the first time (Android 13+), politely ask about notifications, then play either way
+                // Pressing Listen: the first time (Android 13+), politely ask about notifications, then play either way.
+                // From the Reader, [spineIndex] is the page you're reading: listening starts at that chapter.
                 val scope = rememberCoroutineScope()
-                var askingFor by rememberSaveable { mutableStateOf<String?>(null) } // the book waiting for the answer
-                fun play(bookId: String) {
-                    player.load(bookId)
+                // The listen waiting for the answer: "bookId|page" (page empty = from the Library)
+                var askingFor by rememberSaveable { mutableStateOf<String?>(null) }
+                fun play(bookId: String, spineIndex: Int?) {
+                    if (spineIndex != null) player.listenFrom(bookId, spineIndex) else player.load(bookId)
                     open(PLAYER)
                 }
+                fun play(waiting: String) = play(waiting.substringBefore('|'), waiting.substringAfter('|').toIntOrNull())
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     askingFor?.let(::play) // allowed or not: playback starts
                     askingFor = null
                 }
-                fun listen(bookId: String) {
+                fun listen(bookId: String, spineIndex: Int? = null) {
                     scope.launch {
                         val shouldAsk = Build.VERSION.SDK_INT >= 33 && !notificationsAllowed() &&
                             !app.settingsRepository.askedForNotifications()
-                        if (shouldAsk) askingFor = bookId else play(bookId)
+                        if (shouldAsk) askingFor = "$bookId|${spineIndex ?: ""}" else play(bookId, spineIndex)
                     }
                 }
-                askingFor?.let { bookId ->
+                askingFor?.let { waiting ->
                     NotificationQuestion(
                         onContinue = {
                             scope.launch { app.settingsRepository.markAskedForNotifications() }
@@ -99,19 +104,37 @@ class MainActivity : ComponentActivity() {
                         onNotNow = {
                             scope.launch { app.settingsRepository.markAskedForNotifications() }
                             askingFor = null
-                            play(bookId)
+                            play(waiting)
                         },
                     )
                 }
 
+                // Read along from the Player: the Reader at the chapter playing. If that book's Reader is right under the
+                // Player, go back to it (it moves to the chapter); otherwise the Reader takes the Player's place.
+                fun readPlaying() {
+                    val s = player.state.value
+                    val bookId = s.bookId ?: return
+                    val pages = s.currentChapterIndex?.let { ChapterSync.spineRangeFor(s.chapters, it) }
+                    val entry = ReaderEntry(bookId, pages?.let { OpenAt(it, System.currentTimeMillis()) }).encode()
+                    var below = stack.filterIndexed { i, screen -> !(i == stack.lastIndex && screen == PLAYER) }
+                    if (ReaderEntry.decode(below.last())?.bookId == bookId) below = below.dropLast(1)
+                    stack = below + entry
+                }
+
                 val top = stack.last()
                 when {
-                    top == PLAYER -> PlayerRoute(player, onClose = ::back)
+                    top == PLAYER -> PlayerRoute(player, onClose = ::back, onRead = ::readPlaying)
                     top.startsWith(READER) -> {
-                        val bookId = top.removePrefix(READER)
-                        ReaderRoute(bookId = bookId, onBack = ::back, onListen = { listen(bookId) }, bottomBar = miniPlayer)
+                        val reader = ReaderEntry.decode(top)!!
+                        ReaderRoute(
+                            bookId = reader.bookId,
+                            onBack = ::back,
+                            onListen = { page -> listen(reader.bookId, page) },
+                            bottomBar = miniPlayer,
+                            openAt = reader.openAt,
+                        )
                     }
-                    else -> LibraryRoute(onOpenBook = { open(READER + it) }, onListen = ::listen, bottomBar = miniPlayer)
+                    else -> LibraryRoute(onOpenBook = { open(ReaderEntry(it).encode()) }, onListen = { listen(it) }, bottomBar = miniPlayer)
                 }
             }
         }
@@ -138,6 +161,25 @@ class MainActivity : ComponentActivity() {
         private const val LIBRARY = "library"
         private const val READER = "reader:"
         private const val PLAYER = "player"
+    }
+}
+
+/**
+ * A Reader screen on the back stack, written as text so it can be saved: "reader:<bookId>" or, when opened from the
+ * Player at the chapter playing, "reader:<bookId>#<first page>-<last page>#<request>".
+ */
+private data class ReaderEntry(val bookId: String, val openAt: OpenAt? = null) {
+    fun encode(): String = "reader:" + bookId + (openAt?.let { "#${it.pages.first}-${it.pages.last}#${it.request}" } ?: "")
+
+    companion object {
+        fun decode(screen: String): ReaderEntry? {
+            if (!screen.startsWith("reader:")) return null
+            val parts = screen.removePrefix("reader:").split('#')
+            val pages = parts.getOrNull(1)?.split('-')?.mapNotNull(String::toIntOrNull)
+            val request = parts.getOrNull(2)?.toLongOrNull()
+            val openAt = if (pages?.size == 2 && request != null) OpenAt(pages[0]..pages[1], request) else null
+            return ReaderEntry(parts[0], openAt)
+        }
     }
 }
 

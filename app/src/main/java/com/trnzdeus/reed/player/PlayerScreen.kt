@@ -59,11 +59,12 @@ import com.trnzdeus.reed.library.BookCover
 
 /** Connects the Player screen to the app's audio player. */
 @Composable
-fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit) {
+fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit, onRead: () -> Unit) {
     val state by player.state.collectAsStateWithLifecycle()
     PlayerScreen(
         state = state,
         onClose = onClose,
+        onRead = onRead,
         onPlayPause = player::playPause,
         onSkip = player::skipBy,
         onSeek = player::seekToBookPosition,
@@ -81,6 +82,8 @@ fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit) {
 fun PlayerScreen(
     state: PlayerState,
     onClose: () -> Unit,
+    /** Open the Reader at the chapter playing. */
+    onRead: () -> Unit,
     onPlayPause: () -> Unit,
     onSkip: (deltaMs: Long) -> Unit,
     onSeek: (positionMs: Long) -> Unit,
@@ -115,6 +118,12 @@ fun PlayerScreen(
                     }
                 },
                 actions = {
+                    // Read along: the Reader, at the chapter playing
+                    if (state.isLoaded) {
+                        IconButton(onClick = onRead) {
+                            Icon(painterResource(R.drawable.ic_menu_book), contentDescription = stringResource(R.string.player_read))
+                        }
+                    }
                     // The chapter list, once the chapters are known
                     if (hasChapters) {
                         IconButton(onClick = { sheet = "chapters" }) {

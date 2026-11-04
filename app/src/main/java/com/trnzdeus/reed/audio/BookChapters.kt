@@ -1,6 +1,7 @@
 package com.trnzdeus.reed.audio
 
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.ui.ChapterTitles
 
 /** Small pure helpers for a book's audio chapters (tested on the Mac). */
 object BookChapters {
@@ -15,7 +16,7 @@ object BookChapters {
      */
     fun name(chapter: BookChapter, index: Int, numbered: (String) -> String): String =
         (chapter.epubTitle?.takeIf { it.isNotBlank() } ?: chapter.audioTitle?.takeIf { it.isNotBlank() })
-            ?.trim()?.let { if (it.all(Char::isDigit)) numbered(it) else it }
+            ?.let { ChapterTitles.display(it, numbered) }
             ?: numbered("${index + 1}")
 
     /** Real time left in the chapter at [speed], or null without a current chapter. */

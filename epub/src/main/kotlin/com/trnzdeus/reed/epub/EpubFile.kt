@@ -99,14 +99,17 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         // A chapter's name = the first name the table of contents gives its file
         val titles = rawTableOfContents(pkg).groupBy { it.path }.mapValues { (_, entries) -> entries.first().title }
         val sizes = HashMap<String, ImageSize.Size?>() // the same picture can appear many times (chapter icons)
+        val landmarks = landmarks(pkg)
         return pkg.spinePaths.asSequence().mapIndexed { index, path ->
             val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
+            val blocks = body?.let {
+                ChapterTextReader.read(it, index, path.substringBeforeLast('/', "")) { p -> sizes.getOrPut(p) { imageSize(p) } }
+            }.orEmpty()
             Chapter(
                 index = index,
                 title = path?.let { titles[it] },
-                blocks = body?.let {
-                    ChapterTextReader.read(it, index, path.substringBeforeLast('/', "")) { p -> sizes.getOrPut(p) { imageSize(p) } }
-                }.orEmpty(),
+                blocks = blocks,
+                label = PageLabel.guess(body, path, blocks, path?.let { landmarks[it] }),
             )
         }
     }
@@ -156,6 +159,31 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
             itemsById[ref.attr("idref")]?.let { resolve(opfFolder, it.attr("href").substringBefore('#')) }
         }
         return Package(opfFolder, opf, items, spine, spinePaths)
+    }
+
+    /**
+     * The book's own list of special pages, file path → (type, title): the OPF "guide" (EPUB 2) and the nav page's
+     * "landmarks" (EPUB 3). E.g. "text/part0001.html" → ("dedication", "Dedication").
+     */
+    private fun landmarks(pkg: Package): Map<String, Pair<String, String>> {
+        val result = LinkedHashMap<String, Pair<String, String>>()
+        pkg.opf.firstByName("guide")?.childrenByName("reference").orEmpty().forEach { ref ->
+            val href = ref.attr("href").substringBefore('#')
+            if (href.isNotEmpty()) result.putIfAbsent(resolve(pkg.opfFolder, href), ref.attr("type") to ref.attr("title"))
+        }
+        pkg.items.firstOrNull { "nav" in it.attr("properties").split(' ') }?.let { navItem ->
+            val navPath = resolve(pkg.opfFolder, navItem.attr("href"))
+            val navFolder = navPath.substringBeforeLast('/', "")
+            val nav = readXml(navPath)?.allByName("nav")?.firstOrNull { n ->
+                n.attributes().any { it.key.substringAfter(':') == "type" && it.value == "landmarks" }
+            }
+            nav?.allByName("a").orEmpty().forEach { a ->
+                val href = a.attr("href").substringBefore('#')
+                val type = a.attributes().firstOrNull { it.key.substringAfter(':') == "type" && it.key.contains(':') }?.value.orEmpty()
+                if (href.isNotEmpty() && type.isNotEmpty()) result.putIfAbsent(resolve(navFolder, href), type to a.text())
+            }
+        }
+        return result
     }
 
     private data class RawTocEntry(val title: String, val path: String, val depth: Int)

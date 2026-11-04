@@ -70,11 +70,13 @@ val Block.sentencesOrEmpty: List<Sentence> get() = when (this) {
  *
  * @param index position in the spine, counted from 0 (the "chapter" part of every [SentenceId])
  * @param title the name the table of contents gives this part, if any
+ * @param label a guessed name for what the page is ("Dedication"), from the page itself (see [PageLabel]); null if unknown
  */
 data class Chapter(
     val index: Int,
     val title: String?,
     val blocks: List<Block>,
+    val label: String? = null,
 ) {
     val sentenceCount: Int get() = blocks.sumOf { it.sentencesOrEmpty.size }
 }

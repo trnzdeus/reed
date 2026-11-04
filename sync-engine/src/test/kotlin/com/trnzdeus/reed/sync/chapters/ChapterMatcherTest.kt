@@ -147,4 +147,18 @@ class ChapterMatcherTest {
         val notNarrated = textToAudio(matches, t.size).withIndex().filter { it.value == null }.map { t[it.index].title }
         assertEquals(listOf("Cover", "Title Page", "Copyright", "Contents", "Postscript", "Also by Brandon Sanderson"), notNarrated)
     }
+
+    @Test
+    fun aPageMissingFromTheContentsMatchesOnlyByName() {
+        val a = audio("Opening Credits" to 16_000L, "Dedication" to 13_000L, "Prologue" to 590_000L, "1" to 1_200_000L)
+        val t = listOf(
+            TextSection("Copyright", 200),
+            TextSection("Dedication", 25, listed = false), // named from the page itself
+            TextSection("Map", 30, listed = false),
+            TextSection("Prologue", wordsFor(590_000)),
+            TextSection("Interlude", wordsFor(1_200_000), listed = false), // fits "1" by length, but the names disagree
+            TextSection("Chapter One", wordsFor(1_200_000)),
+        )
+        assertEquals(listOf(null, 1, 3, 5), ChapterMatcher.match(a, t).map { it.textIndex })
+    }
 }

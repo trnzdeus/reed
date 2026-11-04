@@ -70,16 +70,28 @@ class ChapterLoader(
 
     private class Section(val entry: TocEntry, val section: TextSection)
 
-    /** The book's table of contents, each entry with the number of words it covers (until the next entry). */
+    /**
+     * The book's table of contents, each entry with the number of words it covers (until the next entry), plus pages the
+     * contents list leaves out but that have a name of their own (see PageLabel), like Dawnshard's Dedication.
+     */
     private fun textSections(epubFile: File): List<Section> = EpubFile.open(epubFile).use { epub ->
         val chapters = epub.chapters().toList()
-        val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }.sortedBy { it.chapterIndex }
+        val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }
+        val listedPages = toc.map { it.chapterIndex }.toSet()
+        val unlisted = chapters.filter { it.index !in listedPages && it.label != null && it.sentenceCount > 0 }
+        if (BuildConfig.DEBUG) {
+            chapters.filter { it.index !in listedPages }.forEach {
+                Log.d(TAG, "  page ${it.index} not in the contents: name=${it.label}, ${wordCount(it)} words")
+            }
+        }
+        val starts = (toc.map { it to true } + unlisted.map { TocEntry(it.label!!, it.index) to false })
+            .sortedBy { it.first.chapterIndex } // stable: listed entries stay in their own order
         val words = chapters.associate { it.index to wordCount(it) }
-        toc.mapIndexed { i, entry ->
-            val until = toc.drop(i + 1).firstOrNull { it.chapterIndex > entry.chapterIndex }?.chapterIndex ?: Int.MAX_VALUE
-            val first = toc.indexOfFirst { it.chapterIndex == entry.chapterIndex } == i // two entries in one file: words go to the first
+        starts.mapIndexed { i, (entry, listed) ->
+            val until = starts.drop(i + 1).firstOrNull { it.first.chapterIndex > entry.chapterIndex }?.first?.chapterIndex ?: Int.MAX_VALUE
+            val first = starts.indexOfFirst { it.first.chapterIndex == entry.chapterIndex } == i // two entries in one file: words go to the first
             val count = if (!first) 0 else words.filterKeys { it >= entry.chapterIndex && it < until }.values.sum()
-            Section(entry, TextSection(entry.title, count))
+            Section(entry, TextSection(entry.title, count, listed))
         }
     }
 
@@ -97,7 +109,7 @@ class ChapterLoader(
 
     companion object {
         /** Raise this when the finder or matcher improves: books are then looked at again. */
-        const val FINDER_VERSION = 1
+        const val FINDER_VERSION = 3
         private const val TAG = "ChapterLoader"
         private val WHITESPACE = Regex("\\s+")
     }

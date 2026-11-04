@@ -320,3 +320,26 @@ Opening/End Credits and Dedication (not in the book's contents list) are audio o
 ## 2026-11-04: Sleep timer "End of chapter"
 The app sends the chapter's end as a file position; the service fades and pauses there (stays in that file if the chapter ends
 with it). Jumping clearly past that chapter switches the timer off.
+
+## 2026-11-04: Chapter-level sync between the Reader and the Player
+- Listen from the Reader starts at the beginning of the audio chapter for the page you're reading, unless your listening
+  position is already inside that chapter (then it carries on). The Library's Listen is a plain resume.
+- Read along from the Player opens the Reader at the chapter playing, unless your reading position is already inside
+  that chapter (then it's kept: it's more precise). Each request is carried out once, so rotating doesn't jump again.
+- A page belongs to the matched audio chapter that starts at or before it (a chapter split over several files stays one
+  chapter); audio-only chapters (credits) use the nearest narrated chapter.
+- One naming rule on both screens (`ChapterTitles`): a bare "10" is shown as "Chapter 10".
+- Rotating the Reader no longer reloads the book (the clean-up on leaving now skips configuration changes); before,
+  rotation jumped back to the start.
+
+## 2026-11-04: Pages missing from the table of contents
+`Chapter.label` names a page from, in order: the book's guide (EPUB 2) / landmarks (EPUB 3), its `epub:type`, a short first
+heading, its file name. Pages with a label but no contents entry join the matching as "unlisted" sections, which only
+match an audio chapter whose title agrees. Dawnshard's Dedication has none of the other clues (files are `partNNNN.html`)
+but its guide says `type="dedication"`: now 24 of 26 audio chapters are matched (only the credits are audio only).
+
+## TO DO: "single file with no chapter markers" adapter
+Not built yet: Dawnshard has markers, so there's nothing real to test it on. Build it when we have a test book without
+markers (e.g. a single MP3): estimate each chapter's start from its share of the book's words, decode a few minutes around
+each guess (streamed, MediaExtractor + MediaCodec), and pick the long pause; optionally confirm with landmarks later.
+It plugs into `ChapterFinder.find`, which already returns null for exactly this case.

@@ -158,9 +158,10 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    (chapters/sentences with stable IDs, chapter list, shared sentence bookmark, text size, Paper/Sepia/Night, inline images).
 4. Audio player with Media3: background play, notification, speed control. ✅ Done 2026-11-04
    (PlaybackService + notification/lock screen, speed 0.5×–3× remembered per book, sleep timer with fade-out).
-5. Chapter finder (M4B markers, multi-file, single-file estimate) → chapter-level sync.
-   Part 1 ✅ 2026-11-04: shared chapter list, M4B/M4A marker reader, one-file-per-chapter, matching to the EPUB,
-   Player chapter list, "End of chapter" sleep timer. Part 2: single-file estimate.
+5. Chapter finder (M4B markers, multi-file, single-file estimate) → chapter-level sync. ✅ Done 2026-11-04
+   (shared chapter list, M4B/M4A marker reader, one-file-per-chapter, matching to the EPUB incl. pages missing from its
+   contents, Player chapter list + "End of chapter" timer, Listen-from-Reader / Read-along-from-Player at chapter level).
+   To do: the single-file-no-markers adapter, once we have a test book without markers (see docs/decisions.md).
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
    with boundary snapping, MP3 index seeking, and frame-smooth highlighting.
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;

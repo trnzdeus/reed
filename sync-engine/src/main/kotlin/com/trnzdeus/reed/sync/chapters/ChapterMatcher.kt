@@ -7,8 +7,10 @@ import kotlin.math.min
 /**
  * One entry of the book's table of contents, as the matcher sees it.
  * @param words how many words of text it covers (until the next entry)
+ * @param listed false for a page the table of contents doesn't list, named from the page itself (a Dedication page):
+ *   it only matches an audio chapter with an agreeing title, never by length alone
  */
-data class TextSection(val title: String, val words: Int)
+data class TextSection(val title: String, val words: Int, val listed: Boolean = true)
 
 /**
  * The matcher's answer for one audio chapter: the text section it reads ([textIndex]), or null if it's
@@ -85,7 +87,12 @@ object ChapterMatcher {
         // An obvious extra (credits, contents, copyright…) only matches something with an agreeing title,
         // even if the lengths happen to fit
         val extra = looksLike(audio.title, AUDIO_ONLY) || looksLike(text.title, NOT_NARRATED)
-        return titles + length + if (extra && titles >= 0) 4.0 else 0.0
+        val unsure = when {
+            !text.listed && titles >= 0 -> 20.0 // an unlisted page needs its name to agree
+            extra && titles >= 0 -> 4.0
+            else -> 0.0
+        }
+        return titles + length + unsure
     }
 
     private fun skipAudioCost(audio: AudioChapter): Double = when {
@@ -95,6 +102,7 @@ object ChapterMatcher {
     }
 
     private fun skipTextCost(text: TextSection): Double = when {
+        !text.listed -> 0.3 // not even in the contents: often not narrated
         looksLike(text.title, NOT_NARRATED) -> 0.5
         text.words < 50 -> 1.0
         text.words < 300 -> 3.0

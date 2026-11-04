@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
+import com.trnzdeus.reed.audio.ChapterSync
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.SettingsRepository
@@ -37,7 +38,8 @@ sealed interface ReaderUiState {
      * @param bookId which book this is (positions are saved for it)
      * @param chapters the chapters read so far (more arrive while [loadingMore] is true)
      * @param toc the book's own table of contents (empty if it has none)
-     * @param bookmark where to open: the saved position, or null to start at the beginning
+     * @param bookmark where to open: the saved position, or null to start at the beginning (or at [jumpTo])
+     * @param jumpTo a chapter to show instead (opened from the Player at the chapter playing), or null
      */
     data class Ready(
         val bookId: String,
@@ -46,8 +48,15 @@ sealed interface ReaderUiState {
         val loadingMore: Boolean,
         val toc: List<TocEntry>,
         val bookmark: SentenceId?,
+        val jumpTo: JumpTo? = null,
     ) : ReaderUiState
 }
+
+/** "Show page [chapter]" (spine index); [request] tells requests apart, so each one is carried out once. */
+data class JumpTo(val chapter: Int, val request: Long)
+
+/** Open at the audio chapter playing: its [pages] (spine indexes). [request] = a unique number for this request. */
+data class OpenAt(val pages: IntRange, val request: Long)
 
 /**
  * Loads a book's text for the Reader (the first chapters appear as soon as they're read) and saves the
@@ -76,14 +85,38 @@ class ReaderViewModel(
     private var imageSource: EpubFile? = null
     private val imageLock = Mutex()
     private var lastSaved: Triple<String, SentenceId, Float?>? = null
+    /** Where you are in the open book: the newest saved position (or the bookmark it opened with). */
+    private var latestPosition: SentenceId? = null
+    /** Open-at requests already carried out (so rotating the phone doesn't jump again). */
+    private val handledRequests = mutableSetOf<Long>()
+    /** The chapter to jump to once the book is shown, if any. */
+    private var pendingJump: JumpTo? = null
 
-    /** Opens [bookId], unless it's already open (e.g. after the phone was rotated). */
-    fun open(bookId: String) {
-        if (bookId == openBookId) return
+    /**
+     * Opens [bookId], unless it's already open (e.g. after the phone was rotated).
+     * [openAt]: opened from the Player; if your reading position is already on one of those pages it's kept
+     * (it's more precise), otherwise the Reader jumps to the first of them.
+     */
+    fun open(bookId: String, openAt: OpenAt? = null) {
+        val request = openAt?.takeIf { handledRequests.add(it.request) }
+        if (bookId == openBookId) {
+            if (request != null) applyOpenAt(request)
+            return
+        }
         openBookId = bookId
+        latestPosition = null
+        pendingJump = null
         loadJob?.cancel()
         _state.value = ReaderUiState.Loading
-        loadJob = viewModelScope.launch { load(bookId) }
+        loadJob = viewModelScope.launch { load(bookId, request) }
+    }
+
+    /** For a book that's already open (or still loading): keep the place, or jump to the chapter. */
+    private fun applyOpenAt(openAt: OpenAt) {
+        if (ChapterSync.keepsReadingPosition(latestPosition, openAt.pages)) return
+        val jump = JumpTo(openAt.pages.first, openAt.request)
+        pendingJump = jump
+        (_state.value as? ReaderUiState.Ready)?.let { _state.value = it.copy(jumpTo = jump) }
     }
 
     /** The Reader was closed: forget the text, to free memory. */
@@ -138,6 +171,7 @@ class ReaderViewModel(
      */
     fun savePosition(bookId: String, position: SentenceId, progress: Float?) {
         val entry = Triple(bookId, position, progress)
+        if (bookId == openBookId) latestPosition = position
         if (entry == lastSaved) return
         lastSaved = entry
         appScope.launch {
@@ -149,13 +183,17 @@ class ReaderViewModel(
         }
     }
 
-    private suspend fun load(bookId: String) {
+    private suspend fun load(bookId: String, openAt: OpenAt?) {
         val book = repository.bookForReading(bookId)
         if (book == null || !book.epubFile.exists()) {
             _state.value = ReaderUiState.CouldNotOpen
             return
         }
         openEpubFile = book.epubFile
+        latestPosition = book.bookmark
+        if (openAt != null) applyOpenAt(openAt)
+        // Jumping to the chapter playing: don't also scroll to the old bookmark first
+        val startAt = if (pendingJump != null) null else book.bookmark
         try {
             withContext(Dispatchers.IO) {
                 EpubFile.open(book.epubFile).use { epub ->
@@ -163,7 +201,7 @@ class ReaderViewModel(
                     val chapters = mutableListOf<Chapter>()
                     var shownCount = 0
                     fun show(loadingMore: Boolean) {
-                        _state.value = ReaderUiState.Ready(bookId, book.title, chapters.toList(), loadingMore, toc, book.bookmark)
+                        _state.value = ReaderUiState.Ready(bookId, book.title, chapters.toList(), loadingMore, toc, startAt, pendingJump)
                         shownCount = chapters.size
                     }
                     epub.chapters().forEach { chapter ->

@@ -7,6 +7,7 @@ import com.trnzdeus.reed.data.ReaderSettings
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalView
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.app.Activity
 import androidx.compose.foundation.clickable
@@ -71,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trnzdeus.reed.BuildConfig
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.player.rememberChapterNumbering
+import com.trnzdeus.reed.ui.ChapterTitles
 import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.BookProgress
 import com.trnzdeus.reed.epub.Chapter
@@ -91,12 +94,16 @@ import kotlin.math.ceil
 fun ReaderRoute(
     bookId: String,
     onBack: () -> Unit,
-    onListen: () -> Unit,
+    onListen: (spineIndex: Int?) -> Unit,
     bottomBar: @Composable () -> Unit,
+    openAt: OpenAt? = null,
     viewModel: ReaderViewModel = viewModel(factory = ReaderViewModel.Factory),
 ) {
-    LaunchedEffect(bookId) { viewModel.open(bookId) }
-    DisposableEffect(viewModel) { onDispose { viewModel.close() } }
+    LaunchedEffect(bookId, openAt) { viewModel.open(bookId, openAt) }
+    // Leaving the Reader frees the book's text, but not when the screen is only being rebuilt for a rotation
+    // (then the text, and your place in it, must stay)
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() } }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     // Until you choose a reading theme, the Reader follows the phone: Paper when light, Night when dark
@@ -162,7 +169,8 @@ fun ReaderScreen(
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onSettingsChange: (ReaderSettings) -> Unit,
     loadImage: suspend (path: String) -> File?,
-    onListen: () -> Unit = {},
+    /** Listen, from the page you're reading (its spine index; null if not known yet). */
+    onListen: (spineIndex: Int?) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     var showSentences by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +192,24 @@ fun ReaderScreen(
     }
     val currentChapter by remember(items) { derivedStateOf { items.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
     val currentEntry = currentChapter?.let { TableOfContents.current(toc, it) }
+    // The chapter's name, shown the same way as in the Player: a page missing from the contents list but with a name
+    // of its own (a Dedication page) uses that name; "10" becomes "Chapter 10"
+    val numbered = rememberChapterNumbering()
+    val currentTitle = currentChapter?.let { index ->
+        val page = ready?.chapters?.firstOrNull { it.index == index }
+        val ownName = page?.label?.takeIf { toc.none { e -> e.chapterIndex == index } && page.sentenceCount > 0 }
+        (ownName ?: currentEntry?.title)?.let { ChapterTitles.display(it, numbered) }
+    }
+
+    // Opened from the Player: go to the chapter playing (once per request, so rotating doesn't jump again)
+    var handledJump by rememberSaveable { mutableStateOf(0L) }
+    val jumpTo = ready?.jumpTo
+    LaunchedEffect(jumpTo) {
+        if (jumpTo != null && jumpTo.request != handledJump) {
+            handledJump = jumpTo.request
+            jumpRequests.value = JumpRequest(jumpTo.chapter)
+        }
+    }
     val settingsLabel = stringResource(R.string.reader_settings)
 
     Scaffold(
@@ -200,9 +226,9 @@ fun ReaderScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         // Which chapter you're in, under the book title
-                        if (currentEntry != null) {
+                        if (currentTitle != null) {
                             Text(
-                                text = currentEntry.title,
+                                text = currentTitle,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -218,7 +244,7 @@ fun ReaderScreen(
                 },
                 actions = {
                     if (ready != null) {
-                        IconButton(onClick = onListen) {
+                        IconButton(onClick = { onListen(keeper.last?.chapter ?: currentChapter) }) {
                             Icon(painterResource(R.drawable.ic_headphones), contentDescription = stringResource(R.string.listen))
                         }
                     }
@@ -385,8 +411,9 @@ private fun BookText(
     val styleKey = textSizeSp to showSentences
     // The latest layout of every paragraph currently on screen (by row key)
     val displayed = remember { mutableStateMapOf<String, DisplayedText>() }
-    // Has the saved position been restored yet? Until then nothing is saved (or it would overwrite the bookmark)
-    var restored by rememberSaveable(state.bookId) { mutableStateOf(state.bookmark == null) }
+    // Has the saved position been restored yet (or the chapter from the Player been reached)? Until then nothing is
+    // saved, or it would overwrite the bookmark with wherever the text happens to be while it loads
+    var restored by rememberSaveable(state.bookId) { mutableStateOf(state.bookmark == null && state.jumpTo == null) }
 
     // Always use the LATEST rows (more chapters keep arriving while the book loads), never the ones from
     // when these functions were first created
@@ -443,7 +470,10 @@ private fun BookText(
     // Open where you left off: wait until the bookmark's chapter has loaded, then jump there
     LaunchedEffect(items, state.loadingMore, restored) {
         if (restored) return@LaunchedEffect
-        val bookmark = state.bookmark ?: run { restored = true; return@LaunchedEffect }
+        val bookmark = state.bookmark ?: run {
+            if (state.jumpTo == null) restored = true // else: done when the jump below has happened
+            return@LaunchedEffect
+        }
         if (scrollTo(bookmark) || !state.loadingMore) restored = true // not found even when fully loaded: start at the top
     }
 
@@ -455,6 +485,7 @@ private fun BookText(
         if (index >= 0) {
             listState.scrollToItem(index)
             jumpRequests.value = null
+            restored = true
         } // else: that chapter hasn't loaded yet; this runs again when more chapters arrive
     }
 
@@ -534,6 +565,7 @@ private fun ContentsSheet(entries: List<TocEntry>, current: TocEntry?, onPick: (
     // Open the list scrolled so the current chapter is visible (a couple of entries above it show too)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0))
     val currentLabel = stringResource(R.string.reader_current_chapter)
+    val numbered = rememberChapterNumbering()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -556,7 +588,7 @@ private fun ContentsSheet(entries: List<TocEntry>, current: TocEntry?, onPick: (
                         .padding(start = 24.dp + 16.dp * entry.depth, end = 24.dp, top = 14.dp, bottom = 14.dp),
                 ) {
                     Text(
-                        text = (if (isCurrent) "•  " else "") + entry.title,
+                        text = (if (isCurrent) "•  " else "") + ChapterTitles.display(entry.title, numbered),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
