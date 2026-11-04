@@ -12,5 +12,5 @@ object SampleBooks {
         Book(id = "fake-4", title = "The Clockmaker's Rain", author = "Jonah Pryce", progress = 0.73f),
         Book(id = "fake-5", title = "Northwind Letters", author = "Ada Lindqvist", progress = 0.15f),
         Book(id = "fake-6", title = "Under the Paper Moon", author = "Ravi Menon", progress = 0.88f),
-    )
+    ).map { it.copy(started = it.progress > 0f) } // one book stays "New"
 }

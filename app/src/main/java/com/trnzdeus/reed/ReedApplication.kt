@@ -4,6 +4,9 @@ import android.app.Application
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
 import com.trnzdeus.reed.data.importing.BookImporter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Created by Android once, before any screen, and lives as long as the app runs.
@@ -17,4 +20,10 @@ class ReedApplication : Application() {
     val libraryRepository: LibraryRepository get() = data.libraryRepository
 
     val bookImporter: BookImporter get() = data.bookImporter
+
+    /**
+     * For small jobs that must finish even after a screen has closed, like saving the reading position
+     * when you leave the Reader. (A screen's own jobs are cancelled the moment it closes.)
+     */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +52,28 @@ class MigrationTest {
             assertEquals("Imported", c.getString(1))
             assertNull(c.getString(2)) // new columns are empty for old books
             assertNull(c.getString(3))
+        }
+    }
+
+    @Test
+    fun version2To3AddsAnEmptyBookmarkAndKeepsProgress() {
+        val name = "migration-test-3.db"
+        helper.createDatabase(name, 2).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, epub_identifier, epub_sha256)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.5, 2, 'urn:x', 'abc')""",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3)
+
+        db.query("SELECT title, progress, bookmark_chapter, bookmark_sentence, bookmark_updated_at FROM books").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("Kept", c.getString(0))
+            assertEquals(0.5f, c.getFloat(1))
+            assertTrue(c.isNull(2) && c.isNull(3) && c.isNull(4)) // not started yet
         }
     }
 }

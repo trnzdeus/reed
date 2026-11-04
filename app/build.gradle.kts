@@ -45,4 +45,7 @@ dependencies {
     // Loads book cover pictures from files (resized to fit, kept in memory for smooth scrolling)
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    // Tests in src/test: run on the Mac, for plain logic (no phone needed)
+    testImplementation(libs.junit)
 }

@@ -2,6 +2,7 @@ package com.trnzdeus.reed.data
 
 import com.trnzdeus.reed.data.db.BookDao
 import com.trnzdeus.reed.data.db.BookEntity
+import com.trnzdeus.reed.epub.SentenceId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -13,13 +14,23 @@ import java.io.File
 class RoomLibraryRepository(
     private val bookDao: BookDao,
     private val filesDir: File,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : LibraryRepository {
 
     override fun books(): Flow<List<Book>> =
         bookDao.observeAll().map { rows -> rows.map { it.toBook(filesDir) } }
 
     override suspend fun bookForReading(bookId: String): ReadableBook? =
-        bookDao.getById(bookId)?.let { ReadableBook(it.id, it.title, File(filesDir, it.epubPath)) }
+        bookDao.getById(bookId)?.let { ReadableBook(it.id, it.title, File(filesDir, it.epubPath), it.bookmark()) }
+
+    override suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?) =
+        bookDao.saveBookmark(bookId, position.chapter, position.sentence, progress?.coerceIn(0f, 1f), now())
+}
+
+private fun BookEntity.bookmark(): SentenceId? {
+    val chapter = bookmarkChapter ?: return null
+    val sentence = bookmarkSentence ?: return null
+    return SentenceId(chapter, sentence)
 }
 
 /** Database row → the smaller book the screens use. */
@@ -29,4 +40,5 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     author = author,
     progress = progress.coerceIn(0f, 1f), // never let a bad value in the database crash the screen
     coverImagePath = coverPath?.let { File(filesDir, it).path },
+    started = bookmark() != null,
 )

@@ -95,17 +95,10 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
      * so the chapter numbers inside [SentenceId]s never shift.
      */
     fun chapters(): Sequence<Chapter> {
-        val opfPath = findOpfPath()
-        val opf = readXml(opfPath) ?: throw EpubException.Invalid("Package file missing: $opfPath")
-        val opfFolder = opfPath.substringBeforeLast('/', missingDelimiterValue = "")
-        val itemsById = opf.firstByName("manifest")?.childrenByName("item").orEmpty().associateBy { it.id() }
-        val spine = opf.firstByName("spine")
-        val spinePaths = spine?.childrenByName("itemref").orEmpty().map { ref ->
-            itemsById[ref.attr("idref")]?.let { resolve(opfFolder, it.attr("href").substringBefore('#')) }
-        }
-        val titles = tableOfContents(opfFolder, itemsById.values.toList(), spine)
-
-        return spinePaths.asSequence().mapIndexed { index, path ->
+        val pkg = readPackage()
+        // A chapter's name = the first name the table of contents gives its file
+        val titles = rawTableOfContents(pkg).groupBy { it.path }.mapValues { (_, entries) -> entries.first().title }
+        return pkg.spinePaths.asSequence().mapIndexed { index, path ->
             val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
             Chapter(
                 index = index,
@@ -116,45 +109,88 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
     }
 
     /**
-     * Chapter names from the table of contents: file path inside the EPUB → the first name the TOC gives it.
-     * EPUB 3 uses a "nav" page; EPUB 2 uses a toc.ncx file. Empty if the book has neither.
+     * The book's table of contents, in its own order, with each entry pointing at a chapter (spine index).
+     * Nested entries (parts → chapters) have a higher [TocEntry.depth]. Entries pointing at files that aren't in the
+     * spine are left out. Empty if the book has no table of contents (then use [TableOfContents.fromSpine]).
      */
-    private fun tableOfContents(opfFolder: String, items: List<Element>, spine: Element?): Map<String, String> {
-        val titles = linkedMapOf<String, String>()
-        fun add(path: String, label: String) {
-            val clean = label.replace(Regex("\\s+"), " ").trim()
-            if (clean.isNotEmpty()) titles.putIfAbsent(path, clean)
+    fun tableOfContents(): List<TocEntry> {
+        val pkg = readPackage()
+        val spineIndexByPath = pkg.spinePaths.withIndex()
+            .filter { it.value != null }
+            .groupBy({ it.value!! }, { it.index })
+            .mapValues { it.value.first() }
+        return rawTableOfContents(pkg).mapNotNull { raw ->
+            spineIndexByPath[raw.path]?.let { TocEntry(raw.title, it, raw.depth) }
         }
+    }
 
-        // EPUB 3: <item properties="nav"> → <nav epub:type="toc"> … <a href="chapter1.xhtml">Name</a>
-        items.firstOrNull { "nav" in it.attr("properties").split(' ') }?.let { navItem ->
-            val navPath = resolve(opfFolder, navItem.attr("href"))
-            val nav = readXml(navPath)
+    // ---- the package (OPF) file, read once per use ----
+
+    private class Package(
+        val opfFolder: String,
+        val opf: Document,
+        val items: List<Element>,
+        val spine: Element?,
+        /** File path of each spine item, in reading order (null if the spine names an unknown item). */
+        val spinePaths: List<String?>,
+    )
+
+    private fun readPackage(): Package {
+        val opfPath = findOpfPath()
+        val opf = readXml(opfPath) ?: throw EpubException.Invalid("Package file missing: $opfPath")
+        val opfFolder = opfPath.substringBeforeLast('/', missingDelimiterValue = "")
+        val items = opf.firstByName("manifest")?.childrenByName("item").orEmpty()
+        val itemsById = items.associateBy { it.id() }
+        val spine = opf.firstByName("spine")
+        val spinePaths = spine?.childrenByName("itemref").orEmpty().map { ref ->
+            itemsById[ref.attr("idref")]?.let { resolve(opfFolder, it.attr("href").substringBefore('#')) }
+        }
+        return Package(opfFolder, opf, items, spine, spinePaths)
+    }
+
+    private data class RawTocEntry(val title: String, val path: String, val depth: Int)
+
+    /**
+     * Every table-of-contents entry, in order: name, file path, nesting depth.
+     * EPUB 3 uses a "nav" page; EPUB 2 uses a toc.ncx file. Empty if the book has neither.
+     * Links to a place inside a file ("chapter1.xhtml#part2") count as the whole file.
+     */
+    private fun rawTableOfContents(pkg: Package): List<RawTocEntry> {
+        fun clean(label: String) = label.replace(Regex("\\s+"), " ").trim()
+
+        // EPUB 3: <item properties="nav"> → <nav epub:type="toc"> <ol><li><a href="chapter1.xhtml">Name</a> <ol>…</ol></li></ol>
+        pkg.items.firstOrNull { "nav" in it.attr("properties").split(' ') }?.let { navItem ->
+            val navPath = resolve(pkg.opfFolder, navItem.attr("href"))
             val navFolder = navPath.substringBeforeLast('/', "")
-            val tocNav = nav?.allByName("nav")?.let { navs ->
+            val tocNav = readXml(navPath)?.allByName("nav")?.let { navs ->
                 navs.firstOrNull { n -> n.attributes().any { it.key.substringAfter(':') == "type" && it.value == "toc" } }
                     ?: navs.firstOrNull()
             }
-            tocNav?.allByName("a")?.forEach { a ->
+            val entries = tocNav?.allByName("a").orEmpty().mapNotNull { a ->
                 val href = a.attr("href").substringBefore('#')
-                if (href.isNotEmpty()) add(resolve(navFolder, href), a.text())
+                val title = clean(a.text())
+                if (href.isEmpty() || title.isEmpty()) return@mapNotNull null
+                // Depth = how many lists this link sits inside, minus the outer one
+                val depth = (a.parents().takeWhile { it != tocNav }.count { it.localName == "ol" || it.localName == "ul" } - 1)
+                    .coerceAtLeast(0)
+                RawTocEntry(title, resolve(navFolder, href), depth)
             }
+            if (entries.isNotEmpty()) return entries
         }
-        if (titles.isNotEmpty()) return titles
 
-        // EPUB 2: <spine toc="ncx"> → toc.ncx → <navPoint><navLabel><text>Name</text></navLabel><content src="…"/>
-        val ncxItem = items.firstOrNull { it.id() == spine?.attr("toc") }
-            ?: items.firstOrNull { it.attr("media-type") == "application/x-dtbncx+xml" }
-        ncxItem?.let { item ->
-            val ncxPath = resolve(opfFolder, item.attr("href"))
-            val ncxFolder = ncxPath.substringBeforeLast('/', "")
-            readXml(ncxPath)?.allByName("navPoint")?.forEach { point ->
-                val label = point.childrenByName("navLabel").firstOrNull()?.allByName("text")?.firstOrNull()?.text()
-                val src = point.childrenByName("content").firstOrNull()?.attr("src")?.substringBefore('#')
-                if (!label.isNullOrBlank() && !src.isNullOrEmpty()) add(resolve(ncxFolder, src), label)
-            }
+        // EPUB 2: <spine toc="ncx"> → toc.ncx → <navPoint><navLabel><text>Name</text></navLabel><content src="…"/> (nested)
+        val ncxItem = pkg.items.firstOrNull { it.id() == pkg.spine?.attr("toc") }
+            ?: pkg.items.firstOrNull { it.attr("media-type") == "application/x-dtbncx+xml" }
+            ?: return emptyList()
+        val ncxPath = resolve(pkg.opfFolder, ncxItem.attr("href"))
+        val ncxFolder = ncxPath.substringBeforeLast('/', "")
+        return readXml(ncxPath)?.allByName("navPoint").orEmpty().mapNotNull { point ->
+            val title = clean(point.childrenByName("navLabel").firstOrNull()?.allByName("text")?.firstOrNull()?.text().orEmpty())
+            val src = point.childrenByName("content").firstOrNull()?.attr("src")?.substringBefore('#').orEmpty()
+            if (title.isEmpty() || src.isEmpty()) return@mapNotNull null
+            val depth = point.parents().count { it.localName == "navPoint" }
+            RawTocEntry(title, resolve(ncxFolder, src), depth)
         }
-        return titles
     }
 
     /**

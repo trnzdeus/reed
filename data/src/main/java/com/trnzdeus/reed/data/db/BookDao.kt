@@ -37,6 +37,20 @@ interface BookDao {
     )
     suspend fun findDuplicate(identifier: String?, sha256: String?): BookEntity?
 
+    /**
+     * Moves the book's shared bookmark to sentence [chapter]:[sentence].
+     * [progress] (0–1) is updated too, unless it's null (then the old progress is kept).
+     */
+    @Query(
+        """
+        UPDATE books
+        SET bookmark_chapter = :chapter, bookmark_sentence = :sentence, bookmark_updated_at = :updatedAt,
+            progress = COALESCE(:progress, progress)
+        WHERE id = :id
+        """,
+    )
+    suspend fun saveBookmark(id: String, chapter: Int, sentence: Int, progress: Float?, updatedAt: Long)
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)

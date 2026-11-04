@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.epub.SentenceId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,8 @@ class FakeLibraryRepository : LibraryRepository {
 
     /** Sample books have no EPUB file, so there's nothing to open. */
     override suspend fun bookForReading(bookId: String): ReadableBook? = null
+
+    override suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?) = Unit
 
     companion object {
         val sampleBooks: List<Book> = SampleBooks.books

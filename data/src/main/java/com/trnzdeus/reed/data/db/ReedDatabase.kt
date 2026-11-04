@@ -14,8 +14,9 @@ import androidx.room.TypeConverters
  * upgrades existing phones' data instead of losing it.
  *   1 = first version (with seeded sample books)
  *   2 = + epub_identifier, epub_sha256 (duplicate check); sample books removed
+ *   3 = + bookmark_chapter, bookmark_sentence, bookmark_updated_at (the shared reading position)
  */
-@Database(entities = [BookEntity::class], version = 2, exportSchema = true)
+@Database(entities = [BookEntity::class], version = 3, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 

@@ -32,7 +32,7 @@ import com.trnzdeus.reed.data.Book
 @Composable
 fun BookCard(book: Book, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val percent = (book.progress * 100).toInt() // rounds down, so 99.6% shows 99%, not "100%" before the end
-    val isNew = book.progress == 0f
+    val isNew = !book.started // never opened: "New". Opened at the very start: "0%"
     val isFinished = book.progress >= 1f
 
     val progressLabel = when {

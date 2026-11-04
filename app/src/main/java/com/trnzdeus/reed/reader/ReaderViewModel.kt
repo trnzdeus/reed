@@ -10,7 +10,10 @@ import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.EpubFile
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.TocEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,23 +25,40 @@ import kotlinx.coroutines.withContext
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
     data object CouldNotOpen : ReaderUiState
+
     /**
+     * @param bookId which book this is (positions are saved for it)
      * @param chapters the chapters read so far (more arrive while [loadingMore] is true)
+     * @param toc the book's own table of contents (empty if it has none)
+     * @param bookmark where to open: the saved position, or null to start at the beginning
      */
-    data class Ready(val title: String, val chapters: List<Chapter>, val loadingMore: Boolean) : ReaderUiState
+    data class Ready(
+        val bookId: String,
+        val title: String,
+        val chapters: List<Chapter>,
+        val loadingMore: Boolean,
+        val toc: List<TocEntry>,
+        val bookmark: SentenceId?,
+    ) : ReaderUiState
 }
 
 /**
- * Loads a book's text for the Reader. The first chapters appear as soon as they're read, and the rest follow.
- * One ViewModel is reused for whichever book is open, so only one book's text is kept in memory.
+ * Loads a book's text for the Reader (the first chapters appear as soon as they're read) and saves the
+ * reading position. One ViewModel is reused for whichever book is open, so only one book's text is in memory.
+ *
+ * @param appScope for saving: an app-wide scope, so a save started while leaving the Reader still finishes.
  */
-class ReaderViewModel(private val repository: LibraryRepository) : ViewModel() {
+class ReaderViewModel(
+    private val repository: LibraryRepository,
+    private val appScope: CoroutineScope,
+) : ViewModel() {
 
     private val _state = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
     private var openBookId: String? = null
     private var loadJob: Job? = null
+    private var lastSaved: Triple<String, SentenceId, Float?>? = null
 
     /** Opens [bookId], unless it's already open (e.g. after the phone was rotated). */
     fun open(bookId: String) {
@@ -56,6 +76,23 @@ class ReaderViewModel(private val repository: LibraryRepository) : ViewModel() {
         _state.value = ReaderUiState.Loading
     }
 
+    /**
+     * Saves the ONE shared bookmark for [bookId]. [progress] is null while the book is still loading (total unknown).
+     * Skipped if nothing changed since the last save.
+     */
+    fun savePosition(bookId: String, position: SentenceId, progress: Float?) {
+        val entry = Triple(bookId, position, progress)
+        if (entry == lastSaved) return
+        lastSaved = entry
+        appScope.launch {
+            try {
+                repository.saveReadingPosition(bookId, position, progress)
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't save the reading position", e)
+            }
+        }
+    }
+
     private suspend fun load(bookId: String) {
         val book = repository.bookForReading(bookId)
         if (book == null || !book.epubFile.exists()) {
@@ -65,17 +102,19 @@ class ReaderViewModel(private val repository: LibraryRepository) : ViewModel() {
         try {
             withContext(Dispatchers.IO) {
                 EpubFile.open(book.epubFile).use { epub ->
+                    val toc = epub.tableOfContents()
                     val chapters = mutableListOf<Chapter>()
                     var shownCount = 0
+                    fun show(loadingMore: Boolean) {
+                        _state.value = ReaderUiState.Ready(bookId, book.title, chapters.toList(), loadingMore, toc, book.bookmark)
+                        shownCount = chapters.size
+                    }
                     epub.chapters().forEach { chapter ->
                         chapters += chapter
                         // Show the first chapters right away; after that, update the screen every few chapters
-                        if (chapters.size <= 2 || chapters.size - shownCount >= 5) {
-                            _state.value = ReaderUiState.Ready(book.title, chapters.toList(), loadingMore = true)
-                            shownCount = chapters.size
-                        }
+                        if (chapters.size <= 2 || chapters.size - shownCount >= 5) show(loadingMore = true)
                     }
-                    _state.value = ReaderUiState.Ready(book.title, chapters.toList(), loadingMore = false)
+                    show(loadingMore = false)
                 }
             }
         } catch (e: CancellationException) {
@@ -92,7 +131,7 @@ class ReaderViewModel(private val repository: LibraryRepository) : ViewModel() {
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                ReaderViewModel(app.libraryRepository)
+                ReaderViewModel(app.libraryRepository, app.appScope)
             }
         }
     }

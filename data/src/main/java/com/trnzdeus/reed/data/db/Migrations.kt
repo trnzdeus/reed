@@ -17,4 +17,13 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+/** Version 3: the shared bookmark (a sentence ID) and when it was last saved. Existing books start "not started". */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN bookmark_chapter INTEGER")
+        db.execSQL("ALTER TABLE books ADD COLUMN bookmark_sentence INTEGER")
+        db.execSQL("ALTER TABLE books ADD COLUMN bookmark_updated_at INTEGER")
+    }
+}
+
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)

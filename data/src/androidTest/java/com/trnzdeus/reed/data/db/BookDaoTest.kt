@@ -69,6 +69,29 @@ class BookDaoTest {
         assertNull(dao.findDuplicate("", null))                         // nothing to compare: never a match
     }
 
+    @Test
+    fun savesAndMovesTheBookmark() = runTest {
+        val dao = openDatabase().bookDao()
+        dao.insert(sample("a", identifier = null, sha256 = null))
+
+        dao.saveBookmark("a", chapter = 11, sentence = 42, progress = 0.37f, updatedAt = 5_000L)
+        dao.getById("a")!!.let { b ->
+            assertEquals(11, b.bookmarkChapter)
+            assertEquals(42, b.bookmarkSentence)
+            assertEquals(0.37f, b.progress)
+            assertEquals(5_000L, b.bookmarkUpdatedAt)
+        }
+
+        // Progress unknown (book still loading): the bookmark moves, the old progress stays
+        dao.saveBookmark("a", chapter = 12, sentence = 0, progress = null, updatedAt = 6_000L)
+        dao.getById("a")!!.let { b ->
+            assertEquals(12, b.bookmarkChapter)
+            assertEquals(0, b.bookmarkSentence)
+            assertEquals(0.37f, b.progress)
+            assertEquals(6_000L, b.bookmarkUpdatedAt)
+        }
+    }
+
     private fun sample(id: String, identifier: String?, sha256: String?) = BookEntity(
         id = id, title = "T", author = "A", coverPath = null, epubPath = "books/$id/book.epub",
         audioPaths = listOf("books/$id/audio-001.mp3"), progress = 0f, addedAt = 1L,

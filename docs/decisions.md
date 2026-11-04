@@ -187,3 +187,27 @@ Only in debug (test) builds: colours each sentence and shows its ID, to check th
 ## 2026-11-03: Simple screen switching instead of a navigation library
 MainActivity remembers which book is open (survives rotation) and Back returns to the Library. Fine for two screens;
 switch to a navigation library when the player and settings screens arrive.
+
+## 2026-11-04: The shared bookmark = the first sentence that STARTS on screen
+Stored as a sentence ID (bookmark_chapter + bookmark_sentence) on the book's row. If the top line is the middle of a
+sentence that began above the screen, the next sentence counts. Restoring puts that sentence's first line at the top,
+so measuring again gives the same ID: reopening never drifts. (Checked: 11:15 → reopen → kill app → reopen → 11:15.)
+Why: you always restart at the beginning of a sentence, and the same ID will later convert to an audio position.
+
+## 2026-11-04: When the position is saved
+Measured continuously while scrolling (cheap); written to the database once scrolling has settled for 1 s, and
+immediately when the Reader closes or the app goes to the background. Those saves run in an app-wide scope
+(`ReedApplication.appScope`) so they finish even after the screen is gone.
+Lesson from a bug found while testing: the measuring code must always use the LATEST list of rows (chapters keep
+loading), otherwise it measures nothing and the bookmark stays at the title page.
+
+## 2026-11-04: Progress = share of the book's sentences before the bookmark
+"New" until the book is first opened, then "0%"…"99%"; "Finished" when the Reader is scrolled to the very end.
+While the book is still loading (total unknown) the bookmark is saved but the old progress is kept.
+
+## 2026-11-04: Database version 3: bookmark_chapter, bookmark_sentence, bookmark_updated_at
+updated_at is for later: reading and listening both move the one bookmark, and the newest one wins.
+
+## 2026-11-04: Chapter list = the book's table of contents (nested entries indented), else the spine
+Links to a place inside a chapter (#anchor) open the chapter's start for now. The current chapter is highlighted
+in the list and shown under the book title in the top bar.

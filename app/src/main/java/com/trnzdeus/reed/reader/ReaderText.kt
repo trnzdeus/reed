@@ -11,12 +11,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trnzdeus.reed.R
@@ -28,22 +30,23 @@ import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 /** Reed's reading style: a serif font, comfortably large, with generous line spacing. */
 private val ParagraphStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 28.sp)
 
+/**
+ * Where a paragraph's text ended up on screen: its layout (lines, positions) and where each of its sentences
+ * starts in the displayed text. The Reader uses this to work out, and restore, the reading position.
+ */
+class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray)
+
+/**
+ * One heading, paragraph or scene break. Space ABOVE it is added by the Reader (it needs to know it exactly);
+ * space below is part of the block.
+ */
 @Composable
-fun BlockText(block: Block, showSentences: Boolean, chapterStart: Boolean) {
-    // A chapter that starts with plain text (no heading) still gets some room above it
-    val top = if (chapterStart) 40.dp else 0.dp
+fun BlockText(block: Block, showSentences: Boolean, onDisplayed: (DisplayedText) -> Unit) {
     when (block) {
-        is Block.Heading -> HeadingText(block, showSentences, Modifier.padding(top = if (chapterStart) 48.dp else 24.dp))
-        is Block.Paragraph -> {
-            val colors = sentenceColors()
-            val text = remember(block, showSentences, colors) { styled(block.text, block.styles, block.sentences, showSentences, colors) }
-            Text(
-                text = text,
-                style = ParagraphStyle,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.fillMaxWidth().padding(top = top, bottom = 14.dp),
-            )
-        }
+        is Block.Heading -> SentenceText(block.text, block.styles, block.sentences, showSentences, headingStyle(block.level),
+            TextAlign.Center, bottom = 18.dp, onDisplayed)
+        is Block.Paragraph -> SentenceText(block.text, block.styles, block.sentences, showSentences, ParagraphStyle,
+            TextAlign.Start, bottom = 14.dp, onDisplayed)
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
             style = MaterialTheme.typography.titleLarge,
@@ -55,27 +58,37 @@ fun BlockText(block: Block, showSentences: Boolean, chapterStart: Boolean) {
 }
 
 @Composable
-private fun HeadingText(block: Block.Heading, showSentences: Boolean, modifier: Modifier) {
+private fun SentenceText(
+    text: String,
+    styles: List<StyleSpan>,
+    sentences: List<Sentence>,
+    showSentences: Boolean,
+    style: TextStyle,
+    align: TextAlign,
+    bottom: Dp,
+    onDisplayed: (DisplayedText) -> Unit,
+) {
     val colors = sentenceColors()
-    val text = remember(block, showSentences, colors) { styled(block.text, block.styles, block.sentences, showSentences, colors) }
+    val shown = remember(text, styles, sentences, showSentences, colors) { styled(text, styles, sentences, showSentences, colors) }
     Text(
-        text = text,
-        style = headingStyle(block.level),
+        text = shown.text,
+        style = style,
         color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth().padding(bottom = 18.dp),
+        textAlign = align,
+        onTextLayout = { onDisplayed(DisplayedText(it, shown.sentenceStarts)) },
+        modifier = Modifier.fillMaxWidth().padding(bottom = bottom),
     )
 }
 
 /** A chapter name from the table of contents (for chapters that have no heading of their own). */
 @Composable
-fun ChapterTitleText(title: String, topSpace: Boolean) {
+fun ChapterTitleText(title: String) {
     Text(
         text = title,
         style = headingStyle(1),
         color = MaterialTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = if (topSpace) 48.dp else 24.dp, bottom = 18.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
     )
 }
 
@@ -95,9 +108,11 @@ private fun sentenceColors() = SentenceColors(
     label = MaterialTheme.colorScheme.primary,
 )
 
+private class StyledText(val text: AnnotatedString, val sentenceStarts: IntArray)
+
 /**
  * Builds the paragraph's text with its italics/bold. With [showSentences], each sentence also gets an alternating
- * background and its ID in front, like "[3:17]".
+ * background and its ID in front, like "[3:17]". Also returns where each sentence starts in the shown text.
  */
 private fun styled(
     text: String,
@@ -105,11 +120,25 @@ private fun styled(
     sentences: List<Sentence>,
     showSentences: Boolean,
     colors: SentenceColors,
-): AnnotatedString = buildAnnotatedString {
+): StyledText {
+    val starts = IntArray(sentences.size)
+    val shown = buildAnnotatedString { appendStyled(text, styles, sentences, showSentences, colors, starts) }
+    return StyledText(shown, starts)
+}
+
+private fun AnnotatedString.Builder.appendStyled(
+    text: String,
+    styles: List<StyleSpan>,
+    sentences: List<Sentence>,
+    showSentences: Boolean,
+    colors: SentenceColors,
+    starts: IntArray,
+) {
     if (!showSentences) {
         append(text)
         styles.forEach { addStyle(it.toSpanStyle(), it.start, it.end) }
-        return@buildAnnotatedString
+        sentences.forEachIndexed { n, sentence -> starts[n] = sentence.start }
+        return
     }
     // A label like "[3:17] " goes in front of each sentence, so every original position moves right by the
     // total length of the labels in front of it. shift[i] = how far original position i moves.
@@ -125,6 +154,7 @@ private fun styled(
         append(label)
         added += label.length
         val sentenceStart = length
+        starts[n] = sentenceStart
         append(text.substring(sentence.start, sentence.end))
         addStyle(SpanStyle(background = if (n % 2 == 0) colors.first else colors.second), sentenceStart, length)
         previousEnd = sentence.end

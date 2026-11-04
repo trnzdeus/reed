@@ -1,10 +1,14 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.epub.SentenceId
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
-/** What the Reader needs to open a book: its title (for the top bar) and its EPUB file on the phone. */
-data class ReadableBook(val id: String, val title: String, val epubFile: File)
+/**
+ * What the Reader needs to open a book: its title (for the top bar), its EPUB file on the phone,
+ * and the shared bookmark (null = not started: open at the beginning).
+ */
+data class ReadableBook(val id: String, val title: String, val epubFile: File, val bookmark: SentenceId?)
 
 /**
  * The one "door" the app uses to ask for the user's books.
@@ -18,4 +22,10 @@ interface LibraryRepository {
 
     /** The book to open in the Reader, or null if it no longer exists. */
     suspend fun bookForReading(bookId: String): ReadableBook?
+
+    /**
+     * Moves the book's ONE shared bookmark to [position]. [progress] (0–1) is how far through the book that is;
+     * pass null if it isn't known yet (the old progress is kept).
+     */
+    suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?)
 }

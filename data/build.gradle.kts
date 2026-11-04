@@ -32,8 +32,8 @@ dependencies {
     // so modules using :data need to see the Flow type too.
     api(libs.kotlinx.coroutines.core)
 
-    // Our own EPUB reader (title, author, cover)
-    implementation(project(":epub"))
+    // Our own EPUB reader (title, author, cover). "api" because our public classes use its SentenceId.
+    api(project(":epub"))
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

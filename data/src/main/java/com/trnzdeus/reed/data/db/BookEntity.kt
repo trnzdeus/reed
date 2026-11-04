@@ -31,4 +31,12 @@ data class BookEntity(
     @ColumnInfo(name = "epub_identifier") val epubIdentifier: String? = null,
     /** A fingerprint (SHA-256) of the EPUB file, used to spot the exact same file imported twice. Added in version 2. */
     @ColumnInfo(name = "epub_sha256") val epubSha256: String? = null,
+    /**
+     * The ONE shared bookmark (CLAUDE.md): the sentence you're at, as chapter + sentence number.
+     * Both null = not started yet. Added in version 3.
+     */
+    @ColumnInfo(name = "bookmark_chapter") val bookmarkChapter: Int? = null,
+    @ColumnInfo(name = "bookmark_sentence") val bookmarkSentence: Int? = null,
+    /** When the bookmark last moved (ms since 1970). Later, reading and listening both move it: the newest wins. */
+    @ColumnInfo(name = "bookmark_updated_at") val bookmarkUpdatedAt: Long? = null,
 )
