@@ -165,6 +165,7 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
    with boundary snapping, MP3 index seeking, and frame-smooth highlighting.
    Part 1 ✅ 2026-11-04: the pause-rhythm aligner in :sync-engine + synthetic regression test.
+   Part 2 ✅ 2026-11-04: on-phone loudness measuring (streamed decoding) + temporary developer screen.
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.

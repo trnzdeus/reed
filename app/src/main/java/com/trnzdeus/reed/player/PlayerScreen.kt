@@ -1,6 +1,8 @@
 package com.trnzdeus.reed.player
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,12 +61,13 @@ import com.trnzdeus.reed.library.BookCover
 
 /** Connects the Player screen to the app's audio player. */
 @Composable
-fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit, onRead: () -> Unit) {
+fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit, onRead: () -> Unit, onDevLoudness: (() -> Unit)? = null) {
     val state by player.state.collectAsStateWithLifecycle()
     PlayerScreen(
         state = state,
         onClose = onClose,
         onRead = onRead,
+        onDevLoudness = onDevLoudness,
         onPlayPause = player::playPause,
         onSkip = player::skipBy,
         onSeek = player::seekToBookPosition,
@@ -77,7 +80,7 @@ fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit, onRead: () -> Unit
 }
 
 /** The full player: cover, title, a draggable position bar with times, and the big controls. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen(
     state: PlayerState,
@@ -85,6 +88,8 @@ fun PlayerScreen(
     /** Open the Reader at the chapter playing. */
     onRead: () -> Unit,
     onPlayPause: () -> Unit,
+    /** Test builds: long-press the chapter line for the (temporary) loudness developer screen. */
+    onDevLoudness: (() -> Unit)? = null,
     onSkip: (deltaMs: Long) -> Unit,
     onSeek: (positionMs: Long) -> Unit,
     onSpeed: (Float) -> Unit,
@@ -185,7 +190,9 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.clickable { sheet = "chapters" }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .combinedClickable(onClick = { sheet = "chapters" }, onLongClick = onDevLoudness)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
             Spacer(Modifier.height(if (current != null) 10.dp else 24.dp))

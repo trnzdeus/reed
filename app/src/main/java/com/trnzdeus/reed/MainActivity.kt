@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trnzdeus.reed.library.LibraryRoute
+import com.trnzdeus.reed.player.DevLoudnessScreen
 import com.trnzdeus.reed.player.MiniPlayer
 import com.trnzdeus.reed.player.PlayerRoute
 import com.trnzdeus.reed.audio.ChapterSync
@@ -123,7 +124,13 @@ class MainActivity : ComponentActivity() {
 
                 val top = stack.last()
                 when {
-                    top == PLAYER -> PlayerRoute(player, onClose = ::back, onRead = ::readPlaying)
+                    top == PLAYER -> PlayerRoute(
+                        player,
+                        onClose = ::back,
+                        onRead = ::readPlaying,
+                        onDevLoudness = if (BuildConfig.DEBUG) ({ open(DEV_LOUDNESS) }) else null,
+                    )
+                    top == DEV_LOUDNESS -> DevLoudnessScreen(playerState, onBack = ::back)
                     top.startsWith(READER) -> {
                         val reader = ReaderEntry.decode(top)!!
                         ReaderRoute(
@@ -161,6 +168,7 @@ class MainActivity : ComponentActivity() {
         private const val LIBRARY = "library"
         private const val READER = "reader:"
         private const val PLAYER = "player"
+        private const val DEV_LOUDNESS = "dev:loudness"
     }
 }
 

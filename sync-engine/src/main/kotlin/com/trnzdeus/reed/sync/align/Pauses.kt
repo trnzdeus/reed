@@ -62,7 +62,8 @@ object Pauses {
         return PauseMap(pauses, candidates, firstSpeech, lastSpeechEnd)
     }
 
-    internal fun threshold(loudnessDb: FloatArray): Float {
+    /** The level below which a frame counts as quiet (dB), for this chapter. */
+    fun threshold(loudnessDb: FloatArray): Float {
         val sorted = loudnessDb.copyOf().also { it.sort() }
         val p10 = sorted[(sorted.size * 0.10).toInt().coerceAtMost(sorted.lastIndex)]
         val p90 = sorted[(sorted.size * 0.90).toInt().coerceAtMost(sorted.lastIndex)]

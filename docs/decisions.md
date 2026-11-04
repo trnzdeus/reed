@@ -361,3 +361,24 @@ The test fails if any chapter's accuracy drops below its measured floor (minus 1
 Known limit: a text-less intro of short spoken phrases right at the start of the audio has the same rhythm as text; the
 first minute or two of such a chapter can be off. Usually the chapter finder separates "Opening Credits"; landmarks
 (Step 4) are the safety net.
+
+## 2026-11-04: Measuring loudness on the phone (Milestone 6, part 2)
+`LoudnessMeter` (app) decodes a chapter with MediaExtractor + MediaCodec and feeds each decoded piece to `LoudnessFrames`
+(:sync-engine, pure, tested): stereo mixed to mono, one dB value per 10 ms frame, the sound itself dropped at once.
+- Same time base as the player: each piece is placed by its presentation time from the file's own sample tables (which
+  ExoPlayer plays by too), not by counting. MP3: no seeking (VBR seeks are estimates); read from the file's start instead.
+- Android's AAC decoder (c2.android.aac.decoder) runs in another process and gets one 23 ms piece at a time; that hand-over
+  was ~98% of the time (my measuring: 0.24 s of 17.4 s). So a chapter is cut into up to 4 parts (≥ 1 min each), decoded at
+  once; each part starts 0.2 s early so the decoder has settled, and the extra is dropped. Same 220 pauses either way.
+- Emulator (Apple M3 host), Dawnshard: Prologue 9:52 in 7.3 s (81× real time), 59,297 frames, 220 pauses;
+  Chapter 9 43:37 in 31.6 s (83×), 261,745 frames, 1,304 pauses. Memory for measuring: +9 MB Java, +25 MB native
+  (4 decoders); the result is 1 MB; Reed's total 158 → 175 MB. The decoded sound would have been ~460 MB.
+- Possible small offset to check in boundary snapping: decoders and ExoPlayer may trim AAC "priming" samples differently
+  (at most ~50 ms).
+- Temporary developer screen (debug builds): long-press the Player's chapter line.
+
+## 2026-11-04: On-phone tests must never uninstall Reed
+Running `:app:connectedDebugAndroidTest` uninstalled Reed afterwards (the build tools' default for app test runs), which
+deleted the emulator's imported book and positions; I re-imported Dawnshard from Downloads and restored the places by hand.
+`gradle.properties` now has `android.injected.androidTest.leaveApksInstalledAfterRun=true`; checked with a marker file that
+app data survives a test run.
