@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.player
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.audio.BookChapters
 import com.trnzdeus.reed.audio.PlayerState
 import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.audio.SleepTimer
@@ -68,6 +70,7 @@ fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit) {
         onSpeed = player::setSpeed,
         onSleepFor = player::setSleepTimerMs,
         onSleepEndOfTrack = player::setSleepAtEndOfTrack,
+        onSleepEndOfChapter = player::setSleepAtEndOfChapter,
         onSleepCancel = player::cancelSleepTimer,
     )
 }
@@ -84,13 +87,16 @@ fun PlayerScreen(
     onSpeed: (Float) -> Unit,
     onSleepFor: (durationMs: Long) -> Unit,
     onSleepEndOfTrack: () -> Unit,
+    onSleepEndOfChapter: () -> Unit,
     onSleepCancel: () -> Unit,
 ) {
-    var sheet by remember { mutableStateOf<String?>(null) } // "speed", "sleep" or null
+    var sheet by remember { mutableStateOf<String?>(null) } // "speed", "sleep", "chapters" or null
+    val hasChapters = state.chapters.isNotEmpty()
     when (sheet) {
         "speed" -> SpeedSheet(state.speed, onPick = onSpeed, onDismiss = { sheet = null })
-        "sleep" -> SleepSheet(state.sleep, onMinutes = onSleepFor, onEndOfTrack = onSleepEndOfTrack,
-            onTurnOff = onSleepCancel, onDismiss = { sheet = null })
+        "sleep" -> SleepSheet(state.sleep, canEndOfChapter = state.currentChapterIndex != null, onMinutes = onSleepFor,
+            onEndOfChapter = onSleepEndOfChapter, onEndOfTrack = onSleepEndOfTrack, onTurnOff = onSleepCancel, onDismiss = { sheet = null })
+        "chapters" -> ChapterSheet(state.chapters, state.currentChapterIndex, onPick = onSeek, onDismiss = { sheet = null })
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -106,6 +112,14 @@ fun PlayerScreen(
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(painterResource(R.drawable.ic_expand_more), contentDescription = stringResource(R.string.player_close))
+                    }
+                },
+                actions = {
+                    // The chapter list, once the chapters are known
+                    if (hasChapters) {
+                        IconButton(onClick = { sheet = "chapters" }) {
+                            Icon(painterResource(R.drawable.ic_toc), contentDescription = stringResource(R.string.chapters))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -151,7 +165,21 @@ fun PlayerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            // The chapter playing now and the time left in it (at this speed); tap for the chapter list
+            val current = state.currentChapterIndex
+            if (current != null) {
+                val name = BookChapters.name(state.chapters[current], current, rememberChapterNumbering())
+                val left = BookChapters.timeLeftMs(state.chapters, state.positionMs, state.speed) ?: 0L
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    stringResource(R.string.chapter_left, name, formatTime(left)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable { sheet = "chapters" }.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(if (current != null) 10.dp else 24.dp))
             PositionBar(state, onSeek)
             Spacer(Modifier.height(20.dp))
             Controls(state, onPlayPause, onSkip)
@@ -166,6 +194,7 @@ fun PlayerScreen(
                 val remaining = state.sleepRemainingMs
                 val sleepText = when {
                     state.sleep is SleepTimer.EndOfTrack -> stringResource(R.string.sleep_end_of_track)
+                    state.sleep is SleepTimer.AtPosition && remaining == null -> stringResource(R.string.sleep_end_of_chapter)
                     state.sleep != null && remaining != null -> formatTime(remaining)
                     else -> stringResource(R.string.sleep_off)
                 }

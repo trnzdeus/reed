@@ -296,3 +296,27 @@ audio time. The sync map is in audio time too, so speed never affects sync.
 chapter finder). The volume fades out over the last 5 s, then playback pauses and the volume goes back to normal; pressing
 play or pause during the fade cancels it. Reed's screens set and cancel it with custom session commands that only Reed's
 own package may send, and read its state from the session extras. Test builds also offer "1 minute (test)".
+
+## 2026-11-04: One shared chapter list; adapters per format
+Every chapter-finding method ("adapter") outputs the same thing: `AudioChapter(title, startMs, endMs)` in whole-book audio
+time, in `:sync-engine` (pure Kotlin). Adapters so far: embedded M4B/M4A markers, and one file per chapter (a file with its
+own markers contributes those, shifted). One single file without markers returns null: that's the estimate adapter (next).
+
+## 2026-11-04: Reed reads MP4 chapter markers itself
+Android's MediaMetadataRetriever and Media3 don't expose chapters. `Mp4Chapters` hops over the box structure (seeking past the
+audio, never reading it), parses `moov` and supports both QuickTime chapter tracks (`tref/chap` → text track; Dawnshard uses
+this) and Nero `chpl`. Damaged or non-MP4 files → no markers, never a crash.
+
+## 2026-11-04: Matching audio chapters to the EPUB by dynamic programming
+Both lists are in order; the matcher picks match / skip audio / skip text along the cheapest path. Costs: titles compared by
+meaning ("1" = "Chapter One" = "I"), audio length vs word count at the book's own pace, cheap skips for typical extras
+(credits; cover, copyright, contents, "Also by"). An obvious extra only matches an agreeing title. Dawnshard: 23 of 26 matched;
+Opening/End Credits and Dedication (not in the book's contents list) are audio only; Title Page, Copyright, "Also by" not narrated.
+
+## 2026-11-04: Chapters saved in the database (version 8)
+`audio_chapters` table (+ `books.chapters_version`): found once on first listen, then loaded instantly. Raising
+`ChapterLoader.FINDER_VERSION` makes every book be looked at again with an improved finder.
+
+## 2026-11-04: Sleep timer "End of chapter"
+The app sends the chapter's end as a file position; the service fades and pauses there (stays in that file if the chapter ends
+with it). Jumping clearly past that chapter switches the timer off.

@@ -19,14 +19,17 @@ import androidx.room.TypeConverters
  *   5 = + audio_file_index, audio_position_ms, audio_updated_at (where listening stopped)
  *   6 = + reader_settings.asked_notifications
  *   7 = + books.playback_speed
+ *   8 = + audio_chapters table, books.chapters_version
  */
-@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 7, exportSchema = true)
+@Database(entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class], version = 8, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 
     abstract fun bookDao(): BookDao
 
     abstract fun readerSettingsDao(): ReaderSettingsDao
+
+    abstract fun audioChapterDao(): AudioChapterDao
 
     companion object {
         const val FILE_NAME = "reed.db"

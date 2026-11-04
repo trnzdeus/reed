@@ -2,7 +2,6 @@ package com.trnzdeus.reed.audio
 
 import android.content.ComponentName
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import androidx.media3.session.SessionCommand
 import android.os.SystemClock
 import android.os.Bundle
@@ -13,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.trnzdeus.reed.data.AudioPosition
+import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +47,12 @@ data class PlayerState(
     val sleep: SleepTimer? = null,
     /** Real-time ms until the sleep timer stops playback (null: no timer, or not known yet). */
     val sleepRemainingMs: Long? = null,
+    /** The audio's chapters (empty until found, or if none could be found). */
+    val chapters: List<BookChapter> = emptyList(),
 ) {
+    /** The chapter playing now, as a position in [chapters]. */
+    val currentChapterIndex: Int? get() = BookChapters.indexAt(chapters, positionMs)
+
     val isLoaded: Boolean get() = bookId != null
 
     /** Time left in the book at the current speed (real time), or null while the length isn't known. */
@@ -67,6 +72,7 @@ data class PlayerState(
 class ReedAudioPlayer(
     private val context: Context,
     private val repository: LibraryRepository,
+    private val chapterLoader: ChapterLoader,
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
@@ -75,6 +81,7 @@ class ReedAudioPlayer(
     private val controller = CompletableDeferred<MediaController>()
     private var bookTime = BookTime(emptyList())
     private var timedBookId: String? = null
+    private var chapters: List<BookChapter> = emptyList()
     private var ticker: Job? = null
 
     init {
@@ -134,6 +141,21 @@ class ReedAudioPlayer(
         Bundle().apply { putBoolean(PlaybackService.ARG_END_OF_TRACK, true) },
     )
 
+    /** Starts the sleep timer: stops at the end of the chapter playing now. */
+    fun setSleepAtEndOfChapter() {
+        val state = _state.value
+        val chapter = state.currentChapterIndex?.let(state.chapters::get) ?: return
+        // The chapter's last moment as a file position (so a chapter ending with its file stays in that file)
+        val end = bookTime.filePosition(chapter.endMs - 1).let { it.copy(positionMs = it.positionMs + 1) }
+        sendSleepCommand(
+            PlaybackService.COMMAND_SLEEP_SET,
+            Bundle().apply {
+                putInt(PlaybackService.ARG_AT_FILE_INDEX, end.fileIndex)
+                putLong(PlaybackService.ARG_AT_POSITION_MS, end.positionMs)
+            },
+        )
+    }
+
     fun cancelSleepTimer() = sendSleepCommand(PlaybackService.COMMAND_SLEEP_CANCEL, Bundle.EMPTY)
 
     // ---- inside ----
@@ -147,6 +169,10 @@ class ReedAudioPlayer(
         val extras = c.sessionExtras
         return when {
             extras.getBoolean(PlaybackService.EXTRA_SLEEP_END_OF_TRACK) -> SleepTimer.EndOfTrack
+            extras.containsKey(PlaybackService.EXTRA_SLEEP_AT_POSITION_MS) -> SleepTimer.AtPosition(
+                extras.getInt(PlaybackService.EXTRA_SLEEP_AT_FILE_INDEX),
+                extras.getLong(PlaybackService.EXTRA_SLEEP_AT_POSITION_MS),
+            )
             extras.containsKey(PlaybackService.EXTRA_SLEEP_ENDS_AT) -> SleepTimer.Minutes(extras.getLong(PlaybackService.EXTRA_SLEEP_ENDS_AT))
             else -> null
         }
@@ -155,7 +181,7 @@ class ReedAudioPlayer(
     private fun sleepRemaining(player: Player, timer: SleepTimer?): Long? = timer?.let {
         SleepMath.remainingMs(
             it, SystemClock.elapsedRealtime(), player.duration.takeIf { d -> d != C.TIME_UNSET },
-            player.currentPosition, player.playbackParameters.speed,
+            player.currentPosition, player.playbackParameters.speed, player.currentMediaItemIndex,
         )
     }
 
@@ -192,6 +218,7 @@ class ReedAudioPlayer(
             speed = player.playbackParameters.speed,
             sleep = sleep,
             sleepRemainingMs = sleepRemaining(player, sleep),
+            chapters = if (bookId != null) chapters else emptyList(),
         )
         // Tick while playing, or while a timer counts down (so its countdown moves)
         if (player.isPlaying || sleep != null) startTicker(player) else ticker?.cancel()
@@ -201,10 +228,18 @@ class ReedAudioPlayer(
     private fun measureBook(bookId: String?) {
         timedBookId = bookId
         bookTime = BookTime(emptyList())
+        chapters = emptyList()
         if (bookId == null) return
+        // The chapters: from the database, or found the first time (reads the EPUB, so it takes a moment)
+        mainScope.launch {
+            val found = chapterLoader.chapters(bookId)
+            if (timedBookId != bookId) return@launch
+            chapters = found
+            controller.await().let(::sync)
+        }
         mainScope.launch {
             val files = repository.bookForListening(bookId)?.audioFiles?.filter(File::exists) ?: return@launch
-            val durations = withContext(Dispatchers.IO) { files.map(::durationOf) }
+            val durations = withContext(Dispatchers.IO) { files.map(AudioFiles::durationOf) }
             if (timedBookId != bookId) return@launch // another book was loaded meanwhile
             bookTime = BookTime(durations)
             controller.await().let(::sync)
@@ -220,16 +255,6 @@ class ReedAudioPlayer(
                 _state.update { it.copy(positionMs = bookPosition(player), sleepRemainingMs = sleepRemaining(player, it.sleep)) }
             }
         }
-    }
-
-    private fun durationOf(file: File): Long? = try {
-        MediaMetadataRetriever().use { retriever ->
-            retriever.setDataSource(file.path)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        }
-    } catch (e: Exception) {
-        Log.w(TAG, "Couldn't read the length of ${file.name}", e)
-        null
     }
 
     private companion object {

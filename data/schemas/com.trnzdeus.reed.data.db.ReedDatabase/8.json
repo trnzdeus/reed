@@ -1,0 +1,227 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 8,
+    "identityHash": "8b09148e93ed8074afaeb82d81c17e80",
+    "entities": [
+      {
+        "tableName": "books",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT NOT NULL, `cover_path` TEXT, `epub_path` TEXT NOT NULL, `audio_paths` TEXT NOT NULL, `progress` REAL NOT NULL, `added_at` INTEGER NOT NULL, `epub_identifier` TEXT, `epub_sha256` TEXT, `bookmark_chapter` INTEGER, `bookmark_sentence` INTEGER, `bookmark_updated_at` INTEGER, `audio_file_index` INTEGER, `audio_position_ms` INTEGER, `audio_updated_at` INTEGER, `playback_speed` REAL NOT NULL DEFAULT 1.0, `chapters_version` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "author",
+            "columnName": "author",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coverPath",
+            "columnName": "cover_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "epubPath",
+            "columnName": "epub_path",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioPaths",
+            "columnName": "audio_paths",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "progress",
+            "columnName": "progress",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "addedAt",
+            "columnName": "added_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epubIdentifier",
+            "columnName": "epub_identifier",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "epubSha256",
+            "columnName": "epub_sha256",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bookmarkChapter",
+            "columnName": "bookmark_chapter",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bookmarkSentence",
+            "columnName": "bookmark_sentence",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bookmarkUpdatedAt",
+            "columnName": "bookmark_updated_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioFileIndex",
+            "columnName": "audio_file_index",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioPositionMs",
+            "columnName": "audio_position_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioUpdatedAt",
+            "columnName": "audio_updated_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "playbackSpeed",
+            "columnName": "playback_speed",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "1.0"
+          },
+          {
+            "fieldPath": "chaptersVersion",
+            "columnName": "chapters_version",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "reader_settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `text_size_sp` INTEGER NOT NULL, `theme` TEXT, `asked_notifications` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "textSizeSp",
+            "columnName": "text_size_sp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "theme",
+            "columnName": "theme",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "askedNotifications",
+            "columnName": "asked_notifications",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "audio_chapters",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `title` TEXT, `start_ms` INTEGER NOT NULL, `end_ms` INTEGER NOT NULL, `epub_chapter` INTEGER, `epub_title` TEXT, PRIMARY KEY(`book_id`, `position`), FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "bookId",
+            "columnName": "book_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startMs",
+            "columnName": "start_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endMs",
+            "columnName": "end_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epubChapter",
+            "columnName": "epub_chapter",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "epubTitle",
+            "columnName": "epub_title",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "book_id",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "books",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "book_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8b09148e93ed8074afaeb82d81c17e80')"
+    ]
+  }
+}

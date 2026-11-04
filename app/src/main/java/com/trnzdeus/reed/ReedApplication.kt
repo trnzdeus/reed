@@ -1,6 +1,7 @@
 package com.trnzdeus.reed
 
 import android.app.Application
+import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
@@ -32,5 +33,7 @@ class ReedApplication : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The screens' remote control for the background playback service. Created the first time it's needed. */
-    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository) }
+    val audioPlayer: ReedAudioPlayer by lazy {
+        ReedAudioPlayer(this, libraryRepository, ChapterLoader(libraryRepository, data.chapterStore))
+    }
 }

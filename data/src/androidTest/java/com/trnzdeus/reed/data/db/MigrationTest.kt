@@ -148,4 +148,26 @@ class MigrationTest {
             assertEquals(600000L, c.getLong(1)) // the listening position survives
         }
     }
+
+    @Test
+    fun version7To8AddsAnEmptyChapterTableAndKeepsBooks() {
+        val name = "migration-test-8.db"
+        helper.createDatabase(name, 7).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, playback_speed)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 1.5)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 8, true, MIGRATION_7_8)
+        db.query("SELECT chapters_version, playback_speed FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(0, c.getInt(0)) // chapters not looked for yet
+            assertEquals(1.5f, c.getFloat(1))
+        }
+        db.query("SELECT COUNT(*) FROM audio_chapters").use { c ->
+            c.moveToFirst()
+            assertEquals(0, c.getInt(0))
+        }
+    }
 }

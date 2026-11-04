@@ -48,4 +48,9 @@ data class BookEntity(
     @ColumnInfo(name = "audio_updated_at") val audioUpdatedAt: Long? = null,
     /** Listening speed for this book (1.0 = normal). Remembered per book. Added in version 7. */
     @ColumnInfo(name = "playback_speed", defaultValue = "1.0") val playbackSpeed: Float = 1f,
+    /**
+     * Which version of the chapter finder produced this book's rows in audio_chapters (0 = not looked for yet).
+     * A newer finder looks again. Added in version 8.
+     */
+    @ColumnInfo(name = "chapters_version", defaultValue = "0") val chaptersVersion: Int = 0,
 )

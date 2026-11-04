@@ -1,0 +1,200 @@
+package com.trnzdeus.reed.sync.chapters
+
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.min
+
+/**
+ * One entry of the book's table of contents, as the matcher sees it.
+ * @param words how many words of text it covers (until the next entry)
+ */
+data class TextSection(val title: String, val words: Int)
+
+/**
+ * The matcher's answer for one audio chapter: the text section it reads ([textIndex]), or null if it's
+ * audio only (credits, a narrator's intro, music).
+ */
+data class ChapterMatch(val audioIndex: Int, val textIndex: Int?)
+
+/**
+ * Lines up the audio chapters with the EPUB's table of contents. Both are in reading order, so it walks along both
+ * lists at once, and at each point picks one of three moves:
+ * - **match**: this audio chapter reads this text section;
+ * - **skip audio**: this audio has no text (opening/end credits, "This is Audible", music);
+ * - **skip text**: this text is never read aloud (cover, copyright, contents, "Also by", index).
+ *
+ * Every move has a cost; the best path (lowest total) is found with dynamic programming: work out the cheapest way to
+ * reach every (audio, text) point once, from the points before it. Matching is cheap when the titles agree ("1" vs
+ * "Chapter One") and when the audio's length fits the number of words; skipping is cheap for typical extras.
+ */
+object ChapterMatcher {
+
+    fun match(audio: List<AudioChapter>, text: List<TextSection>): List<ChapterMatch> {
+        val n = audio.size
+        val m = text.size
+        if (n == 0) return emptyList()
+        if (m == 0) return audio.indices.map { ChapterMatch(it, null) }
+
+        // The narrator's pace for this book (ms per word), from the chapters that look like real reading
+        val msPerWord = pace(audio, text)
+
+        val cost = Array(n + 1) { DoubleArray(m + 1) { Double.POSITIVE_INFINITY } }
+        val move = Array(n + 1) { IntArray(m + 1) } // 1 = match, 2 = skip audio, 3 = skip text
+        cost[0][0] = 0.0
+        val audioSkip = DoubleArray(n) { skipAudioCost(audio[it]) }
+        val textSkip = DoubleArray(m) { skipTextCost(text[it]) }
+        for (i in 0..n) for (j in 0..m) {
+            val here = cost[i][j]
+            if (here == Double.POSITIVE_INFINITY) continue
+            if (i < n && j < m) {
+                val c = here + matchCost(audio[i], text[j], msPerWord)
+                if (c < cost[i + 1][j + 1]) { cost[i + 1][j + 1] = c; move[i + 1][j + 1] = 1 }
+            }
+            if (i < n) {
+                val c = here + audioSkip[i]
+                if (c < cost[i + 1][j]) { cost[i + 1][j] = c; move[i + 1][j] = 2 }
+            }
+            if (j < m) {
+                val c = here + textSkip[j]
+                if (c < cost[i][j + 1]) { cost[i][j + 1] = c; move[i][j + 1] = 3 }
+            }
+        }
+
+        // Walk back from the end along the cheapest path
+        val result = arrayOfNulls<ChapterMatch>(n)
+        var i = n
+        var j = m
+        while (i > 0 || j > 0) {
+            when (move[i][j]) {
+                1 -> { result[i - 1] = ChapterMatch(i - 1, j - 1); i--; j-- }
+                2 -> { result[i - 1] = ChapterMatch(i - 1, null); i-- }
+                else -> j--
+            }
+        }
+        return result.map { it!! }
+    }
+
+    // ---- costs ----
+
+    private fun matchCost(audio: AudioChapter, text: TextSection, msPerWord: Double): Double {
+        val titles = titleCost(audio.title, text.title)
+        val length = if (text.words <= 0) 4.0 else {
+            val ratio = audio.durationMs.coerceAtLeast(1L) / (text.words * msPerWord)
+            min(6.0, 1.5 * abs(ln(ratio)))
+        }
+        // An obvious extra (credits, contents, copyright…) only matches something with an agreeing title,
+        // even if the lengths happen to fit
+        val extra = looksLike(audio.title, AUDIO_ONLY) || looksLike(text.title, NOT_NARRATED)
+        return titles + length + if (extra && titles >= 0) 4.0 else 0.0
+    }
+
+    private fun skipAudioCost(audio: AudioChapter): Double = when {
+        looksLike(audio.title, AUDIO_ONLY) -> 0.5
+        audio.durationMs < 60_000 -> 2.0
+        else -> 6.0
+    }
+
+    private fun skipTextCost(text: TextSection): Double = when {
+        looksLike(text.title, NOT_NARRATED) -> 0.5
+        text.words < 50 -> 1.0
+        text.words < 300 -> 3.0
+        else -> 6.0
+    }
+
+    /** Negative = the titles agree (a bonus), positive = they clearly disagree, 0 = can't tell. */
+    internal fun titleCost(a: String?, b: String?): Double {
+        val ka = TitleKey.of(a)
+        val kb = TitleKey.of(b)
+        if (ka.number != null && kb.number != null) return if (ka.number == kb.number && ka.wordsAgree(kb)) -4.0 else 4.0
+        if (ka.words.isEmpty() || kb.words.isEmpty()) return if (ka.number != null || kb.number != null) 1.0 else 0.0
+        if (ka.words == kb.words) return -4.0
+        if (ka.words.containsAll(kb.words) || kb.words.containsAll(ka.words)) return -2.0
+        return 0.5
+    }
+
+    /** ms per word: total length / total words, using only chapters and sections that aren't obvious extras. */
+    private fun pace(audio: List<AudioChapter>, text: List<TextSection>): Double {
+        val audioMs = audio.filterNot { looksLike(it.title, AUDIO_ONLY) }.sumOf { it.durationMs }.toDouble()
+        val words = text.filterNot { looksLike(it.title, NOT_NARRATED) }.sumOf { it.words }.toDouble()
+        val measured = if (audioMs > 0 && words > 0) audioMs / words else DEFAULT_MS_PER_WORD
+        return measured.coerceIn(DEFAULT_MS_PER_WORD / 3, DEFAULT_MS_PER_WORD * 3)
+    }
+
+    /** About 155 words a minute, a usual audiobook pace. */
+    private const val DEFAULT_MS_PER_WORD = 60_000.0 / 155
+
+    private fun looksLike(title: String?, phrases: List<String>): Boolean {
+        val t = title?.lowercase()?.replace(Regex("[^a-z ]"), " ")?.replace(Regex("\\s+"), " ")?.trim() ?: return false
+        return phrases.any { phrase -> t == phrase || t.startsWith("$phrase ") || t.endsWith(" $phrase") || t.contains(" $phrase ") }
+    }
+
+    private val AUDIO_ONLY = listOf(
+        "opening credits", "end credits", "closing credits", "credits", "intro", "introduction by the narrator",
+        "this is audible", "audible", "outro", "preview", "music", "sample",
+    )
+    private val NOT_NARRATED = listOf(
+        "cover", "title page", "title", "half title", "copyright", "copyright page", "contents", "table of contents", "toc",
+        "also by", "books by", "other books by", "by the same author", "praise", "praise for", "index", "maps", "map",
+        "newsletter", "sign up", "about the publisher", "front matter", "back matter", "insert", "landmarks",
+    )
+}
+
+/** A title boiled down for comparing: its chapter number (if any) and the other words. */
+internal data class TitleKey(val number: Int?, val words: Set<String>) {
+
+    fun wordsAgree(other: TitleKey): Boolean =
+        words.isEmpty() || other.words.isEmpty() || words.containsAll(other.words) || other.words.containsAll(words)
+
+    companion object {
+        fun of(title: String?): TitleKey {
+            val tokens = title.orEmpty().lowercase()
+                .replace(COMPOUND, "$1$2") // "twenty-one" → "twentyone"
+                .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                .split(Regex("\\s+")).filter { it.isNotEmpty() }
+            var number: Int? = null
+            val words = mutableSetOf<String>()
+            for ((i, token) in tokens.withIndex()) {
+                val value = token.toIntOrNull() ?: NUMBER_WORDS[token] ?: tensAndUnits(token)
+                    ?: roman(token)?.takeIf { tokens.size <= 3 && (i == 0 || tokens[i - 1] in LABELS) }
+                if (value != null) {
+                    if (number == null) number = value // only the first number counts ("Chapter 3 of 40" → 3)
+                } else if (token !in LABELS && token !in FILLER) words += token
+            }
+            return TitleKey(number, words)
+        }
+
+        private val COMPOUND =
+            Regex("\\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\\b")
+
+        private val LABELS = setOf("chapter", "chap", "ch", "track", "part")
+        private val FILLER = setOf("the", "a", "an", "of")
+
+        private val NUMBER_WORDS = listOf(
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+            "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+        ).withIndex().associate { (i, w) -> w to i } +
+            mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90)
+
+        /** "twentyone" (from "twenty-one" after removing the dash) → 21. */
+        private fun tensAndUnits(token: String): Int? {
+            for ((tens, value) in NUMBER_WORDS) {
+                if (value < 20 || !token.startsWith(tens) || token.length == tens.length) continue
+                val unit = NUMBER_WORDS[token.removePrefix(tens)] ?: continue
+                if (unit in 1..9) return value + unit
+            }
+            return null
+        }
+
+        private fun roman(token: String): Int? {
+            if (token.isEmpty() || !token.all { it in "ivxlc" }) return null
+            val values = mapOf('i' to 1, 'v' to 5, 'x' to 10, 'l' to 50, 'c' to 100)
+            var total = 0
+            for (k in token.indices) {
+                val v = values.getValue(token[k])
+                val next = token.getOrNull(k + 1)?.let(values::getValue) ?: 0
+                total += if (v < next) -v else v
+            }
+            return total.takeIf { it > 0 }
+        }
+    }
+}

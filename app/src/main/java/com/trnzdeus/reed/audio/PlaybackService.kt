@@ -152,8 +152,12 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 COMMAND_SLEEP_SET -> startSleepTimer(
-                    if (args.getBoolean(ARG_END_OF_TRACK)) SleepTimer.EndOfTrack
-                    else SleepTimer.Minutes(SystemClock.elapsedRealtime() + args.getLong(ARG_DURATION_MS)),
+                    when {
+                        args.getBoolean(ARG_END_OF_TRACK) -> SleepTimer.EndOfTrack
+                        args.containsKey(ARG_AT_POSITION_MS) ->
+                            SleepTimer.AtPosition(args.getInt(ARG_AT_FILE_INDEX), args.getLong(ARG_AT_POSITION_MS))
+                        else -> SleepTimer.Minutes(SystemClock.elapsedRealtime() + args.getLong(ARG_DURATION_MS))
+                    },
                 )
                 COMMAND_SLEEP_CANCEL -> stopSleepTimer()
             }
@@ -243,17 +247,23 @@ class PlaybackService : MediaSessionService() {
         val player = s.player
         stopSleepTimer()
         sleep = timer
-        if (timer is SleepTimer.EndOfTrack) (player as? ExoPlayer)?.pauseAtEndOfMediaItems = true
+        // Stop at the end of this file instead of rolling into the next (also for a chapter that ends where its file ends)
+        if (timer !is SleepTimer.Minutes) (player as? ExoPlayer)?.pauseAtEndOfMediaItems = true
         publishSleepTimer(timer)
         sleepJob = scope.launch {
             while (isActive) {
                 val fileDuration = player.duration.takeIf { it != C.TIME_UNSET }
                 val remaining = SleepMath.remainingMs(
                     timer, SystemClock.elapsedRealtime(), fileDuration, player.currentPosition, player.playbackParameters.speed,
+                    player.currentMediaItemIndex,
                 )
+                if (remaining == null && timer is SleepTimer.AtPosition) {
+                    stopSleepTimer() // you jumped to another chapter: this timer isn't for where you are now
+                    return@launch
+                }
                 if (remaining != null) {
                     player.volume = SleepMath.fadeVolume(remaining) // full until the last 5 s, then fading
-                    val reachedEnd = remaining <= 0 || (timer is SleepTimer.EndOfTrack && !player.playWhenReady && remaining < 1_000)
+                    val reachedEnd = remaining <= 0 || (timer !is SleepTimer.Minutes && !player.playWhenReady && remaining < 1_000)
                     if (reachedEnd) {
                         player.pause()
                         stopSleepTimer()
@@ -283,6 +293,10 @@ class PlaybackService : MediaSessionService() {
                 when (timer) {
                     is SleepTimer.Minutes -> putLong(EXTRA_SLEEP_ENDS_AT, timer.endsAtMs)
                     SleepTimer.EndOfTrack -> putBoolean(EXTRA_SLEEP_END_OF_TRACK, true)
+                    is SleepTimer.AtPosition -> {
+                        putInt(EXTRA_SLEEP_AT_FILE_INDEX, timer.fileIndex)
+                        putLong(EXTRA_SLEEP_AT_POSITION_MS, timer.positionMs)
+                    }
                     null -> Unit
                 }
             },
@@ -313,5 +327,9 @@ class PlaybackService : MediaSessionService() {
         const val ARG_END_OF_TRACK = "end_of_track"
         const val EXTRA_SLEEP_ENDS_AT = "reed.sleep.ends_at"
         const val EXTRA_SLEEP_END_OF_TRACK = "reed.sleep.end_of_track"
+        const val ARG_AT_FILE_INDEX = "at_file_index"
+        const val ARG_AT_POSITION_MS = "at_position_ms"
+        const val EXTRA_SLEEP_AT_FILE_INDEX = "reed.sleep.at_file_index"
+        const val EXTRA_SLEEP_AT_POSITION_MS = "reed.sleep.at_position_ms"
     }
 }

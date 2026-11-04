@@ -66,6 +66,14 @@
     <string name="sleep_test_minute">1 minute (test)</string>
     <string name="sleep_turn_off">Turn off timer</string>
     <string name="sleep_running">Sleep timer: %1$s left</string>
+    <string name="sleep_end_of_chapter">End of chapter</string>
+    <!-- Chapters -->
+    <string name="chapters">Chapters</string>
+    <string name="chapter_numbered">Chapter %1$s</string>
+    <string name="chapter_left">%1$s · %2$s left</string>
+    <string name="chapter_audio_only">Audio only</string>
+    <string name="chapter_starts">Starts at %1$s · %2$s long</string>
+    <string name="chapter_playing_now">Playing now</string>
     <string name="sleep_note">Playback fades out over the last few seconds, then pauses.</string>
     <string name="notifications_ask_title">Allow notifications?</string>
     <string name="notifications_ask_body">Reed shows its playback controls in the notification area and on the lock screen either way.\n\nAllowing notifications also lets Reed tell you about things like a finished background sync later on. You can change this anytime in Settings.</string>

@@ -58,4 +58,17 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+/** Version 8: the audio chapters the chapter finder found (existing books: not looked for yet). */
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN chapters_version INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS audio_chapters (book_id TEXT NOT NULL, position INTEGER NOT NULL, title TEXT, " +
+                "start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, epub_chapter INTEGER, epub_title TEXT, " +
+                "PRIMARY KEY(book_id, position), FOREIGN KEY(book_id) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
+internal val ALL_MIGRATIONS =
+    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)

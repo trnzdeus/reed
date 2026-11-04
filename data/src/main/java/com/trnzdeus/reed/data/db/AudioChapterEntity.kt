@@ -1,0 +1,59 @@
+package com.trnzdeus.reed.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+
+/**
+ * One chapter of a book's audio (table "audio_chapters", added in version 8), found by the chapter finder.
+ * Times are whole-book audio time (ms). Deleted automatically with its book ("foreign key ... CASCADE").
+ */
+@Entity(
+    tableName = "audio_chapters",
+    primaryKeys = ["book_id", "position"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class AudioChapterEntity(
+    @ColumnInfo(name = "book_id") val bookId: String,
+    /** 0 = the first chapter. */
+    val position: Int,
+    /** The audio's own name for it ("1", "Opening Credits"), if any. */
+    val title: String?,
+    @ColumnInfo(name = "start_ms") val startMs: Long,
+    @ColumnInfo(name = "end_ms") val endMs: Long,
+    /** The EPUB chapter (spine index) it reads, or null if it's audio only (e.g. credits). */
+    @ColumnInfo(name = "epub_chapter") val epubChapter: Int?,
+    /** That EPUB chapter's name in the table of contents ("Chapter One"). */
+    @ColumnInfo(name = "epub_title") val epubTitle: String?,
+)
+
+@Dao
+interface AudioChapterDao {
+
+    @Query("SELECT * FROM audio_chapters WHERE book_id = :bookId ORDER BY position")
+    suspend fun forBook(bookId: String): List<AudioChapterEntity>
+
+    @Query("SELECT chapters_version FROM books WHERE id = :bookId")
+    suspend fun version(bookId: String): Int?
+
+    @Query("DELETE FROM audio_chapters WHERE book_id = :bookId")
+    suspend fun deleteForBook(bookId: String)
+
+    @Insert
+    suspend fun insertAll(chapters: List<AudioChapterEntity>)
+
+    @Query("UPDATE books SET chapters_version = :version WHERE id = :bookId")
+    suspend fun setVersion(bookId: String, version: Int)
+
+    /** Replaces a book's chapters in one go (all or nothing). */
+    @Transaction
+    suspend fun replace(bookId: String, version: Int, chapters: List<AudioChapterEntity>) {
+        deleteForBook(bookId)
+        insertAll(chapters)
+        setVersion(bookId, version)
+    }
+}
