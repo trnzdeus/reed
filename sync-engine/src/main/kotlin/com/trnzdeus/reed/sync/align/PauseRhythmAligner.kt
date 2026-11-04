@@ -1,0 +1,220 @@
+package com.trnzdeus.reed.sync.align
+
+import kotlin.math.abs
+import kotlin.math.ln
+
+/**
+ * One sentence to place in the audio.
+ * @param id whatever identifies it for the caller (the app uses the EPUB's SentenceId)
+ * @param endsParagraph narrators pause longer at the end of a paragraph
+ */
+data class SentenceToAlign<K>(val id: K, val text: String, val endsParagraph: Boolean)
+
+/** Where a sentence starts, in ms from the start of the chapter's audio (audio time, not clock time). */
+data class AlignedSentence<K>(val id: K, val startMs: Long)
+
+/**
+ * Places every sentence of one chapter in its audio by the rhythm of the pauses (CLAUDE.md, "Step 3", proven in
+ * Experiment 1). No speech recognition: it only uses where the narrator is quiet and how long each sentence should take.
+ *
+ * The idea: sentences usually start right after a pause, and a sentence with more syllables takes longer to say.
+ * So we look for the way of handing out the pauses to the sentences that fits best, using dynamic programming:
+ * for each sentence in turn, and for each pause it could start after, remember only the cheapest way to get there.
+ * Every later decision builds on those remembered answers instead of trying all combinations again.
+ */
+object PauseRhythmAligner {
+
+    // ---- Experiment 1's settings ----
+    private const val LENGTH_WEIGHT = 4.0
+    private const val PAUSE_WEIGHT = 0.6
+    private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s
+    private const val SENTENCE_PAUSE_FRAMES = 35.0 // 0.35 s
+    private const val MERGE_COST = 1.5 // per extra sentence in one breath
+    private const val MAX_MERGED = 3
+    private const val START_PAUSE_WEIGHT = 3.0 // after an intro there's a clear pause
+    private const val FIRST_START_WINDOW_FRAMES = 6_000 // the first sentence may start anywhere in the first 60 s
+    private const val BEAM = 25.0
+    private const val LOOK_AHEAD = 12
+    private const val MERGE_LOOK_AHEAD = 20
+    /**
+     * Audio with no text (music, an aside). Tuned on 20 made-up chapters: 1.0 beat 2, 3 and 5 (a dearer skip made the
+     * aligner stretch sentences over a music break instead).
+     */
+    private const val GAP_COST = 1.0
+
+    private const val START = 0
+    private const val NORMAL = 1
+    private const val MERGE = 2
+    private const val SKIP = 3
+
+    /** One remembered answer: the cheapest way found so far to have a sentence start at a candidate. */
+    private class Node(val cost: Double, val kind: Int, val fromSentence: Int, val fromCandidate: Int)
+
+    fun <K> align(loudnessDb: FloatArray, sentences: List<SentenceToAlign<K>>): List<AlignedSentence<K>> {
+        if (sentences.isEmpty()) return emptyList()
+        val map = Pauses.detect(loudnessDb)
+        val units = DoubleArray(sentences.size) { Syllables.units(sentences[it].text) }
+        val wanted = DoubleArray(sentences.size) { if (sentences[it].endsParagraph) PARAGRAPH_PAUSE_FRAMES else SENTENCE_PAUSE_FRAMES }
+        fun expectedAt(framesPerUnit: Double) = DoubleArray(units.size) { units[it] * framesPerUnit }
+
+        // Pass 1 with the pace of the whole chapter; pass 2 with the pace measured from where the text really starts
+        // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is)
+        val first = search(map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted)
+        val starts = first?.let { search(map, expectedAt(framesPerUnit(map, units, it.first())), wanted) ?: it }
+            ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it) }
+        return sentences.mapIndexed { i, s -> AlignedSentence(s.id, starts[i] * FRAME_MS) }
+    }
+
+    /**
+     * The narrator's pace: speaking time ÷ units. Speaking time = from [fromFrame] (the first sentence) to the last sound,
+     * minus the (n − 1) longest pauses there (the gaps between sentences; shorter ones, at commas, count as speaking).
+     */
+    private fun framesPerUnit(map: PauseMap, units: DoubleArray, fromFrame: Int): Double {
+        val span = (map.lastSpeechEnd - fromFrame).coerceAtLeast(1)
+        val gaps = map.pauses.filter { it.start >= fromFrame }.map { it.frames }.sortedDescending().take(units.size - 1).sum()
+        val speaking = (span - gaps).coerceAtLeast(span / 4)
+        return speaking / units.sum()
+    }
+
+    // ---- costs ----
+
+    private fun lengthCost(actual: Double, expected: Double): Double {
+        val r = ln(actual.coerceAtLeast(1.0) / expected.coerceAtLeast(1.0))
+        return LENGTH_WEIGHT * r * r
+    }
+
+    private fun pauseCost(pauseFrames: Int, wantedFrames: Double): Double =
+        PAUSE_WEIGHT * abs(ln(pauseFrames.coerceAtLeast(1) / wantedFrames))
+
+    /** Audio with no text costs the same whatever its length (a long music break is no less likely than a short one). */
+    private fun gapCost(@Suppress("UNUSED_PARAMETER") frames: Int): Double = GAP_COST
+
+    // ---- the search ----
+
+    /** The best start frame for every sentence, or null if no path fits at all. */
+    private fun search(map: PauseMap, expected: DoubleArray, wanted: DoubleArray): IntArray? {
+        val c = map.candidates
+        val n = expected.size
+        val m = c.size
+        if (m == 0) return null
+        val t = IntArray(m) { c[it].frame }
+        val p = IntArray(m) { c[it].pauseFrames }
+        /** Where the speaking before candidate j stops (= where its pause begins). */
+        fun speechEnd(j: Int) = t[j] - p[j]
+
+        val layers = arrayOfNulls<HashMap<Int, Node>>(n)
+        fun offer(i: Int, j: Int, node: Node) {
+            val layer = layers[i] ?: HashMap<Int, Node>().also { layers[i] = it }
+            val old = layer[j]
+            if (old == null || node.cost < old.cost) layer[j] = node
+        }
+
+        // The first sentence: any candidate in the first 60 s (before it: a narrator's intro, credits…). Like every sentence,
+        // it's judged by the pause in front of it, which after an intro is a long, paragraph-like one.
+        for (j in 0 until m) {
+            if (t[j] - t[0] > FIRST_START_WINDOW_FRAMES) break
+            // After an intro there's normally a clear pause: starting after a short one costs more
+            val cost = if (j == 0) 0.0 else START_PAUSE_WEIGHT * maxOf(0.0, ln(PARAGRAPH_PAUSE_FRAMES / p[j].coerceAtLeast(1)))
+            offer(0, j, Node(cost, START, -1, -1))
+        }
+
+        for (i in 0 until n) {
+            val layer = layers[i] ?: return null
+            // Audio with no text before sentence i: move its start later (cheapest first, so chains add up correctly)
+            for (k in layer.keys.sorted()) {
+                val from = layer[k] ?: continue
+                for (j in k + 1..minOf(m - 1, k + LOOK_AHEAD)) {
+                    offer(i, j, Node(from.cost + gapCost(speechEnd(j) - t[k]), SKIP, i, k))
+                }
+            }
+            // Keep only the promising answers (the "beam")
+            val best = layer.values.minOf { it.cost }
+            layer.entries.removeAll { it.value.cost > best + BEAM }
+            if (i == n - 1) break
+
+            for ((k, from) in layer) {
+                // Normal: sentence i runs from candidate k until the pause before candidate j, where sentence i+1 starts
+                for (j in k + 1..minOf(m - 1, k + LOOK_AHEAD)) {
+                    val cost = lengthCost((speechEnd(j) - t[k]).toDouble(), expected[i]) + pauseCost(p[j], wanted[i])
+                    offer(i + 1, j, Node(from.cost + cost, NORMAL, i, k))
+                }
+                // Merge: sentences i … i+g−1 said in one breath (g = 2 or 3), then sentence i+g starts at j
+                for (g in 2..MAX_MERGED) {
+                    if (i + g >= n) break
+                    val together = (i until i + g).sumOf { expected[it] }
+                    for (j in k + 1..minOf(m - 1, k + MERGE_LOOK_AHEAD)) {
+                        val cost = lengthCost((speechEnd(j) - t[k]).toDouble(), together) +
+                            pauseCost(p[j], wanted[i + g - 1]) + MERGE_COST * (g - 1)
+                        offer(i + g, j, Node(from.cost + cost, MERGE, i, k))
+                    }
+                }
+            }
+        }
+
+        // The end: the last sentence (or the last 2–3, in one breath) runs until the final sound, or until an earlier pause
+        // with text-less audio after it (an outro, music)
+        var bestEnd: Triple<Double, Int, Int>? = null // cost, sentence, candidate
+        var bestEndFrame = 0
+        fun tryEnd(i: Int, k: Int, from: Node) {
+            val exp = (i until n).sumOf { expected[it] }
+            val merged = n - i > 1
+            val ends = buildList {
+                add(map.lastSpeechEnd)
+                for (j in k + 1..minOf(m - 1, k + LOOK_AHEAD)) add(speechEnd(j))
+            }
+            for (end in ends) {
+                if (end <= t[k]) continue
+                var cost = from.cost + lengthCost((end - t[k]).toDouble(), exp) + MERGE_COST * (n - i - 1)
+                if (end != map.lastSpeechEnd) cost += gapCost(map.lastSpeechEnd - end)
+                if (bestEnd == null || cost < bestEnd!!.first) {
+                    bestEnd = Triple(cost, i, k); bestEndFrame = end
+                }
+            }
+        }
+        for (i in maxOf(0, n - MAX_MERGED) until n) layers[i]?.forEach { (k, node) -> tryEnd(i, k, node) }
+        val (_, endSentence, endCandidate) = bestEnd ?: return null
+
+        // Walk back along the remembered answers to read off every sentence's start
+        val starts = IntArray(n) { -1 }
+        spreadInside(starts, endSentence, n, t[endCandidate], bestEndFrame, expected)
+        var i = endSentence
+        var j = endCandidate
+        while (i >= 0) {
+            if (starts[i] < 0) starts[i] = t[j]
+            val node = layers[i]?.get(j) ?: break
+            when (node.kind) {
+                START -> break
+                SKIP -> j = node.fromCandidate // same sentence; its start stays the later one
+                NORMAL -> { i = node.fromSentence; j = node.fromCandidate }
+                MERGE -> {
+                    val from = node.fromSentence
+                    spreadInside(starts, from, i, t[node.fromCandidate], speechEnd(j), expected)
+                    i = from
+                    j = node.fromCandidate
+                }
+            }
+        }
+        return if (starts.all { it >= 0 }) starts else null
+    }
+
+    /**
+     * Sentences [from] … [until]−1 said in one breath from [blockStart] to [blockEnd]: the block is divided by their
+     * expected lengths to estimate where each one after the first starts.
+     */
+    private fun spreadInside(starts: IntArray, from: Int, until: Int, blockStart: Int, blockEnd: Int, expected: DoubleArray) {
+        val total = (from until until).sumOf { expected[it] }
+        var acc = 0.0
+        for (s in from until until) {
+            if (s > from) starts[s] = blockStart + ((blockEnd - blockStart) * acc / total).toInt()
+            acc += expected[s]
+        }
+    }
+
+    /** Fallback when no path fits (very unusual audio): spread the sentences by their expected lengths. */
+    private fun spreadEvenly(map: PauseMap, expected: DoubleArray): IntArray {
+        val span = (map.lastSpeechEnd - map.firstSpeech).coerceAtLeast(1)
+        val total = expected.sum()
+        var acc = 0.0
+        return IntArray(expected.size) { i -> (map.firstSpeech + span * acc / total).toInt().also { acc += expected[i] } }
+    }
+}

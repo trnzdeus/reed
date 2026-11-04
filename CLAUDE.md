@@ -164,6 +164,7 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    To do: the single-file-no-markers adapter, once we have a test book without markers (see docs/decisions.md).
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
    with boundary snapping, MP3 index seeking, and frame-smooth highlighting.
+   Part 1 ✅ 2026-11-04: the pause-rhythm aligner in :sync-engine + synthetic regression test.
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.

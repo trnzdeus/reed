@@ -343,3 +343,21 @@ Not built yet: Dawnshard has markers, so there's nothing real to test it on. Bui
 markers (e.g. a single MP3): estimate each chapter's start from its share of the book's words, decode a few minutes around
 each guess (streamed, MediaExtractor + MediaCodec), and pick the long pause; optionally confirm with landmarks later.
 It plugs into `ChapterFinder.find`, which already returns null for exactly this case.
+
+## 2026-11-04: Pause-rhythm sentence aligner (Milestone 6, part 1)
+`:sync-engine` `align/` (pure Kotlin): loudness per 10 ms frame + a chapter's sentences → a start (audio ms) per sentence.
+Experiment 1's rules: quiet = below p10 + 0.25·(p90 − p10); pause = quiet run ≥ 50 ms; candidates = pause ends; expected
+length = syllables (vowel groups) + 0.6 per , ; : — –, × the chapter's pace; cost 4·ln(actual/expected)² +
+0.6·|ln(pause/wanted)| (0.9 s at paragraph ends, 0.35 s otherwise); dynamic programming with beam 25, look-ahead 12 (20 for
+merges); first sentence anywhere in the first 60 s.
+Changes found while testing on made-up chapters (each measured on 20 extra chapters before keeping it):
+- merges of up to 3 sentences in one breath (1.5 per extra sentence): with only pairs, the true answer for three
+  run-together sentences couldn't be expressed, and the aligner went wrong around it;
+- text-less audio (music, asides) costs a flat 1.0: dearer made it stretch sentences over a music break instead;
+- the first sentence costs more after a short pause (an intro normally ends with a clear pause);
+- two passes: the pace is measured again from where the first pass says the text starts.
+Measured: 95.2% of sentences within 1 s, 98.2% within 3 s (1,576 sentences, 20 chapters); 45 minutes in ~0.4 s on the Mac.
+The test fails if any chapter's accuracy drops below its measured floor (minus 1 point): this is the regression test.
+Known limit: a text-less intro of short spoken phrases right at the start of the audio has the same rhythm as text; the
+first minute or two of such a chapter can be off. Usually the chapter finder separates "Opening Credits"; landmarks
+(Step 4) are the safety net.
