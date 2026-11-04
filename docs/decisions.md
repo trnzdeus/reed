@@ -284,3 +284,15 @@ disconnected) pauses. Checked on the emulator: phone call, another app's player,
 Android 13+ exempts media-session notifications, so playback controls appear without it. Terry chose to ask anyway, once:
 Reed's own short explanation first, then Android's prompt; playback starts whatever the answer. The "already asked" flag
 is `reader_settings.asked_notifications`.
+
+## 2026-11-04: Playback speed per book (database version 7)
+Steps 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3× (Media3 `setPlaybackSpeed`, pitch kept). Saved in `books.playback_speed`.
+The service applies a book's speed when it starts and saves any speed change, whoever made it, so it works in the background.
+Time-left and total-time displays are divided by the speed (real time); the position bar and its left label stay in
+audio time. The sync map is in audio time too, so speed never affects sync.
+
+## 2026-11-04: Sleep timer runs in the service
+15/30/45/60 minutes (real clock time, any speed) or end of track (`pauseAtEndOfMediaItems`; "end of chapter" comes after the
+chapter finder). The volume fades out over the last 5 s, then playback pauses and the volume goes back to normal; pressing
+play or pause during the fade cancels it. Reed's screens set and cancel it with custom session commands that only Reed's
+own package may send, and read its state from the session extras. Test builds also offer "1 minute (test)".

@@ -3,6 +3,9 @@ package com.trnzdeus.reed.audio
 import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import androidx.media3.session.SessionCommand
+import android.os.SystemClock
+import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -38,8 +41,20 @@ data class PlayerState(
     val positionMs: Long = 0L,
     /** null while the length isn't known yet. */
     val durationMs: Long? = null,
+    /** 1.0 = normal speed. */
+    val speed: Float = 1f,
+    /** The sleep timer, if one is running. */
+    val sleep: SleepTimer? = null,
+    /** Real-time ms until the sleep timer stops playback (null: no timer, or not known yet). */
+    val sleepRemainingMs: Long? = null,
 ) {
     val isLoaded: Boolean get() = bookId != null
+
+    /** Time left in the book at the current speed (real time), or null while the length isn't known. */
+    val timeLeftMs: Long? get() = durationMs?.let { Speed.realTimeMs(it - positionMs, speed) }
+
+    /** The book's whole length at the current speed (real time). */
+    val realDurationMs: Long? get() = durationMs?.let { Speed.realTimeMs(it, speed) }
 }
 
 /**
@@ -66,7 +81,12 @@ class ReedAudioPlayer(
         mainScope.launch {
             try {
                 val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-                val connected = MediaController.Builder(context, token).buildAsync().await()
+                val connected = MediaController.Builder(context, token)
+                    .setListener(object : MediaController.Listener {
+                        // The service tells us when the sleep timer starts or stops
+                        override fun onExtrasChanged(controller: MediaController, extras: Bundle) = sync(controller)
+                    })
+                    .buildAsync().await()
                 connected.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) = sync(player)
                 })
@@ -96,7 +116,48 @@ class ReedAudioPlayer(
 
     fun seekToBookPosition(positionMs: Long) = withController { c -> seek(c, positionMs) }
 
+    /** Changes the speed (0.5×–3×). The service remembers it for this book. */
+    fun setSpeed(speed: Float) = withController { c -> c.setPlaybackSpeed(speed) }
+
+    /** Starts the sleep timer: stops after [minutes] of real time. */
+    fun setSleepTimer(minutes: Int) = setSleepTimerMs(minutes * 60_000L)
+
+    /** Starts the sleep timer for [durationMs] (used by the quick test option too). */
+    fun setSleepTimerMs(durationMs: Long) = sendSleepCommand(
+        PlaybackService.COMMAND_SLEEP_SET,
+        Bundle().apply { putLong(PlaybackService.ARG_DURATION_MS, durationMs) },
+    )
+
+    /** Starts the sleep timer: stops at the end of the current audio file. */
+    fun setSleepAtEndOfTrack() = sendSleepCommand(
+        PlaybackService.COMMAND_SLEEP_SET,
+        Bundle().apply { putBoolean(PlaybackService.ARG_END_OF_TRACK, true) },
+    )
+
+    fun cancelSleepTimer() = sendSleepCommand(PlaybackService.COMMAND_SLEEP_CANCEL, Bundle.EMPTY)
+
     // ---- inside ----
+
+    private fun sendSleepCommand(action: String, args: Bundle) = withController { c ->
+        c.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
+    }
+
+    /** The timer the service reported in its session extras. */
+    private fun sleepTimerOf(c: MediaController): SleepTimer? {
+        val extras = c.sessionExtras
+        return when {
+            extras.getBoolean(PlaybackService.EXTRA_SLEEP_END_OF_TRACK) -> SleepTimer.EndOfTrack
+            extras.containsKey(PlaybackService.EXTRA_SLEEP_ENDS_AT) -> SleepTimer.Minutes(extras.getLong(PlaybackService.EXTRA_SLEEP_ENDS_AT))
+            else -> null
+        }
+    }
+
+    private fun sleepRemaining(player: Player, timer: SleepTimer?): Long? = timer?.let {
+        SleepMath.remainingMs(
+            it, SystemClock.elapsedRealtime(), player.duration.takeIf { d -> d != C.TIME_UNSET },
+            player.currentPosition, player.playbackParameters.speed,
+        )
+    }
 
     private fun withController(action: (MediaController) -> Unit) {
         mainScope.launch { action(controller.await()) }
@@ -118,6 +179,7 @@ class ReedAudioPlayer(
         val bookId = mediaId?.let(PlaybackQueue::bookIdOf)
         if (bookId != timedBookId) measureBook(bookId)
         val metadata = player.mediaMetadata
+        val sleep = (player as? MediaController)?.let(::sleepTimerOf)
         _state.value = PlayerState(
             bookId = bookId,
             title = metadata.title?.toString().orEmpty(),
@@ -127,8 +189,12 @@ class ReedAudioPlayer(
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = if (bookId != null) bookPosition(player) else 0L,
             durationMs = if (bookId != null) bookTime.totalMs ?: player.duration.takeIf { it != C.TIME_UNSET } else null,
+            speed = player.playbackParameters.speed,
+            sleep = sleep,
+            sleepRemainingMs = sleepRemaining(player, sleep),
         )
-        if (player.isPlaying) startTicker(player) else ticker?.cancel()
+        // Tick while playing, or while a timer counts down (so its countdown moves)
+        if (player.isPlaying || sleep != null) startTicker(player) else ticker?.cancel()
     }
 
     /** Reads the lengths of the book's audio files, so the bar can show the whole book. */
@@ -151,7 +217,7 @@ class ReedAudioPlayer(
         ticker = mainScope.launch {
             while (isActive) {
                 delay(250)
-                _state.update { it.copy(positionMs = bookPosition(player)) }
+                _state.update { it.copy(positionMs = bookPosition(player), sleepRemainingMs = sleepRemaining(player, it.sleep)) }
             }
         }
     }

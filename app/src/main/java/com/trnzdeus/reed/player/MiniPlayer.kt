@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.audio.PlayerState
+import com.trnzdeus.reed.audio.SleepTimer
+import com.trnzdeus.reed.audio.Speed
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.library.BookCover
@@ -69,11 +73,29 @@ fun MiniPlayer(state: PlayerState, onPlayPause: () -> Unit, onOpen: () -> Unit) 
                 Column(Modifier.weight(1f)) {
                     Text(state.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        text = formatTime(state.positionMs) + (duration?.let { " / " + formatTime(it) } ?: ""),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // "3:20:40 left · 1.5×": time left at this speed
+                        val left = state.timeLeftMs
+                        Text(
+                            text = (left?.let { stringResource(R.string.mini_player_left, formatTime(it)) } ?: formatTime(state.positionMs)) +
+                                " · " + Speed.label(state.speed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        // A small moon and the countdown while the sleep timer runs
+                        val sleep = state.sleep
+                        if (sleep != null) {
+                            val sleepText = if (sleep is SleepTimer.EndOfTrack) stringResource(R.string.sleep_end_of_track)
+                                else state.sleepRemainingMs?.let(::formatTime).orEmpty()
+                            val sleepSpoken = stringResource(R.string.sleep_running, sleepText)
+                            Spacer(Modifier.width(10.dp))
+                            Icon(painterResource(R.drawable.ic_bedtime), contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(sleepText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.semantics { contentDescription = sleepSpoken })
+                        }
+                    }
                 }
                 IconButton(onClick = onPlayPause) {
                     Icon(

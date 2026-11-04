@@ -18,8 +18,9 @@ import androidx.room.TypeConverters
  *   4 = + reader_settings table (text size, reading theme)
  *   5 = + audio_file_index, audio_position_ms, audio_updated_at (where listening stopped)
  *   6 = + reader_settings.asked_notifications
+ *   7 = + books.playback_speed
  */
-@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 6, exportSchema = true)
+@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 7, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 

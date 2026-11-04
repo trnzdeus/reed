@@ -81,4 +81,11 @@ class RoomLibraryRepositoryTest {
         repository.saveReadingPosition("b1", SentenceId(12, 0), progress = 0.2f)
         assertEquals(AudioPosition(0, 3_734_000L), repository.bookForListening("b1")!!.position)
     }
+
+    @Test
+    fun speedIsRememberedPerBook() = runTest {
+        assertEquals(1f, repository.bookForListening("b1")!!.speed) // normal speed until changed
+        repository.saveSpeed("b1", 1.5f)
+        assertEquals(1.5f, repository.bookForListening("b1")!!.speed)
+    }
 }

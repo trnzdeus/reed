@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.audio.PlayerState
 import com.trnzdeus.reed.audio.ReedAudioPlayer
+import com.trnzdeus.reed.audio.SleepTimer
+import com.trnzdeus.reed.audio.Speed
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.library.BookCover
@@ -61,6 +65,10 @@ fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit) {
         onPlayPause = player::playPause,
         onSkip = player::skipBy,
         onSeek = player::seekToBookPosition,
+        onSpeed = player::setSpeed,
+        onSleepFor = player::setSleepTimerMs,
+        onSleepEndOfTrack = player::setSleepAtEndOfTrack,
+        onSleepCancel = player::cancelSleepTimer,
     )
 }
 
@@ -73,7 +81,17 @@ fun PlayerScreen(
     onPlayPause: () -> Unit,
     onSkip: (deltaMs: Long) -> Unit,
     onSeek: (positionMs: Long) -> Unit,
+    onSpeed: (Float) -> Unit,
+    onSleepFor: (durationMs: Long) -> Unit,
+    onSleepEndOfTrack: () -> Unit,
+    onSleepCancel: () -> Unit,
 ) {
+    var sheet by remember { mutableStateOf<String?>(null) } // "speed", "sleep" or null
+    when (sheet) {
+        "speed" -> SpeedSheet(state.speed, onPick = onSpeed, onDismiss = { sheet = null })
+        "sleep" -> SleepSheet(state.sleep, onMinutes = onSleepFor, onEndOfTrack = onSleepEndOfTrack,
+            onTurnOff = onSleepCancel, onDismiss = { sheet = null })
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -122,10 +140,47 @@ fun PlayerScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(state.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // At other speeds: how long the book takes in real time
+            val total = state.durationMs
+            val realTotal = state.realDurationMs
+            if (total != null && realTotal != null && state.speed != 1f) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.player_total_at_speed, formatTime(total), formatTime(realTotal), Speed.label(state.speed)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(24.dp))
             PositionBar(state, onSeek)
             Spacer(Modifier.height(20.dp))
             Controls(state, onPlayPause, onSkip)
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val speedDescription = stringResource(R.string.player_speed_current, Speed.label(state.speed))
+                AssistChip(
+                    onClick = { sheet = "speed" },
+                    label = { Text(Speed.label(state.speed)) },
+                    modifier = Modifier.semantics { contentDescription = speedDescription },
+                )
+                val remaining = state.sleepRemainingMs
+                val sleepText = when {
+                    state.sleep is SleepTimer.EndOfTrack -> stringResource(R.string.sleep_end_of_track)
+                    state.sleep != null && remaining != null -> formatTime(remaining)
+                    else -> stringResource(R.string.sleep_off)
+                }
+                AssistChip(
+                    onClick = { sheet = "sleep" },
+                    label = { Text(sleepText) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_bedtime), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    colors = if (state.sleep != null) {
+                        AssistChipDefaults.assistChipColors(
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            leadingIconContentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    } else AssistChipDefaults.assistChipColors(),
+                )
+            }
             Spacer(Modifier.height(32.dp))
         }
     }
@@ -162,10 +217,14 @@ private fun PositionBar(state: PlayerState, onSeek: (Long) -> Unit) {
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(formatTime(shown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Time left at this speed (real time), e.g. "−3:20:40"
+        val left = duration?.let { Speed.realTimeMs(it - shown, state.speed) }
+        val leftSpoken = left?.let { stringResource(R.string.player_time_left_spoken, formatTime(it)) } ?: ""
         Text(
-            duration?.let(::formatTime) ?: stringResource(R.string.player_unknown_time),
+            left?.let { stringResource(R.string.player_time_left, formatTime(it)) } ?: stringResource(R.string.player_unknown_time),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { contentDescription = leftSpoken },
         )
     }
 }

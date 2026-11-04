@@ -1,6 +1,12 @@
 package com.trnzdeus.reed.audio
 
 import android.app.PendingIntent
+import com.google.common.util.concurrent.Futures
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionCommand
+import androidx.media3.common.PlaybackParameters
+import android.os.SystemClock
+import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -46,11 +52,14 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: MediaSession? = null
     private var saver: Job? = null
+    private var sleep: SleepTimer? = null
+    private var sleepJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         val player = buildPlayer()
         player.addListener(SaveWhenItMatters(player))
+        player.addListener(SpeedAndSleepRules(player))
         session = MediaSession.Builder(this, player)
             .setCallback(LoadBookCallback())
             .setSessionActivity(openPlayerIntent())
@@ -83,6 +92,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        stopSleepTimer()
         session?.let { s ->
             savePosition(s.player)
             s.player.release()
@@ -124,6 +134,32 @@ class PlaybackService : MediaSessionService() {
      * audio files, with its title, author and cover, starting where listening stopped last time.
      */
     private inner class LoadBookCallback : MediaSession.Callback {
+        /** Reed's own screens may also set and cancel the sleep timer (other controllers, like the notification, may not). */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (controller.packageName != packageName) return super.onConnect(session, controller)
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SessionCommand(COMMAND_SLEEP_SET, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_SLEEP_CANCEL, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                COMMAND_SLEEP_SET -> startSleepTimer(
+                    if (args.getBoolean(ARG_END_OF_TRACK)) SleepTimer.EndOfTrack
+                    else SleepTimer.Minutes(SystemClock.elapsedRealtime() + args.getLong(ARG_DURATION_MS)),
+                )
+                COMMAND_SLEEP_CANCEL -> stopSleepTimer()
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onSetMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -141,6 +177,8 @@ class PlaybackService : MediaSessionService() {
                 .setAlbumTitle(book.title)
                 .setArtworkUri(book.coverImagePath?.let { Uri.fromFile(File(it)) })
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
+                // The book's remembered speed travels with its items; it's applied when the book starts (see below)
+                .setExtras(Bundle().apply { putFloat(EXTRA_SPEED, Speed.nearestStep(book.speed)) })
                 .build()
             val items = queue.filePaths.mapIndexed { i, path ->
                 MediaItem.Builder()
@@ -174,6 +212,83 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Applies each book's remembered speed, saves speed changes, and stops a fading sleep timer if you press play or pause. */
+    private inner class SpeedAndSleepRules(private val player: Player) : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                mediaItem?.mediaMetadata?.extras?.getFloat(EXTRA_SPEED, 1f)?.let { player.setPlaybackSpeed(it) }
+            }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            val bookId = player.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf) ?: return
+            app.appScope.launch {
+                try {
+                    app.libraryRepository.saveSpeed(bookId, playbackParameters.speed)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Couldn't save the speed", e)
+                }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // You pressed play (or pause) while the sound was fading: the timer is over, full volume again
+            if (sleep != null && player.volume < 1f && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) stopSleepTimer()
+        }
+    }
+
+    /** Starts (or replaces) the sleep timer. It runs here in the service, so it also works with Reed's screens closed. */
+    private fun startSleepTimer(timer: SleepTimer) {
+        val s = session ?: return
+        val player = s.player
+        stopSleepTimer()
+        sleep = timer
+        if (timer is SleepTimer.EndOfTrack) (player as? ExoPlayer)?.pauseAtEndOfMediaItems = true
+        publishSleepTimer(timer)
+        sleepJob = scope.launch {
+            while (isActive) {
+                val fileDuration = player.duration.takeIf { it != C.TIME_UNSET }
+                val remaining = SleepMath.remainingMs(
+                    timer, SystemClock.elapsedRealtime(), fileDuration, player.currentPosition, player.playbackParameters.speed,
+                )
+                if (remaining != null) {
+                    player.volume = SleepMath.fadeVolume(remaining) // full until the last 5 s, then fading
+                    val reachedEnd = remaining <= 0 || (timer is SleepTimer.EndOfTrack && !player.playWhenReady && remaining < 1_000)
+                    if (reachedEnd) {
+                        player.pause()
+                        stopSleepTimer()
+                        return@launch
+                    }
+                }
+                delay(100)
+            }
+        }
+    }
+
+    private fun stopSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleep = null
+        session?.player?.let { player ->
+            player.volume = 1f
+            (player as? ExoPlayer)?.pauseAtEndOfMediaItems = false
+        }
+        publishSleepTimer(null)
+    }
+
+    /** Tells Reed's screens about the timer (they show the countdown). */
+    private fun publishSleepTimer(timer: SleepTimer?) {
+        session?.setSessionExtras(
+            Bundle().apply {
+                when (timer) {
+                    is SleepTimer.Minutes -> putLong(EXTRA_SLEEP_ENDS_AT, timer.endsAtMs)
+                    SleepTimer.EndOfTrack -> putBoolean(EXTRA_SLEEP_END_OF_TRACK, true)
+                    null -> Unit
+                }
+            },
+        )
+    }
+
     private fun savePosition(player: Player) {
         val mediaId = player.currentMediaItem?.mediaId ?: return
         val position = AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
@@ -187,7 +302,16 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private companion object {
-        const val TAG = "PlaybackService"
+    companion object {
+        private const val TAG = "PlaybackService"
+        private const val EXTRA_SPEED = "reed.speed"
+
+        // Sleep timer: commands from Reed's screens, and what the service tells them back
+        const val COMMAND_SLEEP_SET = "reed.SLEEP_SET"
+        const val COMMAND_SLEEP_CANCEL = "reed.SLEEP_CANCEL"
+        const val ARG_DURATION_MS = "duration_ms"
+        const val ARG_END_OF_TRACK = "end_of_track"
+        const val EXTRA_SLEEP_ENDS_AT = "reed.sleep.ends_at"
+        const val EXTRA_SLEEP_END_OF_TRACK = "reed.sleep.end_of_track"
     }
 }

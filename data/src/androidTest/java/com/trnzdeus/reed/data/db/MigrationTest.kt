@@ -130,4 +130,22 @@ class MigrationTest {
             assertEquals(0, c.getInt(2)) // not asked yet
         }
     }
+
+    @Test
+    fun version6To7GivesExistingBooksNormalSpeed() {
+        val name = "migration-test-7.db"
+        helper.createDatabase(name, 6).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, audio_file_index, audio_position_ms)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 0, 600000)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7)
+        db.query("SELECT playback_speed, audio_position_ms FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(1.0f, c.getFloat(0))
+            assertEquals(600000L, c.getLong(1)) // the listening position survives
+        }
+    }
 }

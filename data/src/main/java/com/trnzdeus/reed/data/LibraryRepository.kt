@@ -24,6 +24,8 @@ data class ListenableBook(
     val coverImagePath: String?,
     val audioFiles: List<File>,
     val position: AudioPosition?,
+    /** Listening speed remembered for this book (1.0 = normal). */
+    val speed: Float = 1f,
 )
 
 /**
@@ -50,4 +52,7 @@ interface LibraryRepository {
 
     /** Saves where listening stopped (kept apart from the reading bookmark until sync links them). */
     suspend fun saveListeningPosition(bookId: String, position: AudioPosition)
+
+    /** Remembers this book's listening speed. */
+    suspend fun saveSpeed(bookId: String, speed: Float)
 }

@@ -60,6 +60,9 @@ interface BookDao {
     )
     suspend fun saveListening(id: String, fileIndex: Int, positionMs: Long, updatedAt: Long)
 
+    @Query("UPDATE books SET playback_speed = :speed WHERE id = :id")
+    suspend fun saveSpeed(id: String, speed: Float)
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)

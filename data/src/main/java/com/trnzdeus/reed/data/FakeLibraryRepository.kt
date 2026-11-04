@@ -25,6 +25,8 @@ class FakeLibraryRepository : LibraryRepository {
 
     override suspend fun saveListeningPosition(bookId: String, position: AudioPosition) = Unit
 
+    override suspend fun saveSpeed(bookId: String, speed: Float) = Unit
+
     companion object {
         val sampleBooks: List<Book> = SampleBooks.books
     }

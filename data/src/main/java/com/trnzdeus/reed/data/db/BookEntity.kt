@@ -46,4 +46,6 @@ data class BookEntity(
     @ColumnInfo(name = "audio_file_index") val audioFileIndex: Int? = null,
     @ColumnInfo(name = "audio_position_ms") val audioPositionMs: Long? = null,
     @ColumnInfo(name = "audio_updated_at") val audioUpdatedAt: Long? = null,
+    /** Listening speed for this book (1.0 = normal). Remembered per book. Added in version 7. */
+    @ColumnInfo(name = "playback_speed", defaultValue = "1.0") val playbackSpeed: Float = 1f,
 )

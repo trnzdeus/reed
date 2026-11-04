@@ -34,11 +34,14 @@ class RoomLibraryRepository(
             coverImagePath = row.coverPath?.let { File(filesDir, it).path },
             audioFiles = row.audioPaths.map { File(filesDir, it) },
             position = row.audioFileIndex?.let { index -> AudioPosition(index, row.audioPositionMs ?: 0L) },
+            speed = row.playbackSpeed.takeIf { it in 0.25f..4f } ?: 1f,
         )
     }
 
     override suspend fun saveListeningPosition(bookId: String, position: AudioPosition) =
         bookDao.saveListening(bookId, position.fileIndex, position.positionMs.coerceAtLeast(0L), now())
+
+    override suspend fun saveSpeed(bookId: String, speed: Float) = bookDao.saveSpeed(bookId, speed)
 }
 
 private fun BookEntity.bookmark(): SentenceId? {

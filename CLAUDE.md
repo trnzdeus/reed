@@ -156,7 +156,8 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    (Room database v2, file-picker import with progress, real title/author/cover from the EPUB, duplicate check).
 3. EPUB parsing + Reader screen. ✅ Done 2026-11-04
    (chapters/sentences with stable IDs, chapter list, shared sentence bookmark, text size, Paper/Sepia/Night, inline images).
-4. Audio player with Media3: background play, notification, speed control.
+4. Audio player with Media3: background play, notification, speed control. ✅ Done 2026-11-04
+   (PlaybackService + notification/lock screen, speed 0.5×–3× remembered per book, sleep timer with fade-out).
 5. Chapter finder (M4B markers, multi-file, single-file estimate) → chapter-level sync.
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
    with boundary snapping, MP3 index seeking, and frame-smooth highlighting.
