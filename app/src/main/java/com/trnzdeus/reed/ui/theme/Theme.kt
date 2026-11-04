@@ -1,10 +1,12 @@
 package com.trnzdeus.reed.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import com.trnzdeus.reed.data.ReadingTheme
 
 // "primary" is the accent: use it sparingly (current-sentence highlight, play button, progress).
 // Every colour role is set on purpose, so no default Material lavender sneaks in.
@@ -78,4 +80,33 @@ fun ReedTheme(
         colorScheme = if (darkTheme) ReedDarkColors else ReedLightColors,
         content = content,
     )
+}
+
+// ---- Reading themes (the Reader only) ----
+
+/** Sepia: a warmer, deeper cream page with dark-brown text. */
+private val SepiaColors = ReedLightColors.copy(
+    background = Cream,
+    surface = Cream,
+    onBackground = CoverDarkBrown,
+    onSurface = CoverDarkBrown,
+    onSurfaceVariant = CoverDarkBrown.copy(alpha = 0.72f),
+    surfaceTint = Cream,
+    surfaceContainerLowest = PaperShade,
+    surfaceContainerLow = SepiaLow,
+    surfaceContainer = SepiaContainer,
+    surfaceContainerHigh = SepiaHigh,
+    surfaceContainerHighest = SepiaHighest,
+    outline = SepiaLine,
+    outlineVariant = SepiaLine,
+)
+
+/**
+ * The colours for a reading theme: Paper (= Reed's light scheme), Sepia, or Night (= Reed's dark scheme).
+ * The "primary" accent stays oxblood on the light pages and cream at night.
+ */
+fun readingColorScheme(theme: ReadingTheme): ColorScheme = when (theme) {
+    ReadingTheme.PAPER -> ReedLightColors
+    ReadingTheme.SEPIA -> SepiaColors
+    ReadingTheme.NIGHT -> ReedDarkColors
 }

@@ -40,20 +40,28 @@ sealed interface Block {
 
     /** A break between scenes (an <hr> in the book). Has no text. */
     data object SceneBreak : Block
+
+    /**
+     * A picture, in its place in the text. Has no sentences (it isn't read aloud as text).
+     * @param path the picture's file inside the EPUB
+     * @param alt the book's description of the picture (for screen readers); empty if the book gives none
+     * @param widthPx size of the picture file in pixels, read from its header; null if unknown
+     */
+    data class Image(val path: String, val alt: String, val widthPx: Int?, val heightPx: Int?) : Block
 }
 
-/** Text of a Heading or Paragraph, null for a SceneBreak. */
+/** Text of a Heading or Paragraph, null for a SceneBreak or Image. */
 val Block.textOrNull: String? get() = when (this) {
     is Block.Heading -> text
     is Block.Paragraph -> text
-    Block.SceneBreak -> null
+    Block.SceneBreak, is Block.Image -> null
 }
 
-/** Sentences of a Heading or Paragraph, empty for a SceneBreak. */
+/** Sentences of a Heading or Paragraph, empty for a SceneBreak or Image. */
 val Block.sentencesOrEmpty: List<Sentence> get() = when (this) {
     is Block.Heading -> sentences
     is Block.Paragraph -> sentences
-    Block.SceneBreak -> emptyList()
+    Block.SceneBreak, is Block.Image -> emptyList()
 }
 
 /**

@@ -14,7 +14,7 @@ object TableOfContents {
      * named by its title or first heading, else "Section 1", "Section 2", …
      */
     fun fromSpine(chapters: List<Chapter>, sectionName: (number: Int) -> String = { "Section $it" }): List<TocEntry> {
-        val withText = chapters.filter { it.blocks.isNotEmpty() }
+        val withText = chapters.filter { chapter -> chapter.blocks.any { it.sentencesOrEmpty.isNotEmpty() } }
         return withText.mapIndexed { n, chapter ->
             val heading = chapter.blocks.firstOrNull { it is Block.Heading }?.textOrNull
             TocEntry(chapter.title ?: heading ?: sectionName(n + 1), chapter.index)

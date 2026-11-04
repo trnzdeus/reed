@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.ReaderSettings
+import com.trnzdeus.reed.data.SettingsRepository
 import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.SentenceId
@@ -17,10 +19,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
@@ -50,14 +57,24 @@ sealed interface ReaderUiState {
  */
 class ReaderViewModel(
     private val repository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
     private val appScope: CoroutineScope,
+    private val cacheDir: File,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
+    /** Text size and theme. null until loaded, so the book is never laid out at the wrong size first. */
+    val settings: StateFlow<ReaderSettings?> =
+        settingsRepository.readerSettings().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private var openBookId: String? = null
+    private var openEpubFile: File? = null
     private var loadJob: Job? = null
+    /** The EPUB kept open while reading, to copy pictures out of it when they're first shown. */
+    private var imageSource: EpubFile? = null
+    private val imageLock = Mutex()
     private var lastSaved: Triple<String, SentenceId, Float?>? = null
 
     /** Opens [bookId], unless it's already open (e.g. after the phone was rotated). */
@@ -73,7 +90,46 @@ class ReaderViewModel(
     fun close() {
         loadJob?.cancel()
         openBookId = null
+        openEpubFile = null
         _state.value = ReaderUiState.Loading
+        closeImageSource()
+    }
+
+    override fun onCleared() = closeImageSource()
+
+    fun updateSettings(settings: ReaderSettings) {
+        appScope.launch { settingsRepository.save(settings) }
+    }
+
+    /**
+     * The picture at [path] (inside the open book's EPUB) as a file Coil can show. Copied into the cache folder
+     * the first time it's needed. Null if it can't be read.
+     */
+    suspend fun imageFile(path: String): File? = withContext(Dispatchers.IO) {
+        val bookId = openBookId ?: return@withContext null
+        val epubFile = openEpubFile ?: return@withContext null
+        val target = File(cacheDir, "epub-images/$bookId/$path")
+        if (target.exists()) return@withContext target
+        imageLock.withLock {
+            if (target.exists()) return@withLock target
+            try {
+                val epub = imageSource ?: EpubFile.open(epubFile).also { imageSource = it }
+                target.parentFile?.mkdirs()
+                val partial = File(target.path + ".partial")
+                partial.outputStream().use { epub.copyEntry(path, it) }
+                if (partial.renameTo(target)) target else null
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't read picture $path", e)
+                null
+            }
+        }
+    }
+
+    private fun closeImageSource() {
+        // Closed in the background, once any picture copy that's still running has finished
+        val source = imageSource ?: return
+        imageSource = null
+        appScope.launch { imageLock.withLock { source.close() } }
     }
 
     /**
@@ -99,6 +155,7 @@ class ReaderViewModel(
             _state.value = ReaderUiState.CouldNotOpen
             return
         }
+        openEpubFile = book.epubFile
         try {
             withContext(Dispatchers.IO) {
                 EpubFile.open(book.epubFile).use { epub ->
@@ -131,7 +188,7 @@ class ReaderViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                ReaderViewModel(app.libraryRepository, app.appScope)
+                ReaderViewModel(app.libraryRepository, app.settingsRepository, app.appScope, app.cacheDir)
             }
         }
     }

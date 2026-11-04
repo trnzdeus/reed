@@ -211,3 +211,28 @@ updated_at is for later: reading and listening both move the one bookmark, and t
 ## 2026-11-04: Chapter list = the book's table of contents (nested entries indented), else the spine
 Links to a place inside a chapter (#anchor) open the chapter's start for now. The current chapter is highlighted
 in the list and shown under the book title in the top bar.
+
+## 2026-11-04: Reading settings live in Room (`reader_settings`, one row), database version 4
+Text size 14–28 sp in steps of 2 (default 18; line height 1.55×; headings scale along). Reading themes Paper (paper +
+ink brown), Sepia (cream + dark brown) and Night (ink oxblood + cream), from the Oxblood & Cream palette. Until one is
+chosen, the Reader follows the phone (Paper/Night). Status-bar icons follow the reading theme. Settings apply to all books.
+
+## 2026-11-04: Changing the text size keeps you on the same sentence
+Before the text re-flows, the Reader freezes the current sentence ID; once the paragraphs are laid out at the new size,
+that sentence's line is scrolled back to the top. While frozen, nothing is measured or saved. Same for the ¶ test view.
+Checked on Dawnshard: 11:15 stayed on top at 18 → 22 → 16 sp.
+
+## 2026-11-04: Images are shown inline, with their space reserved before they load
+`Block.Image` keeps the picture's place in the text; its pixel size is read from the file header (PNG/GIF/JPEG/WebP)
+without decoding, so the page never jumps. Pictures next to a chapter heading, and small ones (≤ 400 px), are drawn as
+small centred icons (80/72 dp tall) and recoloured to the page's ink and paper colours (no white box, works in all three
+themes). Other pictures fill the text width (≤ 80% of the screen height). Alt text is the screen-reader description;
+empty alt = decorative.
+
+## 2026-11-04: Sentence ID rules are now frozen (version 1)
+Images now split a paragraph when they sit inside one, which can renumber sentences in rare cases. From here on the rules
+(spine index; headings and paragraphs counted; images, scene breaks and TOC titles uncounted; the sentence rule) must not
+change, because sync maps (Milestone 6) will be built on them. Any future change needs a version number and a migration.
+
+## 2026-11-04: Milestone 3 done
+EPUB parsing, Reader with chapter list, shared sentence bookmark, reading settings and images.

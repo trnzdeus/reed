@@ -31,3 +31,10 @@ val InkHighest = Color(0xFF3D2226)
 val CoverDarkBrown = Color(0xFF3B2A22)
 val CoverSlate = Color(0xFF3E4A59)
 val CoverOlive = Color(0xFF5B6236)
+
+// Sepia reading theme: deeper creams for panels and lines on the Cream page
+val SepiaLow = Color(0xFFE3D0A9)
+val SepiaContainer = Color(0xFFDDC89E)
+val SepiaHigh = Color(0xFFD6C094)
+val SepiaHighest = Color(0xFFCFB889)
+val SepiaLine = Color(0xFFCDB78E)

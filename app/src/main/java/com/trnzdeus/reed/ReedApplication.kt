@@ -3,6 +3,7 @@ package com.trnzdeus.reed
 import android.app.Application
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
+import com.trnzdeus.reed.data.SettingsRepository
 import com.trnzdeus.reed.data.importing.BookImporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,8 @@ class ReedApplication : Application() {
     val libraryRepository: LibraryRepository get() = data.libraryRepository
 
     val bookImporter: BookImporter get() = data.bookImporter
+
+    val settingsRepository: SettingsRepository get() = data.settingsRepository
 
     /**
      * For small jobs that must finish even after a screen has closed, like saving the reading position

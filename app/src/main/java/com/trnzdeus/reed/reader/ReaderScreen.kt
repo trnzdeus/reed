@@ -1,5 +1,14 @@
 package com.trnzdeus.reed.reader
 
+import java.io.File
+import com.trnzdeus.reed.ui.theme.readingColorScheme
+import com.trnzdeus.reed.data.ReadingTheme
+import com.trnzdeus.reed.data.ReaderSettings
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.isSystemInDarkTheme
+import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,7 +96,55 @@ fun ReaderRoute(
     LaunchedEffect(bookId) { viewModel.open(bookId) }
     DisposableEffect(viewModel) { onDispose { viewModel.close() } }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ReaderScreen(state = state, onBack = onBack, onSavePosition = viewModel::savePosition)
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    // Until you choose a reading theme, the Reader follows the phone: Paper when light, Night when dark
+    val theme = settings?.theme ?: if (isSystemInDarkTheme()) ReadingTheme.NIGHT else ReadingTheme.PAPER
+
+    MaterialTheme(colorScheme = readingColorScheme(theme)) {
+        ReaderSystemBars(night = theme == ReadingTheme.NIGHT)
+        ReaderScreen(
+            // Wait for the settings too, so the book is never laid out at the wrong text size first
+            state = if (settings == null) ReaderUiState.Loading else state,
+            settings = settings ?: ReaderSettings(),
+            theme = theme,
+            onBack = onBack,
+            onSavePosition = viewModel::savePosition,
+            onSettingsChange = viewModel::updateSettings,
+            loadImage = viewModel::imageFile,
+        )
+    }
+}
+
+/** Status-bar and navigation-bar icons: dark on Paper and Sepia, light on Night. Back to normal when leaving. */
+@Composable
+private fun ReaderSystemBars(night: Boolean) {
+    val view = LocalView.current
+    val systemDark = isSystemInDarkTheme()
+    DisposableEffect(night, systemDark) {
+        val window = (view.context as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !night
+        bars?.isAppearanceLightNavigationBars = !night
+        onDispose {
+            bars?.isAppearanceLightStatusBars = !systemDark
+            bars?.isAppearanceLightNavigationBars = !systemDark
+        }
+    }
+}
+
+/**
+ * Remembers the reading position across a change that re-flows the text (text size, the ¶ view).
+ * [freeze] keeps the current sentence; the Reader scrolls it back to the top once the new layout is ready.
+ */
+private class PositionKeeper {
+    /** The most recently measured position. Saving on close uses it, because by then the paragraphs may be gone. */
+    var last: SentenceId? = null
+    /** While set, the text is re-flowing: don't measure or save, and scroll back here when ready. */
+    var frozenAt by mutableStateOf<SentenceId?>(null)
+
+    fun freeze() {
+        if (frozenAt == null) frozenAt = last
+    }
 }
 
 /** The book's text, natively drawn: headings, paragraphs and scene breaks, in Reed's reading style. */
@@ -95,11 +152,17 @@ fun ReaderRoute(
 @Composable
 fun ReaderScreen(
     state: ReaderUiState,
+    settings: ReaderSettings,
+    theme: ReadingTheme,
     onBack: () -> Unit,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
+    onSettingsChange: (ReaderSettings) -> Unit,
+    loadImage: suspend (path: String) -> File?,
 ) {
     var showSentences by rememberSaveable { mutableStateOf(false) }
     var showContents by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val keeper = remember { PositionKeeper() }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     // A chapter picked in the Contents list, waiting to be scrolled to (belongs to this screen only)
@@ -115,6 +178,7 @@ fun ReaderScreen(
     }
     val currentChapter by remember(items) { derivedStateOf { items.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
     val currentEntry = currentChapter?.let { TableOfContents.current(toc, it) }
+    val settingsLabel = stringResource(R.string.reader_settings)
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -147,6 +211,16 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
+                    if (ready != null) {
+                        IconButton(onClick = { showSettings = true }) {
+                            Text(
+                                text = "Aa",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { contentDescription = settingsLabel },
+                            )
+                        }
+                    }
                     if (ready != null && toc.isNotEmpty()) {
                         IconButton(onClick = { showContents = true }) {
                             Icon(painterResource(R.drawable.ic_toc), contentDescription = stringResource(R.string.reader_contents))
@@ -154,7 +228,7 @@ fun ReaderScreen(
                     }
                     // Test-only tool: colour each sentence and show its ID, to check the sentence splitting by eye
                     if (BuildConfig.DEBUG && ready != null) {
-                        IconToggleButton(checked = showSentences, onCheckedChange = { showSentences = it }) {
+                        IconToggleButton(checked = showSentences, onCheckedChange = { keeper.freeze(); showSentences = it }) {
                             Text(
                                 text = "¶",
                                 style = MaterialTheme.typography.titleLarge,
@@ -182,11 +256,30 @@ fun ReaderScreen(
                     items = items,
                     listState = listState,
                     showSentences = showSentences,
+                    textSizeSp = settings.textSizeSp,
+                    keeper = keeper,
+                    loadImage = loadImage,
                     onSavePosition = onSavePosition,
                     jumpRequests = jumpRequests,
                 )
             }
         }
+    }
+
+    if (showSettings && ready != null) {
+        ReadingSettingsSheet(
+            settings = settings,
+            theme = theme,
+            onTextSizeStep = { step ->
+                val next = settings.withTextSizeStep(step)
+                if (next != settings) {
+                    keeper.freeze() // stay on the same sentence while the text re-flows
+                    onSettingsChange(next)
+                }
+            },
+            onTheme = { onSettingsChange(settings.copy(theme = it)) },
+            onDismiss = { showSettings = false },
+        )
     }
 
     if (showContents && ready != null) {
@@ -215,7 +308,14 @@ private sealed interface ReaderItem {
         override val key get() = "t$chapter"
     }
 
-    data class TextBlock(override val chapter: Int, val index: Int, val block: Block, val firstInChapter: Boolean) : ReaderItem {
+    /** @param headingIcon a picture right next to a heading at the start of a chapter (a chapter icon) */
+    data class TextBlock(
+        override val chapter: Int,
+        val index: Int,
+        val block: Block,
+        val firstInChapter: Boolean,
+        val headingIcon: Boolean = false,
+    ) : ReaderItem {
         override val key get() = "b$chapter-$index"
     }
 }
@@ -227,7 +327,9 @@ private fun readerItems(chapters: List<Chapter>): List<ReaderItem> = buildList {
         val title = chapter.title
         if (!hasOwnHeading && title != null) add(ReaderItem.ChapterTitle(chapter.index, title))
         chapter.blocks.forEachIndexed { i, block ->
-            add(ReaderItem.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null)))
+            val nextToHeading = block is Block.Image && i < 4 &&
+                (chapter.blocks.getOrNull(i - 1) is Block.Heading || chapter.blocks.getOrNull(i + 1) is Block.Heading)
+            add(ReaderItem.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null), headingIcon = nextToHeading))
         }
     }
 }
@@ -245,6 +347,7 @@ private fun ReaderItem.topSpace(isFirstRow: Boolean): Dp {
                 is Block.Heading -> if (chapterStart) 48 else 24
                 is Block.Paragraph -> if (chapterStart) 40 else 0
                 Block.SceneBreak -> 0
+                is Block.Image -> if (chapterStart) 48 else if (headingIcon || block.isIcon) 12 else 8
             }
         }
     }
@@ -258,10 +361,16 @@ private fun BookText(
     items: List<ReaderItem>,
     listState: LazyListState,
     showSentences: Boolean,
+    textSizeSp: Int,
+    keeper: PositionKeeper,
+    loadImage: suspend (path: String) -> File?,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     jumpRequests: MutableState<JumpRequest?>,
 ) {
     val density = LocalDensity.current
+    // Identifies the current text layout. Paragraph layouts made before a size (or ¶) change carry the old key
+    // and are ignored, so positions are only ever measured on the new layout.
+    val styleKey = textSizeSp to showSentences
     // The latest layout of every paragraph currently on screen (by row key)
     val displayed = remember { mutableStateMapOf<String, DisplayedText>() }
     // Has the saved position been restored yet? Until then nothing is saved (or it would overwrite the bookmark)
@@ -270,8 +379,6 @@ private fun BookText(
     // Always use the LATEST rows (more chapters keep arriving while the book loads), never the ones from
     // when these functions were first created
     val currentItems by rememberUpdatedState(items)
-    // The most recently measured position. Saving on close uses it, because by then the paragraphs may be gone.
-    val lastPosition = remember { arrayOfNulls<SentenceId>(1) }
 
     fun topSpacePx(index: Int): Float = with(density) { currentItems[index].topSpace(index == 0).toPx() }
 
@@ -282,7 +389,7 @@ private fun BookText(
             val row = currentItems.getOrNull(visible.index) as? ReaderItem.TextBlock ?: continue
             val sentences = row.block.sentencesOrEmpty
             if (sentences.isEmpty()) continue
-            val shown = displayed[row.key] ?: continue
+            val shown = displayed[row.key]?.takeIf { it.styleKey == styleKey } ?: continue
             // How far into this paragraph's text the top of the screen is
             val y = -visible.offset - topSpacePx(visible.index)
             val line = if (y <= 0f) 0 else shown.layout.getLineForVerticalPosition(y)
@@ -294,6 +401,7 @@ private fun BookText(
 
     val latestState by rememberUpdatedState(state)
     fun save(position: SentenceId) {
+        if (keeper.frozenAt != null) return // the text is re-flowing: this isn't a real position
         val s = latestState
         val progress = when {
             s.loadingMore -> null // total not known yet: keep the old progress
@@ -311,7 +419,9 @@ private fun BookText(
         val k = row.block.sentencesOrEmpty.indexOfFirst { it.id == id }
         listState.scrollToItem(index)
         if (k == 0) return true // the paragraph's first sentence: show the whole paragraph, with its space above
-        val shown = withTimeoutOrNull(2_000) { snapshotFlow { displayed[row.key] }.filterNotNull().first() } ?: return true
+        val shown = withTimeoutOrNull(2_000) {
+            snapshotFlow { displayed[row.key]?.takeIf { it.styleKey == styleKey } }.filterNotNull().first()
+        } ?: return true
         val lineTop = shown.layout.getLineTop(shown.layout.getLineForOffset(shown.sentenceStarts[k]))
         // Round UP, so measuring again lands on this same line, never the one above
         listState.scrollToItem(index, ceil(topSpacePx(index) + lineTop).toInt())
@@ -340,15 +450,25 @@ private fun BookText(
     // Save it to the database once the scrolling has settled for a second.
     LaunchedEffect(listState, restored) {
         if (!restored) return@LaunchedEffect
-        snapshotFlow { currentPosition() }
+        snapshotFlow { if (keeper.frozenAt != null) null else currentPosition() }
             .filterNotNull()
-            .onEach { lastPosition[0] = it }
+            .onEach { keeper.last = it }
             .debounce(1_000)
             .collect { save(it) }
     }
     // …and save straight away when the app goes to the background or the Reader closes
     fun saveLatest() {
-        if (restored) lastPosition[0]?.let(::save)
+        if (restored) (keeper.frozenAt ?: keeper.last)?.let { position ->
+            keeper.frozenAt = null
+            save(position)
+        }
+    }
+
+    // After a text-size (or ¶) change: once the new layout is ready, put the same sentence back at the top
+    LaunchedEffect(styleKey) {
+        val anchor = keeper.frozenAt ?: return@LaunchedEffect
+        scrollTo(anchor)
+        keeper.frozenAt = null
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { saveLatest() }
     DisposableEffect(Unit) { onDispose { saveLatest() } }
@@ -375,10 +495,11 @@ private fun BookText(
                 // At most ~640 dp wide, so lines stay comfortable to read on tablets
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
                     Spacer(Modifier.height(item.topSpace(index == 0)))
-                    when (item) {
-                        is ReaderItem.ChapterTitle -> ChapterTitleText(item.title)
-                        is ReaderItem.TextBlock -> {
-                            BlockText(item.block, showSentences) { displayed[item.key] = it }
+                    when {
+                        item is ReaderItem.ChapterTitle -> ChapterTitleText(item.title, textSizeSp)
+                        item is ReaderItem.TextBlock && item.block is Block.Image -> ImageBlock(item.block, item.headingIcon, loadImage)
+                        item is ReaderItem.TextBlock -> {
+                            BlockText(item.block, showSentences, textSizeSp, styleKey) { displayed[item.key] = it }
                             DisposableEffect(item.key) { onDispose { displayed.remove(item.key) } }
                         }
                     }

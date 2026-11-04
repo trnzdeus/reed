@@ -27,26 +27,34 @@ import com.trnzdeus.reed.epub.Sentence
 import com.trnzdeus.reed.epub.StyleSpan
 import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 
-/** Reed's reading style: a serif font, comfortably large, with generous line spacing. */
-private val ParagraphStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 28.sp)
+/** Reed's reading style: a serif font with generous line spacing (1.55 × the text size). */
+private fun paragraphStyle(textSizeSp: Int) =
+    TextStyle(fontFamily = FontFamily.Serif, fontSize = textSizeSp.sp, lineHeight = (textSizeSp * 1.55f).sp)
 
 /**
  * Where a paragraph's text ended up on screen: its layout (lines, positions) and where each of its sentences
  * starts in the displayed text. The Reader uses this to work out, and restore, the reading position.
  */
-class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray)
+class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray, val styleKey: Any)
 
 /**
  * One heading, paragraph or scene break. Space ABOVE it is added by the Reader (it needs to know it exactly);
  * space below is part of the block.
  */
 @Composable
-fun BlockText(block: Block, showSentences: Boolean, onDisplayed: (DisplayedText) -> Unit) {
+fun BlockText(
+    block: Block,
+    showSentences: Boolean,
+    textSizeSp: Int,
+    styleKey: Any,
+    onDisplayed: (DisplayedText) -> Unit,
+) {
     when (block) {
-        is Block.Heading -> SentenceText(block.text, block.styles, block.sentences, showSentences, headingStyle(block.level),
-            TextAlign.Center, bottom = 18.dp, onDisplayed)
-        is Block.Paragraph -> SentenceText(block.text, block.styles, block.sentences, showSentences, ParagraphStyle,
-            TextAlign.Start, bottom = 14.dp, onDisplayed)
+        is Block.Heading -> SentenceText(block.text, block.styles, block.sentences, showSentences,
+            headingStyle(block.level, textSizeSp), TextAlign.Center, bottom = 18.dp, styleKey, onDisplayed)
+        is Block.Paragraph -> SentenceText(block.text, block.styles, block.sentences, showSentences,
+            paragraphStyle(textSizeSp), TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, onDisplayed)
+        is Block.Image -> Unit // drawn by ImageBlock
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
             style = MaterialTheme.typography.titleLarge,
@@ -66,6 +74,7 @@ private fun SentenceText(
     style: TextStyle,
     align: TextAlign,
     bottom: Dp,
+    styleKey: Any,
     onDisplayed: (DisplayedText) -> Unit,
 ) {
     val colors = sentenceColors()
@@ -75,27 +84,29 @@ private fun SentenceText(
         style = style,
         color = MaterialTheme.colorScheme.onBackground,
         textAlign = align,
-        onTextLayout = { onDisplayed(DisplayedText(it, shown.sentenceStarts)) },
+        onTextLayout = { onDisplayed(DisplayedText(it, shown.sentenceStarts, styleKey)) },
         modifier = Modifier.fillMaxWidth().padding(bottom = bottom),
     )
 }
 
 /** A chapter name from the table of contents (for chapters that have no heading of their own). */
 @Composable
-fun ChapterTitleText(title: String) {
+fun ChapterTitleText(title: String, textSizeSp: Int) {
     Text(
         text = title,
-        style = headingStyle(1),
+        style = headingStyle(1, textSizeSp),
         color = MaterialTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
     )
 }
 
+/** Headings grow and shrink with the chosen text size (designed at the default 18 sp). */
 @Composable
-private fun headingStyle(level: Int): TextStyle {
+private fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
     val base = if (level <= 2) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
-    return base.copy(fontFamily = FontFamily.Serif)
+    val scale = textSizeSp / 18f
+    return base.copy(fontFamily = FontFamily.Serif, fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
 }
 
 /** Two alternating background tints (plus the label colour) for the test-only "show sentences" view. */

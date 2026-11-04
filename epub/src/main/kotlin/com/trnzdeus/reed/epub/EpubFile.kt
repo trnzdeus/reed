@@ -98,14 +98,24 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         val pkg = readPackage()
         // A chapter's name = the first name the table of contents gives its file
         val titles = rawTableOfContents(pkg).groupBy { it.path }.mapValues { (_, entries) -> entries.first().title }
+        val sizes = HashMap<String, ImageSize.Size?>() // the same picture can appear many times (chapter icons)
         return pkg.spinePaths.asSequence().mapIndexed { index, path ->
             val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
             Chapter(
                 index = index,
                 title = path?.let { titles[it] },
-                blocks = body?.let { ChapterTextReader.read(it, index) }.orEmpty(),
+                blocks = body?.let {
+                    ChapterTextReader.read(it, index, path.substringBeforeLast('/', "")) { p -> sizes.getOrPut(p) { imageSize(p) } }
+                }.orEmpty(),
             )
         }
+    }
+
+    /** A picture's size in pixels, read from the start of its file (null if it's missing or not a known format). */
+    fun imageSize(path: String): ImageSize.Size? {
+        val entry = zip.getEntry(path) ?: return null
+        val prefix = zip.getInputStream(entry).use { it.readNBytes(ImageSize.PREFIX_BYTES) }
+        return ImageSize.read(prefix)
     }
 
     /**

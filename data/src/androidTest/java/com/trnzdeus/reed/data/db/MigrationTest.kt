@@ -76,4 +76,23 @@ class MigrationTest {
             assertTrue(c.isNull(2) && c.isNull(3) && c.isNull(4)) // not started yet
         }
     }
+
+    @Test
+    fun version3To4AddsTheSettingsTableAndKeepsBooks() {
+        val name = "migration-test-4.db"
+        helper.createDatabase(name, 3).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter, bookmark_sentence)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 11, 15)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4)
+        db.query("SELECT bookmark_chapter, bookmark_sentence FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(11, c.getInt(0)) // the bookmark survives the upgrade
+            assertEquals(15, c.getInt(1))
+        }
+        db.query("SELECT COUNT(*) FROM reader_settings").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

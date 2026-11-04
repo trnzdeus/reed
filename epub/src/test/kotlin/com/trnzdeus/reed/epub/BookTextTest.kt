@@ -60,10 +60,40 @@ class BookTextTest {
     }
 
     @Test
-    fun `a picture-only page still counts as a chapter, with no text`() {
+    fun `a picture-only page is a chapter with one picture and no sentences`() {
         val pic = chapters(bookWithNav())[2]
         assertEquals(2, pic.index)
-        assertTrue(pic.blocks.isEmpty())
+        // the link "../images/map.png" from OEBPS/text/ points to OEBPS/images/map.png; the file isn't there, so no size
+        assertEquals(listOf<Block>(Block.Image("OEBPS/images/map.png", "A map", null, null)), pic.blocks)
+        assertEquals(0, pic.sentenceCount)
+    }
+
+    @Test
+    fun `pictures appear in place, with their size and alt text, and do not change sentence numbers`() {
+        val book = bookWithNav(
+            """
+            <p class="icon"><img src="../images/icon.png" alt=""/></p>
+            <h2>Chapter Four</h2>
+            <p>Before the map. <img src="../images/map.png" alt="  A   map of the coast "/>After the map.</p>
+            """,
+        ).file("OEBPS/images/icon.png", TestEpubBuilder.TINY_PNG)
+        val blocks = chapters(book)[1].blocks
+        assertEquals(Block.Image("OEBPS/images/icon.png", "", 1, 1), blocks[0])          // size read from the PNG header
+        assertEquals("Chapter Four", (blocks[1] as Block.Heading).text)
+        assertEquals("Before the map.", (blocks[2] as Block.Paragraph).text)
+        assertEquals(Block.Image("OEBPS/images/map.png", "A map of the coast", null, null), blocks[3])
+        assertEquals("After the map.", (blocks[4] as Block.Paragraph).text)
+        // Sentences are still numbered 0, 1, 2: pictures take no number
+        assertEquals(listOf(SentenceId(1, 0), SentenceId(1, 1), SentenceId(1, 2)), blocks.flatMap { it.sentencesOrEmpty }.map { it.id })
+    }
+
+    @Test
+    fun `an SVG-wrapped cover picture is found`() {
+        val book = bookWithNav(
+            """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><title>Cover art</title>
+               <image xlink:href="../images/cover.png" width="600" height="900"/></svg>""",
+        ).file("OEBPS/images/cover.png", TestEpubBuilder.TINY_PNG)
+        assertEquals(listOf<Block>(Block.Image("OEBPS/images/cover.png", "Cover art", 1, 1)), chapters(book)[1].blocks)
     }
 
     @Test
@@ -102,7 +132,7 @@ class BookTextTest {
                 </div>
                 """,
             ),
-        )[1].blocks.map { (it as Block.Paragraph).text }
+        )[1].blocks.filterIsInstance<Block.Paragraph>().map { it.text }
         assertEquals(
             listOf(
                 "Line one line two and—more.",

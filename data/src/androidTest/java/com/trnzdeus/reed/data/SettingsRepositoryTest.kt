@@ -1,0 +1,42 @@
+package com.trnzdeus.reed.data
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.trnzdeus.reed.data.db.ReedDatabase
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SettingsRepositoryTest {
+
+    private val db = ReedDatabase.createInMemory(ApplicationProvider.getApplicationContext())
+    private val repository = SettingsRepository(db.readerSettingsDao())
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun defaultsUntilSomethingIsSaved() = runTest {
+        assertEquals(ReaderSettings(textSizeSp = 18, theme = null), repository.readerSettings().first())
+    }
+
+    @Test
+    fun savedSettingsComeBack() = runTest {
+        repository.save(ReaderSettings(textSizeSp = 24, theme = ReadingTheme.SEPIA))
+        assertEquals(ReaderSettings(24, ReadingTheme.SEPIA), repository.readerSettings().first())
+
+        repository.save(ReaderSettings(textSizeSp = 14, theme = ReadingTheme.NIGHT)) // replaces, never adds a second row
+        assertEquals(ReaderSettings(14, ReadingTheme.NIGHT), repository.readerSettings().first())
+    }
+
+    @Test
+    fun sizeStepsStayWithinRange() {
+        assertEquals(20, ReaderSettings(18).withTextSizeStep(+1).textSizeSp)
+        assertEquals(28, ReaderSettings(28).withTextSizeStep(+1).textSizeSp)
+        assertEquals(14, ReaderSettings(14).withTextSizeStep(-1).textSizeSp)
+    }
+}

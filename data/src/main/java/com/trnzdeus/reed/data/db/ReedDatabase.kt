@@ -8,19 +8,22 @@ import androidx.room.TypeConverters
 
 /**
  * Reed's database: one file on the phone ("reed.db") holding all our tables.
- * Right now there's just one table (books). Sync maps, bookmarks and settings come later.
+ * Tables: books (with each book's shared bookmark) and reader_settings. Sync maps come later.
  *
  * version: when a table changes, this number goes up and a "migration" (see Migrations.kt)
  * upgrades existing phones' data instead of losing it.
  *   1 = first version (with seeded sample books)
  *   2 = + epub_identifier, epub_sha256 (duplicate check); sample books removed
  *   3 = + bookmark_chapter, bookmark_sentence, bookmark_updated_at (the shared reading position)
+ *   4 = + reader_settings table (text size, reading theme)
  */
-@Database(entities = [BookEntity::class], version = 3, exportSchema = true)
+@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 4, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 
     abstract fun bookDao(): BookDao
+
+    abstract fun readerSettingsDao(): ReaderSettingsDao
 
     companion object {
         const val FILE_NAME = "reed.db"

@@ -26,4 +26,13 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+/** Version 4: a table for the Reader's settings (one row). Nothing to copy: no settings existed before. */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS reader_settings (id INTEGER NOT NULL, text_size_sp INTEGER NOT NULL, theme TEXT, PRIMARY KEY(id))",
+        )
+    }
+}
+
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

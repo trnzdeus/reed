@@ -20,12 +20,27 @@ internal object ChapterTextReader {
         "blockquote", "figure", "figcaption", "pre", "section", "article", "aside", "header", "footer",
         "main", "nav", "table", "tr", "td", "th", "caption", "address", "body",
     )
-    private val SKIP_TAGS = setOf("img", "image", "svg", "script", "style", "head", "title", "audio", "video", "object", "math")
+    private val SKIP_TAGS = setOf("script", "style", "head", "title", "audio", "video", "object", "math")
     private val ITALIC_TAGS = setOf("em", "i", "cite", "dfn", "var")
     private val BOLD_TAGS = setOf("strong", "b")
 
-    fun read(body: Element, chapterIndex: Int): List<Block> {
+    /**
+     * @param chapterFolder the chapter file's folder inside the EPUB (picture links are relative to it)
+     * @param imageSize looks up a picture's size in pixels by its path inside the EPUB (null if unknown)
+     */
+    fun read(
+        body: Element,
+        chapterIndex: Int,
+        chapterFolder: String = "",
+        imageSize: (path: String) -> ImageSize.Size? = { null },
+    ): List<Block> {
         val builder = Builder(chapterIndex)
+        fun addImage(src: String, alt: String) {
+            if (src.isBlank() || src.startsWith("data:")) return // pictures embedded as text aren't supported
+            val path = resolve(chapterFolder, src.substringBefore('#'))
+            val size = imageSize(path)
+            builder.image(Block.Image(path, alt.replace(Regex("\\s+"), " ").trim(), size?.width, size?.height))
+        }
         body.filter(object : NodeFilter {
             override fun head(node: Node, depth: Int): FilterResult {
                 when (node) {
@@ -34,6 +49,17 @@ internal object ChapterTextReader {
                         val tag = node.normalName().substringAfter(':')
                         when {
                             tag in SKIP_TAGS -> return FilterResult.SKIP_ENTIRELY
+                            tag == "img" -> {
+                                addImage(node.attr("src"), node.attr("alt"))
+                                return FilterResult.SKIP_ENTIRELY
+                            }
+                            tag == "svg" -> {
+                                // A picture wrapped in SVG: <svg><image xlink:href="cover.jpg"/></svg> (common for covers)
+                                val image = node.getAllElements().firstOrNull { it.normalName().substringAfter(':') == "image" }
+                                val href = image?.attributes()?.firstOrNull { it.key.substringAfter(':') == "href" }?.value
+                                if (href != null) addImage(href, node.getAllElements().firstOrNull { it.normalName() == "title" }?.text().orEmpty())
+                                return FilterResult.SKIP_ENTIRELY
+                            }
                             tag == "br" -> builder.lineBreak()
                             tag == "hr" -> builder.sceneBreak()
                             tag in BLOCK_TAGS -> builder.startBlock(headingLevel(tag))
@@ -93,6 +119,12 @@ internal object ChapterTextReader {
 
         fun lineBreak() {
             pendingSpace = true
+        }
+
+        /** A picture ends the text before it; text after it starts a new paragraph. */
+        fun image(block: Block.Image) {
+            flush()
+            blocks += block
         }
 
         fun sceneBreak() {
