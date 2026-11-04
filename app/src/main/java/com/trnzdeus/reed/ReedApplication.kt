@@ -31,6 +31,6 @@ class ReedApplication : Application() {
      */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** The one audio player for the whole app. Created the first time it's needed (on the main thread). */
-    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, appScope) }
+    /** The screens' remote control for the background playback service. Created the first time it's needed. */
+    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository) }
 }

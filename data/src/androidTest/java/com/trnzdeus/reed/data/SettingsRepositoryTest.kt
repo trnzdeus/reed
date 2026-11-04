@@ -39,4 +39,15 @@ class SettingsRepositoryTest {
         assertEquals(28, ReaderSettings(28).withTextSizeStep(+1).textSizeSp)
         assertEquals(14, ReaderSettings(14).withTextSizeStep(-1).textSizeSp)
     }
+
+    @Test
+    fun notificationQuestionIsRememberedAndKeptWhenSettingsChange() = runTest {
+        assertEquals(false, repository.askedForNotifications())
+        repository.markAskedForNotifications()
+        assertEquals(true, repository.askedForNotifications())
+        // Changing the text size must not forget that we already asked
+        repository.save(ReaderSettings(textSizeSp = 22, theme = ReadingTheme.PAPER))
+        assertEquals(true, repository.askedForNotifications())
+        assertEquals(ReaderSettings(22, ReadingTheme.PAPER), repository.readerSettings().first())
+    }
 }

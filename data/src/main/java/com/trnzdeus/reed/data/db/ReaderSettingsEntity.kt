@@ -10,14 +10,16 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The Reader's settings: ONE row (id = 1) shared by all books. No row yet = the defaults. Added in version 4.
+ * Reed's settings: ONE row (id = 1). No row yet = the defaults. Added in version 4.
  * @param theme "PAPER", "SEPIA", "NIGHT", or null = follow the phone's light/dark mode
+ * @param askedNotifications true once Reed has asked for the notification permission (asked only once). Version 6.
  */
 @Entity(tableName = "reader_settings")
 data class ReaderSettingsEntity(
     @PrimaryKey val id: Int = SINGLE_ROW,
     @ColumnInfo(name = "text_size_sp") val textSizeSp: Int,
     val theme: String?,
+    @ColumnInfo(name = "asked_notifications", defaultValue = "0") val askedNotifications: Boolean = false,
 ) {
     companion object {
         const val SINGLE_ROW = 1
@@ -29,6 +31,9 @@ interface ReaderSettingsDao {
     /** The settings row, as a stream (null until settings are first saved). */
     @Query("SELECT * FROM reader_settings WHERE id = 1")
     fun observe(): Flow<ReaderSettingsEntity?>
+
+    @Query("SELECT * FROM reader_settings WHERE id = 1")
+    suspend fun get(): ReaderSettingsEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(settings: ReaderSettingsEntity)

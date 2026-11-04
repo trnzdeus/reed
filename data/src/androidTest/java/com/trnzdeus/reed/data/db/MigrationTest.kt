@@ -114,4 +114,20 @@ class MigrationTest {
             assertTrue(c.isNull(2) && c.isNull(3)) // never listened yet
         }
     }
+
+    @Test
+    fun version5To6RemembersSettingsAndAddsTheQuestionFlag() {
+        val name = "migration-test-6.db"
+        helper.createDatabase(name, 5).apply {
+            execSQL("INSERT INTO reader_settings (id, text_size_sp, theme) VALUES (1, 22, 'SEPIA')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 6, true, MIGRATION_5_6)
+        db.query("SELECT text_size_sp, theme, asked_notifications FROM reader_settings").use { c ->
+            c.moveToFirst()
+            assertEquals(22, c.getInt(0))
+            assertEquals("SEPIA", c.getString(1))
+            assertEquals(0, c.getInt(2)) // not asked yet
+        }
+    }
 }

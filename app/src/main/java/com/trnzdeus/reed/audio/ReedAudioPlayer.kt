@@ -1,24 +1,17 @@
 package com.trnzdeus.reed.audio
 
+import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.util.Log
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.trnzdeus.reed.data.AudioPosition
 import com.trnzdeus.reed.data.LibraryRepository
-import com.trnzdeus.reed.data.ListenableBook
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,180 +43,118 @@ data class PlayerState(
 }
 
 /**
- * Reed's one audio player for the whole app (so audio keeps going while you move between screens).
- * Wraps a Media3 ExoPlayer and remembers where you stopped listening, per book.
+ * Reed's screens' remote control for the background [PlaybackService].
+ * It connects a Media3 MediaController to the service's session, so the Player screen, the mini player, the notification
+ * and the lock screen all control (and show) the very same playback.
  *
- * Must be created and used on the main thread (ExoPlayer's rule).
+ * Must be used on the main thread.
  */
 class ReedAudioPlayer(
     private val context: Context,
     private val repository: LibraryRepository,
-    /** App-wide scope for saving, so a save started while closing still finishes. */
-    private val appScope: CoroutineScope,
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
-    private var book: ListenableBook? = null
+    private val controller = CompletableDeferred<MediaController>()
     private var bookTime = BookTime(emptyList())
+    private var timedBookId: String? = null
     private var ticker: Job? = null
-    private var loadJob: Job? = null
-
-    private val player: ExoPlayer = buildPlayer().apply { addListener(PlayerListener()) }
 
     init {
-        // No notification or background playback yet: when the whole app goes to the background, pause
-        // (otherwise there'd be no way to stop the sound). The next step replaces this with a proper service.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStop(owner: LifecycleOwner) {
-                player.pause()
-                savePosition()
+        mainScope.launch {
+            try {
+                val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+                val connected = MediaController.Builder(context, token).buildAsync().await()
+                connected.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) = sync(player)
+                })
+                controller.complete(connected)
+                sync(connected) // e.g. Reed reopened while the service is still playing
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't connect to the playback service", e)
             }
-        })
-    }
-
-    @androidx.annotation.OptIn(UnstableApi::class)
-    private fun buildPlayer(): ExoPlayer {
-        // MP3s have no exact "table of contents" for seeking; index seeking builds one, so jumps land on the right time
-        val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-            .build()
-        return ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context, extractors))
-            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true) // pause for calls, other apps' sound…
-            .setHandleAudioBecomingNoisy(true) // …and when headphones are unplugged
-            .build()
-    }
-
-    /** Loads [bookId] (resuming where listening stopped) and, if [play], starts playing. Same book: just plays. */
-    fun load(bookId: String, play: Boolean = true) {
-        if (book?.id == bookId) {
-            if (play) player.play()
-            return
-        }
-        savePosition() // the book that was loaded before
-        loadJob?.cancel()
-        loadJob = mainScope.launch {
-            val next = repository.bookForListening(bookId) ?: return@launch
-            val files = next.audioFiles.filter { it.exists() }
-            if (files.isEmpty()) return@launch
-            val durations = withContext(Dispatchers.IO) { files.map(::durationOf) }
-            book = next.copy(audioFiles = files)
-            bookTime = BookTime(durations)
-            val start = next.position?.takeIf { it.fileIndex in files.indices } ?: AudioPosition(0, 0L)
-            player.setMediaItems(files.map { MediaItem.fromUri(Uri.fromFile(it)) }, start.fileIndex, start.positionMs)
-            player.prepare()
-            player.playWhenReady = play
-            _state.value = PlayerState(
-                bookId = next.id,
-                title = next.title,
-                author = next.author,
-                coverImagePath = next.coverImagePath,
-                positionMs = bookTime.bookPosition(start),
-                durationMs = bookTime.totalMs,
-                isBuffering = true,
-            )
         }
     }
 
-    fun playPause() {
-        if (player.isPlaying) player.pause() else player.play()
+    /** Plays [bookId], resuming where listening stopped (the service looks that up). Same book: just plays. */
+    fun load(bookId: String) = withController { c ->
+        if (_state.value.bookId == bookId && c.mediaItemCount > 0) {
+            c.play()
+        } else {
+            c.setMediaItem(MediaItem.Builder().setMediaId(bookId).build())
+            c.prepare()
+            c.play()
+        }
     }
+
+    fun playPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
 
     /** Jumps forward (positive) or back (negative) by [deltaMs], staying inside the book. */
-    fun skipBy(deltaMs: Long) = seekToBookPosition(currentBookPosition() + deltaMs)
+    fun skipBy(deltaMs: Long) = withController { c -> seek(c, bookPosition(c) + deltaMs) }
 
-    fun seekToBookPosition(positionMs: Long) {
-        val total = bookTime.totalMs
-        val target = bookTime.filePosition(if (total != null) positionMs.coerceIn(0L, total) else positionMs.coerceAtLeast(0L))
-        player.seekTo(target.fileIndex, target.positionMs)
-        refreshPosition()
-        savePosition()
-    }
-
-    /** Stops and forgets the book (the mini player disappears). */
-    fun unload() {
-        savePosition()
-        player.stop()
-        player.clearMediaItems()
-        book = null
-        _state.value = PlayerState()
-    }
+    fun seekToBookPosition(positionMs: Long) = withController { c -> seek(c, positionMs) }
 
     // ---- inside ----
 
-    private fun currentBookPosition(): Long =
+    private fun withController(action: (MediaController) -> Unit) {
+        mainScope.launch { action(controller.await()) }
+    }
+
+    private fun seek(c: MediaController, bookPositionMs: Long) {
+        val total = bookTime.totalMs
+        val target = bookTime.filePosition(if (total != null) bookPositionMs.coerceIn(0L, total) else bookPositionMs.coerceAtLeast(0L))
+        c.seekTo(target.fileIndex, target.positionMs)
+        sync(c)
+    }
+
+    private fun bookPosition(player: Player): Long =
         bookTime.bookPosition(AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L)))
 
-    private fun refreshPosition() {
-        _state.update { it.copy(positionMs = currentBookPosition()) }
+    /** Copies the session's state into [state] (called on every player event). */
+    private fun sync(player: Player) {
+        val mediaId = player.currentMediaItem?.mediaId
+        val bookId = mediaId?.let(PlaybackQueue::bookIdOf)
+        if (bookId != timedBookId) measureBook(bookId)
+        val metadata = player.mediaMetadata
+        _state.value = PlayerState(
+            bookId = bookId,
+            title = metadata.title?.toString().orEmpty(),
+            author = metadata.artist?.toString().orEmpty(),
+            coverImagePath = metadata.artworkUri?.path,
+            isPlaying = player.isPlaying,
+            isBuffering = player.playbackState == Player.STATE_BUFFERING,
+            positionMs = if (bookId != null) bookPosition(player) else 0L,
+            durationMs = if (bookId != null) bookTime.totalMs ?: player.duration.takeIf { it != C.TIME_UNSET } else null,
+        )
+        if (player.isPlaying) startTicker(player) else ticker?.cancel()
     }
 
-    /** Saves where listening is now (in the background; safe to call often). */
-    private fun savePosition() {
-        val id = book?.id ?: return
-        val position = AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
-        appScope.launch {
-            try {
-                repository.saveListeningPosition(id, position)
-            } catch (e: Exception) {
-                Log.w(TAG, "Couldn't save the listening position", e)
-            }
+    /** Reads the lengths of the book's audio files, so the bar can show the whole book. */
+    private fun measureBook(bookId: String?) {
+        timedBookId = bookId
+        bookTime = BookTime(emptyList())
+        if (bookId == null) return
+        mainScope.launch {
+            val files = repository.bookForListening(bookId)?.audioFiles?.filter(File::exists) ?: return@launch
+            val durations = withContext(Dispatchers.IO) { files.map(::durationOf) }
+            if (timedBookId != bookId) return@launch // another book was loaded meanwhile
+            bookTime = BookTime(durations)
+            controller.await().let(::sync)
         }
     }
 
-    /** While playing: update the time on screen 4× a second, and save the position every 5 seconds. */
-    private fun startTicker() {
-        ticker?.cancel()
+    /** While playing: update the time on screen 4× a second. (Saving is done by the service.) */
+    private fun startTicker(player: Player) {
+        if (ticker?.isActive == true) return
         ticker = mainScope.launch {
-            var sinceSave = 0L
             while (isActive) {
-                refreshPosition()
-                delay(TICK_MS)
-                sinceSave += TICK_MS
-                if (sinceSave >= SAVE_EVERY_MS) {
-                    savePosition()
-                    sinceSave = 0L
-                }
+                delay(250)
+                _state.update { it.copy(positionMs = bookPosition(player)) }
             }
         }
     }
-
-    private inner class PlayerListener : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) {
-                startTicker()
-            } else {
-                ticker?.cancel()
-                refreshPosition()
-                savePosition()
-            }
-        }
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            _state.update { it.copy(isBuffering = playbackState == Player.STATE_BUFFERING) }
-            if (playbackState == Player.STATE_READY) fillInDuration()
-        }
-
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshPosition()
-    }
-
-    /** If a file's length couldn't be read up front, take it from the player once that file is ready. */
-    private fun fillInDuration() {
-        if (bookTime.totalMs != null) return
-        val files = book?.audioFiles ?: return
-        val index = player.currentMediaItemIndex
-        val known = player.duration.takeIf { it != C.TIME_UNSET } ?: return
-        bookTime = BookTime(files.indices.map { i -> if (i == index) known else bookTimeDuration(i) })
-        _state.update { it.copy(durationMs = bookTime.totalMs) }
-    }
-
-    private fun bookTimeDuration(index: Int): Long? =
-        (bookTime.bookPosition(AudioPosition(index + 1, 0)) - bookTime.bookPosition(AudioPosition(index, 0))).takeIf { it > 0 }
 
     private fun durationOf(file: File): Long? = try {
         MediaMetadataRetriever().use { retriever ->
@@ -236,7 +168,5 @@ class ReedAudioPlayer(
 
     private companion object {
         const val TAG = "ReedAudioPlayer"
-        const val TICK_MS = 250L
-        const val SAVE_EVERY_MS = 5_000L
     }
 }

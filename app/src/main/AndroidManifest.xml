@@ -2,6 +2,14 @@
 <!-- The app's "ID card" for Android: its name, and which screen opens when you tap the icon. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Background audio: a "foreground service" for media playback (it shows the media notification) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Keeps the processor awake while playing with the screen off -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 13+: asking to show notifications (Reed asks once, politely; media controls work either way) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".ReedApplication"
         android:label="@string/app_name"
@@ -11,11 +19,22 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Plays audio in the background and provides the media notification and lock-screen controls -->
+        <service
+            android:name=".audio.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

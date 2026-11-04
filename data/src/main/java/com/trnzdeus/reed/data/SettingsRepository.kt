@@ -36,6 +36,16 @@ class SettingsRepository internal constructor(private val dao: ReaderSettingsDao
         )
     }
 
-    suspend fun save(settings: ReaderSettings) =
-        dao.save(ReaderSettingsEntity(textSizeSp = settings.textSizeSp, theme = settings.theme?.name))
+    suspend fun save(settings: ReaderSettings) {
+        val asked = dao.get()?.askedNotifications ?: false // keep the other setting in the same row
+        dao.save(ReaderSettingsEntity(textSizeSp = settings.textSizeSp, theme = settings.theme?.name, askedNotifications = asked))
+    }
+
+    /** Has Reed already asked for the notification permission? (It asks only once.) */
+    suspend fun askedForNotifications(): Boolean = dao.get()?.askedNotifications ?: false
+
+    suspend fun markAskedForNotifications() {
+        val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = ReaderSettings.DEFAULT_TEXT_SIZE, theme = null)
+        dao.save(row.copy(askedNotifications = true))
+    }
 }

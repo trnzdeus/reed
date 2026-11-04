@@ -257,3 +257,30 @@ on pause, seek, switching books and going to the background. Kept separate until
 ## 2026-11-04: Screens: a small back stack (Library → Reader → Player)
 Still no navigation library: MainActivity keeps a saveable list of open screens; Back pops one. The mini player is
 passed into the Library and Reader as their bottom bar.
+
+## 2026-11-04: Playback lives in a Media3 MediaSessionService; the screens use a MediaController
+`PlaybackService` owns the ExoPlayer and the MediaSession, so audio keeps playing with Reed closed or the phone locked,
+and the notification, lock screen, headphone/Bluetooth/car buttons and Reed's own screens all control the same session.
+`ReedAudioPlayer` is now just a remote control (MediaController) with the same face as before, so the Player screen and
+mini player didn't change. The "pause when Reed goes to the background" rule from Step 13 is gone.
+
+## 2026-11-04: The service decides where a book starts
+The app sends one item whose id is the book id; the session callback expands it into the book's files with title, author
+and cover, starting at the saved listening position (`PlaybackQueue`). The service also saves the position (every 5 s
+while playing, on pause, seek, and when it stops), so saving keeps working with no Reed screen open.
+
+## 2026-11-04: Notification and lock screen: play/pause, back 15 s, forward 30 s, cover
+Media3's default media notification + media button preferences (`COMMAND_SEEK_BACK` / `COMMAND_SEEK_FORWARD` in the
+previous/next slots, seek steps 15 s / 30 s). Tapping it opens the Player (MainActivity is `singleTop`). WAKE_MODE_LOCAL
+keeps the processor awake while playing with the screen off. Swiping Reed away keeps playing; swiping it away while paused
+stops the service.
+
+## 2026-11-04: Interruptions
+Audio focus: calls and temporary sounds pause Reed and resume it afterwards; another player app taking focus pauses Reed
+and it stays paused. Speech pauses instead of "ducking". "Becoming noisy" (headphones unplugged, Bluetooth audio
+disconnected) pauses. Checked on the emulator: phone call, another app's player, media keys, notification and lock screen.
+
+## 2026-11-04: Notification permission asked once, politely (database version 6)
+Android 13+ exempts media-session notifications, so playback controls appear without it. Terry chose to ask anyway, once:
+Reed's own short explanation first, then Android's prompt; playback starts whatever the answer. The "already asked" flag
+is `reader_settings.asked_notifications`.

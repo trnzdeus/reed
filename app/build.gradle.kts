@@ -45,9 +45,11 @@ dependencies {
     // Loads book cover pictures from files (resized to fit, kept in memory for smooth scrolling)
     implementation(libs.coil.compose)
 
-    // Plays the audiobook (Media3 ExoPlayer), and tells us when the whole app goes to the background
+    // Plays the audiobook (Media3 ExoPlayer) inside a background service with a media session
+    // (notification, lock screen, headphone buttons). coroutines-guava lets us answer Media3's "futures" with coroutines.
     implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.media3.session)
+    implementation(libs.kotlinx.coroutines.guava)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // Tests in src/test: run on the Mac, for plain logic (no phone needed)
