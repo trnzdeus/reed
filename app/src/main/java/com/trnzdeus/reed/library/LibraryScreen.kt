@@ -57,6 +57,8 @@ private val AUDIO_TYPES = arrayOf("audio/*")
 @Composable
 fun LibraryRoute(
     onOpenBook: (bookId: String) -> Unit,
+    onListen: (bookId: String) -> Unit,
+    bottomBar: @Composable () -> Unit,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val books by viewModel.books.collectAsStateWithLifecycle()
@@ -98,6 +100,8 @@ fun LibraryRoute(
         onCancelChooseAudio = viewModel::onChooseAudioCancelled,
         onCancelCopy = viewModel::onCancelCopy,
         onBookClick = onOpenBook,
+        onListen = onListen,
+        bottomBar = bottomBar,
     )
 }
 
@@ -117,6 +121,8 @@ fun LibraryScreen(
     onCancelCopy: () -> Unit,
     onBookClick: (bookId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onListen: ((bookId: String) -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
 ) {
     // The top bar stays put; it gets a slightly darker shade once the books scroll underneath it
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -150,6 +156,7 @@ fun LibraryScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = bottomBar, // the mini player, while a book's audio is loaded
     ) { innerPadding ->
         if (books.isEmpty()) {
             EmptyLibrary(modifier = Modifier.padding(innerPadding))
@@ -168,7 +175,7 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(books, key = { it.id }) { book ->
-                    BookCard(book = book, onClick = { onBookClick(book.id) })
+                    BookCard(book = book, onClick = { onBookClick(book.id) }, onListen = onListen?.let { { it(book.id) } })
                 }
             }
         }

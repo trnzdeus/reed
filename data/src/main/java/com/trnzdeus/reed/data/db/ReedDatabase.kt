@@ -16,8 +16,9 @@ import androidx.room.TypeConverters
  *   2 = + epub_identifier, epub_sha256 (duplicate check); sample books removed
  *   3 = + bookmark_chapter, bookmark_sentence, bookmark_updated_at (the shared reading position)
  *   4 = + reader_settings table (text size, reading theme)
+ *   5 = + audio_file_index, audio_position_ms, audio_updated_at (where listening stopped)
  */
-@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 4, exportSchema = true)
+@Database(entities = [BookEntity::class, ReaderSettingsEntity::class], version = 5, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 

@@ -39,4 +39,11 @@ data class BookEntity(
     @ColumnInfo(name = "bookmark_sentence") val bookmarkSentence: Int? = null,
     /** When the bookmark last moved (ms since 1970). Later, reading and listening both move it: the newest wins. */
     @ColumnInfo(name = "bookmark_updated_at") val bookmarkUpdatedAt: Long? = null,
+    /**
+     * Where listening stopped: which audio file (0 = the first) and how far into it, in ms of AUDIO time.
+     * Kept apart from the reading bookmark until sync links them. Null = never listened. Added in version 5.
+     */
+    @ColumnInfo(name = "audio_file_index") val audioFileIndex: Int? = null,
+    @ColumnInfo(name = "audio_position_ms") val audioPositionMs: Long? = null,
+    @ColumnInfo(name = "audio_updated_at") val audioUpdatedAt: Long? = null,
 )

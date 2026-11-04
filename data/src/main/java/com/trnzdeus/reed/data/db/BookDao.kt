@@ -51,6 +51,15 @@ interface BookDao {
     )
     suspend fun saveBookmark(id: String, chapter: Int, sentence: Int, progress: Float?, updatedAt: Long)
 
+    /** Saves where listening stopped. Doesn't touch the reading bookmark. */
+    @Query(
+        """
+        UPDATE books SET audio_file_index = :fileIndex, audio_position_ms = :positionMs, audio_updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun saveListening(id: String, fileIndex: Int, positionMs: Long, updatedAt: Long)
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)

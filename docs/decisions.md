@@ -236,3 +236,24 @@ change, because sync maps (Milestone 6) will be built on them. Any future change
 
 ## 2026-11-04: Milestone 3 done
 EPUB parsing, Reader with chapter list, shared sentence bookmark, reading settings and images.
+
+## 2026-11-04: One app-wide audio player (Media3 ExoPlayer), owned by ReedApplication
+`ReedAudioPlayer` wraps one ExoPlayer for the whole app, so audio keeps going between Library, Reader and Player.
+Screens only see a `PlayerState` stream and a few commands (load, play/pause, skip, seek). In the next step the
+ExoPlayer moves into a MediaSessionService (background play, notification, lock screen); the screens won't change.
+For now, audio PAUSES when the whole app goes to the background (there's no notification to stop it yet).
+
+## 2026-11-04: Player settings
+MP3 index seeking on (`Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING`), so seeks land on the right time (CLAUDE.md).
+Audio attributes = media/speech with audio focus handled (calls and other apps pause Reed) and "becoming noisy"
+handled (unplugging headphones pauses). Multi-file books = one playlist item per file; the progress bar shows the whole
+book (`BookTime` adds up file lengths, read with MediaMetadataRetriever when the book loads).
+
+## 2026-11-04: The listening position is stored apart from the reading bookmark (database version 5)
+`audio_file_index` + `audio_position_ms` (+ `audio_updated_at`): audio time, not real time. Saved every 5 s while playing,
+on pause, seek, switching books and going to the background. Kept separate until the sync map exists: only then can
+"sentence 11:15" be turned into "1:02:14 in the audio" and back, and the two become the one shared bookmark.
+
+## 2026-11-04: Screens: a small back stack (Library → Reader → Player)
+Still no navigation library: MainActivity keeps a saveable list of open screens; Back pops one. The mini player is
+passed into the Library and Reader as their bottom bar.

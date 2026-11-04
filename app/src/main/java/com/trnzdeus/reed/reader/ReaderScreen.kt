@@ -91,6 +91,8 @@ import kotlin.math.ceil
 fun ReaderRoute(
     bookId: String,
     onBack: () -> Unit,
+    onListen: () -> Unit,
+    bottomBar: @Composable () -> Unit,
     viewModel: ReaderViewModel = viewModel(factory = ReaderViewModel.Factory),
 ) {
     LaunchedEffect(bookId) { viewModel.open(bookId) }
@@ -111,6 +113,8 @@ fun ReaderRoute(
             onSavePosition = viewModel::savePosition,
             onSettingsChange = viewModel::updateSettings,
             loadImage = viewModel::imageFile,
+            onListen = onListen,
+            bottomBar = bottomBar,
         )
     }
 }
@@ -158,6 +162,8 @@ fun ReaderScreen(
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onSettingsChange: (ReaderSettings) -> Unit,
     loadImage: suspend (path: String) -> File?,
+    onListen: () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
 ) {
     var showSentences by rememberSaveable { mutableStateOf(false) }
     var showContents by rememberSaveable { mutableStateOf(false) }
@@ -212,6 +218,11 @@ fun ReaderScreen(
                 },
                 actions = {
                     if (ready != null) {
+                        IconButton(onClick = onListen) {
+                            Icon(painterResource(R.drawable.ic_headphones), contentDescription = stringResource(R.string.listen))
+                        }
+                    }
+                    if (ready != null) {
                         IconButton(onClick = { showSettings = true }) {
                             Text(
                                 text = "Aa",
@@ -246,6 +257,7 @@ fun ReaderScreen(
                 ),
             )
         },
+        bottomBar = bottomBar, // the mini player, while a book's audio is loaded
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
             when (state) {

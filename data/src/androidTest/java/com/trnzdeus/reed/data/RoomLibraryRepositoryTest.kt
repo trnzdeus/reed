@@ -65,4 +65,20 @@ class RoomLibraryRepositoryTest {
         assertTrue(inLibrary.started) // shown as "0%", not "New"
         assertEquals(0f, inLibrary.progress)
     }
+
+    @Test
+    fun listeningPositionIsSavedAndKeptApartFromTheReadingBookmark() = runTest {
+        assertNull(repository.bookForListening("b1")!!.position) // never listened
+
+        repository.saveReadingPosition("b1", SentenceId(11, 15), progress = 0.18f)
+        repository.saveListeningPosition("b1", AudioPosition(fileIndex = 0, positionMs = 3_734_000L))
+
+        val listen = repository.bookForListening("b1")!!
+        assertEquals(AudioPosition(0, 3_734_000L), listen.position)
+        assertEquals(listOf("books/b1/audio-001.mp3"), listen.audioFiles.map { it.relativeTo(context.filesDir).path })
+        // Saving the audio position didn't move the reading bookmark, and the other way round
+        assertEquals(SentenceId(11, 15), repository.bookForReading("b1")!!.bookmark)
+        repository.saveReadingPosition("b1", SentenceId(12, 0), progress = 0.2f)
+        assertEquals(AudioPosition(0, 3_734_000L), repository.bookForListening("b1")!!.position)
+    }
 }

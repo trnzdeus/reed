@@ -20,6 +20,11 @@ class FakeLibraryRepository : LibraryRepository {
 
     override suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?) = Unit
 
+    /** Sample books have no audio files. */
+    override suspend fun bookForListening(bookId: String): ListenableBook? = null
+
+    override suspend fun saveListeningPosition(bookId: String, position: AudioPosition) = Unit
+
     companion object {
         val sampleBooks: List<Book> = SampleBooks.books
     }

@@ -59,7 +59,7 @@ private val CoverShape = RoundedCornerShape(6.dp)
  * title in a bookish serif font, author at the bottom.
  */
 @Composable
-fun BookCover(book: Book, modifier: Modifier = Modifier) {
+fun BookCover(book: Book, modifier: Modifier = Modifier, showText: Boolean = true) {
     val style = coverStyleFor(book)
     Box(
         modifier = modifier
@@ -75,7 +75,8 @@ fun BookCover(book: Book, modifier: Modifier = Modifier) {
                 .fillMaxHeight()
                 .background(Color.Black.copy(alpha = 0.18f)),
         )
-        Column(
+        // (Tiny covers, like the mini player's, skip the text: it wouldn't fit)
+        if (showText) Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = 13.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),

@@ -10,6 +10,22 @@ import java.io.File
  */
 data class ReadableBook(val id: String, val title: String, val epubFile: File, val bookmark: SentenceId?)
 
+/** A place in the audio: which file (0 = the first) and how far into it, in milliseconds of audio time. */
+data class AudioPosition(val fileIndex: Int, val positionMs: Long)
+
+/**
+ * What the Player needs: the book's details for the screen, its audio files in playing order,
+ * and where listening stopped last time (null = start at the beginning).
+ */
+data class ListenableBook(
+    val id: String,
+    val title: String,
+    val author: String,
+    val coverImagePath: String?,
+    val audioFiles: List<File>,
+    val position: AudioPosition?,
+)
+
 /**
  * The one "door" the app uses to ask for the user's books.
  *
@@ -28,4 +44,10 @@ interface LibraryRepository {
      * pass null if it isn't known yet (the old progress is kept).
      */
     suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?)
+
+    /** The book to play, or null if it no longer exists. */
+    suspend fun bookForListening(bookId: String): ListenableBook?
+
+    /** Saves where listening stopped (kept apart from the reading bookmark until sync links them). */
+    suspend fun saveListeningPosition(bookId: String, position: AudioPosition)
 }

@@ -35,4 +35,13 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+/** Version 5: where listening stopped (audio file + position), separate from the reading bookmark. */
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN audio_file_index INTEGER")
+        db.execSQL("ALTER TABLE books ADD COLUMN audio_position_ms INTEGER")
+        db.execSQL("ALTER TABLE books ADD COLUMN audio_updated_at INTEGER")
+    }
+}
+
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

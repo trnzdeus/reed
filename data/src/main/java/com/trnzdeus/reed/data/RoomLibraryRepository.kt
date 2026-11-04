@@ -25,6 +25,20 @@ class RoomLibraryRepository(
 
     override suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?) =
         bookDao.saveBookmark(bookId, position.chapter, position.sentence, progress?.coerceIn(0f, 1f), now())
+
+    override suspend fun bookForListening(bookId: String): ListenableBook? = bookDao.getById(bookId)?.let { row ->
+        ListenableBook(
+            id = row.id,
+            title = row.title,
+            author = row.author,
+            coverImagePath = row.coverPath?.let { File(filesDir, it).path },
+            audioFiles = row.audioPaths.map { File(filesDir, it) },
+            position = row.audioFileIndex?.let { index -> AudioPosition(index, row.audioPositionMs ?: 0L) },
+        )
+    }
+
+    override suspend fun saveListeningPosition(bookId: String, position: AudioPosition) =
+        bookDao.saveListening(bookId, position.fileIndex, position.positionMs.coerceAtLeast(0L), now())
 }
 
 private fun BookEntity.bookmark(): SentenceId? {

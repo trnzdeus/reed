@@ -44,6 +44,10 @@ dependencies {
 
     // Loads book cover pictures from files (resized to fit, kept in memory for smooth scrolling)
     implementation(libs.coil.compose)
+
+    // Plays the audiobook (Media3 ExoPlayer), and tells us when the whole app goes to the background
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.lifecycle.process)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // Tests in src/test: run on the Mac, for plain logic (no phone needed)

@@ -39,6 +39,19 @@
     <string name="reader_theme_sepia">Sepia</string>
     <string name="reader_theme_night">Night</string>
 
+    <!-- Listening -->
+    <string name="listen">Listen</string>
+    <string name="player_close">Close player</string>
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_back_15">Back 15 seconds</string>
+    <string name="player_forward_30">Forward 30 seconds</string>
+    <string name="player_position">Position</string>
+    <string name="player_time_of">%1$s of %2$s</string>
+    <string name="player_unknown_time" translatable="false">–:––</string>
+    <string name="mini_player_open">Open player</string>
+
     <!-- Import: step 2 dialog -->
     <string name="import_choose_audio_title">Now choose the audiobook</string>
     <string name="import_choose_audio_body">Book chosen: “%1$s” by %2$s.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>

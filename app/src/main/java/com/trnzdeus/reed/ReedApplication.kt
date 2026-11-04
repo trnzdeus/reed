@@ -1,6 +1,7 @@
 package com.trnzdeus.reed
 
 import android.app.Application
+import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
 import com.trnzdeus.reed.data.SettingsRepository
@@ -29,4 +30,7 @@ class ReedApplication : Application() {
      * when you leave the Reader. (A screen's own jobs are cancelled the moment it closes.)
      */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The one audio player for the whole app. Created the first time it's needed (on the main thread). */
+    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, appScope) }
 }
