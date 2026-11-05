@@ -10,7 +10,13 @@ import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.AudioFiles
 import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.audio.analysis.LoudnessResult
+import com.trnzdeus.reed.audio.sync.ChapterSyncState
+import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.SyncStore
+import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.sync.align.PauseMap
 import com.trnzdeus.reed.sync.align.Pauses
 import kotlinx.coroutines.CancellationException
@@ -33,12 +39,45 @@ data class DevLoudnessState(
     val message: String? = null,
 )
 
+/** One row of the developer screen's sentence list. */
+data class DevSentence(val id: SentenceId, val text: String, val startMs: Long?)
+
+/** The sync of the chapter on the developer screen: its saved details and every sentence with its time. */
+data class DevSync(val chapter: SyncedChapter?, val sentences: List<DevSentence>, val pages: IntRange?)
+
 /** Runs the loudness measurement for the developer screen, in the background; it can be cancelled. */
-class DevLoudnessViewModel(private val repository: LibraryRepository) : ViewModel() {
+class DevLoudnessViewModel(
+    private val repository: LibraryRepository,
+    private val syncer: ChapterSyncer,
+    private val syncStore: SyncStore,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(DevLoudnessState())
     val state: StateFlow<DevLoudnessState> = _state.asStateFlow()
     private var job: Job? = null
+
+    private val _sync = MutableStateFlow<DevSync?>(null)
+    val sync: StateFlow<DevSync?> = _sync.asStateFlow()
+
+    /** The sync status of whichever chapter is being synced (from the syncer). */
+    val syncState: StateFlow<ChapterSyncState?> = syncer.state
+
+    /** Loads the saved sync of [audioChapter] (its details and the sentences with their times). */
+    fun loadSync(bookId: String, audioChapter: Int, chapter: BookChapter) {
+        viewModelScope.launch {
+            val first = chapter.epubChapter ?: return@launch run { _sync.value = DevSync(null, emptyList(), null) }
+            val text = syncer.chapterSentences(bookId, first)
+            val starts = text?.let { syncStore.sentenceStarts(bookId, it.pages) }.orEmpty().associate { it.id to it.startMs }
+            _sync.value = DevSync(
+                syncStore.syncedChapter(bookId, audioChapter),
+                text?.sentences.orEmpty().map { DevSentence(it.id, it.text, starts[it.id]) },
+                text?.pages,
+            )
+        }
+    }
+
+    /** Syncs the chapter again now (even if it's up to date), e.g. to time it. */
+    fun syncAgain(bookId: String, audioChapter: Int) = syncer.ensureSynced(bookId, audioChapter, force = true)
 
     /** Measures [startMs]…[endMs] (whole-book audio time) of [bookId]. */
     fun measure(bookId: String, startMs: Long, endMs: Long) {
@@ -49,7 +88,8 @@ class DevLoudnessViewModel(private val repository: LibraryRepository) : ViewMode
                 val book = repository.bookForListening(bookId) ?: error("Book not found")
                 val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
                 val result = LoudnessMeter().measure(book.audioFiles, durations, startMs, endMs) { p ->
-                    _state.update { it.copy(progress = p) }
+                    val rounded = (p * 100).toInt() / 100f // once per percent (each update redraws the screen)
+                    if (rounded > _state.value.progress) _state.update { it.copy(progress = rounded) }
                 }
                 val pauses = withContext(Dispatchers.Default) { Pauses.detect(result.frames) }
                 _state.value = DevLoudnessState(result = result, pauses = pauses, thresholdDb = Pauses.threshold(result.frames), progress = 1f)
@@ -76,7 +116,10 @@ class DevLoudnessViewModel(private val repository: LibraryRepository) : ViewMode
         private const val TAG = "DevLoudness"
 
         val Factory = viewModelFactory {
-            initializer { DevLoudnessViewModel((this[APPLICATION_KEY] as ReedApplication).libraryRepository) }
+            initializer {
+                val app = this[APPLICATION_KEY] as ReedApplication
+                DevLoudnessViewModel(app.libraryRepository, app.chapterSyncer, app.syncStore)
+            }
         }
     }
 }

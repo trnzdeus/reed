@@ -1,0 +1,88 @@
+package com.trnzdeus.reed.audio.sync
+
+import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.epub.Block
+import com.trnzdeus.reed.epub.Chapter
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.TocEntry
+import com.trnzdeus.reed.sync.align.PauseRhythmAligner
+import com.trnzdeus.reed.sync.align.SentenceToAlign
+
+/** One sentence of the book with its text (for the aligner and the developer screen's list). */
+data class BookSentence(val id: SentenceId, val text: String, val endsParagraph: Boolean, val isHeading: Boolean = false)
+
+/** Which text belongs to an audio chapter, and when a chapter needs syncing. Pure, so it's tested on the Mac. */
+object ChapterText {
+
+    /**
+     * Pages the contents list leaves out but that have a name of their own (a Dedication page): they count as sections
+     * of their own (the chapter loader matches them, and they're never part of another chapter's text).
+     */
+    fun unlistedNamedPages(chapters: List<Chapter>, toc: List<TocEntry>): List<Chapter> {
+        val listed = toc.map { it.chapterIndex }.toSet()
+        return chapters.filter { it.index !in listed && it.label != null && it.sentenceCount > 0 }
+    }
+
+    /** The pages where a section starts: contents entries + named unlisted pages. */
+    fun sectionStarts(chapters: List<Chapter>, toc: List<TocEntry>): Set<Int> =
+        toc.map { it.chapterIndex }.toSet() + unlistedNamedPages(chapters, toc).map { it.index }
+
+    /**
+     * The pages an audio chapter reads: its own page, plus the pages after it that are only a continuation (no section of
+     * their own), e.g. a Prologue split over two files. Stops at the next section, so "Also by" or a copyright page never
+     * gets mixed into the narrated text.
+     */
+    fun pagesFor(firstPage: Int, sectionStarts: Set<Int>, pageCount: Int): IntRange {
+        val next = sectionStarts.filter { it > firstPage }.minOrNull() ?: pageCount
+        return firstPage..(next - 1).coerceAtLeast(firstPage)
+    }
+
+    /**
+     * The sentences of [pages] in reading order. The last sentence of each paragraph or heading "ends a paragraph"
+     * (narrators pause longer there, and after a heading).
+     */
+    fun sentences(chapters: List<Chapter>, pages: IntRange): List<BookSentence> = buildList {
+        for (chapter in chapters) {
+            if (chapter.index !in pages) continue
+            for (block in chapter.blocks) {
+                val (text, sentences) = when (block) {
+                    is Block.Heading -> block.text to block.sentences
+                    is Block.Paragraph -> block.text to block.sentences
+                    else -> continue
+                }
+                sentences.forEachIndexed { i, s ->
+                    add(BookSentence(s.id, text.substring(s.start, s.end).trim(), endsParagraph = i == sentences.lastIndex, isHeading = block is Block.Heading))
+                }
+            }
+        }
+    }
+
+    /**
+     * The sentences as the aligner gets them. A heading that's only a number ("12") is read aloud as "Chapter 12", so it's
+     * counted that way (otherwise it looks like a tiny sentence and the aligner places it wrongly).
+     */
+    fun forAligner(sentences: List<BookSentence>): List<SentenceToAlign<SentenceId>> =
+        sentences.map { s ->
+            val spoken = if (s.isHeading && s.text.isNotEmpty() && s.text.all(Char::isDigit)) "Chapter ${s.text}" else s.text
+            SentenceToAlign(s.id, spoken, s.endsParagraph)
+        }
+
+    /**
+     * How far after the chapter's first sound its first sentence may start. Chapters found from markers start talking at
+     * once: a few seconds. Only the book's first narrated chapter may hold a narrator's intro: the aligner's usual 60 s.
+     */
+    fun firstStartWindowMs(chapters: List<BookChapter>, audioChapter: Int): Long {
+        val firstNarrated = chapters.indexOfFirst { it.epubChapter != null }
+        return if (audioChapter == firstNarrated) PauseRhythmAligner.DEFAULT_FIRST_START_WINDOW_MS else CHAPTER_START_WINDOW_MS
+    }
+
+    const val CHAPTER_START_WINDOW_MS = 3_000L
+
+    /**
+     * Is this chapter's saved sync still good? Only if it was made by the current engine version and for the same stretch
+     * of audio (if the chapter finder later moves a chapter, its old times no longer fit).
+     */
+    fun isUpToDate(synced: SyncedChapter?, chapter: BookChapter, engineVersion: Int = PauseRhythmAligner.ENGINE_VERSION): Boolean =
+        synced != null && synced.engineVersion == engineVersion && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs
+}

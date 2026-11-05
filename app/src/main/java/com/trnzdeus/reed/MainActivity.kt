@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         onRead = ::readPlaying,
                         onDevLoudness = if (BuildConfig.DEBUG) ({ open(DEV_LOUDNESS) }) else null,
                     )
-                    top == DEV_LOUDNESS -> DevLoudnessScreen(playerState, onBack = ::back)
+                    top == DEV_LOUDNESS -> DevLoudnessScreen(playerState, onBack = ::back, onPlayFrom = player::playFrom)
                     top.startsWith(READER) -> {
                         val reader = ReaderEntry.decode(top)!!
                         ReaderRoute(

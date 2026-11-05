@@ -30,6 +30,8 @@ class ReedData(context: Context) {
 
     val chapterStore: ChapterStore by lazy { ChapterStore(database.audioChapterDao()) }
 
+    val syncStore: SyncStore by lazy { SyncStore(database.syncDao()) }
+
     init {
         // If the app was closed in the middle of an import last time, remove the half-copied files.
         backgroundScope.launch { bookImporter.cleanUpUnfinishedImports() }

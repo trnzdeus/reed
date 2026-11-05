@@ -20,8 +20,13 @@ import androidx.room.TypeConverters
  *   6 = + reader_settings.asked_notifications
  *   7 = + books.playback_speed
  *   8 = + audio_chapters table, books.chapters_version
+ *   9 = + sync_map and synced_chapters tables (the sentence sync)
  */
-@Database(entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class], version = 8, exportSchema = true)
+@Database(
+    entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class],
+    version = 9,
+    exportSchema = true,
+)
 @TypeConverters(Converters::class)
 abstract class ReedDatabase : RoomDatabase() {
 
@@ -30,6 +35,8 @@ abstract class ReedDatabase : RoomDatabase() {
     abstract fun readerSettingsDao(): ReaderSettingsDao
 
     abstract fun audioChapterDao(): AudioChapterDao
+
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val FILE_NAME = "reed.db"

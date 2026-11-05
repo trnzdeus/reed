@@ -24,6 +24,14 @@ data class AlignedSentence<K>(val id: K, val startMs: Long)
  */
 object PauseRhythmAligner {
 
+    /**
+     * Raise this whenever the aligner changes in a way that changes its results. Saved with every synced chapter, so the app
+     * knows which chapters were synced by an older version and redoes them automatically.
+     */
+    // 2: start window per chapter; bare-number headings read as "Chapter N"
+    // 3: no "text-less audio" before the first sentence (that's the start window's job; skipping got around it)
+    const val ENGINE_VERSION = 3
+
     // ---- Experiment 1's settings ----
     private const val LENGTH_WEIGHT = 4.0
     private const val PAUSE_WEIGHT = 0.6
@@ -32,7 +40,8 @@ object PauseRhythmAligner {
     private const val MERGE_COST = 1.5 // per extra sentence in one breath
     private const val MAX_MERGED = 3
     private const val START_PAUSE_WEIGHT = 3.0 // after an intro there's a clear pause
-    private const val FIRST_START_WINDOW_FRAMES = 6_000 // the first sentence may start anywhere in the first 60 s
+    /** By default the first sentence may start anywhere in the first 60 s (a narrator's intro at the start of a book). */
+    const val DEFAULT_FIRST_START_WINDOW_MS = 60_000L
     private const val BEAM = 25.0
     private const val LOOK_AHEAD = 12
     private const val MERGE_LOOK_AHEAD = 20
@@ -50,7 +59,16 @@ object PauseRhythmAligner {
     /** One remembered answer: the cheapest way found so far to have a sentence start at a candidate. */
     private class Node(val cost: Double, val kind: Int, val fromSentence: Int, val fromCandidate: Int)
 
-    fun <K> align(loudnessDb: FloatArray, sentences: List<SentenceToAlign<K>>): List<AlignedSentence<K>> {
+    /**
+     * @param firstStartWindowMs how far after the first sound the first sentence may start. 60 s allows for an intro; for a
+     *   chapter found from exact markers the text starts at once, so the app passes a few seconds.
+     */
+    fun <K> align(
+        loudnessDb: FloatArray,
+        sentences: List<SentenceToAlign<K>>,
+        firstStartWindowMs: Long = DEFAULT_FIRST_START_WINDOW_MS,
+    ): List<AlignedSentence<K>> {
+        val window = (firstStartWindowMs / FRAME_MS).toInt()
         if (sentences.isEmpty()) return emptyList()
         val map = Pauses.detect(loudnessDb)
         val units = DoubleArray(sentences.size) { Syllables.units(sentences[it].text) }
@@ -59,8 +77,8 @@ object PauseRhythmAligner {
 
         // Pass 1 with the pace of the whole chapter; pass 2 with the pace measured from where the text really starts
         // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is)
-        val first = search(map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted)
-        val starts = first?.let { search(map, expectedAt(framesPerUnit(map, units, it.first())), wanted) ?: it }
+        val first = search(map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted, window)
+        val starts = first?.let { search(map, expectedAt(framesPerUnit(map, units, it.first())), wanted, window) ?: it }
             ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it) }
         return sentences.mapIndexed { i, s -> AlignedSentence(s.id, starts[i] * FRAME_MS) }
     }
@@ -92,7 +110,7 @@ object PauseRhythmAligner {
     // ---- the search ----
 
     /** The best start frame for every sentence, or null if no path fits at all. */
-    private fun search(map: PauseMap, expected: DoubleArray, wanted: DoubleArray): IntArray? {
+    private fun search(map: PauseMap, expected: DoubleArray, wanted: DoubleArray, firstStartWindow: Int): IntArray? {
         val c = map.candidates
         val n = expected.size
         val m = c.size
@@ -109,10 +127,10 @@ object PauseRhythmAligner {
             if (old == null || node.cost < old.cost) layer[j] = node
         }
 
-        // The first sentence: any candidate in the first 60 s (before it: a narrator's intro, credits…). Like every sentence,
+        // The first sentence: any candidate in the start window (before it: a narrator's intro, credits…). Like every sentence,
         // it's judged by the pause in front of it, which after an intro is a long, paragraph-like one.
         for (j in 0 until m) {
-            if (t[j] - t[0] > FIRST_START_WINDOW_FRAMES) break
+            if (t[j] - t[0] > firstStartWindow) break
             // After an intro there's normally a clear pause: starting after a short one costs more
             val cost = if (j == 0) 0.0 else START_PAUSE_WEIGHT * maxOf(0.0, ln(PARAGRAPH_PAUSE_FRAMES / p[j].coerceAtLeast(1)))
             offer(0, j, Node(cost, START, -1, -1))
@@ -120,8 +138,9 @@ object PauseRhythmAligner {
 
         for (i in 0 until n) {
             val layer = layers[i] ?: return null
-            // Audio with no text before sentence i: move its start later (cheapest first, so chains add up correctly)
-            for (k in layer.keys.sorted()) {
+            // Audio with no text before sentence i: move its start later (cheapest first, so chains add up correctly).
+            // Not before the first sentence: how much audio may come before it is the start window's decision.
+            if (i > 0) for (k in layer.keys.sorted()) {
                 val from = layer[k] ?: continue
                 for (j in k + 1..minOf(m - 1, k + LOOK_AHEAD)) {
                     offer(i, j, Node(from.cost + gapCost(speechEnd(j) - t[k]), SKIP, i, k))

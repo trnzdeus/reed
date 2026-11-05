@@ -70,6 +70,9 @@
     <!-- Chapters -->
     <string name="chapters">Chapters</string>
     <string name="player_read">Read along</string>
+    <string name="sync_syncing">Syncing chapter… %1$d%%</string>
+    <string name="sync_synced">Synced</string>
+    <string name="sync_failed">Couldn\'t sync this chapter</string>
     <string name="chapter_numbered">Chapter %1$s</string>
     <string name="chapter_left">%1$s · %2$s left</string>
     <string name="chapter_audio_only">Audio only</string>

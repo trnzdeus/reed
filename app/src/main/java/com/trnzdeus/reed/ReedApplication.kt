@@ -3,6 +3,8 @@ package com.trnzdeus.reed
 import android.app.Application
 import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.ReedAudioPlayer
+import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
 import com.trnzdeus.reed.data.SettingsRepository
@@ -33,7 +35,14 @@ class ReedApplication : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The screens' remote control for the background playback service. Created the first time it's needed. */
-    val audioPlayer: ReedAudioPlayer by lazy {
-        ReedAudioPlayer(this, libraryRepository, ChapterLoader(libraryRepository, data.chapterStore))
-    }
+    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, chapterLoader, chapterSyncer) }
+
+    /** Finds each book's audio chapters (once) and matches them to the EPUB. */
+    val chapterLoader: ChapterLoader by lazy { ChapterLoader(libraryRepository, data.chapterStore) }
+
+    /** The sync map: where every sentence starts in the audio. */
+    val syncStore: SyncStore get() = data.syncStore
+
+    /** Syncs the chapter you're listening to, in the background. */
+    val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope) }
 }

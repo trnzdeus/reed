@@ -1,6 +1,17 @@
 package com.trnzdeus.reed.player
 
 import androidx.activity.compose.LocalActivity
+import android.icu.text.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextOverflow
+import com.trnzdeus.reed.audio.sync.SyncStatus
+import com.trnzdeus.reed.sync.align.PauseRhythmAligner
+import java.util.Date
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,15 +59,27 @@ import com.trnzdeus.reed.sync.align.PauseMap
 
 /**
  * TEMPORARY developer screen (debug builds only; long-press the chapter line on the Player): measures the loudness of the
- * chapter playing and shows how it went, so we can check the decoding before the sentence sync uses it.
+ * chapter playing, shows its sync, and lists its sentences with their times. Tap a sentence to hear the audio from there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevLoudnessScreen(player: PlayerState, onBack: () -> Unit, viewModel: DevLoudnessViewModel = viewModel(factory = DevLoudnessViewModel.Factory)) {
+fun DevLoudnessScreen(
+    player: PlayerState,
+    onBack: () -> Unit,
+    onPlayFrom: (positionMs: Long) -> Unit,
+    viewModel: DevLoudnessViewModel = viewModel(factory = DevLoudnessViewModel.Factory),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sync by viewModel.sync.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val index = player.currentChapterIndex
     val chapter = index?.let(player.chapters::getOrNull)
     val name = chapter?.let { BookChapters.name(it, index, rememberChapterNumbering()) } ?: "No chapter"
+    // This chapter's sync status, and its saved sentence times (reloaded whenever a sync of it finishes)
+    val status = syncState?.takeIf { it.bookId == player.bookId && it.audioChapter == index }?.status
+    LaunchedEffect(player.bookId, index, status is SyncStatus.Synced) {
+        if (player.bookId != null && index != null && chapter != null) viewModel.loadSync(player.bookId, index, chapter)
+    }
     // Leaving the screen stops the measuring (not when the phone is only rotated)
     val activity = LocalActivity.current
     DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.cancel() } }
@@ -66,80 +87,150 @@ fun DevLoudnessScreen(player: PlayerState, onBack: () -> Unit, viewModel: DevLou
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Loudness (developer)") },
+                title = { Text("Sync (developer)") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") } },
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        // The sentence playing now (it follows the audio)
+        val playing = sync?.sentences?.indexOfLast { it.startMs != null && it.startMs <= player.positionMs }?.takeIf { it >= 0 }
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("$name · ${chapter?.let { formatTime(it.endMs - it.startMs) } ?: ""}", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    enabled = chapter != null && player.bookId != null && !state.running,
-                    onClick = { viewModel.measure(player.bookId!!, chapter!!.startMs, chapter.endMs) },
-                ) { Text("Measure") }
-                OutlinedButton(enabled = state.running, onClick = viewModel::cancel) { Text("Cancel") }
-            }
-            if (state.running) {
-                LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
-                Text("${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-            }
-            state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            item { Text("$name · ${chapter?.let { formatTime(it.endMs - it.startMs) } ?: ""}", style = MaterialTheme.typography.titleMedium) }
 
-            val result = state.result
-            val pauses = state.pauses
-            if (result != null && pauses != null) {
-                val speed = result.audioMs.toDouble() / result.decodeMs.coerceAtLeast(1)
-                val lines = listOf(
-                    "Time taken" to "%.1f s (%.0f× real time)".format(result.decodeMs / 1000.0, speed),
-                    "Audio measured" to formatTime(result.audioMs),
-                    "Frames (10 ms)" to "%,d".format(result.frames.size),
-                    "Pauses found" to "%,d".format(pauses.pauses.size),
-                    "Quiet below" to "%.1f dB".format(state.thresholdDb ?: 0f),
-                    "Java heap: peak (+ for measuring)" to "%.1f MB (+%.1f)".format(
-                        result.peakJavaHeapBytes / 1_048_576.0, (result.peakJavaHeapBytes - result.startJavaHeapBytes) / 1_048_576.0,
-                    ),
-                    "Native heap: peak (+ for measuring)" to "%.1f MB (+%.1f)".format(
-                        result.peakNativeHeapBytes / 1_048_576.0, (result.peakNativeHeapBytes - result.startNativeHeapBytes) / 1_048_576.0,
-                    ),
-                    "Loudness data kept" to "%.2f MB".format(result.frames.size * 4 / 1_048_576.0),
-                )
-                lines.forEach { (label, value) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
-                        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+            // ---- Sync ----
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Sentence sync", style = MaterialTheme.typography.titleSmall)
+                    val saved = sync?.chapter
+                    val lines = buildList {
+                        add("Status" to when (status) {
+                            is SyncStatus.Syncing -> "syncing… ${(status.progress * 100).toInt()}%"
+                            SyncStatus.Synced -> "synced"
+                            SyncStatus.NoText -> "no text (audio only)"
+                            is SyncStatus.Failed -> "failed: ${status.reason}"
+                            null -> if (saved != null) "synced" else "not synced"
+                        })
+                        if (saved != null) {
+                            add("Engine version" to "${saved.engineVersion} (current ${PauseRhythmAligner.ENGINE_VERSION})")
+                            add("Synced at" to DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date(saved.syncedAt)))
+                            add("Sentences" to "%,d".format(saved.sentenceCount))
+                            add("Loudness + aligning" to "%.1f s + %.2f s".format(saved.loudnessMs / 1000.0, saved.alignMs / 1000.0))
+                        }
+                        sync?.pages?.let { add("EPUB pages" to "${it.first}–${it.last}") }
+                    }
+                    lines.forEach { (label, value) -> InfoRow(label, value) }
+                    OutlinedButton(
+                        enabled = chapter?.epubChapter != null && status !is SyncStatus.Syncing,
+                        onClick = { viewModel.syncAgain(player.bookId!!, index!!) },
+                    ) { Text("Sync again") }
+                }
+            }
+
+            // ---- Loudness ----
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Loudness", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            enabled = chapter != null && player.bookId != null && !state.running,
+                            onClick = { viewModel.measure(player.bookId!!, chapter!!.startMs, chapter.endMs) },
+                        ) { Text("Measure") }
+                        OutlinedButton(enabled = state.running, onClick = viewModel::cancel) { Text("Cancel") }
+                    }
+                    if (state.running) {
+                        LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                        Text("${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    }
+                    state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    LoudnessDetails(state)
+                }
+            }
+
+            // ---- Sentences ----
+            val sentences = sync?.sentences.orEmpty()
+            if (sentences.isNotEmpty()) {
+                item { Text("Sentences (tap one to play from its time)", style = MaterialTheme.typography.titleSmall) }
+                itemsIndexed(sentences, key = { _, s -> "${s.id.chapter}:${s.id.sentence}" }) { i, sentence ->
+                    val isPlaying = i == playing
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(enabled = sentence.startMs != null) { onPlayFrom(sentence.startMs!!) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            sentence.startMs?.let(::formatPrecise) ?: "–",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(sentence.text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-
-                Text("Whole chapter (pauses shaded)", style = MaterialTheme.typography.labelLarge)
-                LoudnessGraph(result.frames, pauses, state.thresholdDb, fromFrame = 0, toFrame = result.frames.size, overview = true)
-
-                var windowStart by remember(result) { mutableFloatStateOf(0f) }
-                val windowFrames = 3_000 // 30 s
-                val maxStart = (result.frames.size - windowFrames).coerceAtLeast(0)
-                val from = (windowStart * maxStart).toInt()
-                val to = minOf(result.frames.size, from + windowFrames)
-                Text(
-                    "Close-up: ${formatTime(result.startMs + from * FRAME_MS)} – ${formatTime(result.startMs + to * FRAME_MS)} (book time)",
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                LoudnessGraph(result.frames, pauses, state.thresholdDb, fromFrame = from, toFrame = to, overview = false)
-                Slider(value = windowStart, onValueChange = { windowStart = it })
-                // The pauses in the close-up, with their book times (to check against playback)
-                val shown = pauses.pauses.filter { it.end > from && it.start < to }.take(8)
-                Text(
-                    shown.joinToString("\n") { p ->
-                        "pause ${formatPrecise(result.startMs + p.start * FRAME_MS)} → ${formatPrecise(result.startMs + p.end * FRAME_MS)} (${p.frames * FRAME_MS} ms)"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                )
             }
-            Spacer(Modifier.height(24.dp))
+            item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+    }
+}
+
+/** The loudness results (after Measure): numbers and the two graphs. */
+@Composable
+private fun LoudnessDetails(state: DevLoudnessState) {
+    val result = state.result ?: return
+    val pauses = state.pauses ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val speed = result.audioMs.toDouble() / result.decodeMs.coerceAtLeast(1)
+        InfoRow("Time taken", "%.1f s (%.0f× real time)".format(result.decodeMs / 1000.0, speed))
+        InfoRow("Audio measured", formatTime(result.audioMs))
+        InfoRow("Frames (10 ms)", "%,d".format(result.frames.size))
+        InfoRow("Pauses found", "%,d".format(pauses.pauses.size))
+        InfoRow("Quiet below", "%.1f dB".format(state.thresholdDb ?: 0f))
+        InfoRow(
+            "Java heap: peak (+ for measuring)",
+            "%.1f MB (+%.1f)".format(result.peakJavaHeapBytes / 1_048_576.0, (result.peakJavaHeapBytes - result.startJavaHeapBytes) / 1_048_576.0),
+        )
+        InfoRow(
+            "Native heap: peak (+ for measuring)",
+            "%.1f MB (+%.1f)".format(result.peakNativeHeapBytes / 1_048_576.0, (result.peakNativeHeapBytes - result.startNativeHeapBytes) / 1_048_576.0),
+        )
+        InfoRow("Loudness data kept", "%.2f MB".format(result.frames.size * 4 / 1_048_576.0))
+
+        Text("Whole chapter (pauses shaded)", style = MaterialTheme.typography.labelLarge)
+        LoudnessGraph(result.frames, pauses, state.thresholdDb, fromFrame = 0, toFrame = result.frames.size, overview = true)
+
+        var windowStart by remember(result) { mutableFloatStateOf(0f) }
+        val windowFrames = 3_000 // 30 s
+        val maxStart = (result.frames.size - windowFrames).coerceAtLeast(0)
+        val from = (windowStart * maxStart).toInt()
+        val to = minOf(result.frames.size, from + windowFrames)
+        Text(
+            "Close-up: ${formatTime(result.startMs + from * FRAME_MS)} – ${formatTime(result.startMs + to * FRAME_MS)} (book time)",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        LoudnessGraph(result.frames, pauses, state.thresholdDb, fromFrame = from, toFrame = to, overview = false)
+        Slider(value = windowStart, onValueChange = { windowStart = it })
+        val shown = pauses.pauses.filter { it.end > from && it.start < to }.take(8)
+        Text(
+            shown.joinToString("\n") { p ->
+                "pause ${formatPrecise(result.startMs + p.start * FRAME_MS)} → ${formatPrecise(result.startMs + p.end * FRAME_MS)} (${p.frames * FRAME_MS} ms)"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 

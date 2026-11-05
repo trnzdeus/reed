@@ -382,3 +382,22 @@ Running `:app:connectedDebugAndroidTest` uninstalled Reed afterwards (the build 
 deleted the emulator's imported book and positions; I re-imported Dawnshard from Downloads and restored the places by hand.
 `gradle.properties` now has `android.injected.androidTest.leaveApksInstalledAfterRun=true`; checked with a marker file that
 app data survives a test run.
+
+## 2026-11-05: The sync map (Milestone 6, part 3)
+When a chapter plays and isn't synced (with the current engine version, for the same audio stretch), `ChapterSyncer`
+measures its loudness, aligns its sentences and saves them. Database v9: `sync_map` (book, chapter, sentence → start ms of
+whole-book audio time) and `synced_chapters` (audio chapter, its start/end, engine version, when, sentence count, timings).
+- A chapter's text = its matched page + continuation pages up to the next section start (contents entries + named pages,
+  the same rule the chapter loader uses). Headings count as paragraph ends.
+- Engine version (`PauseRhythmAligner.ENGINE_VERSION`) is saved per chapter; raising it redoes chapters as they're played.
+  Already used twice today: v2 = per-chapter start window (3 s from the first sound; 60 s only for the book's first
+  narrated chapter, which might hold an intro) + bare-number headings counted as "Chapter N"; v3 = no "text-less audio"
+  move before the first sentence (it got around the window). Found on Dawnshard: chapters' first sentences sat 4–13 s
+  late (one sentence behind); now all six checked chapters start 0.75–0.81 s in, where the narrator starts.
+- While syncing, the Player must not redraw constantly: a spinner + many progress updates halved decoding speed on the
+  emulator. Now a still dot and at most one update per percent.
+- Emulator timings vary 2–6× with what else runs (the Google app inside the emulator, the Mac's load). Engine v2/v3:
+  Prologue (9:52, 152 sentences) ~15 s loudness + 1.2–1.6 s aligning; Chapter 9 (43:37, 641 sentences) best 31 s + 4.8 s,
+  worst 119 s + 28 s (Google app busy). Chapter 2 is consistently slower to decode (65–90 s for 27 min): not explained yet.
+- Developer screen: sync details, "Sync again", every sentence with its time; tap to play from there; the playing one is
+  highlighted.

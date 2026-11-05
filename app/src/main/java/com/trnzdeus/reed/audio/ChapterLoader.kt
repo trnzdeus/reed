@@ -3,6 +3,7 @@ package com.trnzdeus.reed.audio
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import com.trnzdeus.reed.BuildConfig
+import com.trnzdeus.reed.audio.sync.ChapterText
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.ChapterStore
 import com.trnzdeus.reed.data.LibraryRepository
@@ -78,7 +79,7 @@ class ChapterLoader(
         val chapters = epub.chapters().toList()
         val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }
         val listedPages = toc.map { it.chapterIndex }.toSet()
-        val unlisted = chapters.filter { it.index !in listedPages && it.label != null && it.sentenceCount > 0 }
+        val unlisted = ChapterText.unlistedNamedPages(chapters, toc) // the same rule the sync uses for a chapter's pages
         if (BuildConfig.DEBUG) {
             chapters.filter { it.index !in listedPages }.forEach {
                 Log.d(TAG, "  page ${it.index} not in the contents: name=${it.label}, ${wordCount(it)} words")

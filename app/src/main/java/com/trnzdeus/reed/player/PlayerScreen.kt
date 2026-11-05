@@ -1,6 +1,7 @@
 package com.trnzdeus.reed.player
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.audio.SleepTimer
 import com.trnzdeus.reed.audio.Speed
 import com.trnzdeus.reed.audio.formatTime
+import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.library.BookCover
 
@@ -195,6 +197,8 @@ fun PlayerScreen(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+            // Sentence sync of this chapter: "Syncing chapter… 45%" → "Synced" (nothing for credits and such)
+            SyncLine(state.sync)
             Spacer(Modifier.height(if (current != null) 10.dp else 24.dp))
             PositionBar(state, onSeek)
             Spacer(Modifier.height(20.dp))
@@ -228,6 +232,23 @@ fun PlayerScreen(
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+@Composable
+private fun SyncLine(sync: SyncStatus?) {
+    val text = when (sync) {
+        is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt())
+        SyncStatus.Synced -> stringResource(R.string.sync_synced)
+        is SyncStatus.Failed -> stringResource(R.string.sync_failed)
+        SyncStatus.NoText, null -> return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (sync is SyncStatus.Syncing) {
+            // A still dot, not a spinner: a constant animation would slow the syncing down (drawing shares the processor)
+            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        }
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

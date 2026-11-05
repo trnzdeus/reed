@@ -1,0 +1,81 @@
+package com.trnzdeus.reed.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.trnzdeus.reed.data.db.BookEntity
+import com.trnzdeus.reed.data.db.ReedDatabase
+import com.trnzdeus.reed.epub.SentenceId
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Saving the sync map: a start time for every sentence of a synced chapter. */
+@RunWith(AndroidJUnit4::class)
+class SyncStoreTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private lateinit var db: ReedDatabase
+    private lateinit var store: SyncStore
+
+    private val book = BookEntity(
+        id = "b1", title = "A Tiny Tale", author = "Ada", coverPath = null, epubPath = "books/b1/book.epub",
+        audioPaths = listOf("books/b1/audio-001.m4b"), progress = 0f, addedAt = 1L,
+    )
+
+    @Before
+    fun setUp() = runTest {
+        db = ReedDatabase.createInMemory(context)
+        store = SyncStore(db.syncDao())
+        db.bookDao().insert(book)
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun chapter(version: Int = 1, count: Int = 3) = SyncedChapter(
+        audioChapter = 3, startMs = 251_000, endMs = 844_000, engineVersion = version, syncedAt = 99, sentenceCount = count,
+        loudnessMs = 7_300, alignMs = 120,
+    )
+
+    private val starts = listOf(
+        SentenceStart(SentenceId(7, 0), 251_200),
+        SentenceStart(SentenceId(7, 1), 254_900),
+        SentenceStart(SentenceId(8, 0), 600_000), // the chapter's second file (page 8)
+    )
+
+    @Test
+    fun notSyncedYetGivesNothing() = runTest {
+        assertNull(store.syncedChapter("b1", 3))
+        assertEquals(emptyList<SentenceStart>(), store.sentenceStarts("b1", 7..8))
+    }
+
+    @Test
+    fun aSavedChapterComesBackInReadingOrder() = runTest {
+        store.save("b1", chapter(), 7..8, starts.reversed())
+        assertEquals(chapter(), store.syncedChapter("b1", 3))
+        assertEquals(starts, store.sentenceStarts("b1", 7..8))
+        assertEquals(starts.take(2), store.sentenceStarts("b1", 7..7))
+    }
+
+    @Test
+    fun syncingAgainReplacesTheOldTimes() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        val better = listOf(SentenceStart(SentenceId(7, 0), 251_150), SentenceStart(SentenceId(7, 1), 254_870))
+        store.save("b1", chapter(version = 2, count = 2), 7..8, better)
+        assertEquals(better, store.sentenceStarts("b1", 7..8)) // page 8's old time is gone too
+        assertEquals(2, store.syncedChapter("b1", 3)!!.engineVersion)
+    }
+
+    @Test
+    fun removingTheBookRemovesItsSync() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = 'b1'")
+        assertNull(store.syncedChapter("b1", 3))
+        assertEquals(emptyList<SentenceStart>(), store.sentenceStarts("b1", 7..8))
+    }
+}

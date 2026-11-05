@@ -170,4 +170,21 @@ class MigrationTest {
             assertEquals(0, c.getInt(0))
         }
     }
+
+    @Test
+    fun version8To9AddsEmptySyncTablesAndKeepsChapters() {
+        val name = "migration-test-9.db"
+        helper.createDatabase(name, 8).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, playback_speed, chapters_version)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 1.0, 3)""",
+            )
+            execSQL("INSERT INTO audio_chapters (book_id, position, title, start_ms, end_ms, epub_chapter, epub_title) VALUES ('b1', 0, '1', 0, 1000, 5, '1')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 9, true, MIGRATION_8_9)
+        db.query("SELECT COUNT(*) FROM audio_chapters").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM sync_map").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM synced_chapters").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

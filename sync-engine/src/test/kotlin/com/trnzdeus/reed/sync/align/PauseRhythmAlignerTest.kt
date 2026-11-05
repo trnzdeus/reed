@@ -110,6 +110,27 @@ class PauseRhythmAlignerTest {
     }
 
     @Test
+    fun aShortStartWindowKeepsTheFirstSentenceAtTheStart() {
+        // A chapter that starts talking at once: a short heading, a pause, then short bits of speech that could pass for an
+        // intro. With the 60 s window the aligner may skip the start; with a 3 s window the heading starts at the first sound.
+        fun block(loud: Int, quiet: Int) = List(loud) { -20f } + List(quiet) { -60f }
+        val loudness = (List(50) { -60f } + block(140, 260) + block(70, 40) + block(90, 60) + block(110, 40) + block(350, 110) +
+            block(300, 60) + block(250, 80)).toFloatArray()
+        val sentences = listOf(
+            SentenceToAlign(0, "Chapter twelve", true),
+            SentenceToAlign(1, "Kato rima,", false),
+            SentenceToAlign(2, "veta lo sun", false),
+            SentenceToAlign(3, "pora nevi tal.", false),
+            SentenceToAlign(4, "Lime kato veri sa mena lo vadi keta rumo sa linta pora.", false),
+            SentenceToAlign(5, "Nevi tal sura kato ripe sun leta mena lo vadi.", false),
+            SentenceToAlign(6, "Keta rumo sa linta pora nevi tal sura.", true),
+        )
+        val starts = PauseRhythmAligner.align(loudness, sentences, firstStartWindowMs = 3_000).map { it.startMs }
+        assertEquals(500L, starts[0]) // the first sound
+        assertEquals(4_500L, starts[1])
+    }
+
+    @Test
     fun noSentencesOrNoSound() {
         assertEquals(emptyList(), PauseRhythmAligner.align(FloatArray(100) { -20f }, emptyList<SentenceToAlign<Int>>()))
         val silent = PauseRhythmAligner.align(FloatArray(100) { -60f }, listOf(SentenceToAlign(0, "Hello there.", false)))

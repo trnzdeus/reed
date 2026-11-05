@@ -12,6 +12,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.trnzdeus.reed.data.AudioPosition
+import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
 import kotlinx.coroutines.CompletableDeferred
@@ -49,6 +51,8 @@ data class PlayerState(
     val sleepRemainingMs: Long? = null,
     /** The audio's chapters (empty until found, or if none could be found). */
     val chapters: List<BookChapter> = emptyList(),
+    /** How the sync of the chapter playing stands (null = not known yet). */
+    val sync: SyncStatus? = null,
 ) {
     /** The chapter playing now, as a position in [chapters]. */
     val currentChapterIndex: Int? get() = BookChapters.indexAt(chapters, positionMs)
@@ -73,6 +77,7 @@ class ReedAudioPlayer(
     private val context: Context,
     private val repository: LibraryRepository,
     private val chapterLoader: ChapterLoader,
+    private val syncer: ChapterSyncer,
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
@@ -85,6 +90,10 @@ class ReedAudioPlayer(
     private var ticker: Job? = null
 
     init {
+        // The sync status of the chapter playing, shown on the Player
+        mainScope.launch {
+            syncer.state.collect { _state.update { it.copy(sync = syncStatusFor(it)) } }
+        }
         mainScope.launch {
             try {
                 val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -156,6 +165,12 @@ class ReedAudioPlayer(
 
     fun seekToBookPosition(positionMs: Long) = withController { c -> seek(c, positionMs) }
 
+    /** Jumps to [positionMs] (whole-book audio time) and plays from there. */
+    fun playFrom(positionMs: Long) = withController { c ->
+        seek(c, positionMs)
+        c.play()
+    }
+
     /** Changes the speed (0.5×–3×). The service remembers it for this book. */
     fun setSpeed(speed: Float) = withController { c -> c.setPlaybackSpeed(speed) }
 
@@ -192,6 +207,22 @@ class ReedAudioPlayer(
     fun cancelSleepTimer() = sendSleepCommand(PlaybackService.COMMAND_SLEEP_CANCEL, Bundle.EMPTY)
 
     // ---- inside ----
+
+    private var requestedSync: Pair<String, Int>? = null
+
+    /** The chapter playing changed (opened, picked, or played on into it): sync it if it isn't yet. */
+    private fun requestSync(state: PlayerState) {
+        val bookId = state.bookId ?: return
+        val chapter = state.currentChapterIndex ?: return
+        if (requestedSync == bookId to chapter) return
+        requestedSync = bookId to chapter
+        syncer.ensureSynced(bookId, chapter)
+    }
+
+    private fun syncStatusFor(state: PlayerState): SyncStatus? {
+        val s = syncer.state.value ?: return null
+        return s.status.takeIf { s.bookId == state.bookId && s.audioChapter == state.currentChapterIndex }
+    }
 
     private fun sendSleepCommand(action: String, args: Bundle) = withController { c ->
         c.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
@@ -252,7 +283,8 @@ class ReedAudioPlayer(
             sleep = sleep,
             sleepRemainingMs = sleepRemaining(player, sleep),
             chapters = if (bookId != null) chapters else emptyList(),
-        )
+        ).let { it.copy(sync = syncStatusFor(it)) }
+        requestSync(_state.value)
         // Tick while playing, or while a timer counts down (so its countdown moves)
         if (player.isPlaying || sleep != null) startTicker(player) else ticker?.cancel()
     }
@@ -285,7 +317,11 @@ class ReedAudioPlayer(
         ticker = mainScope.launch {
             while (isActive) {
                 delay(250)
-                _state.update { it.copy(positionMs = bookPosition(player), sleepRemainingMs = sleepRemaining(player, it.sleep)) }
+                _state.update {
+                    it.copy(positionMs = bookPosition(player), sleepRemainingMs = sleepRemaining(player, it.sleep))
+                        .let { s -> s.copy(sync = syncStatusFor(s)) }
+                }
+                requestSync(_state.value) // playing on into the next chapter
             }
         }
     }
