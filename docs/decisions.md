@@ -411,3 +411,33 @@ First result, engine v3, Dawnshard, 6 chapters, 480 sentences spread evenly (58 
   (median 20 ms). 23 (5%) are >0.5 s late, 30 (7%) >0.5 s early. Misses are isolated: the next one is right again.
 - The early ones share one pattern: dialogue tags. Narrators pause after the quote, then run "Navani said" straight into
   the next sentence, so the boundary is put on the pause inside the previous sentence. Fix in the aligner next.
+
+## 2026-11-06: Engine v4 – pause weights tuned on real narration (speech-tag idea tried and dropped)
+Ear check (tools/earcheck), 6 Dawnshard chapters, 480 sentences per sample, Whisper prompted with the book's names:
+
+| | v3 | v4 |
+|---|---|---|
+| original sample: correct of recognised | 378/429 (88%) | 429/453 (95%) |
+| fresh sample (never used for tuning) | 379/426 (89%) | 425/447 (95%) |
+| early / late (fresh sample) | 26 / 21 | 15 / 7 |
+
+- Cause found: v3's wrong starts sat on 40–60 ms gaps inside a sentence (between words, at commas), next to a real
+  pause of 150 ms or more where the narrator actually starts. v3 punished a too-short pause as little as a too-long one.
+- Fix: `AlignerSettings` with separate weights. v4: length 3.5 (was 4.0), too-long pause 0.3 (0.6), too-short pause
+  2.0 (0.6), merge 2.5 (1.5). Tuned with `RealChapterTuning` on numbers only (loudness per 10 ms, syllable counts, the
+  352 measured true starts); picked from the middle of a broad plateau (the single best fit scored 93%), checked on a
+  fresh sample. Sync time unchanged (Chapter 9: aligning 4.2 s).
+- Made-up chapters: overall 95.2% → 96.3% within 1 s; one ("narrator intro") 100% → 97.3% (2 sentences near its end);
+  its test floor was lowered to match, with a comment.
+- Speech tags ("…," Dok said. / "Storms!" + Fimkn said…): built a tag-aware move and tested it. On the 23 measured tag
+  boundaries it made no difference (14 vs 13 right): the narrator does pause before the next sentence; the misses there
+  were the same short-pause mistake. Removed again (kept out of the code to keep the aligner simple). Snapping inside
+  merges also changed nothing measurable: removed; Milestone 6's real boundary snapping is still to do.
+- Not recognised by Whisper: 58 → 52 with the names prompt (v3 times); 28–33 with v4 (more starts right where expected).
+
+## 2026-11-06: On-phone tests never wipe Reed's data
+`tools/device-test.sh` wraps every Gradle run that uses the emulator (tests, ear check): refuses to run without
+`leaveApksInstalledAfterRun=true`; backs up Reed's database first; stops with a warning (never uninstalls) if an install
+would need an uninstall; afterwards checks the first-install time, the database (missing / lost over half) and the
+books. First version flagged a re-sync as "database smaller": Android databases give back free pages (auto-vacuum), so a
+small shrink is normal; the books table and places were verified identical. `:data` tests run in their own test app.

@@ -1,15 +1,32 @@
 # Ear check: does the narrator start each sentence at its saved time?
 
 Uses Whisper (offline speech-to-text, `brew install whisper-cpp`, model `ggml-base.en.bin` in `~/.cache/whisper`).
-Nothing is uploaded. Clips are copyrighted book audio: they stay in a temporary folder and are deleted afterwards.
+Nothing is uploaded. The clips are copyrighted book audio: they live in a temporary folder and are deleted at the end.
 
-1. Cut clips on the emulator (2 s before → 4 s after each checked sentence's saved start; synced chapters only):
-   `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true -Pandroid.testInstrumentationRunnerArguments.class=com.trnzdeus.reed.audio.EarCheckClips`
-2. `adb pull /sdcard/Android/data/com.trnzdeus.reed/files/earcheck <tmp>/clips`
-3. `cd <tmp>/clips && ls *.wav | xargs -n 60 whisper-cli -m ~/.cache/whisper/ggml-base.en.bin -ojf -np -nfa --dtw base.en -t 8`
-4. `python3 -I score.py <tmp>/clips` (which words are heard when), then `python3 -I onset.py <tmp>/clips` (compares with
-   the exact voice onset in the loudness; Whisper's word times run ~110 ms behind the real onset).
-5. Delete `<tmp>/clips` and `adb shell rm -rf /sdcard/Android/data/com.trnzdeus.reed/files/earcheck`.
+## Run it
+```
+tools/earcheck/run.sh            # 80 sentences per synced chapter, spread evenly
+OFFSET=0.5 tools/earcheck/run.sh # a fresh sample: the sentences halfway between those (for checking tuned settings)
+RESYNC=false tools/earcheck/run.sh # check the saved times as they are (don't first redo chapters an older engine synced)
+```
+It runs the on-phone helper `EarCheckClips` through `tools/device-test.sh` (which protects Reed's data), so:
+1. Chapters synced by an older engine are synced again first.
+2. A 6 s clip is cut around each checked sentence's saved start (2 s before, 4 s after), plus `sentences.tsv` and
+   `names.txt` (the book's character names).
+3. `earcheck.py` listens with Whisper, prompted with the names (plus `--extra-names`), and reports per chapter:
+   correct / early / late / not recognised, and a diagnosis of every miss.
 
-Whisper often stamps the first word of a clip near 0 s: for sentences that look >0.5 s late, re-check by transcribing
-only the 2 s before the saved time (late only if the sentence's first words are heard there).
+## How it decides
+- Whisper says which words are spoken when. Its word times run ~110 ms behind the real voice onset, so the time is
+  refined with the clip's loudness (the nearest point where quiet turns into voice).
+- Whisper often stamps a clip's first word near 0 s. So anything that looks more than 0.5 s off is re-checked by
+  listening to part of the clip only:
+  - looks late: only the 2 s before Reed's time (late only if the sentence's first words are heard there);
+  - looks early: only from Reed's time (early only if something else is heard first).
+
+## Tuning the aligner on real chapters (numbers only)
+- `EarCheckClips#exportAlignerInput` (`-e aligndata true`) exports each synced chapter's loudness per 10 ms and its
+  sentences' syllable units: no words, no sound.
+- `earcheck.py --truth truth.tsv` writes the measured true starts.
+- `REED_TUNING_DIR=<folder> ./gradlew :sync-engine:test --tests '*RealChapterTuning*' --rerun` scores settings against
+  them (`REED_TUNING_GRID=1` for the full grid).

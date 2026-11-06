@@ -9,6 +9,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.sync.ChapterText
 import com.trnzdeus.reed.audio.sync.SyncStatus
+import com.trnzdeus.reed.audio.analysis.LoudnessMeter
+import com.trnzdeus.reed.sync.align.Syllables
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -38,6 +40,10 @@ class EarCheckClips {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Run with -e earcheck true", args.getString("earcheck") == "true")
         val perChapter = args.getString("perChapter")?.toInt() ?: 80
+        // 0.5 = the sentences halfway between the usual ones (a fresh sample, for checking settings tuned on the usual ones)
+        val offset = args.getString("offset")?.toDouble() ?: 0.0
+        // false = check the saved times as they are, even if an older engine made them
+        val resync = args.getString("resync") != "false"
 
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
         val book = app.libraryRepository.books().first().first()
@@ -46,12 +52,13 @@ class EarCheckClips {
         val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
 
         val out = File(app.getExternalFilesDir(null), "earcheck").apply { deleteRecursively(); mkdirs() }
-        val table = StringBuilder("clip\taudio_chapter\tsentence\tstart_ms\ttext\n")
+        val table = StringBuilder("clip\taudio_chapter\tsentence\tstart_ms\ttext\tprevious\n")
+        val allText = mutableListOf<String>()
 
         for ((index, chapter) in chapters.withIndex()) {
             val synced = app.syncStore.syncedChapter(book.id, index) ?: continue // only chapters played so far
             if (chapter.epubChapter == null) continue
-            if (!ChapterText.isUpToDate(synced, chapter)) {
+            if (resync && !ChapterText.isUpToDate(synced, chapter)) {
                 // Synced by an older engine: redo it first, so the check is of today's engine
                 app.chapterSyncer.ensureSynced(book.id, index)
                 withTimeout(15 * 60_000L) {
@@ -63,18 +70,73 @@ class EarCheckClips {
             val text = app.chapterSyncer.chapterSentences(book.id, chapter.epubChapter!!)!!
             val starts = app.syncStore.sentenceStarts(book.id, text.pages).associate { it.id to it.startMs }
             val sentences = text.sentences.filter { it.id in starts }
+            allText += text.sentences.map { it.text }
+            val previous = text.sentences.zipWithNext().associate { (a, b) -> b.id to a.text }
             // Evenly spread across the chapter (all of them if it's short)
             val step = maxOf(1.0, sentences.size.toDouble() / perChapter)
-            val chosen = generateSequence(0.0) { it + step }.map { it.toInt() }.takeWhile { it < sentences.size }
+            val chosen = generateSequence(step * offset) { it + step }.map { it.toInt() }.takeWhile { it < sentences.size }
                 .map { sentences[it] }.toList()
             for (sentence in chosen) {
                 val start = starts.getValue(sentence.id)
                 val name = "c${index}_${sentence.id.chapter}_${sentence.id.sentence}.wav"
                 cutClip(listenable.audioFiles, durations, start - BEFORE_MS, start + AFTER_MS, File(out, name))
-                table.append("$name\t$index\t${sentence.id}\t$start\t${sentence.text.replace('\t', ' ').replace('\n', ' ')}\n")
+                table.append("$name\t$index\t${sentence.id}\t$start\t${clean(sentence.text)}\t${clean(previous[sentence.id].orEmpty())}\n")
             }
         }
         File(out, "sentences.tsv").writeText(table.toString())
+        File(out, "names.txt").writeText(names(allText).joinToString(", "))
+    }
+
+    /**
+     * For tuning the aligner on the Mac (`-e aligndata true`): numbers only, no words and no sound. For each synced
+     * chapter: its loudness per 10 ms (`c<N>.f32`) and, per sentence, what the aligner is given (`c<N>.tsv`: ID, syllable
+     * units, paragraph end) plus the chapter's start and start window (`chapters.tsv`).
+     */
+    @Test
+    fun exportAlignerInput() = runBlocking {
+        assumeTrue("Run with -e aligndata true", InstrumentationRegistry.getArguments().getString("aligndata") == "true")
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
+        val book = app.libraryRepository.books().first().first()
+        val listenable = app.libraryRepository.bookForListening(book.id)!!
+        val chapters = app.chapterLoader.chapters(book.id)
+        val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
+        val out = File(app.getExternalFilesDir(null), "aligndata").apply { deleteRecursively(); mkdirs() }
+        val index = StringBuilder("audio_chapter\tstart_ms\tend_ms\twindow_ms\n")
+        for ((i, chapter) in chapters.withIndex()) {
+            app.syncStore.syncedChapter(book.id, i) ?: continue
+            val first = chapter.epubChapter ?: continue
+            val text = app.chapterSyncer.chapterSentences(book.id, first)!!
+            val loudness = LoudnessMeter().measure(listenable.audioFiles, durations, chapter.startMs, chapter.endMs)
+            val bytes = ByteBuffer.allocate(loudness.frames.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+            loudness.frames.forEach { bytes.putFloat(it) }
+            File(out, "c$i.f32").writeBytes(bytes.array())
+            val rows = StringBuilder("sentence\tunits\tends_paragraph\n")
+            for (s in ChapterText.forAligner(text.sentences)) {
+                rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\n")
+            }
+            File(out, "c$i.tsv").writeText(rows.toString())
+            index.append("$i\t${chapter.startMs}\t${chapter.endMs}\t${ChapterText.firstStartWindowMs(chapters, i)}\n")
+        }
+        File(out, "chapters.tsv").writeText(index.toString())
+    }
+
+    private fun clean(text: String) = text.replace('\t', ' ').replace('\n', ' ')
+
+    /**
+     * The book's names, for Whisper's prompt: words written with a capital in the middle of a sentence at least 5 times,
+     * and (almost) never in lower case. Sentence-first words are left out (every word is capitalised there).
+     */
+    private fun names(sentences: List<String>): List<String> {
+        val capital = HashMap<String, Int>()
+        val lower = HashMap<String, Int>()
+        for (s in sentences) {
+            val words = Regex("[\\p{L}][\\p{L}'’-]*").findAll(s).map { it.value.removeSuffix("'s").removeSuffix("’s").trimEnd('\'', '’') }.toList()
+            for (w in words.drop(1)) {
+                if (w[0].isUpperCase()) capital.merge(w, 1, Int::plus) else lower.merge(w, 1, Int::plus)
+            }
+        }
+        return capital.filter { (w, n) -> n >= 5 && w != "I" && (lower[w.lowercase()] ?: 0) * 5 < n }
+            .entries.sortedByDescending { it.value }.map { it.key }.take(60)
     }
 
     /** Writes [fromMs]…[toMs] (whole-book audio time) as 16 kHz mono 16-bit WAV. */

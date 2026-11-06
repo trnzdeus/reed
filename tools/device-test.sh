@@ -1,0 +1,69 @@
+#!/bin/bash
+# Runs Gradle tasks that use the emulator (on-phone tests, the ear check) WITHOUT ever wiping Reed's data.
+#
+#   tools/device-test.sh :app:connectedDebugAndroidTest :data:connectedDebugAndroidTest
+#   tools/device-test.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true ...
+#
+# Before: refuses to run unless Gradle is set to leave the app installed; notes when Reed was first installed;
+#         backs up Reed's database (to a temporary folder outside the project).
+# During: if installing would need an uninstall (signature mismatch, version downgrade), it stops and asks you.
+#         This script never uninstalls Reed or clears its data.
+# After:  checks Reed is still the same install with its database and books; if not, says so and how to restore.
+set -u
+cd "$(dirname "$0")/.."
+export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
+APP=com.trnzdeus.reed
+KEEP=android.injected.androidTest.leaveApksInstalledAfterRun=true
+
+if ! grep -qx "$KEEP" gradle.properties; then
+  echo "STOP: gradle.properties must contain '$KEEP' (otherwise the test run uninstalls Reed and its data)." >&2
+  exit 2
+fi
+
+installed() { adb shell pm list packages "$APP" | tr -d '\r' | grep -qx "package:$APP"; }
+first_install() { adb shell dumpsys package "$APP" | tr -d '\r' | grep -m1 firstInstallTime | sed 's/.*=//'; }
+db_size() { adb shell run-as "$APP" stat -c %s databases/reed.db 2>/dev/null | tr -d '\r'; }
+books_kb() { adb shell run-as "$APP" du -sk files/books 2>/dev/null | tr -d '\r' | cut -f1; }
+
+BACKUP=""
+if installed; then
+  BEFORE_INSTALL=$(first_install); BEFORE_DB=$(db_size); BEFORE_BOOKS=$(books_kb)
+  BACKUP=$(mktemp -d "${TMPDIR:-/tmp}/reed-backup.XXXXXX")
+  adb exec-out run-as "$APP" tar c databases > "$BACKUP/reed-data.tar"
+  echo "Reed: installed $BEFORE_INSTALL, database ${BEFORE_DB:-?} bytes, books ${BEFORE_BOOKS:-?} KB; backup in $BACKUP"
+else
+  echo "Reed is not installed on the emulator: nothing to protect."
+fi
+
+LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
+./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"
+STATUS=${PIPESTATUS[0]}
+
+if grep -qE "INSTALL_FAILED_UPDATE_INCOMPATIBLE|INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_SHARED_USER_INCOMPATIBLE|signatures do not match" "$LOG"; then
+  echo "" >&2
+  echo "WARNING FOR TERRY: the new Reed can't be installed over the old one without uninstalling it first," >&2
+  echo "which would delete your imported books and places. Nothing was uninstalled. Decide before going on." >&2
+  exit 3
+fi
+
+if [ -n "$BACKUP" ]; then
+  PROBLEM=""
+  if ! installed; then PROBLEM="Reed is no longer installed"
+  elif [ "$(first_install)" != "$BEFORE_INSTALL" ]; then PROBLEM="Reed was reinstalled from scratch"
+  # A little smaller is normal (the database gives back free pages when rows are rewritten, e.g. a re-sync);
+  # missing, or less than half its size, means data was lost
+  elif [ -z "$(db_size)" ] || [ "$(( $(db_size) * 2 ))" -lt "${BEFORE_DB:-0}" ]; then PROBLEM="Reed's database is missing or lost over half its size"
+  elif [ "$(books_kb)" != "$BEFORE_BOOKS" ]; then PROBLEM="Reed's imported books changed"
+  fi
+  if [ -n "$PROBLEM" ]; then
+    echo "" >&2
+    echo "DATA PROBLEM: $PROBLEM. The database backup is kept in $BACKUP/reed-data.tar." >&2
+    echo "To put it back (Reed installed, not running): adb exec-in run-as $APP tar x < $BACKUP/reed-data.tar" >&2
+    exit 4
+  fi
+  rm -rf "$BACKUP"
+  echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact."
+fi
+rm -f "$LOG"
+exit "$STATUS"

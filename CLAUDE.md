@@ -167,6 +167,8 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    Part 1 ✅ 2026-11-04: the pause-rhythm aligner in :sync-engine + synthetic regression test.
    Part 2 ✅ 2026-11-04: on-phone loudness measuring (streamed decoding) + temporary developer screen.
    Part 3 ✅ 2026-11-05: chapters sync in the background when played; sync map saved in Room (DB v9, engine version 3).
+   Ear check ✅ 2026-11-06: Whisper (offline, on the Mac) checks sentence starts; engine v4 tuned on real narration:
+   95% of recognised sentence starts correct (was 88%). Run on-phone tests only via tools/device-test.sh (protects Reed's data).
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.
