@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Listen view" icon: lines of text, the middle one (being spoken) bolder, with a small play triangle.
+     The colour is set by the button that uses it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M4,5h12v2H4z" />
+    <path android:fillColor="#FF000000" android:pathData="M4,10h16v3H4z" />
+    <path android:fillColor="#FF000000" android:pathData="M4,16h8v2H4z" />
+    <path android:fillColor="#FF000000" android:pathData="M15,15v6l5,-3z" />
+</vector>

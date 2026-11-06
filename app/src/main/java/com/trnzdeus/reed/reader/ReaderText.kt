@@ -28,7 +28,7 @@ import com.trnzdeus.reed.epub.StyleSpan
 import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 
 /** Reed's reading style: a serif font with generous line spacing (1.55 × the text size). */
-private fun paragraphStyle(textSizeSp: Int) =
+internal fun paragraphStyle(textSizeSp: Int) =
     TextStyle(fontFamily = FontFamily.Serif, fontSize = textSizeSp.sp, lineHeight = (textSizeSp * 1.55f).sp)
 
 /**
@@ -103,7 +103,7 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
 
 /** Headings grow and shrink with the chosen text size (designed at the default 18 sp). */
 @Composable
-private fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
+internal fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
     val base = if (level <= 2) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
     val scale = textSizeSp / 18f
     return base.copy(fontFamily = FontFamily.Serif, fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)

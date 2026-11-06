@@ -94,7 +94,7 @@ import kotlin.math.ceil
 fun ReaderRoute(
     bookId: String,
     onBack: () -> Unit,
-    onListen: (spineIndex: Int?) -> Unit,
+    onListen: (sentence: SentenceId?, spineIndex: Int?) -> Unit,
     bottomBar: @Composable () -> Unit,
     openAt: OpenAt? = null,
     viewModel: ReaderViewModel = viewModel(factory = ReaderViewModel.Factory),
@@ -128,7 +128,7 @@ fun ReaderRoute(
 
 /** Status-bar and navigation-bar icons: dark on Paper and Sepia, light on Night. Back to normal when leaving. */
 @Composable
-private fun ReaderSystemBars(night: Boolean) {
+internal fun ReaderSystemBars(night: Boolean) {
     val view = LocalView.current
     val systemDark = isSystemInDarkTheme()
     DisposableEffect(night, systemDark) {
@@ -170,7 +170,7 @@ fun ReaderScreen(
     onSettingsChange: (ReaderSettings) -> Unit,
     loadImage: suspend (path: String) -> File?,
     /** Listen, from the page you're reading (its spine index; null if not known yet). */
-    onListen: (spineIndex: Int?) -> Unit = {},
+    onListen: (sentence: SentenceId?, spineIndex: Int?) -> Unit = { _, _ -> },
     bottomBar: @Composable () -> Unit = {},
 ) {
     var showSentences by rememberSaveable { mutableStateOf(false) }
@@ -207,7 +207,7 @@ fun ReaderScreen(
     LaunchedEffect(jumpTo) {
         if (jumpTo != null && jumpTo.request != handledJump) {
             handledJump = jumpTo.request
-            jumpRequests.value = JumpRequest(jumpTo.chapter)
+            jumpRequests.value = JumpRequest(jumpTo.chapter, jumpTo.sentence)
         }
     }
     val settingsLabel = stringResource(R.string.reader_settings)
@@ -244,7 +244,7 @@ fun ReaderScreen(
                 },
                 actions = {
                     if (ready != null) {
-                        IconButton(onClick = { onListen(keeper.last?.chapter ?: currentChapter) }) {
+                        IconButton(onClick = { onListen(keeper.last, keeper.last?.chapter ?: currentChapter) }) {
                             Icon(painterResource(R.drawable.ic_headphones), contentDescription = stringResource(R.string.listen))
                         }
                     }
@@ -333,8 +333,11 @@ fun ReaderScreen(
     }
 }
 
-/** "Please scroll to this chapter" (a new object each time, so tapping the same chapter twice still works). */
-private class JumpRequest(val chapter: Int)
+/**
+ * "Please scroll to this chapter", or exactly to [sentence] if given (a new object each time, so tapping the same chapter
+ * twice still works).
+ */
+private class JumpRequest(val chapter: Int, val sentence: SentenceId? = null)
 
 /** One row of the Reader's list. */
 private sealed interface ReaderItem {
@@ -481,6 +484,14 @@ private fun BookText(
     val jump = jumpRequests.value
     LaunchedEffect(jump, items) {
         if (jump == null) return@LaunchedEffect
+        if (jump.sentence != null) {
+            // The sentence being spoken (from the Listen view or the Player): its line at the top of the screen
+            if (scrollTo(jump.sentence)) {
+                jumpRequests.value = null
+                restored = true
+            }
+            return@LaunchedEffect // else: not loaded yet; this runs again when more chapters arrive
+        }
         val index = items.indexOfFirst { it.chapter >= jump.chapter }
         if (index >= 0) {
             listState.scrollToItem(index)

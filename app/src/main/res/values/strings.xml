@@ -70,6 +70,13 @@
     <!-- Chapters -->
     <string name="chapters">Chapters</string>
     <string name="player_read">Read along</string>
+    <string name="player_listen_view">Listen view</string>
+    <string name="listen_back_to_current">Back to current</string>
+    <string name="listen_no_text">No text for this part. Just listen.</string>
+    <string name="listen_chapter_level">The sentences light up once this chapter is synced.</string>
+    <string name="listen_open_player">Open the player</string>
+    <string name="listen_loading">Loading the text…</string>
+    <string name="listen_back">Back</string>
     <string name="sync_syncing">Syncing chapter… %1$d%%</string>
     <string name="sync_synced">Synced</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>

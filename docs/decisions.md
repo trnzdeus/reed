@@ -441,3 +441,21 @@ Ear check (tools/earcheck), 6 Dawnshard chapters, 480 sentences per sample, Whis
 would need an uninstall; afterwards checks the first-install time, the database (missing / lost over half) and the
 books. First version flagged a re-sync as "database smaller": Android databases give back free pages (auto-vacuum), so a
 small shrink is normal; the books table and places were verified identical. `:data` tests run in their own test app.
+
+## 2026-11-06: The Listen view (Milestone 6, part 4)
+Lyrics-style: the audio chapter's pages as paragraphs (Terry's choice), the spoken sentence in the accent colour on a
+soft tint and kept centred, earlier text dimmed, tap a sentence to play from it, "Back to current" after scrolling by hand.
+Opened from the Player (lyrics icon) and from the Reader's headphones (now sentence-exact).
+- Which sentence, 60× a second: `PositionPredictor` = last position report + time since × speed (reports carry a
+  `System.nanoTime` stamp; 10/s while the Listen view shows); small backward corrections eased in, never jumping back;
+  `SyncTimeline.indexAt` = binary search. Measured at 3×: prediction off by median 1 ms, 90% ≤ 3 ms.
+- Smoothness: only a CHANGE of sentence redraws, and only by painting (tint behind; page-colour wash to dim; the accent
+  with a lighten/darken blend), never rebuilding or re-measuring text. The page doesn't recompose with the clock
+  (`ListenView` holds what it depends on); the play bar redraws once per second shown. At 3× on the emulator:
+  50th/90th percentile frame 17/17 ms, like plain scrolling in the Reader. Tried first and measured worse: rebuilding the
+  styled text per sentence (27 slow frames / 30 s), an offscreen layer per paragraph for the colours (54–80).
+- Centring: an eased glide (450 ms) to the sentence's lines; a newer sentence cancels it; far jumps (a seek) jump.
+- Not synced yet: "Syncing chapter… N%" and the text without highlight; the map loads by itself when the sync is done.
+- Shared bookmark: Reader → Listen starts at the Reader's top sentence (no jump if the audio is within 5 s of it);
+  Listen/Player → Reader opens at the spoken sentence (`OpenAt`/`JumpTo` carry a sentence). The Listen view saves the
+  spoken sentence as the reading bookmark (at most every 5 s, and on leaving). Chapter level where not synced.

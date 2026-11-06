@@ -63,12 +63,19 @@ import com.trnzdeus.reed.library.BookCover
 
 /** Connects the Player screen to the app's audio player. */
 @Composable
-fun PlayerRoute(player: ReedAudioPlayer, onClose: () -> Unit, onRead: () -> Unit, onDevLoudness: (() -> Unit)? = null) {
+fun PlayerRoute(
+    player: ReedAudioPlayer,
+    onClose: () -> Unit,
+    onRead: () -> Unit,
+    onListenView: () -> Unit,
+    onDevLoudness: (() -> Unit)? = null,
+) {
     val state by player.state.collectAsStateWithLifecycle()
     PlayerScreen(
         state = state,
         onClose = onClose,
         onRead = onRead,
+        onListenView = onListenView,
         onDevLoudness = onDevLoudness,
         onPlayPause = player::playPause,
         onSkip = player::skipBy,
@@ -89,6 +96,8 @@ fun PlayerScreen(
     onClose: () -> Unit,
     /** Open the Reader at the chapter playing. */
     onRead: () -> Unit,
+    /** Open the Listen view (the text, following the narrator). */
+    onListenView: () -> Unit = {},
     onPlayPause: () -> Unit,
     /** Test builds: long-press the chapter line for the (temporary) loudness developer screen. */
     onDevLoudness: (() -> Unit)? = null,
@@ -125,7 +134,13 @@ fun PlayerScreen(
                     }
                 },
                 actions = {
-                    // Read along: the Reader, at the chapter playing
+                    // The Listen view: the text, following the narrator
+                    if (state.isLoaded) {
+                        IconButton(onClick = onListenView) {
+                            Icon(painterResource(R.drawable.ic_lyrics), contentDescription = stringResource(R.string.player_listen_view))
+                        }
+                    }
+                    // Read along: the Reader, at the sentence (or chapter) playing
                     if (state.isLoaded) {
                         IconButton(onClick = onRead) {
                             Icon(painterResource(R.drawable.ic_menu_book), contentDescription = stringResource(R.string.player_read))
@@ -236,7 +251,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun SyncLine(sync: SyncStatus?) {
+internal fun SyncLine(sync: SyncStatus?) {
     val text = when (sync) {
         is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt())
         SyncStatus.Synced -> stringResource(R.string.sync_synced)

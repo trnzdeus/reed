@@ -13,9 +13,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.trnzdeus.reed.data.AudioPosition
 import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.audio.sync.SentencePlace
 import com.trnzdeus.reed.audio.sync.SyncStatus
+import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.SyncStore
+import com.trnzdeus.reed.epub.SentenceId
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +46,8 @@ data class PlayerState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
+    /** When [positionMs] was read (System.nanoTime), so screens can predict where the audio is between updates. */
+    val positionAtNanos: Long = 0L,
     /** null while the length isn't known yet. */
     val durationMs: Long? = null,
     /** 1.0 = normal speed. */
@@ -78,6 +85,7 @@ class ReedAudioPlayer(
     private val repository: LibraryRepository,
     private val chapterLoader: ChapterLoader,
     private val syncer: ChapterSyncer,
+    private val syncStore: SyncStore,
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
@@ -88,6 +96,8 @@ class ReedAudioPlayer(
     private var timedBookId: String? = null
     private var chapters: List<BookChapter> = emptyList()
     private var ticker: Job? = null
+    /** How many screens want frequent position updates (the Listen view): then the ticker runs 10× a second. */
+    private var closeFollowers = 0
 
     init {
         // The sync status of the chapter playing, shown on the Player
@@ -156,6 +166,51 @@ class ReedAudioPlayer(
                 load(bookId)
             }
         }
+    }
+
+    /**
+     * Listen from the exact sentence you're reading ([sentence]) when its chapter is synced: plays from its start, unless
+     * the audio is already playing within a few seconds of it. Not synced yet: chapter level, like [listenFrom].
+     */
+    fun listenFromSentence(bookId: String, sentence: SentenceId) {
+        mainScope.launch {
+            val start = syncStore.sentenceStarts(bookId, sentence.chapter..sentence.chapter).firstOrNull { it.id == sentence }?.startMs
+                ?: return@launch listenFrom(bookId, sentence.chapter)
+            val book = repository.bookForListening(bookId) ?: return@launch
+            val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+            val c = controller.await()
+            if (_state.value.bookId == bookId && c.mediaItemCount > 0) {
+                val now = time.bookPosition(AudioPosition(c.currentMediaItemIndex, c.currentPosition.coerceAtLeast(0L)))
+                if (abs(now - start) > NEAR_ENOUGH_MS) {
+                    val target = time.filePosition(start)
+                    c.seekTo(target.fileIndex, target.positionMs)
+                }
+                c.play()
+            } else {
+                repository.saveListeningPosition(bookId, time.filePosition(start))
+                load(bookId)
+            }
+        }
+    }
+
+    /**
+     * The sentence being spoken now (the shared bookmark, for opening the Reader there): exact if the chapter playing is
+     * synced, else the first sentence of its first page. Null when nothing is loaded.
+     */
+    suspend fun spokenSentence(): SentenceId? {
+        val s = _state.value
+        val bookId = s.bookId ?: return null
+        val pages = s.currentChapterIndex?.let { ChapterSync.spineRangeFor(s.chapters, it) }
+        val timeline = pages?.let { SyncTimeline(syncStore.sentenceStarts(bookId, it)) }
+        return SentencePlace.sentenceFor(s.positionMs, s.chapters, timeline)
+    }
+
+    /**
+     * A screen that follows the audio closely (the Listen view) is showing ([on] = true) or gone. While one is, the position
+     * is updated 10× a second instead of 4× (fresher corrections for its frame-by-frame prediction).
+     */
+    fun followClosely(on: Boolean) {
+        closeFollowers = (closeFollowers + if (on) 1 else -1).coerceAtLeast(0)
     }
 
     fun playPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
@@ -278,6 +333,7 @@ class ReedAudioPlayer(
             isPlaying = player.isPlaying,
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = if (bookId != null) bookPosition(player) else 0L,
+            positionAtNanos = System.nanoTime(),
             durationMs = if (bookId != null) bookTime.totalMs ?: player.duration.takeIf { it != C.TIME_UNSET } else null,
             speed = player.playbackParameters.speed,
             sleep = sleep,
@@ -311,14 +367,17 @@ class ReedAudioPlayer(
         }
     }
 
-    /** While playing: update the time on screen 4× a second. (Saving is done by the service.) */
+    /** While playing: update the time on screen 4× a second (10× while the Listen view shows). (Saving is done by the service.) */
     private fun startTicker(player: Player) {
         if (ticker?.isActive == true) return
         ticker = mainScope.launch {
             while (isActive) {
-                delay(250)
+                delay(if (closeFollowers > 0) 100 else 250)
                 _state.update {
-                    it.copy(positionMs = bookPosition(player), sleepRemainingMs = sleepRemaining(player, it.sleep))
+                    it.copy(
+                        positionMs = bookPosition(player), positionAtNanos = System.nanoTime(),
+                        sleepRemainingMs = sleepRemaining(player, it.sleep),
+                    )
                         .let { s -> s.copy(sync = syncStatusFor(s)) }
                 }
                 requestSync(_state.value) // playing on into the next chapter
@@ -328,5 +387,7 @@ class ReedAudioPlayer(
 
     private companion object {
         const val TAG = "ReedAudioPlayer"
+        /** Listening from a sentence doesn't jump if the audio is already this close to it. */
+        const val NEAR_ENOUGH_MS = 5_000L
     }
 }

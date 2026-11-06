@@ -35,7 +35,7 @@ class ReedApplication : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The screens' remote control for the background playback service. Created the first time it's needed. */
-    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, chapterLoader, chapterSyncer) }
+    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, chapterLoader, chapterSyncer, data.syncStore) }
 
     /** Finds each book's audio chapters (once) and matches them to the EPUB. */
     val chapterLoader: ChapterLoader by lazy { ChapterLoader(libraryRepository, data.chapterStore) }

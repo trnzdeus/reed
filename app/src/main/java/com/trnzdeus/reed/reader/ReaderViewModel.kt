@@ -52,11 +52,17 @@ sealed interface ReaderUiState {
     ) : ReaderUiState
 }
 
-/** "Show page [chapter]" (spine index); [request] tells requests apart, so each one is carried out once. */
-data class JumpTo(val chapter: Int, val request: Long)
+/**
+ * "Show page [chapter]" (spine index), or exactly [sentence] when known; [request] tells requests apart, so each one is
+ * carried out once.
+ */
+data class JumpTo(val chapter: Int, val request: Long, val sentence: SentenceId? = null)
 
-/** Open at the audio chapter playing: its [pages] (spine indexes). [request] = a unique number for this request. */
-data class OpenAt(val pages: IntRange, val request: Long)
+/**
+ * Open at the audio playing: its chapter's [pages] (spine indexes), or exactly the [sentence] being spoken when the chapter
+ * is synced. [request] = a unique number for this request.
+ */
+data class OpenAt(val pages: IntRange, val request: Long, val sentence: SentenceId? = null)
 
 /**
  * Loads a book's text for the Reader (the first chapters appear as soon as they're read) and saves the
@@ -113,8 +119,9 @@ class ReaderViewModel(
 
     /** For a book that's already open (or still loading): keep the place, or jump to the chapter. */
     private fun applyOpenAt(openAt: OpenAt) {
-        if (ChapterSync.keepsReadingPosition(latestPosition, openAt.pages)) return
-        val jump = JumpTo(openAt.pages.first, openAt.request)
+        // The exact sentence being spoken always wins; at chapter level, a reading position in that chapter is kept
+        if (openAt.sentence == null && ChapterSync.keepsReadingPosition(latestPosition, openAt.pages)) return
+        val jump = openAt.sentence?.let { JumpTo(it.chapter, openAt.request, it) } ?: JumpTo(openAt.pages.first, openAt.request)
         pendingJump = jump
         (_state.value as? ReaderUiState.Ready)?.let { _state.value = it.copy(jumpTo = jump) }
     }
