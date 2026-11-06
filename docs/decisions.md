@@ -401,3 +401,13 @@ whole-book audio time) and `synced_chapters` (audio chapter, its start/end, engi
   worst 119 s + 28 s (Google app busy). Chapter 2 is consistently slower to decode (65–90 s for 27 min): not explained yet.
 - Developer screen: sync details, "Sync again", every sentence with its time; tap to play from there; the playing one is
   highlighted.
+
+## 2026-11-06: Ear check with an offline speech recogniser
+Decision: check sync by ear automatically with Whisper (whisper.cpp, on the Mac, offline; Terry said yes). An on-phone
+test (`EarCheckClips`, skipped unless asked for) cuts 6 s clips around saved sentence starts; Whisper says which words are
+spoken when; the loudness gives the exact voice onset. Steps in `tools/earcheck/README.md`. Clips deleted after use.
+First result, engine v3, Dawnshard, 6 chapters, 480 sentences spread evenly (58 not recognised, mostly names):
+- of the 422 recognised: 369 (87%) start where the narrator starts; most of those within 0.1 s of the voice onset
+  (median 20 ms). 23 (5%) are >0.5 s late, 30 (7%) >0.5 s early. Misses are isolated: the next one is right again.
+- The early ones share one pattern: dialogue tags. Narrators pause after the quote, then run "Navani said" straight into
+  the next sentence, so the boundary is put on the pause inside the previous sentence. Fix in the aligner next.
