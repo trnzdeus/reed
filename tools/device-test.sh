@@ -37,6 +37,7 @@ else
 fi
 
 LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
+trap 'rm -f "$LOG"' EXIT
 ./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"
 STATUS=${PIPESTATUS[0]}
 
@@ -65,5 +66,4 @@ if [ -n "$BACKUP" ]; then
   rm -rf "$BACKUP"
   echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact."
 fi
-rm -f "$LOG"
 exit "$STATUS"
