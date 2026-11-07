@@ -22,7 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
 import coil3.compose.AsyncImage
 import com.trnzdeus.reed.data.Book
 import java.io.File
@@ -51,62 +54,88 @@ private val coverStyles = listOf(
 private fun coverStyleFor(book: Book): CoverStyle =
     coverStyles[Math.floorMod(book.id.hashCode(), coverStyles.size)]
 
-private val CoverShape = RoundedCornerShape(6.dp)
+/** The generated cover is designed at this 2:3 size, then scaled (like a picture) to fill whatever slot it's in. */
+private val DesignWidth = 120.dp
+private val DesignHeight = 180.dp
+
+/** The cover's colours for things drawn over it (the opening transition's labels); null for a real cover picture. */
+fun generatedCoverColors(book: Book): Pair<Color, Color>? =
+    if (book.coverImagePath != null) null else coverStyleFor(book).let { it.background to it.text }
 
 /**
- * The book's cover. If the EPUB had a cover picture, it's shown; otherwise (or while it loads, or if the
- * file is broken) a simple generated cover: coloured block, darker "spine" strip on the left,
- * title in a bookish serif font, author at the bottom.
+ * The book's cover: ONE picture, the same at every size (deck card, shelf, pill, full screen in the opening transition).
+ * If the EPUB had a cover picture, it's shown; otherwise (or while it loads, or if the file is broken) a simple
+ * generated cover: coloured block, darker "spine" strip on the left, title in a bookish serif, author at the bottom.
+ * Both are centre-cropped into the slot the same way: the picture by ContentScale.Crop, the generated cover by being
+ * laid out once at its 2:3 design size and scaled to fill (so its text never re-flows into a different cover).
+ *
+ * @param keepShape true = a 2:3 box; false = the caller sets the size (the cover is centre-cropped into it)
+ * @param corner the rounded corners (6 dp covers, 5 dp the pill's mini cover, 0 for the full-screen transition)
+ * @param withShadow the soft shadow under covers (off for the full-screen transition)
  */
 @Composable
-fun BookCover(book: Book, modifier: Modifier = Modifier, showText: Boolean = true, keepShape: Boolean = true) {
+fun BookCover(
+    book: Book,
+    modifier: Modifier = Modifier,
+    keepShape: Boolean = true,
+    corner: Dp = 6.dp,
+    withShadow: Boolean = true,
+) {
     val style = coverStyleFor(book)
+    val shape = RoundedCornerShape(corner)
     Box(
         modifier = modifier
-            .then(if (keepShape) Modifier.aspectRatio(2f / 3f) else Modifier) // false: the caller sets the size (deck cards)
-            .shadow(elevation = 3.dp, shape = CoverShape)
-            .clip(CoverShape)
+            .then(if (keepShape) Modifier.aspectRatio(2f / 3f) else Modifier)
+            .then(if (withShadow) Modifier.shadow(elevation = 3.dp, shape = shape) else Modifier)
+            .clip(shape)
             .background(style.background),
     ) {
-        // Spine: a slightly darker strip, like the left edge of a real book
+        // The generated cover, at its design size, scaled to cover the slot (centre crop)
         Box(
-            modifier = Modifier
-                .width(5.dp)
-                .fillMaxHeight()
-                .background(Color.Black.copy(alpha = 0.18f)),
-        )
-        // (Tiny covers, like the mini player's, skip the text: it wouldn't fit)
-        if (showText) Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
-                .padding(start = 13.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                .layout { measurable, constraints ->
+                    val w = DesignWidth.roundToPx()
+                    val h = DesignHeight.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(w, h))
+                    val boxW = constraints.maxWidth
+                    val boxH = constraints.maxHeight
+                    val scale = maxOf(boxW / w.toFloat(), boxH / h.toFloat())
+                    layout(boxW, boxH) {
+                        placeable.placeWithLayer((boxW - w) / 2, (boxH - h) / 2) { scaleX = scale; scaleY = scale }
+                    }
+                },
         ) {
-            Text(
-                text = book.title,
-                color = style.text,
-                style = MaterialTheme.typography.titleSmall,
-                fontFamily = FrauncesTitle,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = book.author,
-                color = style.text.copy(alpha = 0.85f),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Spine: a slightly darker strip, like the left edge of a real book
+            Box(Modifier.width(5.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.18f)))
+            Column(Modifier.fillMaxSize().padding(start = 13.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
+                Text(
+                    text = book.title,
+                    color = style.text,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = FrauncesTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = book.author,
+                    color = style.text.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         // The real cover, drawn on top. Until it has loaded (or if it can't be loaded),
         // the generated cover underneath simply stays visible.
         book.coverImagePath?.let { path ->
             AsyncImage(
                 model = File(path),
-                contentDescription = null, // the whole card already has a description for screen readers
-                contentScale = ContentScale.Crop, // fill the 2:3 shape, trimming edges if the picture is wider/taller
+                contentDescription = null, // the card around it describes the book for screen readers
+                contentScale = ContentScale.Crop, // centre crop: fill the slot, trimming the edges that don't fit
                 modifier = Modifier.fillMaxSize(),
             )
         }

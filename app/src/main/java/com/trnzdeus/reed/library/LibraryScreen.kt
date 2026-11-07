@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.library
 
+import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import android.content.Context
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -84,7 +85,8 @@ private val Edge = 22.dp
  */
 @Composable
 fun LibraryRoute(
-    onOpenBook: (bookId: String) -> Unit,
+    /** Open a book from the cover in [slot] (the opening transition starts there). */
+    onOpenBook: (book: LibraryBook, slot: String) -> Unit,
     /** Drawn over the Library (the player pill), given what the Library shows. */
     overlay: @Composable BoxScope.(LibraryUi) -> Unit,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
@@ -148,7 +150,7 @@ fun LibraryScreen(
     onChooseAudio: () -> Unit,
     onCancelChooseAudio: () -> Unit,
     onCancelCopy: () -> Unit,
-    onOpenBook: (bookId: String) -> Unit,
+    onOpenBook: (book: LibraryBook, slot: String) -> Unit,
     onFilter: (ShelfFilter) -> Unit,
     onDeckBringForward: (bookId: String) -> Unit,
     onDeckSwiped: () -> Unit,
@@ -165,7 +167,16 @@ fun LibraryScreen(
     }
 
     Box(modifier.fillMaxSize()) {
+    // While a book opens or closes, the Library (not the player pill over it) fades and steps back behind the cover
+    val transition = LocalCoverTransition.current
     Scaffold(
+        modifier = Modifier.graphicsLayer {
+            if (transition != null) {
+                alpha = transition.libraryAlpha.value
+                scaleX = transition.libraryScale.value
+                scaleY = transition.libraryScale.value
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background,
         // Above the player pill
         snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = 96.dp)) },

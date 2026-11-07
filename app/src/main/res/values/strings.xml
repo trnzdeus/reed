@@ -40,6 +40,13 @@
     <!-- Read aloud by screen readers (TalkBack): "Northwind Letters by Ada Lindqvist, 15%" -->
     <string name="book_card_description">%1$s by %2$s, %3$s</string>
 
+    <!-- The labels that decode in over the cover while a book opens (mono, uppercase, like a terminal) -->
+    <string name="hero_chapter">CHAPTER_%1$02d</string>
+    <string name="hero_cover">COVER</string>
+    <string name="hero_synced">%1$s · SYNCED</string>
+    <string name="hero_resume">OPENING_WHERE_YOU_LEFT_OFF…</string>
+    <string name="hero_start">OPENING_AT_THE_COVER…</string>
+
     <!-- Book screen panels -->
     <string name="panel_reading">Reading</string>
     <string name="panel_size">Size</string>

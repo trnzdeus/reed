@@ -107,6 +107,8 @@ import com.trnzdeus.reed.ui.theme.Literata
 import com.trnzdeus.reed.ui.theme.Manrope
 import com.trnzdeus.reed.ui.theme.ReedText
 import com.trnzdeus.reed.ui.theme.resolvedTheme
+import com.trnzdeus.reed.ui.cover.HeroLayer
+import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -361,8 +363,23 @@ private fun BookScreen(
         if (panel != OpenPanel.NONE) panel = OpenPanel.NONE else sheet.close()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val transition = LocalCoverTransition.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportPx = with(density) { maxHeight.toPx() }
+        val currentChapter by remember(rows) { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
+        // The page (with its background): while a book opens it fades in and rises from 22 dp below; closing reverses it.
+        // The cover overlay, the player pill and the panels stay out of this layer.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (transition != null) {
+                        alpha = transition.bookAlpha.value
+                        translationY = transition.bookOffsetDp.value * density.density
+                    }
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) {
         when (state) {
             BookUiState.Loading -> Spinner(Modifier.align(Alignment.Center))
             BookUiState.CouldNotOpen -> CouldNotOpen(onBack, Modifier.align(Alignment.Center))
@@ -412,7 +429,6 @@ private fun BookScreen(
         Box(Modifier.fillMaxWidth().height(statusTop).background(MaterialTheme.colorScheme.background))
 
         // The top bar: back, the chapter, Aa, Chapters
-        val currentChapter by remember(rows) { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
         val label = currentChapter?.takeIf { it >= 0 }?.let { index ->
             val page = ready?.chapters?.firstOrNull { it.index == index }
             val own = page?.label?.takeIf { toc.none { e -> e.chapterIndex == index } && page.sentenceCount > 0 }
@@ -438,6 +454,10 @@ private fun BookScreen(
                     .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
             )
         }
+        } // the page layer
+
+        // The opening/closing transition's cover, under the pill
+        HeroLayer()
 
         // The player pill: this book (playing, or its saved numbers)
         if (pillBook != null) {
@@ -537,13 +557,14 @@ private fun BookPage(
 
     val latestState by rememberUpdatedState(state)
     val playingNow by rememberUpdatedState(playing)
-    // The place last saved (or opened at): a place that hasn't moved isn't saved again. Re-saving the bookmark the book
-    // opened at would only swap its % (worked out from the audio while listening) for one worked out from the text.
-    var savedAt by rememberSaveable(state.bookId) { mutableStateOf(state.bookmark?.toString()) }
+    // Places that count as "not moved": the place last saved (at first, the bookmark the book opened at) and the first
+    // place measured after opening (see below). They aren't saved again: re-saving the bookmark would only swap its %
+    // (worked out from the audio while listening) for one worked out from the text.
+    var unmoved by rememberSaveable(state.bookId) { mutableStateOf(listOfNotNull(state.bookmark?.toString())) }
     fun save(position: SentenceId) {
         if (keeper.frozenAt != null || playingNow) return // re-flowing, or listening (then the spoken sentence is saved)
-        if (position.toString() == savedAt) return
-        savedAt = position.toString()
+        if (position.toString() in unmoved) return
+        unmoved = listOf(position.toString())
         val s = latestState
         val progress = when {
             s.loadingMore -> null
@@ -593,9 +614,21 @@ private fun BookPage(
     // Measure the position whenever the scroll or the paragraphs change (cheap); save it 1 s after scrolling stops
     LaunchedEffect(listState, restored) {
         if (!restored) return@LaunchedEffect
+        // The first place measured after opening is where you already were: the book scrolled to the bookmark, but if
+        // that sentence starts mid-line, the top line begins with the one before it. Saving that would move the
+        // bookmark back a sentence on every open.
+        var first = true
         snapshotFlow { if (keeper.frozenAt != null) null else currentPosition() }
             .filterNotNull()
-            .onEach { keeper.last = it }
+            .onEach {
+                keeper.last = it
+                if (first) {
+                    first = false
+                    if (unmoved.isNotEmpty()) unmoved = unmoved + it.toString()
+                    // Until you scroll, where you are is exactly the bookmark (so play starts from it, too)
+                    latestState.bookmark?.let { bookmark -> keeper.last = bookmark }
+                }
+            }
             .debounce(1_000)
             .collect { save(it) }
     }

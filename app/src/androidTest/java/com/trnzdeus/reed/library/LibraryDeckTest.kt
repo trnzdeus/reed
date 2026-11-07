@@ -67,7 +67,7 @@ class LibraryDeckTest {
                     importState = ImportUiState.Idle,
                     snackbarHostState = SnackbarHostState(),
                     onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {},
-                    onOpenBook = { opened += it },
+                    onOpenBook = { book, _ -> opened += book.id },
                     onFilter = {},
                     onDeckBringForward = { order = LibraryModel.bringForward(order, it) },
                     onDeckSwiped = { order = LibraryModel.cycle(order) },

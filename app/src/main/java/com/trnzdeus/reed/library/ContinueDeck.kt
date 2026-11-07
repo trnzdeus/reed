@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.library
 
+import com.trnzdeus.reed.ui.cover.deckSlot
+import com.trnzdeus.reed.ui.cover.coverSlot
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseIn
@@ -92,7 +94,7 @@ private val ShadowColor = Color(0xFF2B1A17).copy(alpha = 0.55f)
 fun ContinueDeck(
     deck: List<LibraryBook>,
     colors: Map<String, Int>,
-    onOpen: (bookId: String) -> Unit,
+    onOpen: (book: LibraryBook, slot: String) -> Unit,
     onBringForward: (bookId: String) -> Unit,
     onSwiped: () -> Unit,
     modifier: Modifier = Modifier,
@@ -108,7 +110,7 @@ fun ContinueDeck(
                     position = position,
                     count = deck.size,
                     colors = DeckCardColors[(colors[book.id] ?: 0).coerceIn(0, DeckCardColors.lastIndex)],
-                    onTap = { if (position == 0) onOpen(book.id) else onBringForward(book.id) },
+                    onTap = { if (position == 0) onOpen(book, deckSlot(book.id)) else onBringForward(book.id) },
                     onSwiped = onSwiped,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -264,7 +266,7 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BookCover(book.book, Modifier.width(104.dp).fillMaxHeight(), keepShape = false)
+        BookCover(book.book, Modifier.width(104.dp).fillMaxHeight().coverSlot(deckSlot(book.id)), keepShape = false)
         Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
             // A long title ("Dawnshard: From the Stormlight Archive") shows as the title plus a smaller subtitle
             val split = remember(book.book.title) { BookTitles.split(book.book.title) }

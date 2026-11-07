@@ -83,6 +83,8 @@ import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.library.BookCover
 import com.trnzdeus.reed.ui.BookTitles
+import com.trnzdeus.reed.ui.cover.PILL_SLOT
+import com.trnzdeus.reed.ui.cover.coverSlot
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.Doto
@@ -339,7 +341,7 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, e
     }
     val title = remember(book.book.title) { BookTitles.split(book.book.title).title }
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BookCover(book.book, Modifier.size(40.dp, 60.dp), showText = false, keepShape = false)
+        BookCover(book.book, Modifier.size(40.dp, 60.dp).coverSlot(PILL_SLOT), keepShape = false, corner = 5.dp)
         Column(Modifier.weight(1f)) {
             Text(title, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

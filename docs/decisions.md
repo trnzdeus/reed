@@ -572,3 +572,36 @@ navigation, and the headphones and ¶ buttons are gone. Flow: Library -> Book sc
   Following at 2x for 30 s: 17/18/19 ms, 0% legacy janky. Android's newer count flags many "slow issue draw commands"
   while text scrolls (38% following, 97% for plain hand scrolling of the same page): the emulator draws big text without
   a real graphics chip; the follow loop is no worse than plain scrolling. To re-check on the real phone.
+
+## 2026-11-07: Open/close transition: one cover through a window (design Step 25)
+Decision: tapping a cover opens a "window" onto it (docs/design.md "Opening a book", prototype frames 04-07), built as a
+custom overlay (Terry's choice over Compose's SharedTransitionLayout, which can't hold full screen with labels mid-way,
+animate the clip through the 34 dp keyframe, or let the art settle independently of the window; the spec allows both).
+- One element at every size: ONE cover (the same picture, the same centre crop) is drawn full screen above the page and
+  moved/scaled so it looks exactly like the cover in its slot (deck card, shelf tile, the pill's mini cover); a rounded
+  window (a layer clipped to its outline, done by the graphics hardware) shows it. The generated cover is laid out once
+  at a 2:3 design size and scaled like a picture, so its text never re-flows into a different-looking cover.
+  Crop rule (CoverMath, tested): scale = max(box w / image w, box h / image h) everywhere, so non-2:3 covers never jump.
+- Timeline (prototype values, easing cubic-bezier(.22,1,.36,1) per stage, straight lines between keyframes):
+  first open: window slot (6 dp) -> slot + 24 dp (34 dp corners) at 30% -> full screen, 650 ms, while the art settles to
+  full scale and the Library fades/steps back to 0.97; labels decode in from 330 ms ("CHAPTER_19", the chapter,
+  "6:17:18 · SYNCED", Doto %, "OPENING_WHERE_YOU_LEFT_OFF…", 3 scrambling glyphs at the front); from 1000 ms the cover
+  tucks into the pill (620 ms) as the page fades up from 22 dp below. Later opens: no labels, 450 + 450 ms.
+  Close: pill -> full screen (520 ms) as the page fades and the Library returns, then -> slot + 24 dp at 65% -> the exact
+  slot (600 ms); that cover hidden meanwhile. "Remove animations": a plain 200 ms crossfade.
+- The pill stays on top throughout (the overlay is drawn under it; during the open the Library's pill already shows the
+  opening book). The Library keeps its scroll position (SaveableStateHolder), so the cover is exactly where it was.
+- The cover's picture is loaded ONCE per opening into the transition (at most 0.4 s before the window starts), and every
+  screen that draws the overlay uses that same bitmap. First try loaded it in the overlay itself: the first frames
+  showed the generated cover, and the hand-over between screens reloaded it (a 49 ms hitch).
+- The Book screen is built underneath while the cover fills the screen (the label hold), so laying out the book's text
+  can't be seen as a hitch in the motion.
+- Fixed on the way: opening a book could move the bookmark back one sentence (it scrolled to the bookmark, then measured
+  the sentence that starts on the top line, the one before if the bookmark starts mid-line, and saved that). The first
+  place measured after opening now counts as "not moved"; checked: two opens/closes leave the bookmark untouched.
+- Frame timing on the emulator (3 opens + 3 closes): 50th/90th percentile 20/32 ms; drawing ~15 ms per frame (the
+  emulator's software graphics drawing a full-screen picture: its floor, as for every screen), main thread median
+  3.3 ms; the big main-thread moments (building a screen) now fall in the label hold. To re-check on the real phone.
+- Tests: CoverMathTest (Mac: crop, art transform lands on the slot, window keyframes, ease, decode); CoverTransitionTest
+  (phone: the stages in order, the quick open, the close back into the slot, the crossfade).
+

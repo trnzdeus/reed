@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.library
 
+import com.trnzdeus.reed.ui.cover.shelfSlot
+import com.trnzdeus.reed.ui.cover.coverSlot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +38,7 @@ private val TrackShape = RoundedCornerShape(2.dp)
 
 /** One book on the shelf: cover, title (2 lines), a thin progress line and "42%" / "New" / "Finished". */
 @Composable
-fun ShelfTile(book: LibraryBook, onOpen: (bookId: String) -> Unit, modifier: Modifier = Modifier) {
+fun ShelfTile(book: LibraryBook, onOpen: (book: LibraryBook, slot: String) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val label = when (book.status) {
         BookStatus.NEW -> stringResource(R.string.book_progress_new)
@@ -47,10 +49,10 @@ fun ShelfTile(book: LibraryBook, onOpen: (bookId: String) -> Unit, modifier: Mod
     val description = stringResource(R.string.book_card_description, book.book.title, author, label)
     Column(
         modifier
-            .clickable { onOpen(book.id) }
+            .clickable { onOpen(book, shelfSlot(book.id)) }
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
-        BookCover(book.book, Modifier.fillMaxWidth())
+        BookCover(book.book, Modifier.fillMaxWidth().coverSlot(shelfSlot(book.id)))
         Spacer(Modifier.height(8.dp))
         Text(
             text = remember(book.book.title) { BookTitles.split(book.book.title).title },
