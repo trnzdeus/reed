@@ -338,6 +338,11 @@ heading, its file name. Pages with a label but no contents entry join the matchi
 match an audio chapter whose title agrees. Dawnshard's Dedication has none of the other clues (files are `partNNNN.html`)
 but its guide says `type="dedication"`: now 24 of 26 audio chapters are matched (only the credits are audio only).
 
+## TO DO: test on Terry's real phone
+Everything so far was tested on the emulator only. Test on Terry's real phone: audio smoothness (playback, and the Listen
+view's glide at 1× and 3×), how the sync feels while listening, and the Bluetooth delay with real headphones (which
+Milestone 7's sync offset and earphone profiles will compensate).
+
 ## TO DO: "single file with no chapter markers" adapter
 Not built yet: Dawnshard has markers, so there's nothing real to test it on. Build it when we have a test book without
 markers (e.g. a single MP3): estimate each chapter's start from its share of the book's words, decode a few minutes around
@@ -459,3 +464,27 @@ Opened from the Player (lyrics icon) and from the Reader's headphones (now sente
 - Shared bookmark: Reader → Listen starts at the Reader's top sentence (no jump if the audio is within 5 s of it);
   Listen/Player → Reader opens at the spoken sentence (`OpenAt`/`JumpTo` carry a sentence). The Listen view saves the
   spoken sentence as the reading bookmark (at most every 5 s, and on leaving). Chapter level where not synced.
+
+## 2026-11-07: Boundary snapping tried and left out; Milestone 6 done (apart from the real-phone test)
+Decision: no boundary snapping. Built it (CLAUDE.md Step 5.1): loudness of every millisecond measured in the same pass
+(one byte per ms), then each start after a pause moved to the millisecond its voice rises out of that pause's own
+background, never across another pause, at most 0.5 s. Measured, then removed, because it changed nothing:
+
+Ear check, Dawnshard, 9 chapters, 724 sentences, onsets now measured to 1 ms (the ear check used 10 ms steps before):
+
+| | v4 | v4 + snapping |
+|---|---|---|
+| recognised starts correct | 647 / 685 (94%) | 640 / 677 (95%) |
+| median gap to the voice onset (correct ones) | 11 ms | 11 ms |
+| within 10 / 25 / 50 / 100 ms | 50 / 78 / 84 / 88% | 50 / 78 / 84 / 88% |
+
+Why: the aligner already places a start on the first loud 10 ms frame after the pause, so it's already at the onset;
+snapping moved the typical start by 1 ms (sync log), far below what anyone can hear (~50 ms). The misses left are a
+wrong PAUSE chosen (0.6–3 s off), which snapping can't fix by design (it never crosses a pause). Also tried: snapping a
+sentence said in the same breath as the one before to the nearest gap between words: made-up chapters got worse (gaps
+between words can be longer than that one), dropped first. A fresh-sample run hung (Mac asleep overnight) and gave no
+numbers. Caveat: the ear check finds the onset from the loudness too, with its own rule, so this measures agreement
+between two loudness rules plus Whisper's word recognition, not a human ear.
+- MP3 index seeking (the other Milestone 6 item) was already on: `PlaybackService` sets `FLAG_ENABLE_INDEX_SEEKING`.
+- Next gains in sync come from choosing the right pause more often (Milestone 7: "Narrator is here" corrections;
+  Milestone 8: word-level alignment), not from finer timing.

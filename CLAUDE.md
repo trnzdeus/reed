@@ -86,6 +86,7 @@ Target: sentence starts within ~50 ms, word timings within ~50–100 ms. Humans 
 finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
 1. Boundary snapping (Milestone 6): after the pause pass, zoom into ±0.5 s around each
    sentence start at 1 ms resolution and snap to the exact voice onset.
+   Tried 2026-11-07, not needed: starts already land within ~11 ms (median) of the onset (see docs/decisions.md).
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
 3. Phoneme-based duration estimates (Milestone 8): replace syllable counts with phonemes
@@ -163,14 +164,17 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    contents, Player chapter list + "End of chapter" timer, Listen-from-Reader / Read-along-from-Player at chapter level).
    To do: the single-file-no-markers adapter, once we have a test book without markers (see docs/decisions.md).
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
-   with boundary snapping, MP3 index seeking, and frame-smooth highlighting.
+   with boundary snapping, MP3 index seeking, and frame-smooth highlighting. ✅ Done 2026-11-07, apart from testing on
+   Terry's real phone (audio smoothness, sync feel, Bluetooth delay; open to-do in docs/decisions.md).
    Part 1 ✅ 2026-11-04: the pause-rhythm aligner in :sync-engine + synthetic regression test.
    Part 2 ✅ 2026-11-04: on-phone loudness measuring (streamed decoding) + temporary developer screen.
    Part 3 ✅ 2026-11-05: chapters sync in the background when played; sync map saved in Room (DB v9, engine version 3).
    Ear check ✅ 2026-11-06: Whisper (offline, on the Mac) checks sentence starts; engine v4 tuned on real narration:
    95% of recognised sentence starts correct (was 88%). Run on-phone tests only via tools/device-test.sh (protects Reed's data).
    Part 4 ✅ 2026-11-06: the Listen view (lyrics-style, frame-by-frame highlight with prediction, tap to jump, Back to current),
-   sentence-exact switching Reader ↔ Listen ↔ Player. Still to do in Milestone 6: boundary snapping, MP3 index seeking.
+   sentence-exact switching Reader ↔ Listen ↔ Player.
+   Boundary snapping tried 2026-11-07 and left out: by ear check it changed nothing (median gap to the voice onset 11 ms
+   before and after; the aligner's starts already sit on the onset). MP3 index seeking was already on (PlaybackService).
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.
