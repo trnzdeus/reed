@@ -32,7 +32,7 @@ private val ICON_HEIGHT = 72.dp
 private val HEADING_ICON_HEIGHT = 80.dp
 
 /** Is this picture a small icon (drawn small and centred) rather than an illustration (drawn full width)? */
-internal val Block.Image.isIcon: Boolean
+val Block.Image.isIcon: Boolean
     get() {
         val w = widthPx ?: return false
         val h = heightPx ?: return false

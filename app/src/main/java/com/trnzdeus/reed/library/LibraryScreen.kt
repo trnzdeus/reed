@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -84,7 +85,8 @@ private val Edge = 22.dp
 @Composable
 fun LibraryRoute(
     onOpenBook: (bookId: String) -> Unit,
-    bottomBar: @Composable () -> Unit,
+    /** Drawn over the Library (the player pill), given what the Library shows. */
+    overlay: @Composable BoxScope.(LibraryUi) -> Unit,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -129,7 +131,7 @@ fun LibraryRoute(
         onFilter = viewModel::onFilter,
         onDeckBringForward = viewModel::onDeckCardTapped,
         onDeckSwiped = viewModel::onDeckSwiped,
-        bottomBar = bottomBar,
+        overlay = { overlay(loaded) },
     )
 }
 
@@ -151,7 +153,7 @@ fun LibraryScreen(
     onDeckBringForward: (bookId: String) -> Unit,
     onDeckSwiped: () -> Unit,
     modifier: Modifier = Modifier,
-    bottomBar: @Composable () -> Unit = {},
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     // The shelf fades in when the filter changes (180 ms, as in the prototype)
     val shelfAlpha = remember { Animatable(1f) }
@@ -162,15 +164,16 @@ fun LibraryScreen(
         shelfAlpha.animateTo(1f, tween(180))
     }
 
+    Box(modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = bottomBar, // the mini player, while a book's audio is loaded
+        // Above the player pill
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = 96.dp)) },
     ) { inner ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 40.dp),
+            // Room at the bottom so the last row can scroll clear of the player pill
+            contentPadding = PaddingValues(top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 120.dp),
         ) {
             item(key = "top") { TopRow(onImportClick, Modifier.padding(horizontal = Edge)) }
             item(key = "title") { TwoToneTitle(Modifier.padding(start = Edge, end = Edge, top = 26.dp, bottom = 18.dp)) }
@@ -214,6 +217,9 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    overlay()
     }
 
     when (importState) {

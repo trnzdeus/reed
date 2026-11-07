@@ -40,72 +40,48 @@
     <!-- Read aloud by screen readers (TalkBack): "Northwind Letters by Ada Lindqvist, 15%" -->
     <string name="book_card_description">%1$s by %2$s, %3$s</string>
 
+    <!-- Book screen panels -->
+    <string name="panel_reading">Reading</string>
+    <string name="panel_size">Size</string>
+    <string name="panel_size_value">Text size %1$d</string>
+    <string name="panel_theme">Theme</string>
+    <string name="book_back_to_narrator">Back to narrator</string>
+    <string name="book_text_and_theme">Text and theme</string>
+
     <!-- Reader -->
     <string name="reader_back">Back to library</string>
     <string name="reader_could_not_open">Couldn’t open this book.</string>
     <string name="reader_could_not_open_body">The book’s file may be damaged or missing. Try importing it again.</string>
     <string name="reader_no_text">This book has no text Reed can show yet.</string>
-    <string name="reader_show_sentences">Show sentences (test builds only)</string>
     <string name="reader_scene_break" translatable="false">⁂</string>
-    <string name="reader_contents">Contents</string>
     <string name="reader_section">Section %1$d</string>
     <string name="reader_current_chapter">Current chapter</string>
-    <string name="reader_settings">Reading settings</string>
-    <string name="reader_text_size">Text size</string>
-    <string name="reader_text_smaller">Smaller text</string>
-    <string name="reader_text_bigger">Bigger text</string>
-    <string name="reader_theme">Theme</string>
     <string name="reader_theme_paper">Paper</string>
     <string name="reader_theme_sepia">Sepia</string>
     <string name="reader_theme_night">Night</string>
 
     <!-- Listening -->
-    <string name="listen">Listen</string>
-    <string name="player_close">Close player</string>
-    <string name="player_now_playing">Now playing</string>
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
     <string name="player_back_15">Back 15 seconds</string>
     <string name="player_forward_30">Forward 30 seconds</string>
     <string name="player_position">Position</string>
-    <string name="player_time_of">%1$s of %2$s</string>
-    <string name="player_unknown_time" translatable="false">–:––</string>
-    <string name="mini_player_open">Open player</string>
     <!-- Speed -->
-    <string name="player_speed">Playback speed</string>
     <string name="player_speed_current">Speed %1$s</string>
     <string name="player_time_left">−%1$s</string>
-    <string name="player_time_left_spoken">%1$s left at this speed</string>
-    <string name="player_total_at_speed">%1$s audio · %2$s at %3$s</string>
     <string name="mini_player_left">%1$s left</string>
     <!-- Sleep timer -->
     <string name="sleep_timer">Sleep timer</string>
-    <string name="sleep_off">Sleep</string>
-    <string name="sleep_minutes">%1$d minutes</string>
     <string name="sleep_end_of_track">End of track</string>
-    <string name="sleep_test_minute">1 minute (test)</string>
-    <string name="sleep_turn_off">Turn off timer</string>
-    <string name="sleep_running">Sleep timer: %1$s left</string>
     <string name="sleep_end_of_chapter">End of chapter</string>
+    <!-- The sleep chip and options inside the player sheet -->
+    <string name="sleep_chip_off">Off</string>
+    <string name="sleep_chip_minutes">%1$d min</string>
     <!-- Chapters -->
     <string name="chapters">Chapters</string>
-    <string name="player_read">Read along</string>
-    <string name="player_listen_view">Listen view</string>
-    <string name="listen_back_to_current">Back to current</string>
-    <string name="listen_no_text">No text for this part. Just listen.</string>
-    <string name="listen_chapter_level">The sentences light up once this chapter is synced.</string>
-    <string name="listen_open_player">Open the player</string>
-    <string name="listen_loading">Loading the text…</string>
-    <string name="listen_back">Back</string>
     <string name="sync_syncing">Syncing chapter… %1$d%%</string>
-    <string name="sync_synced">Synced</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>
     <string name="chapter_numbered">Chapter %1$s</string>
-    <string name="chapter_left">%1$s · %2$s left</string>
-    <string name="chapter_audio_only">Audio only</string>
-    <string name="chapter_starts">Starts at %1$s · %2$s long</string>
-    <string name="chapter_playing_now">Playing now</string>
-    <string name="sleep_note">Playback fades out over the last few seconds, then pauses.</string>
     <string name="notifications_ask_title">Allow notifications?</string>
     <string name="notifications_ask_body">Reed shows its playback controls in the notification area and on the lock screen either way.\n\nAllowing notifications also lets Reed tell you about things like a finished background sync later on. You can change this anytime in Settings.</string>
     <string name="notifications_ask_continue">Continue</string>

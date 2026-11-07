@@ -535,3 +535,40 @@ are the prototype's (where it differs from the spec, e.g. the deck's peek of 56 
 - Smoothness on the emulator (scrolling + card drags): 50th/90th percentile frame 17/18 ms, 2.3% janky (legacy count),
   similar to the Listen view. Labels are worked out in the ViewModel, the waveform is one Canvas pass from a fixed table,
   card movement is drawn (graphicsLayer), not recomposed.
+
+## 2026-11-07: One Book screen for reading and listening, the player pill, dark panels (design Step 24)
+Decision: the Reader, the Listen view and the Player are merged into ONE Book screen (docs/design.md "Book screen"),
+with the prototype's player pill/sheet (on the Library too) and dark Aa / Chapters panels. The old screens, their
+navigation, and the headphones and ¶ buttons are gone. Flow: Library -> Book screen (plus the hidden developer screen).
+- The page: the whole book in one list, with a cover page first; a new book opens at the cover, a started one at the saved
+  sentence. While this book plays, the Listen view's paint-only highlight runs on the chapter playing (spoken sentence in
+  the accent on a tint, earlier sentences of that chapter dimmed); the eye-flow style is Step 26.
+- Following: every frame the page moves 8.5% (at 60 fps; the same glide at any frame rate) of the way to where the
+  spoken line sits 40% down the visible page above the player, via dispatchRawDelta (no animation objects); a seek far
+  away jumps. Scrolling by hand stops it and shows "Back to narrator" above the pill (the arrow points to the narrator).
+  Not synced yet: once per chapter, to the chapter's first page.
+- Taps: while this book plays, a tap on a sentence of the synced chapter moves the audio there; otherwise a tap shows the
+  top bar (it hides after 3 s, when scrolling down, and while following). So a tap to see the bar never moves the audio.
+- One shared bookmark: while playing, the spoken sentence (every 5 s and on leaving, with the % from the audio); while not
+  playing, the top sentence (1 s after scrolling stops, with the % from the text). A place that hasn't moved isn't saved
+  again: re-saving the bookmark the book opened at swapped an audio % (82%) for a text % (80%) in the first try.
+- Play: if this book isn't loaded, or you scrolled away from the narrator, it plays from the sentence you're reading
+  (listenFromSentence; no jump if the audio is within 5 s of it); otherwise plain play/pause.
+- The pill/sheet: 84 dp pill (12 dp inset, 28 dp corners) docking into a 330 dp sheet. Spring = the prototype's
+  (stiffness 420, damping ratio 0.86; Compose's spring() is the same model); follows the finger, a quarter speed past
+  the ends, a flick over 500 dp/s decides the direction, else the nearer end; a tap toggles. All movement is drawn
+  (graphicsLayer / drawBehind), not rebuilt. Pill: title before the ":", "Ch 18 · 13:14 left" (the chapter's time left
+  at the speed), the book's % in Doto. Sheet: chapter eyebrow and name, 46-bar scrubber over the chapter (one Canvas),
+  -15 / play / +30, speed and sleep as inline option rows (450 ms slide), Chapters. A book not loaded shows its saved
+  numbers (the Library's numbers, now shared through AudioFactsLoader).
+- Panels: dark, over a 38% scrim. Aa = size (a thin slider over Reed's sizes; the sentence stays in place) + theme
+  swatches. The Highlight row (Flow / Sentence / Off) waits for Step 26 (Flow exists then, and the setting needs a
+  database change: do it once). Chapters = the audio's chapters (number = position, length, progress line; the
+  contents list if there are no audio chapters); a tap moves text and audio together.
+- Long titles split at the first ":" (deck cards, shelf, pill, cover page).
+- Tests: the pure rules on the Mac (titles, sheet maths, follow maths, pill text); PlayerPillTest on the phone (tap
+  open/close, short drag springs back, long drag opens, speed row, play) with made-up content.
+- Smoothness on the emulator: dragging the sheet 10x: 50th/90th/99th percentile 17/19/23 ms, 2.5% janky (legacy count).
+  Following at 2x for 30 s: 17/18/19 ms, 0% legacy janky. Android's newer count flags many "slow issue draw commands"
+  while text scrolls (38% following, 97% for plain hand scrolling of the same page): the emulator draws big text without
+  a real graphics chip; the follow loop is no worse than plain scrolling. To re-check on the real phone.

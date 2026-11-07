@@ -1,4 +1,4 @@
-package com.trnzdeus.reed.reader
+package com.trnzdeus.reed.book
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -8,21 +8,32 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.ChapterSync
+import com.trnzdeus.reed.audio.sync.SyncTimeline
+import com.trnzdeus.reed.data.Book
+import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.SettingsRepository
+import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.epub.TocEntry
+import com.trnzdeus.reed.library.AudioFactsLoader
+import com.trnzdeus.reed.player.PillBook
+import com.trnzdeus.reed.player.PillText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -30,59 +41,72 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-sealed interface ReaderUiState {
-    data object Loading : ReaderUiState
-    data object CouldNotOpen : ReaderUiState
+sealed interface BookUiState {
+    data object Loading : BookUiState
+    data object CouldNotOpen : BookUiState
 
     /**
      * @param bookId which book this is (positions are saved for it)
+     * @param book the book's details (cover, author) for the cover page
      * @param chapters the chapters read so far (more arrive while [loadingMore] is true)
      * @param toc the book's own table of contents (empty if it has none)
-     * @param bookmark where to open: the saved position, or null to start at the beginning (or at [jumpTo])
-     * @param jumpTo a chapter to show instead (opened from the Player at the chapter playing), or null
+     * @param bookmark where to open: the saved position, or null for a new book (then it opens at the cover)
      */
     data class Ready(
         val bookId: String,
-        val title: String,
+        val book: Book,
         val chapters: List<Chapter>,
         val loadingMore: Boolean,
         val toc: List<TocEntry>,
         val bookmark: SentenceId?,
-        val jumpTo: JumpTo? = null,
-    ) : ReaderUiState
+    ) : BookUiState
 }
 
-/**
- * "Show page [chapter]" (spine index), or exactly [sentence] when known; [request] tells requests apart, so each one is
- * carried out once.
- */
-data class JumpTo(val chapter: Int, val request: Long, val sentence: SentenceId? = null)
+/** The sync map of the audio chapter playing, for highlighting and following ([timeline] empty while it isn't synced). */
+class ChapterMap(val bookId: String, val audioChapter: Int, val timeline: SyncTimeline)
 
 /**
- * Open at the audio playing: its chapter's [pages] (spine indexes), or exactly the [sentence] being spoken when the chapter
- * is synced. [request] = a unique number for this request.
- */
-data class OpenAt(val pages: IntRange, val request: Long, val sentence: SentenceId? = null)
-
-/**
- * Loads a book's text for the Reader (the first chapters appear as soon as they're read) and saves the
- * reading position. One ViewModel is reused for whichever book is open, so only one book's text is in memory.
+ * The Book screen's "brain" (reading and listening on one screen): loads a book's text (the first chapters appear as
+ * soon as they're read), saves the one shared bookmark, copies pictures out of the EPUB, loads the sync map of the audio
+ * chapter playing, and works out the player pill's numbers for this book. One ViewModel is reused for whichever book is
+ * open, so only one book's text is in memory.
  *
- * @param appScope for saving: an app-wide scope, so a save started while leaving the Reader still finishes.
+ * @param appScope for saving: an app-wide scope, so a save started while leaving still finishes.
  */
-class ReaderViewModel(
+@OptIn(ExperimentalCoroutinesApi::class)
+class BookViewModel(
     private val repository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
+    private val syncStore: SyncStore,
+    private val audioFacts: AudioFactsLoader,
+    /** The audio's chapters (for the Chapters panel, also while the book isn't playing). */
+    private val loadChapters: suspend (bookId: String) -> List<BookChapter>,
     private val appScope: CoroutineScope,
     private val cacheDir: File,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<ReaderUiState>(ReaderUiState.Loading)
-    val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+    private val _state = MutableStateFlow<BookUiState>(BookUiState.Loading)
+    val state: StateFlow<BookUiState> = _state.asStateFlow()
 
     /** Text size and theme. null until loaded, so the book is never laid out at the wrong size first. */
     val settings: StateFlow<ReaderSettings?> =
         settingsRepository.readerSettings().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val openId = MutableStateFlow<String?>(null)
+
+    /** The pill's numbers for the open book while the player doesn't have it loaded (chapter, time left, %). */
+    val pillBook: StateFlow<PillBook?> = combine(repository.books(), openId) { books, id -> books.firstOrNull { it.id == id } }
+        .mapLatest { book -> book?.let { PillText.pillBook(it, audioFacts.factsFor(it)) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The open book's audio chapters (empty if none were found). */
+    val audioChapters: StateFlow<List<BookChapter>> = openId
+        .mapLatest { id -> if (id == null) emptyList() else runCatching { loadChapters(id) }.getOrDefault(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _chapterMap = MutableStateFlow<ChapterMap?>(null)
+    val chapterMap: StateFlow<ChapterMap?> = _chapterMap.asStateFlow()
+    private var mapKey: Triple<String, Int, Boolean>? = null
 
     private var openBookId: String? = null
     private var openEpubFile: File? = null
@@ -91,47 +115,23 @@ class ReaderViewModel(
     private var imageSource: EpubFile? = null
     private val imageLock = Mutex()
     private var lastSaved: Triple<String, SentenceId, Float?>? = null
-    /** Where you are in the open book: the newest saved position (or the bookmark it opened with). */
-    private var latestPosition: SentenceId? = null
-    /** Open-at requests already carried out (so rotating the phone doesn't jump again). */
-    private val handledRequests = mutableSetOf<Long>()
-    /** The chapter to jump to once the book is shown, if any. */
-    private var pendingJump: JumpTo? = null
 
-    /**
-     * Opens [bookId], unless it's already open (e.g. after the phone was rotated).
-     * [openAt]: opened from the Player; if your reading position is already on one of those pages it's kept
-     * (it's more precise), otherwise the Reader jumps to the first of them.
-     */
-    fun open(bookId: String, openAt: OpenAt? = null) {
-        val request = openAt?.takeIf { handledRequests.add(it.request) }
-        if (bookId == openBookId) {
-            if (request != null) applyOpenAt(request)
-            return
-        }
+    /** Opens [bookId], unless it's already open (e.g. after the phone was rotated). */
+    fun open(bookId: String) {
+        if (bookId == openBookId) return
         openBookId = bookId
-        latestPosition = null
-        pendingJump = null
+        openId.value = bookId
         loadJob?.cancel()
-        _state.value = ReaderUiState.Loading
-        loadJob = viewModelScope.launch { load(bookId, request) }
+        _state.value = BookUiState.Loading
+        loadJob = viewModelScope.launch { load(bookId) }
     }
 
-    /** For a book that's already open (or still loading): keep the place, or jump to the chapter. */
-    private fun applyOpenAt(openAt: OpenAt) {
-        // The exact sentence being spoken always wins; at chapter level, a reading position in that chapter is kept
-        if (openAt.sentence == null && ChapterSync.keepsReadingPosition(latestPosition, openAt.pages)) return
-        val jump = openAt.sentence?.let { JumpTo(it.chapter, openAt.request, it) } ?: JumpTo(openAt.pages.first, openAt.request)
-        pendingJump = jump
-        (_state.value as? ReaderUiState.Ready)?.let { _state.value = it.copy(jumpTo = jump) }
-    }
-
-    /** The Reader was closed: forget the text, to free memory. */
+    /** The Book screen was closed: forget the text, to free memory. */
     fun close() {
         loadJob?.cancel()
         openBookId = null
         openEpubFile = null
-        _state.value = ReaderUiState.Loading
+        _state.value = BookUiState.Loading
         closeImageSource()
     }
 
@@ -139,6 +139,21 @@ class ReaderViewModel(
 
     fun updateSettings(settings: ReaderSettings) {
         appScope.launch { settingsRepository.save(settings) }
+    }
+
+    /**
+     * The audio chapter playing is [audioChapter] of [bookId]: load its sync map (again when [synced] changes, i.e. its
+     * sync has just finished). [chapters] = the audio's chapters.
+     */
+    fun showAudioChapter(bookId: String, audioChapter: Int, chapters: List<BookChapter>, synced: Boolean) {
+        val key = Triple(bookId, audioChapter, synced)
+        if (key == mapKey) return
+        mapKey = key
+        viewModelScope.launch {
+            val pages = ChapterSync.spineRangeFor(chapters, audioChapter)
+            val starts = if (pages == null) emptyList() else syncStore.sentenceStarts(bookId, pages)
+            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts))
+        }
     }
 
     /**
@@ -173,42 +188,39 @@ class ReaderViewModel(
     }
 
     /**
-     * Saves the ONE shared bookmark for [bookId]. [progress] is null while the book is still loading (total unknown).
-     * Skipped if nothing changed since the last save.
+     * Saves the ONE shared bookmark for [bookId]: the sentence you're reading (not playing) or the sentence being spoken
+     * (playing). [progress] = how far through the book (null while unknown: the old one is kept). Skipped if nothing
+     * changed since the last save.
      */
     fun savePosition(bookId: String, position: SentenceId, progress: Float?) {
         val entry = Triple(bookId, position, progress)
-        if (bookId == openBookId) latestPosition = position
         if (entry == lastSaved) return
         lastSaved = entry
         appScope.launch {
             try {
-                repository.saveReadingPosition(bookId, position, progress)
+                repository.saveReadingPosition(bookId, position, progress?.coerceIn(0f, 1f))
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't save the reading position", e)
             }
         }
     }
 
-    private suspend fun load(bookId: String, openAt: OpenAt?) {
-        val book = repository.bookForReading(bookId)
-        if (book == null || !book.epubFile.exists()) {
-            _state.value = ReaderUiState.CouldNotOpen
+    private suspend fun load(bookId: String) {
+        val readable = repository.bookForReading(bookId)
+        val book = repository.books().first().firstOrNull { it.id == bookId }
+        if (readable == null || book == null || !readable.epubFile.exists()) {
+            _state.value = BookUiState.CouldNotOpen
             return
         }
-        openEpubFile = book.epubFile
-        latestPosition = book.bookmark
-        if (openAt != null) applyOpenAt(openAt)
-        // Jumping to the chapter playing: don't also scroll to the old bookmark first
-        val startAt = if (pendingJump != null) null else book.bookmark
+        openEpubFile = readable.epubFile
         try {
             withContext(Dispatchers.IO) {
-                EpubFile.open(book.epubFile).use { epub ->
+                EpubFile.open(readable.epubFile).use { epub ->
                     val toc = epub.tableOfContents()
                     val chapters = mutableListOf<Chapter>()
                     var shownCount = 0
                     fun show(loadingMore: Boolean) {
-                        _state.value = ReaderUiState.Ready(bookId, book.title, chapters.toList(), loadingMore, toc, startAt, pendingJump)
+                        _state.value = BookUiState.Ready(bookId, book, chapters.toList(), loadingMore, toc, readable.bookmark)
                         shownCount = chapters.size
                     }
                     epub.chapters().forEach { chapter ->
@@ -220,20 +232,20 @@ class ReaderViewModel(
                 }
             }
         } catch (e: CancellationException) {
-            throw e // a different book was opened, or the Reader was closed: just stop
+            throw e // a different book was opened, or the screen was closed: just stop
         } catch (e: Exception) {
-            Log.w(TAG, "Couldn't read ${book.epubFile}", e)
-            _state.value = ReaderUiState.CouldNotOpen
+            Log.w(TAG, "Couldn't read ${readable.epubFile}", e)
+            _state.value = BookUiState.CouldNotOpen
         }
     }
 
     companion object {
-        private const val TAG = "ReaderViewModel"
+        private const val TAG = "BookViewModel"
 
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                ReaderViewModel(app.libraryRepository, app.settingsRepository, app.appScope, app.cacheDir)
+                BookViewModel(app.libraryRepository, app.settingsRepository, app.syncStore, app.audioFacts, app.chapterLoader::chapters, app.appScope, app.cacheDir)
             }
         }
     }

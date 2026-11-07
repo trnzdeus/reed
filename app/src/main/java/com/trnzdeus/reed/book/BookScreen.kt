@@ -1,0 +1,800 @@
+package com.trnzdeus.reed.book
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.trnzdeus.reed.R
+import com.trnzdeus.reed.audio.BookChapters
+import com.trnzdeus.reed.audio.PlayerState
+import com.trnzdeus.reed.audio.ReedAudioPlayer
+import com.trnzdeus.reed.audio.sync.PositionPredictor
+import com.trnzdeus.reed.audio.sync.SyncStatus
+import com.trnzdeus.reed.audio.sync.SyncTimeline
+import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.ReaderSettings
+import com.trnzdeus.reed.data.ReadingTheme
+import com.trnzdeus.reed.epub.Block
+import com.trnzdeus.reed.epub.BookProgress
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.TableOfContents
+import com.trnzdeus.reed.epub.sentencesOrEmpty
+import com.trnzdeus.reed.player.PillBook
+import com.trnzdeus.reed.player.PlayerPill
+import com.trnzdeus.reed.player.PlayerSheetState
+import com.trnzdeus.reed.player.pillActions
+import com.trnzdeus.reed.player.rememberChapterNumbering
+import com.trnzdeus.reed.reader.ImageBlock
+import com.trnzdeus.reed.reader.TopSentence
+import com.trnzdeus.reed.ui.ChapterTitles
+import com.trnzdeus.reed.ui.theme.Cream
+import com.trnzdeus.reed.ui.theme.DarkSurface
+import com.trnzdeus.reed.ui.theme.Literata
+import com.trnzdeus.reed.ui.theme.Manrope
+import com.trnzdeus.reed.ui.theme.ReedText
+import com.trnzdeus.reed.ui.theme.resolvedTheme
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** What the page needs to know about the audio: changes with the chapter, the sync or play/pause, not with the clock. */
+private data class BookAudio(
+    /** The player has THIS book loaded. */
+    val thisBook: Boolean,
+    val playing: Boolean,
+    val audioChapter: Int?,
+    val synced: Boolean,
+    val chapterPage: Int?,
+) {
+    companion object {
+        fun of(s: PlayerState, bookId: String): BookAudio {
+            val mine = s.bookId == bookId && s.isLoaded
+            val index = if (mine) s.currentChapterIndex else null
+            return BookAudio(mine, mine && s.isPlaying, index, mine && s.sync is SyncStatus.Synced,
+                index?.let { s.chapters.getOrNull(it)?.epubChapter })
+        }
+    }
+}
+
+/** Which panel is open over the book. */
+private enum class OpenPanel { NONE, AA, CHAPTERS }
+
+/**
+ * The Book screen: reading and listening on one screen (design: "Book screen"). Connects it to its ViewModel and the
+ * app's player.
+ */
+@Composable
+fun BookRoute(
+    bookId: String,
+    player: ReedAudioPlayer,
+    sheet: PlayerSheetState,
+    onBack: () -> Unit,
+    onDevLoudness: (() -> Unit)?,
+    viewModel: BookViewModel = viewModel(factory = BookViewModel.Factory),
+) {
+    LaunchedEffect(bookId) { viewModel.open(bookId) }
+    // Leaving frees the book's text, but not when the screen is only being rebuilt for a rotation
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() } }
+
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val pillBook by viewModel.pillBook.collectAsStateWithLifecycle()
+    val chapterMap by viewModel.chapterMap.collectAsStateWithLifecycle()
+    val audioChapters by viewModel.audioChapters.collectAsStateWithLifecycle()
+    // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
+    // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
+    val live = player.state.collectAsStateWithLifecycle()
+    val audio by remember(bookId) { derivedStateOf { BookAudio.of(live.value, bookId) } }
+
+    // While this screen shows, the player reports its position 10× a second (fresher corrections for the prediction)
+    DisposableEffect(player) {
+        player.followClosely(true)
+        onDispose { player.followClosely(false) }
+    }
+    // The audio chapter playing (this book): load its sync map, again when its sync finishes
+    LaunchedEffect(audio.thisBook, audio.audioChapter, audio.synced) {
+        val chapter = audio.audioChapter
+        if (audio.thisBook && chapter != null) viewModel.showAudioChapter(bookId, chapter, live.value.chapters, audio.synced)
+    }
+
+    BookScreen(
+        bookId = bookId,
+        state = state,
+        settings = settings,
+        theme = resolvedTheme(settings?.theme),
+        audio = audio,
+        live = live,
+        timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook }?.timeline,
+        audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
+        pillBook = pillBook,
+        player = player,
+        sheet = sheet,
+        onBack = onBack,
+        onDevLoudness = onDevLoudness,
+        onSavePosition = viewModel::savePosition,
+        onSettingsChange = viewModel::updateSettings,
+        loadImage = viewModel::imageFile,
+    )
+}
+
+/**
+ * Remembers the reading position across a change that re-flows the text (text size). [frozenAt] keeps the current
+ * sentence; it's scrolled back to the top once the new layout is ready.
+ */
+private class PositionKeeper {
+    /** The most recently measured position (the top sentence on screen). */
+    var last: SentenceId? = null
+    /** While set, the text is re-flowing: don't measure or save, and scroll back here when ready. */
+    var frozenAt: SentenceId? = null
+    fun freeze() {
+        if (frozenAt == null) frozenAt = last
+    }
+}
+
+/** "Scroll to page [chapter]", or exactly to [sentence]; a new object each time, so the same chapter twice still works. */
+private class JumpRequest(val chapter: Int, val sentence: SentenceId? = null)
+
+@OptIn(FlowPreview::class)
+@Composable
+private fun BookScreen(
+    bookId: String,
+    state: BookUiState,
+    settings: ReaderSettings?,
+    theme: ReadingTheme,
+    audio: BookAudio,
+    live: State<PlayerState>,
+    timeline: SyncTimeline?,
+    audioChapters: List<BookChapter>,
+    pillBook: PillBook?,
+    player: ReedAudioPlayer,
+    sheet: PlayerSheetState,
+    onBack: () -> Unit,
+    onDevLoudness: (() -> Unit)?,
+    onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
+    onSettingsChange: (ReaderSettings) -> Unit,
+    loadImage: suspend (path: String) -> java.io.File?,
+) {
+    val density = LocalDensity.current
+    val ready = state as? BookUiState.Ready
+    val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
+    val rows = remember(ready?.chapters) { bookRows(ready?.chapters.orEmpty()) }
+    val currentRows by rememberUpdatedState(rows)
+    val listState = rememberLazyListState()
+    val keeper = remember { PositionKeeper() }
+    // The latest layout of every paragraph on screen (by row key): for the reading position and for following
+    val displayed = remember { mutableStateMapOf<String, DisplayedText>() }
+    val jumpRequests = remember { mutableStateOf<JumpRequest?>(null) }
+    var panel by rememberSaveable { mutableStateOf(OpenPanel.NONE) }
+    var following by remember { mutableStateOf(true) }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+
+    // ---- The top bar: shown on opening and when you tap the page; hides after 3 s, when you scroll down, and while following
+    var barShown by remember { mutableStateOf(true) }
+    var barShownAt by remember { mutableLongStateOf(System.nanoTime()) }
+    fun showBar() {
+        barShown = true
+        barShownAt = System.nanoTime()
+    }
+    LaunchedEffect(barShownAt, panel) {
+        if (panel != OpenPanel.NONE) return@LaunchedEffect
+        delay(3_000)
+        barShown = false
+    }
+    LaunchedEffect(audio.playing, following) { if (audio.playing && following) barShown = false }
+    val hideOnScrollDown = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -2f) barShown = false // the finger moves up = reading on, down the page
+                return Offset.Zero
+            }
+        }
+    }
+
+    // ---- Which sentence is being spoken: worked out every screen frame while playing (the Listen view's method)
+    val predictor = remember { PositionPredictor() }
+    var spoken by remember(timeline) { mutableIntStateOf(-1) } // index in the timeline, −1 = none
+    LaunchedEffect(timeline, audio.playing) {
+        if (timeline == null || timeline.isEmpty) return@LaunchedEffect
+        fun update(nowNanos: Long) {
+            val s = live.value
+            predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
+            val i = timeline.indexAt(predictor.predict(nowNanos))
+            if (i != spoken) spoken = i // only a CHANGE redraws anything
+        }
+        if (audio.playing) {
+            while (true) withFrameNanos(::update)
+        } else {
+            snapshotFlow { live.value.positionMs }.collect { update(System.nanoTime()) }
+        }
+    }
+    val spokenId = if (spoken >= 0 && timeline != null && spoken < timeline.size) timeline.idAt(spoken) else null
+    // Where each sentence is in the list (row, sentence in the row)
+    val where = remember(rows) {
+        HashMap<SentenceId, Pair<Int, Int>>().also { map ->
+            rows.forEachIndexed { r, row ->
+                (row as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.forEachIndexed { k, s -> map[s.id] = r to k }
+            }
+        }
+    }
+    val place = spokenId?.let(where::get)
+    // Highlight only within the chapter playing: from its first sentence's row to the spoken one
+    val chapterStartRow = timeline?.takeIf { !it.isEmpty }?.let { where[it.idAt(0)]?.first }
+    val placeState = rememberUpdatedState(place)
+    val startState = rememberUpdatedState(chapterStartRow)
+    fun markFor(row: Int): Int {
+        val p = placeState.value ?: return NOT_YET
+        val start = startState.value ?: p.first
+        return when {
+            row in start until p.first -> ALL_SPOKEN
+            row == p.first -> p.second
+            else -> NOT_YET
+        }
+    }
+
+    // ---- The shared bookmark, while playing: the spoken sentence (at most every 5 s, and when leaving)
+    val spokenSaver = remember { object { var lastAt = 0L; var last: SentenceId? = null } }
+    fun saveSpoken(id: SentenceId, now: Boolean) {
+        val time = System.currentTimeMillis()
+        if (id == spokenSaver.last || (!now && time - spokenSaver.lastAt < 5_000)) return
+        spokenSaver.last = id
+        spokenSaver.lastAt = time
+        val s = live.value
+        val progress = s.durationMs?.takeIf { it > 0 && s.bookId == bookId }?.let { s.positionMs.toFloat() / it }
+        onSavePosition(bookId, id, progress)
+    }
+    LaunchedEffect(spokenId, audio.playing) { if (audio.playing) spokenId?.let { saveSpoken(it, false) } }
+    val latestSpoken by rememberUpdatedState(spokenId)
+    val playingState by rememberUpdatedState(audio.playing)
+    DisposableEffect(bookId) { onDispose { if (playingState) latestSpoken?.let { saveSpoken(it, true) } } }
+
+    // ---- Following the narrator: stop when you scroll by hand; start again on play, a sentence tap, or "Back to narrator"
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) following = false }
+    }
+    LaunchedEffect(audio.playing) { if (audio.playing) following = true }
+
+    // ---- Playing: from the sentence you're reading unless you're following the narrator already
+    val onPlay = {
+        val s = live.value
+        val top = keeper.last
+        when {
+            s.bookId == bookId && s.isPlaying -> player.playPause()
+            s.bookId == bookId && s.isLoaded && following -> player.playPause()
+            top != null -> player.listenFromSentence(bookId, top)
+            else -> player.load(bookId)
+        }
+        following = true
+    }
+
+    // ---- Chapters: the audio's chapters when there are any, else the book's own contents
+    val context = LocalContext.current
+    val numbered = rememberChapterNumbering()
+    val toc = remember(ready?.toc, ready?.chapters) {
+        ready?.toc.orEmpty().ifEmpty { TableOfContents.fromSpine(ready?.chapters.orEmpty()) { context.getString(R.string.reader_section, it) } }
+    }
+
+    BackHandler(enabled = panel != OpenPanel.NONE || sheet.isOpen) {
+        if (panel != OpenPanel.NONE) panel = OpenPanel.NONE else sheet.close()
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val viewportPx = with(density) { maxHeight.toPx() }
+        when (state) {
+            BookUiState.Loading -> Spinner(Modifier.align(Alignment.Center))
+            BookUiState.CouldNotOpen -> CouldNotOpen(onBack, Modifier.align(Alignment.Center))
+            is BookUiState.Ready -> BookPage(
+                state = state,
+                rows = rows,
+                listState = listState,
+                textSizeSp = textSizeSp,
+                keeper = keeper,
+                displayed = displayed,
+                jumpRequests = jumpRequests,
+                topPadding = statusTop,
+                bottomPaddingPx = viewportPx * 0.6f,
+                playing = audio.playing,
+                mark = ::markFor,
+                loadImage = loadImage,
+                onSavePosition = onSavePosition,
+                onTapPage = ::showBar,
+                onTapSentence = { row, k ->
+                    // While this book plays, a tap on a sentence of the chapter playing moves the audio there
+                    val id = (currentRows.getOrNull(row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(k)?.id
+                    val start = id?.let { timeline?.startOf(it) }
+                    if (audio.playing && start != null) {
+                        following = true
+                        player.playFrom(start)
+                        true
+                    } else false
+                },
+                nestedScroll = hideOnScrollDown,
+            )
+        }
+
+        // Following, every screen frame: the spoken line glides to 40% down the part of the page above the player
+        if (ready != null) FollowNarrator(
+            active = audio.playing && following,
+            listState = listState,
+            rows = rows,
+            placeState = placeState,
+            keeper = keeper,
+            layouts = displayed,
+            styleKey = textSizeSp,
+            visibleHeightPx = { viewportPx - with(density) { statusTop.toPx() } - sheet.coveredDp(navDp) * density.density },
+            chapterPage = audio.chapterPage.takeIf { timeline == null || timeline.isEmpty },
+        )
+
+        // The status bar area keeps the page colour, so text never runs under the clock
+        Box(Modifier.fillMaxWidth().height(statusTop).background(MaterialTheme.colorScheme.background))
+
+        // The top bar: back, the chapter, Aa, Chapters
+        val currentChapter by remember(rows) { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
+        val label = currentChapter?.takeIf { it >= 0 }?.let { index ->
+            val page = ready?.chapters?.firstOrNull { it.index == index }
+            val own = page?.label?.takeIf { toc.none { e -> e.chapterIndex == index } && page.sentenceCount > 0 }
+            (own ?: TableOfContents.current(toc, index)?.title)?.let { ChapterTitles.display(it, numbered) }
+        }.orEmpty()
+        TopBar(
+            shown = barShown && ready != null,
+            topInset = statusTop,
+            label = label,
+            onBack = onBack,
+            onAa = { panel = OpenPanel.AA },
+            onChapters = { panel = OpenPanel.CHAPTERS },
+        )
+
+        // Scrolled away while listening: a way back to the narrator, just above the player
+        if (audio.playing && !following && place != null) {
+            val narratorBelow by remember { derivedStateOf { (placeState.value?.first ?: 0) > listState.firstVisibleItemIndex } }
+            BackToNarrator(
+                below = narratorBelow,
+                onClick = { following = true },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
+            )
+        }
+
+        // The player pill: this book (playing, or its saved numbers)
+        if (pillBook != null) {
+            PlayerPill(
+                sheet = sheet,
+                live = live,
+                book = pillBook,
+                loaded = audio.thisBook,
+                actions = pillActions(player, onPlay = onPlay, onChapters = { panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        // The panels, over everything
+        Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }) {
+            AaPanelContent(
+                settings = settings ?: ReaderSettings(),
+                theme = theme,
+                onTextSize = { size ->
+                    keeper.freeze() // stay on the same sentence while the text re-flows
+                    onSettingsChange((settings ?: ReaderSettings()).copy(textSizeSp = size))
+                },
+                onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
+            )
+        }
+        Panel(panel == OpenPanel.CHAPTERS, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }) {
+            val lines = remember(audioChapters, toc, panel) {
+                if (audioChapters.isNotEmpty()) {
+                    val position = live.value.takeIf { audio.thisBook }?.positionMs
+                    chapterLines(audioChapters, position) { i -> BookChapters.name(audioChapters[i], i, numbered) }
+                } else {
+                    val current = currentChapter?.let { TableOfContents.current(toc, it) }
+                    toc.mapIndexed { i, e ->
+                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(e.title, numbered), null, 0f, e == current, null, e.chapterIndex)
+                    }
+                }
+            }
+            ChaptersPanelContent(lines) { line ->
+                panel = OpenPanel.NONE
+                // Text and audio move together: the text to the chapter's page, the audio (if this book is loaded) to its start
+                line.page?.let { jumpRequests.value = JumpRequest(it) }
+                if (line.startMs != null && audio.thisBook) {
+                    following = true
+                    player.seekToBookPosition(line.startMs)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The book's text as one list: the cover, then every chapter. Opens at the saved sentence (or the cover for a new book),
+ * saves where you are while not listening, and jumps where asked (a chapter).
+ */
+@OptIn(FlowPreview::class)
+@Composable
+private fun BookPage(
+    state: BookUiState.Ready,
+    rows: List<BookRow>,
+    listState: LazyListState,
+    textSizeSp: Int,
+    keeper: PositionKeeper,
+    displayed: MutableMap<String, DisplayedText>,
+    jumpRequests: androidx.compose.runtime.MutableState<JumpRequest?>,
+    topPadding: androidx.compose.ui.unit.Dp,
+    bottomPaddingPx: Float,
+    playing: Boolean,
+    mark: (Int) -> Int,
+    loadImage: suspend (path: String) -> java.io.File?,
+    onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
+    onTapPage: () -> Unit,
+    onTapSentence: (row: Int, k: Int) -> Boolean,
+    nestedScroll: NestedScrollConnection,
+) {
+    val density = LocalDensity.current
+    val styleKey = textSizeSp
+    // Until the saved place is restored, nothing is saved (it would overwrite the bookmark with wherever the text is)
+    var restored by rememberSaveable(state.bookId) { mutableStateOf(state.bookmark == null) }
+    val currentRows by rememberUpdatedState(rows)
+    fun topSpacePx(index: Int): Float = with(density) { currentRows[index].topSpace().toPx() }
+
+    /** The reading position right now: the first sentence that starts on screen. */
+    fun currentPosition(): SentenceId? {
+        for (visible in listState.layoutInfo.visibleItemsInfo) {
+            if (visible.offset + visible.size <= 0) continue
+            val row = currentRows.getOrNull(visible.index) as? BookRow.TextBlock ?: continue
+            val sentences = row.block.sentencesOrEmpty
+            if (sentences.isEmpty()) continue
+            val shown = displayed[row.key]?.takeIf { it.styleKey == styleKey } ?: continue
+            val y = -visible.offset - topSpacePx(visible.index)
+            val line = if (y <= 0f) 0 else shown.layout.getLineForVerticalPosition(y)
+            val k = TopSentence.pick(shown.sentenceStarts, shown.layout.getLineStart(line))
+            return sentences[k].id
+        }
+        return null
+    }
+
+    val latestState by rememberUpdatedState(state)
+    val playingNow by rememberUpdatedState(playing)
+    // The place last saved (or opened at): a place that hasn't moved isn't saved again. Re-saving the bookmark the book
+    // opened at would only swap its % (worked out from the audio while listening) for one worked out from the text.
+    var savedAt by rememberSaveable(state.bookId) { mutableStateOf(state.bookmark?.toString()) }
+    fun save(position: SentenceId) {
+        if (keeper.frozenAt != null || playingNow) return // re-flowing, or listening (then the spoken sentence is saved)
+        if (position.toString() == savedAt) return
+        savedAt = position.toString()
+        val s = latestState
+        val progress = when {
+            s.loadingMore -> null
+            !listState.canScrollForward -> 1f
+            else -> BookProgress.fraction(s.chapters.map { it.sentenceCount }, position)
+        }
+        onSavePosition(s.bookId, position, progress)
+    }
+
+    /** Scrolls so that [id]'s first line is at the top of the page. False if that sentence isn't loaded (yet). */
+    suspend fun scrollTo(id: SentenceId): Boolean {
+        val index = currentRows.indexOfFirst { it is BookRow.TextBlock && it.chapter == id.chapter && it.block.sentencesOrEmpty.any { s -> s.id == id } }
+        if (index < 0) return false
+        val row = currentRows[index] as BookRow.TextBlock
+        val k = row.block.sentencesOrEmpty.indexOfFirst { it.id == id }
+        listState.scrollToItem(index)
+        if (k == 0) return true
+        val shown = withTimeoutOrNull(2_000) {
+            snapshotFlow { displayed[row.key]?.takeIf { it.styleKey == styleKey } }.filterNotNull().first()
+        } ?: return true
+        val lineTop = shown.layout.getLineTop(shown.layout.getLineForOffset(shown.sentenceStarts[k]))
+        listState.scrollToItem(index, ceil(topSpacePx(index) + lineTop).toInt())
+        return true
+    }
+
+    // Open where you left off: wait until the bookmark's chapter has loaded, then jump there
+    LaunchedEffect(rows, state.loadingMore, restored) {
+        if (restored) return@LaunchedEffect
+        val bookmark = state.bookmark ?: run { restored = true; return@LaunchedEffect }
+        if (scrollTo(bookmark) || !state.loadingMore) restored = true
+    }
+    // A chapter picked in the Chapters panel: its first row (picture-only pages: the next one with text)
+    val jump = jumpRequests.value
+    LaunchedEffect(jump, rows) {
+        if (jump == null) return@LaunchedEffect
+        if (jump.sentence != null) {
+            if (scrollTo(jump.sentence)) { jumpRequests.value = null; restored = true }
+            return@LaunchedEffect
+        }
+        val index = rows.indexOfFirst { it.chapter >= jump.chapter }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            jumpRequests.value = null
+            restored = true
+        }
+    }
+    // Measure the position whenever the scroll or the paragraphs change (cheap); save it 1 s after scrolling stops
+    LaunchedEffect(listState, restored) {
+        if (!restored) return@LaunchedEffect
+        snapshotFlow { if (keeper.frozenAt != null) null else currentPosition() }
+            .filterNotNull()
+            .onEach { keeper.last = it }
+            .debounce(1_000)
+            .collect { save(it) }
+    }
+    fun saveLatest() {
+        if (restored) (keeper.frozenAt ?: keeper.last)?.let { position ->
+            keeper.frozenAt = null
+            save(position)
+        }
+    }
+    // After a text-size change: once the new layout is ready, put the same sentence back at the top
+    LaunchedEffect(styleKey) {
+        val anchor = keeper.frozenAt ?: return@LaunchedEffect
+        scrollTo(anchor)
+        keeper.frozenAt = null
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { saveLatest() }
+    DisposableEffect(Unit) { onDispose { saveLatest() } }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScroll)
+                .alpha(if (restored) 1f else 0f) // hidden until the saved place is in place, so the first page never flashes
+                .pointerInput(Unit) { detectTapGestures { onTapPage() } },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(top = topPadding, bottom = with(density) { bottomPaddingPx.toDp() }),
+        ) {
+            itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 28.dp)) {
+                    Spacer(Modifier.height(row.topSpace()))
+                    when {
+                        row is BookRow.Cover -> CoverPage(state.book, topPadding = 72.dp)
+                        row is BookRow.ChapterTitle -> ChapterTitleText(row.title, textSizeSp)
+                        row is BookRow.TextBlock && row.block is Block.Image -> ImageBlock(row.block, row.headingIcon, loadImage)
+                        row is BookRow.TextBlock -> {
+                            BookTextRow(
+                                block = row.block,
+                                textSizeSp = textSizeSp,
+                                styleKey = styleKey,
+                                mark = { mark(index) },
+                                onDisplayed = { displayed[row.key] = it },
+                                onTapSentence = { k -> onTapSentence(index, k) },
+                            )
+                            DisposableEffect(row.key) { onDispose { displayed.remove(row.key) } }
+                        }
+                    }
+                }
+            }
+            if (state.loadingMore) item(key = "loading") { Spinner(Modifier.padding(24.dp)) }
+            // Only the cover and nothing to read (e.g. a book of pictures only)
+            if (rows.size == 1 && !state.loadingMore) item(key = "no-text") {
+                Text(
+                    text = stringResource(R.string.reader_no_text),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                )
+            }
+        }
+        if (!restored) Spinner(Modifier.align(Alignment.Center))
+    }
+}
+
+/**
+ * Keeps the spoken line about 40% down the visible page, moving a share of the way every frame (FollowMath). Far away
+ * (a seek): jumps. Not synced yet: once per audio chapter, to the chapter's first page ([chapterPage]).
+ */
+@Composable
+private fun FollowNarrator(
+    active: Boolean,
+    listState: LazyListState,
+    rows: List<BookRow>,
+    placeState: State<Pair<Int, Int>?>,
+    keeper: PositionKeeper,
+    layouts: Map<String, DisplayedText>,
+    styleKey: Any,
+    visibleHeightPx: () -> Float,
+    chapterPage: Int?,
+) {
+    val density = LocalDensity.current
+    val currentRows by rememberUpdatedState(rows)
+    val visible by rememberUpdatedState(visibleHeightPx)
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            val farRow = withFrameNanos { now ->
+                val dt = if (last == 0L) 16_666_667L else now - last
+                last = now
+                if (keeper.frozenAt != null) return@withFrameNanos null
+                val (row, k) = placeState.value ?: return@withFrameNanos null
+                val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row } ?: return@withFrameNanos row
+                val r = currentRows.getOrNull(row) as? BookRow.TextBlock ?: return@withFrameNanos null
+                val shown = layouts[r.key]?.takeIf { it.styleKey == styleKey }
+                val lineTop = shown?.let { it.layout.getLineTop(it.layout.getLineForOffset(it.sentenceStarts.getOrElse(k) { 0 })) } ?: 0f
+                val y = item.offset + with(density) { r.topSpace().toPx() } + lineTop
+                val d = FollowMath.distance(y, 0f, visible())
+                if (FollowMath.isFar(d, visible())) return@withFrameNanos row
+                val step = FollowMath.step(d, dt)
+                if (step != 0f) listState.dispatchRawDelta(step)
+                null
+            }
+            if (farRow != null) listState.scrollToItem(farRow, -(visible() * FollowMath.TARGET_SHARE).roundToInt())
+        }
+    }
+    // Not synced: follow at chapter level (the chapter's first page, once each time the chapter changes)
+    LaunchedEffect(active, chapterPage) {
+        if (!active || chapterPage == null) return@LaunchedEffect
+        val index = currentRows.indexOfFirst { it.chapter >= chapterPage }
+        if (index >= 0) listState.scrollToItem(index)
+    }
+}
+
+/** The top bar over the page: back, the chapter in mono, Aa, Chapters. Slides up out of the way when hidden. */
+@Composable
+private fun TopBar(
+    shown: Boolean,
+    topInset: androidx.compose.ui.unit.Dp,
+    label: String,
+    onBack: () -> Unit,
+    onAa: () -> Unit,
+    onChapters: () -> Unit,
+) {
+    val t by animateFloatAsState(if (shown) 1f else 0f, tween(450, easing = Ease), label = "bar")
+    if (t == 0f && !shown) return
+    val page = MaterialTheme.colorScheme.background
+    val ink = MaterialTheme.colorScheme.onBackground
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                translationY = -(1f - t) * size.height
+                alpha = t
+            }
+            .background(Brush.verticalGradient(0f to page, 0.82f to page, 1f to page.copy(alpha = 0f)))
+            .padding(top = topInset + 4.dp, start = 10.dp, end = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.reader_back), tint = ink)
+        }
+        Text(
+            label.uppercase(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = ReedText.mono.copy(letterSpacing = 0.12.em),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        val aaLabel = stringResource(R.string.book_text_and_theme)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clickable(onClick = onAa)
+                .semantics { contentDescription = aaLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Aa", color = ink, fontFamily = Literata, fontWeight = FontWeight.Medium, fontSize = 19.sp)
+        }
+        IconButton(onClick = onChapters) {
+            Icon(painterResource(R.drawable.ic_toc), contentDescription = stringResource(R.string.chapters), tint = ink)
+        }
+    }
+}
+
+/** The dark "Back to narrator" pill; its arrow points to where the narrator is (up or down the page). */
+@Composable
+private fun BackToNarrator(below: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(DarkSurface, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null, tint = Cream,
+            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (below) 0f else 180f }) // points to the narrator
+        Text(stringResource(R.string.book_back_to_narrator), color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Spinner(modifier: Modifier = Modifier) {
+    CircularProgressIndicator(modifier = modifier, color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
+}
+
+@Composable
+private fun CouldNotOpen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.reader_could_not_open), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Text(stringResource(R.string.reader_could_not_open_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.Button(onClick = onBack) { Text(stringResource(R.string.reader_back)) }
+    }
+}

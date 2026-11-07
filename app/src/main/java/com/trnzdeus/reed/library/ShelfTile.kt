@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.ui.BookTitles
 import com.trnzdeus.reed.ui.theme.Manrope
 import com.trnzdeus.reed.ui.theme.ReedText
 
@@ -51,7 +53,7 @@ fun ShelfTile(book: LibraryBook, onOpen: (bookId: String) -> Unit, modifier: Mod
         BookCover(book.book, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         Text(
-            text = book.book.title,
+            text = remember(book.book.title) { BookTitles.split(book.book.title).title },
             color = colors.onBackground,
             fontFamily = Manrope,
             fontWeight = FontWeight.SemiBold,

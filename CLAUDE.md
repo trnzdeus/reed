@@ -209,7 +209,7 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    narrator learning, landmarks, OCR, image moments.
 
 Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts ✅ → 23 new Library ✅ →
-24 one Book screen with the player pill and panels → 25 the window-open transition → 26 eye-flow
+24 one Book screen with the player pill and panels ✅ → 25 the window-open transition → 26 eye-flow
 highlight.
 
 ## Test material

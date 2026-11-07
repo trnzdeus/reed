@@ -57,7 +57,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.ui.theme.DeckCardColors
+import com.trnzdeus.reed.ui.BookTitles
 import com.trnzdeus.reed.ui.theme.FrauncesDisplay
+import com.trnzdeus.reed.ui.theme.FrauncesTitle
 import com.trnzdeus.reed.ui.theme.ReedText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -264,17 +266,23 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
     ) {
         BookCover(book.book, Modifier.width(104.dp).fillMaxHeight(), keepShape = false)
         Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
+            // A long title ("Dawnshard: From the Stormlight Archive") shows as the title plus a smaller subtitle
+            val split = remember(book.book.title) { BookTitles.split(book.book.title) }
             Text(
-                text = book.book.title,
+                text = split.title,
                 color = text,
                 fontFamily = FrauncesDisplay,
                 fontWeight = FontWeight.Medium,
                 fontSize = 23.sp,
                 lineHeight = (23 * 1.08).sp,
                 letterSpacing = (-0.01).em,
-                maxLines = 3,
+                maxLines = if (split.subtitle != null) 2 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
+            split.subtitle?.let {
+                Text(it, color = text.copy(alpha = 0.8f), fontFamily = FrauncesTitle, fontSize = 14.sp, lineHeight = 17.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
             Text(
                 text = book.book.author,
                 color = text.copy(alpha = 0.72f),
