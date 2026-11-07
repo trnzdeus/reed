@@ -58,4 +58,10 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     progress = progress.coerceIn(0f, 1f), // never let a bad value in the database crash the screen
     coverImagePath = coverPath?.let { File(filesDir, it).path },
     started = bookmark() != null,
+    bookmark = bookmark(),
+    bookmarkAt = bookmarkUpdatedAt,
+    listening = audioFileIndex?.let { AudioPosition(it, audioPositionMs ?: 0L) },
+    listenedAt = audioUpdatedAt,
+    speed = playbackSpeed.takeIf { it in 0.25f..4f } ?: 1f,
+    audioFileCount = audioPaths.size,
 )

@@ -7,6 +7,18 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
+import com.trnzdeus.reed.audio.AudioFiles
+import com.trnzdeus.reed.audio.ChapterSync
+import com.trnzdeus.reed.audio.sync.SentencePlace
+import com.trnzdeus.reed.audio.sync.SyncTimeline
+import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.epub.SentenceId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.withContext
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.importing.BookImporter
@@ -42,6 +54,21 @@ sealed interface ImportUiState {
     ) : ImportUiState
 }
 
+/** Everything the Library shows, worked out in the ViewModel. */
+data class LibraryUi(
+    /** The Continue deck, front card first (up to 3). */
+    val deck: List<LibraryBook>,
+    /** Each deck book's card colour (0 oxblood, 1 tan, 2 dark). */
+    val deckColors: Map<String, Int>,
+    val filter: ShelfFilter,
+    val counts: Map<ShelfFilter, Int>,
+    /** The shelf for the chosen filter, in rows of three. */
+    val shelfRows: List<List<LibraryBook>>,
+    val shelfCount: Int,
+    /** No books at all (not just none for this filter). */
+    val isEmpty: Boolean,
+)
+
 /** One-off messages shown in the snackbar. The screen turns them into words (strings.xml). */
 sealed interface LibraryMessage {
     data class Added(val title: String) : LibraryMessage
@@ -57,14 +84,100 @@ sealed interface LibraryMessage {
 /**
  * The Library screen's "brain". It outlives screen rotations, so an import keeps going while the phone turns.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     repository: LibraryRepository,
     private val importer: BookImporter,
+    /** A book's audio lengths and chapters (null if its audio can't be read). Slow-ish: called off the main thread. */
+    private val loadAudioFacts: suspend (bookId: String) -> AudioFacts?,
+    /** Where a sentence is in the book's audio (sync map, else its chapter's start); null if unknown. */
+    private val audioPlaceOf: suspend (bookId: String, sentence: SentenceId, chapters: List<BookChapter>) -> Long? = { _, _, _ -> null },
 ) : ViewModel() {
 
-    /** null = still loading (so the screen doesn't flash "No books yet"). */
-    val books: StateFlow<List<Book>?> =
-        repository.books().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val filter = MutableStateFlow(ShelfFilter.ALL)
+    /** The deck's order as the user arranged it (swipes, taps); follows the library when its most recent book changes. */
+    private val deckOrder = MutableStateFlow<List<String>>(emptyList())
+    private var recencyFront: String? = null
+    /** Each deck book keeps its card colour (0–2) while the deck is cycled. */
+    private val deckColors = HashMap<String, Int>()
+    /** Audio facts per book (lengths don't change), keyed by id + number of files. */
+    private val factsCache = HashMap<String, AudioFacts?>()
+
+    /** Every book with its labels worked out, most recently added first (as the database gives them). */
+    private val described: Flow<List<LibraryBook>> = repository.books().mapLatest { books ->
+        // Audio facts (lengths, chapters) only for books that were opened or played: the others are simply "New"
+        val facts = books.associate { it.id to if (it.started || it.listening != null) factsFor(it) else null }
+        val all = books.map { LibraryModel.describe(it, facts[it.id], inDeck = false) }
+        // The deck's cards also show chapter, place and time left
+        val inDeck = LibraryModel.deck(all).toSet()
+        all.map { if (it.id in inDeck) LibraryModel.describe(it.book, facts[it.id], inDeck = true) else it }
+    }.flowOn(Dispatchers.Default)
+
+    /** What the screen shows; null = still loading (so the screen doesn't flash "Your shelf is empty"). */
+    val ui: StateFlow<LibraryUi?> = combine(described, filter, deckOrder) { books, filter, order ->
+        val byId = books.associateBy { it.id }
+        val base = LibraryModel.deck(books)
+        val deck = arrangeDeck(base, order).mapNotNull { byId[it] }
+        val shelf = books.filter { LibraryModel.matches(it, filter) }
+        LibraryUi(
+            deck = deck,
+            deckColors = deck.associate { it.id to colorFor(it.id, deck) },
+            filter = filter,
+            counts = LibraryModel.counts(books),
+            shelfRows = shelf.chunked(SHELF_COLUMNS),
+            shelfCount = shelf.size,
+            isEmpty = books.isEmpty(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun onFilter(filter: ShelfFilter) {
+        this.filter.value = filter
+    }
+
+    /** The front card was swiped away: it goes to the back. */
+    fun onDeckSwiped() {
+        deckOrder.value = LibraryModel.cycle(currentDeck())
+    }
+
+    /** A peeking card was tapped: it comes to the front. */
+    fun onDeckCardTapped(bookId: String) {
+        deckOrder.value = LibraryModel.bringForward(currentDeck(), bookId)
+    }
+
+    private fun currentDeck(): List<String> = ui.value?.deck?.map { it.id } ?: deckOrder.value
+
+    /** The user's order, kept across updates; reset when another book becomes the most recently used. */
+    private fun arrangeDeck(base: List<String>, order: List<String>): List<String> {
+        val front = base.firstOrNull()
+        if (front != recencyFront) {
+            recencyFront = front
+            return base.also { deckOrder.value = it }
+        }
+        return LibraryModel.keepOrder(order, base)
+    }
+
+    private fun colorFor(id: String, deck: List<LibraryBook>): Int = deckColors.getOrPut(id) {
+        val taken = deck.mapNotNull { deckColors[it.id] }.toSet()
+        (0 until LibraryModel.DECK_SIZE).firstOrNull { it !in taken } ?: 0
+    }
+
+    private suspend fun factsFor(book: Book): AudioFacts? {
+        val key = "${book.id}#${book.audioFileCount}"
+        val facts = if (factsCache.containsKey(key)) factsCache[key] else try {
+            withContext(Dispatchers.IO) { loadAudioFacts(book.id) }
+        } catch (e: Exception) {
+            null
+        }
+        factsCache[key] = facts
+        val bookmark = book.bookmark ?: return facts
+        if (facts == null) return null
+        val place = try {
+            withContext(Dispatchers.IO) { audioPlaceOf(book.id, bookmark, facts.chapters) }
+        } catch (e: Exception) {
+            null
+        }
+        return facts.copy(bookmarkMs = place)
+    }
 
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val importState: StateFlow<ImportUiState> = _importState.asStateFlow()
@@ -157,11 +270,27 @@ class LibraryViewModel(
     }
 
     companion object {
+        const val SHELF_COLUMNS = 3
+
         /** Tells Android how to build this ViewModel (with the app's shared repository and importer). */
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                LibraryViewModel(app.libraryRepository, app.bookImporter)
+                LibraryViewModel(
+                    app.libraryRepository,
+                    app.bookImporter,
+                    loadAudioFacts = { bookId ->
+                        val files = app.libraryRepository.bookForListening(bookId)?.audioFiles.orEmpty()
+                        if (files.isEmpty()) null else AudioFacts(files.map(AudioFiles::durationOf), app.chapterLoader.chapters(bookId))
+                    },
+                    audioPlaceOf = { bookId, sentence, chapters ->
+                        // The sync map of the bookmark's audio chapter (empty if it isn't synced yet: then its chapter start)
+                        val audioChapter = ChapterSync.audioChapterFor(chapters, sentence.chapter)
+                        val pages = audioChapter?.let { ChapterSync.spineRangeFor(chapters, it) }
+                        val timeline = pages?.let { SyncTimeline(app.syncStore.sentenceStarts(bookId, it)) }
+                        SentencePlace.audioFor(sentence, chapters, timeline)
+                    },
+                )
             }
         }
     }

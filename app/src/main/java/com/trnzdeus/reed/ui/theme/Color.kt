@@ -48,6 +48,9 @@ val NightTokens = ThemeTokens(
     tint = Oxblood,
 )
 
+/** The Continue deck's card colours (background, text), by the slot a book got: oxblood, tan, dark. */
+val DeckCardColors = listOf(Oxblood to Cream, Tan to PaperTokens.ink, DarkSurface to Cream)
+
 // ---- Generated book covers (until real cover images exist): each pair is (cover colour, text colour) ----
 val CoverDarkBrown = Color(0xFF3B2A22)
 val CoverSlate = Color(0xFF3E4A59)

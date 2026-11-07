@@ -52,10 +52,15 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.kotlinx.coroutines.guava)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Compose UI tests on the phone (test-only; the manifest part adds an empty test screen to debug builds)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // Tests in src/test: run on the Mac, for plain logic (no phone needed)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 }

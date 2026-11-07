@@ -127,16 +127,17 @@ class ListenViewModel(
     private var lastSavedAt = 0L
 
     /**
-     * The sentence being spoken, as the shared reading bookmark (progress unchanged). At most every 5 s while listening
-     * ([now] = false); [now] = true when leaving, so the latest one is always kept.
+     * The sentence being spoken, as the shared reading bookmark, with the book's [progress] (0–1; null = unknown, keep
+     * the old one). At most every 5 s while listening ([now] = false); [now] = true when leaving, so the latest one is
+     * always kept.
      */
-    fun saveBookmark(bookId: String, sentence: SentenceId, now: Boolean = false) {
+    fun saveBookmark(bookId: String, sentence: SentenceId, now: Boolean = false, progress: Float? = null) {
         if (sentence == lastSaved) return
         val time = System.currentTimeMillis()
         if (!now && time - lastSavedAt < 5_000) return
         lastSaved = sentence
         lastSavedAt = time
-        appScope.launch { repository.saveReadingPosition(bookId, sentence, null) }
+        appScope.launch { repository.saveReadingPosition(bookId, sentence, progress?.coerceIn(0f, 1f)) }
     }
 
     private val imageLock = Mutex()

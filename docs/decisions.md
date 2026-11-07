@@ -343,11 +343,6 @@ Everything so far was tested on the emulator only. Test on Terry's real phone: a
 view's glide at 1× and 3×), how the sync feels while listening, and the Bluetooth delay with real headphones (which
 Milestone 7's sync offset and earphone profiles will compensate).
 
-## TO DO: the Library's % goes stale after listening
-Found 2026-11-07: the Listen view saves the spoken sentence as the bookmark but leaves the book's progress (%) as it was,
-so the Library showed 7% while the bookmark was at 80%, until the Reader opened and recalculated it. The bookmark itself
-was always right. Fix when the Book screen replaces the Reader and Listen view: compute progress whenever the bookmark is saved.
-
 ## TO DO: "single file with no chapter markers" adapter
 Not built yet: Dawnshard has markers, so there's nothing real to test it on. Build it when we have a test book without
 markers (e.g. a single MP3): estimate each chapter's start from its share of the book's words, decode a few minutes around
@@ -514,3 +509,29 @@ the theme of the WHOLE app (Library, Player, everything), chosen in Aa; none cho
   Unit test: body text 14.2:1 (Paper), 9.9:1 (Sepia), 13.0:1 (Night); secondary text ≥ 4.5:1 (Sepia 4.7:1).
 - `ReedTheme` in MainActivity reads the saved setting, so the Reader and Listen view no longer wrap themselves; the
   status/navigation bar icons follow the theme there too (light icons on Night even when the phone is in light mode).
+
+## 2026-11-07: The new Library (design Step 23); the Library's % is now the real progress
+Decision: the Library follows docs/design.md and the prototype (moved to design/prototype, where its README's links
+work): glyph + mono date + dark "+ Import" pill, the two-tone Fraunces title, filter chips with counts (All, Reading,
+Finished, To start; they filter the shelf), the "Continue" deck and a 3-column "Shelf". Sizes, colours and timings
+are the prototype's (where it differs from the spec, e.g. the deck's peek of 56 / 110 dp, the prototype wins).
+- Deck: up to 3 books in progress, most recently used first; card colours oxblood / tan / dark stay with their book.
+  Tap a peeking card = bring it forward; swipe the front card sideways past 70 dp = it flies out (260 ms ease-in) and
+  goes to the back; tap the front card = open the book (plain navigation until Step 25). The deck is only as tall as its
+  cards need (one book: no empty space for peeking cards).
+- Swipe vs scroll: the front card watches a touch until it passes the touch slop (~8 px); mostly sideways -> the card
+  consumes the movements (the page never sees them); mostly up/down -> it lets go and the page scrolls. Tested on the
+  phone with 3 made-up books (LibraryDeckTest: tap, bring forward, swipe, vertical drag scrolls and doesn't cycle).
+  Needed the Compose test library (Terry said yes) and Espresso 3.7.0 (the 3.5.0 it brings fails on Android 16+).
+- The card's "CH 18 · 5:50:54" and "0:42 LEFT": the listening position if listening was last, else the bookmark's
+  sentence looked up in the sync map (SentencePlace; its chapter start if not synced). The first try used the reading %
+  times the audio length and showed CH 16 instead of 18: the text and the audio don't run at the same pace. Time left is
+  divided by the book's speed.
+- Stale % (found in Step 23a) fixed: the Listen view now saves the % with the bookmark (audio position / length), and the
+  Library shows whichever is more recent, the reading % or listening position / length, so listening in the Player
+  alone also counts. No database change (the times were already saved).
+- Removed: the headphones button on Library covers (the design has none; listening starts inside the book; the mini
+  player stays until the pill in Step 24). BookCard.kt replaced by ShelfTile.
+- Smoothness on the emulator (scrolling + card drags): 50th/90th percentile frame 17/18 ms, 2.3% janky (legacy count),
+  similar to the Listen view. Labels are worked out in the ViewModel, the waveform is one Canvas pass from a fixed table,
+  card movement is drawn (graphicsLayer), not recomposed.

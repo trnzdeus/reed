@@ -59,11 +59,11 @@ private val CoverShape = RoundedCornerShape(6.dp)
  * title in a bookish serif font, author at the bottom.
  */
 @Composable
-fun BookCover(book: Book, modifier: Modifier = Modifier, showText: Boolean = true) {
+fun BookCover(book: Book, modifier: Modifier = Modifier, showText: Boolean = true, keepShape: Boolean = true) {
     val style = coverStyleFor(book)
     Box(
         modifier = modifier
-            .aspectRatio(2f / 3f)
+            .then(if (keepShape) Modifier.aspectRatio(2f / 3f) else Modifier) // false: the caller sets the size (deck cards)
             .shadow(elevation = 3.dp, shape = CoverShape)
             .clip(CoverShape)
             .background(style.background),

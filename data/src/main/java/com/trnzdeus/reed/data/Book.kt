@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.epub.SentenceId
+
 /**
  * One book in the library. Plain information only: no colours, sizes or layout
  * (those belong to the screen).
@@ -8,6 +10,12 @@ package com.trnzdeus.reed.data
  * @param progress how far through the book the shared bookmark is, from 0f (not started) to 1f (finished).
  * @param coverImagePath full path of the book's cover picture on the phone, or null to use a generated cover.
  * @param started true once the book has been opened (it has a bookmark). Not started = "New".
+ * @param bookmark the shared bookmark (a sentence), or null if never opened
+ * @param bookmarkAt when the reading bookmark (and [progress]) was last saved, or null if never
+ * @param listening where listening stopped last time, or null if never played
+ * @param listenedAt when [listening] was saved, or null if never played
+ * @param speed the book's listening speed (1.0 = normal)
+ * @param audioFileCount how many audio files the book has
  */
 data class Book(
     val id: String,
@@ -16,6 +24,12 @@ data class Book(
     val progress: Float,
     val coverImagePath: String? = null,
     val started: Boolean = false,
+    val bookmark: SentenceId? = null,
+    val bookmarkAt: Long? = null,
+    val listening: AudioPosition? = null,
+    val listenedAt: Long? = null,
+    val speed: Float = 1f,
+    val audioFileCount: Int = 0,
 ) {
     init {
         require(progress in 0f..1f) { "progress must be between 0 and 1, was $progress" }

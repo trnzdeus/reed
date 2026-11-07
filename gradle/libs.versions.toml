@@ -1,6 +1,7 @@
 # Version catalog: every library and tool version used in the project, in one place.
 
 [versions]
+espresso = "3.7.0"           # the version that goes with androidx.test runner 1.7 (3.5 fails on new Android)
 agp = "9.5.0"                 # Android Gradle Plugin (matches Android Studio 2026.2)
 kotlin = "2.4.21"
 ksp = "2.3.13"                # Kotlin Symbol Processing: generates Room's database code at build time
@@ -25,6 +26,9 @@ androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-test-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }

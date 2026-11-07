@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
                             openAt = reader.openAt,
                         )
                     }
-                    else -> LibraryRoute(onOpenBook = { open(ReaderEntry(it).encode()) }, onListen = { listen(it) }, bottomBar = miniPlayer)
+                    else -> LibraryRoute(onOpenBook = { open(ReaderEntry(it).encode()) }, bottomBar = miniPlayer)
                 }
             }
         }

@@ -1,55 +1,82 @@
 package com.trnzdeus.reed.library
 
 import android.content.Context
-import android.content.res.Configuration
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trnzdeus.reed.R
-import com.trnzdeus.reed.data.Book
-import com.trnzdeus.reed.data.FakeLibraryRepository
-import com.trnzdeus.reed.ui.theme.ReedTheme
+import com.trnzdeus.reed.ui.ReedGlyph
+import com.trnzdeus.reed.ui.theme.Cream
+import com.trnzdeus.reed.ui.theme.DarkSurface
+import com.trnzdeus.reed.ui.theme.FrauncesDisplay
+import com.trnzdeus.reed.ui.theme.Manrope
+import com.trnzdeus.reed.ui.theme.Oxblood
+import com.trnzdeus.reed.ui.theme.ReedText
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** File types each picker shows. Android greys out everything else. */
 private val EPUB_TYPES = arrayOf("application/epub+zip")
 private val AUDIO_TYPES = arrayOf("audio/*")
+
+/** Side padding of the whole page (docs/design.md: screen edge padding 22 dp). */
+private val Edge = 22.dp
 
 /**
  * Connects the Library screen to its ViewModel and to Android's file picker.
@@ -57,11 +84,10 @@ private val AUDIO_TYPES = arrayOf("audio/*")
 @Composable
 fun LibraryRoute(
     onOpenBook: (bookId: String) -> Unit,
-    onListen: (bookId: String) -> Unit,
     bottomBar: @Composable () -> Unit,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
-    val books by viewModel.books.collectAsStateWithLifecycle()
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -87,95 +113,104 @@ fun LibraryRoute(
     }
 
     // null = still loading the books: show the plain background for that split second
-    val loadedBooks = books ?: return
+    val loaded = ui ?: return
     LibraryScreen(
-        books = loadedBooks,
+        ui = loaded,
         importState = importState,
         snackbarHostState = snackbarHostState,
-        onImportClick = { epubPicker.launch(EPUB_TYPES) },
+        onImportClick = { if (importState == ImportUiState.Idle) epubPicker.launch(EPUB_TYPES) },
         onChooseAudio = {
             viewModel.onChooseAudioClicked()
             audioPicker.launch(AUDIO_TYPES)
         },
         onCancelChooseAudio = viewModel::onChooseAudioCancelled,
         onCancelCopy = viewModel::onCancelCopy,
-        onBookClick = onOpenBook,
-        onListen = onListen,
+        onOpenBook = onOpenBook,
+        onFilter = viewModel::onFilter,
+        onDeckBringForward = viewModel::onDeckCardTapped,
+        onDeckSwiped = viewModel::onDeckSwiped,
         bottomBar = bottomBar,
     )
 }
 
 /**
- * The Library: a grid of the user's books plus an Import button, and the import dialogs.
- * It only draws what it's given; all decisions happen in [LibraryViewModel].
+ * The Library (docs/design.md "Library", the prototype's screenshots 02 / 03 / 16): glyph and date, the Import pill, the
+ * two-tone title, filter chips, the Continue deck and the Shelf. It only draws what it's given ([LibraryUi]).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
-    books: List<Book>,
+    ui: LibraryUi,
     importState: ImportUiState,
     snackbarHostState: SnackbarHostState,
     onImportClick: () -> Unit,
     onChooseAudio: () -> Unit,
     onCancelChooseAudio: () -> Unit,
     onCancelCopy: () -> Unit,
-    onBookClick: (bookId: String) -> Unit,
+    onOpenBook: (bookId: String) -> Unit,
+    onFilter: (ShelfFilter) -> Unit,
+    onDeckBringForward: (bookId: String) -> Unit,
+    onDeckSwiped: () -> Unit,
     modifier: Modifier = Modifier,
-    onListen: ((bookId: String) -> Unit)? = null,
     bottomBar: @Composable () -> Unit = {},
 ) {
-    // The top bar stays put; it gets a slightly darker shade once the books scroll underneath it
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    // The shelf fades in when the filter changes (180 ms, as in the prototype)
+    val shelfAlpha = remember { Animatable(1f) }
+    val firstFilter = remember { ui.filter }
+    LaunchedEffect(ui.filter) {
+        if (ui.filter == firstFilter && shelfAlpha.value == 1f) return@LaunchedEffect // opening the screen: no fade
+        shelfAlpha.snapTo(0f)
+        shelfAlpha.animateTo(1f, tween(180))
+    }
 
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.library_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { if (importState == ImportUiState.Idle) onImportClick() },
-                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                text = { Text(stringResource(R.string.library_import)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = bottomBar, // the mini player, while a book's audio is loaded
-    ) { innerPadding ->
-        if (books.isEmpty()) {
-            EmptyLibrary(modifier = Modifier.padding(innerPadding))
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 100.dp), // 3 columns on a phone, more on wider screens
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 4.dp,
-                    // extra space at the bottom so the Import button never covers the last row
-                    bottom = innerPadding.calculateBottomPadding() + 96.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(books, key = { it.id }) { book ->
-                    BookCard(book = book, onClick = { onBookClick(book.id) }, onListen = onListen?.let { { it(book.id) } })
+    ) { inner ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 40.dp),
+        ) {
+            item(key = "top") { TopRow(onImportClick, Modifier.padding(horizontal = Edge)) }
+            item(key = "title") { TwoToneTitle(Modifier.padding(start = Edge, end = Edge, top = 26.dp, bottom = 18.dp)) }
+            if (ui.isEmpty) {
+                item(key = "empty") { EmptyShelf(onImportClick) }
+                return@LazyColumn
+            }
+            item(key = "chips") { FilterChips(ui.filter, ui.counts, onFilter) }
+            if (ui.deck.isNotEmpty()) {
+                item(key = "continue") {
+                    SectionLabel(
+                        stringResource(R.string.library_continue),
+                        pluralStringResource(R.plurals.library_in_progress, ui.deck.size, ui.deck.size),
+                    )
+                }
+                item(key = "deck") {
+                    ContinueDeck(
+                        deck = ui.deck,
+                        colors = ui.deckColors,
+                        onOpen = onOpenBook,
+                        onBringForward = onDeckBringForward,
+                        onSwiped = onDeckSwiped,
+                        modifier = Modifier.padding(start = Edge, end = Edge, top = 4.dp),
+                    )
+                }
+            }
+            item(key = "shelf") {
+                SectionLabel(stringResource(R.string.library_shelf), pluralStringResource(R.plurals.library_books, ui.shelfCount, ui.shelfCount))
+            }
+            ui.shelfRows.forEachIndexed { index, row ->
+                item(key = "row:" + row.first().id) {
+                    Row(
+                        Modifier
+                            .padding(start = Edge, end = Edge, top = if (index == 0) 0.dp else 22.dp)
+                            .graphicsLayer { alpha = shelfAlpha.value },
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        row.forEach { book -> ShelfTile(book, onOpenBook, Modifier.weight(1f)) }
+                        repeat(LibraryViewModel.SHELF_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -190,6 +225,181 @@ fun LibraryScreen(
         )
         is ImportUiState.Copying -> CopyingDialog(state = importState, onCancel = onCancelCopy)
         ImportUiState.Idle, ImportUiState.ReadingEpub, ImportUiState.PickingAudio -> Unit
+    }
+}
+
+/** The glyph in a dark circle, the date in three mono lines, and the Import pill on the right. */
+@Composable
+private fun TopRow(onImportClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(44.dp).background(DarkSurface, CircleShape), contentAlignment = Alignment.Center) {
+            val name = stringResource(R.string.library_glyph)
+            ReedGlyph(Modifier.width(30.dp).height(17.dp).semantics { contentDescription = name })
+        }
+        Spacer(Modifier.width(14.dp))
+        DateLabel(Modifier.weight(1f))
+        ImportPill(onImportClick)
+    }
+}
+
+/** "SATURDAY / 07 NOV / LIBRARY" in mono; the date line in ink. */
+@Composable
+private fun DateLabel(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val (weekday, date) = remember {
+        val today = LocalDate.now()
+        val locale = Locale.getDefault()
+        today.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale) to
+            "%02d %s".format(today.dayOfMonth, today.month.getDisplayName(TextStyle.SHORT, locale).uppercase(locale).trimEnd('.'))
+    }
+    val style = ReedText.mono.copy(fontSize = 10.5.sp, lineHeight = (10.5 * 1.5).sp, fontWeight = FontWeight.Normal)
+    Column(modifier) {
+        Text(weekday, style = style, color = colors.onSurfaceVariant)
+        Text(date, style = style.copy(fontWeight = FontWeight.Medium), color = colors.onBackground)
+        Text(stringResource(R.string.library_date_label).uppercase(), style = style, color = colors.onSurfaceVariant)
+    }
+}
+
+/** The dark "+ Import" pill (the same in every theme); it gives a little when pressed. */
+@Composable
+private fun ImportPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(250), label = "press")
+    Row(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .heightIn(min = 48.dp)
+            .background(DarkSurface, CircleShape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(start = 12.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp).background(Oxblood, CircleShape), contentAlignment = Alignment.Center) {
+            Text("+", color = Cream, fontFamily = Manrope, fontSize = 15.sp, lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.library_import), color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+/** "Your" in ink, "Library" lighter underneath, in Fraunces 46 sp. */
+@Composable
+private fun TwoToneTitle(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val style = androidx.compose.ui.text.TextStyle(
+        fontFamily = FrauncesDisplay,
+        fontWeight = FontWeight.Medium,
+        fontSize = 46.sp,
+        lineHeight = (46 * 0.98).sp,
+        letterSpacing = (-0.025).em,
+    )
+    Column(modifier.semantics(mergeDescendants = true) { heading() }) {
+        Text(stringResource(R.string.library_title_your), style = style, color = colors.onBackground)
+        Text(stringResource(R.string.library_title_library), style = style, color = colors.onSurfaceVariant.copy(alpha = 0.7f))
+    }
+}
+
+/** All · Reading · Finished · To start, each with a count; the chosen one is ink-filled. Scrolls sideways if needed. */
+@Composable
+private fun FilterChips(selected: ShelfFilter, counts: Map<ShelfFilter, Int>, onFilter: (ShelfFilter) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = Edge),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShelfFilter.entries.forEach { filter ->
+            val label = stringResource(
+                when (filter) {
+                    ShelfFilter.ALL -> R.string.library_filter_all
+                    ShelfFilter.READING -> R.string.library_filter_reading
+                    ShelfFilter.FINISHED -> R.string.library_filter_finished
+                    ShelfFilter.TO_START -> R.string.library_filter_to_start
+                },
+            )
+            Chip(label, counts[filter] ?: 0, filter == selected) { onFilter(filter) }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, count: Int, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val night = colors.background.luminance() < 0.2f
+    val fade = tween<Color>(300)
+    val fill by animateColorAsState(if (on) colors.onBackground else Color.Transparent, fade, label = "fill")
+    val textColor by animateColorAsState(if (on) colors.background else colors.onSurfaceVariant, fade, label = "text")
+    val border by animateColorAsState(if (on) colors.onBackground else colors.onBackground.copy(alpha = 0.18f), fade, label = "border")
+    val badgeFill by animateColorAsState(
+        when {
+            !on -> colors.onBackground.copy(alpha = 0.10f)
+            night -> Oxblood
+            else -> colors.primary
+        },
+        fade, label = "badge",
+    )
+    val badgeText by animateColorAsState(
+        when {
+            !on -> colors.onBackground
+            night -> Cream
+            else -> colors.background
+        },
+        fade, label = "badgeText",
+    )
+    Row(
+        Modifier
+            .heightIn(min = 40.dp)
+            .background(fill, CircleShape)
+            .border(1.dp, border, CircleShape)
+            .selectable(selected = on, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Text(label, color = textColor, fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+        Text(
+            text = count.toString(),
+            color = badgeText,
+            style = ReedText.mono.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
+            modifier = Modifier.background(badgeFill, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** "CONTINUE ··· 3 IN PROGRESS" */
+@Composable
+private fun SectionLabel(left: String, right: String) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 30.dp, bottom = 12.dp)) {
+        Text(left.uppercase(), color = color, style = ReedText.mono, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(right.uppercase(), color = color, style = ReedText.mono)
+    }
+}
+
+/** No books at all: the faded logo, a line of text and the Import pill. */
+@Composable
+private fun EmptyShelf(onImportClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ReedGlyph(Modifier.width(160.dp).height(88.dp), alpha = 0.3f)
+        Spacer(Modifier.height(24.dp))
+        Text(
+            stringResource(R.string.library_empty_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.library_empty_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+        ImportPill(onImportClick)
     }
 }
 
@@ -210,54 +420,3 @@ private fun LibraryMessage.toText(context: Context): String = when (this) {
         if (fileName != null) context.getString(R.string.import_failed_file, fileName)
         else context.getString(R.string.import_failed)
 }
-
-/** Shown when there are no books yet. */
-@Composable
-private fun EmptyLibrary(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(R.string.library_empty_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.library_empty_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-// ---- Previews (Android Studio only) ----
-
-@Composable
-private fun PreviewLibrary(books: List<Book>, importState: ImportUiState = ImportUiState.Idle) {
-    ReedTheme {
-        LibraryScreen(
-            books = books,
-            importState = importState,
-            snackbarHostState = remember { SnackbarHostState() },
-            onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {}, onBookClick = {},
-        )
-    }
-}
-
-@Preview(name = "Library – light", showBackground = true)
-@Preview(name = "Library – dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun LibraryScreenPreview() = PreviewLibrary(FakeLibraryRepository.sampleBooks)
-
-@Preview(name = "Library – empty", showBackground = true)
-@Composable
-private fun EmptyLibraryPreview() = PreviewLibrary(emptyList())
-
-@Preview(name = "Import – copying", showBackground = true)
-@Composable
-private fun CopyingPreview() = PreviewLibrary(
-    FakeLibraryRepository.sampleBooks,
-    ImportUiState.Copying("Dawnshard.m4b", 2, 2, 150L * 1024 * 1024, 387L * 1024 * 1024),
-)

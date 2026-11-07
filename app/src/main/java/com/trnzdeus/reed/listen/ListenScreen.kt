@@ -123,7 +123,12 @@ fun ListenRoute(
         onOpenPlayer = onOpenPlayer,
         onPlayPause = player::playPause,
         onPlayFrom = player::playFrom,
-        onSpoken = { bookId, sentence, now -> viewModel.saveBookmark(bookId, sentence, now) },
+        onSpoken = { bookId, sentence, now ->
+            // The book's % comes with the bookmark (else the Library shows an old %): where the audio is ÷ its length
+            val state = live.value
+            val progress = state.durationMs?.takeIf { it > 0 && state.bookId == bookId }?.let { state.positionMs.toFloat() / it }
+            viewModel.saveBookmark(bookId, sentence, now, progress)
+        },
         loadImage = viewModel::imageFile,
     )
 }

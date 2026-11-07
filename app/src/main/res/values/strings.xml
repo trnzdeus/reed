@@ -4,21 +4,41 @@
     <string name="app_name">Reed</string>
 
     <!-- Library screen -->
-    <string name="library_title">Library</string>
     <string name="library_import">Import</string>
-    <string name="library_empty_title">No books yet</string>
+    <string name="library_empty_title">Your shelf is empty</string>
     <string name="library_empty_body">Tap Import to add an EPUB and its audiobook.</string>
+    <!-- The two-tone title: "Your" in ink, "Library" lighter, on two lines -->
+    <string name="library_title_your">Your</string>
+    <string name="library_title_library">Library</string>
+    <!-- The third line of the date label, under the weekday and "07 NOV" -->
+    <string name="library_date_label">Library</string>
+    <string name="library_glyph">Reed</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_reading">Reading</string>
+    <string name="library_filter_finished">Finished</string>
+    <string name="library_filter_to_start">To start</string>
+    <string name="library_continue">Continue</string>
+    <plurals name="library_in_progress">
+        <item quantity="one">%d in progress</item>
+        <item quantity="other">%d in progress</item>
+    </plurals>
+    <string name="library_shelf">Shelf</string>
+    <plurals name="library_books">
+        <item quantity="one">%d book</item>
+        <item quantity="other">%d books</item>
+    </plurals>
+    <string name="library_time_left">Left</string>
+    <!-- TalkBack: "Salt and Starlight, 3 of 3 in the Continue deck. Double-tap to bring it forward" -->
+    <string name="library_deck_position">%1$s, %2$d of %3$d in the Continue deck</string>
+    <string name="library_deck_bring_forward">Bring forward</string>
+    <string name="library_deck_next">Next book</string>
 
     <!-- Book card -->
     <string name="book_progress_new">New</string>
     <string name="book_progress_finished">Finished</string>
-    <string name="book_progress_percent">%1$d%%</string>
     <string name="book_unknown_author">Unknown author</string>
-    <!-- Read aloud by screen readers (TalkBack): "Northwind Letters by Ada Lindqvist, 15% read" -->
+    <!-- Read aloud by screen readers (TalkBack): "Northwind Letters by Ada Lindqvist, 15%" -->
     <string name="book_card_description">%1$s by %2$s, %3$s</string>
-    <string name="book_progress_percent_read">%1$d%% read</string>
-
-    <string name="book_card_open">Open</string>
 
     <!-- Reader -->
     <string name="reader_back">Back to library</string>
