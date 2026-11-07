@@ -25,10 +25,17 @@ The owner (Terry) is a complete beginner at app development and is using this pr
 - Everything runs on the phone. No cloud, no server, no companion computer.
 - Only DRM-free files (e.g. no Audible .aax or Kindle files).
 
-## Project structure & workflow
-- Git from the first commit; private GitHub repo from day one. Commit after every working step with a plain-English message. Test books/audio live in /testdata and are git-ignored (copyrighted).
-- Gradle modules: :sync-engine (pure Kotlin, no Android imports), :epub (EPUB parsing + sentence splitting), :data (Room), :app (Compose screens, Media3, Android glue).
-- Unit tests for :sync-engine and :epub from the start; Experiment 1 becomes a regression test.
+## Project structure & workflow (decided 2 Nov 2026)
+- Git from the first commit; private GitHub repo from day one. Commit after every working step
+  with a plain-English message. Test books/audio live in /testdata and are git-ignored (copyrighted).
+- Gradle modules:
+  - :sync-engine – pure Kotlin, NO Android imports (pause detection, alignment, timing maths), so it
+    can be reused later (e.g. Kotlin Multiplatform) and tested fast on the computer.
+  - :epub – EPUB parsing and sentence splitting.
+  - :data – Room database, repositories.
+  - :app – Compose screens, Media3 player, Android glue.
+- Automated tests: unit tests for :sync-engine and :epub from the start; Experiment 1 becomes a
+  regression test (accuracy must not get worse).
 - GitHub Actions CI: build + run tests on every push.
 - docs/decisions.md: one short entry per big decision (date, decision, why).
 
@@ -74,6 +81,11 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   - beam pruning so cost grows linearly with length.
 - Experiment 1 result (synthetic narrator, 46 min): ~3 s to align; 84–95% of sentences
   within 1 s, 96–100% within 3 s.
+- Real narrator (Dawnshard, engine v4, 6 Nov 2026, measured with tools/earcheck): 95% of
+  sentences start within 0.5 s of the narrator (median gap ~10 ms), confirmed on a held-out set
+  of 480 sentences the tuning never saw. Key lesson: a too-short pause (40–60 ms word gap) must
+  count heavily against a sentence end; a too-long pause hardly at all. A "speech tag" rule was
+  tested and removed (no effect).
 
 ### Step 4 – Landmarks (later phase, optional safety net)
 - Small offline speech recognizer listens to ~15 s clips every few minutes; match the words to
@@ -84,9 +96,12 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
 ### Step 5 – Precision ("feels perfect" sync)
 Target: sentence starts within ~50 ms, word timings within ~50–100 ms. Humans can't perceive
 finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
-1. Boundary snapping (Milestone 6): after the pause pass, zoom into ±0.5 s around each
-   sentence start at 1 ms resolution and snap to the exact voice onset.
-   Tried 2026-11-07, not needed: starts already land within ~11 ms (median) of the onset (see docs/decisions.md).
+1. Boundary snapping: TRIED 7 Nov 2026 and LEFT OUT. With engine v4 the aligner's starts already
+   sit on the voice onset (median gap 11 ms, half within 10 ms); snapping moved the typical start
+   by 1 ms and changed nothing measurable (94% → 95%, within noise). The remaining misses are a
+   wrong pause chosen (≥0.5 s off), which snapping can't fix by design. Don't re-add it; the fix
+   for wrong-pause misses is landmarks (Step 4) and "Narrator is here" (item 8). The ear check
+   now measures at 1 ms resolution; keep that.
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
 3. Phoneme-based duration estimates (Milestone 8): replace syllable counts with phonemes
@@ -140,50 +155,65 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   cream highlights; light theme = cream/paper backgrounds with oxblood accents. Use the accent
   sparingly (current-sentence highlight, play button, progress) so reading stays comfortable.
 
-## Screens
-1. Library – book covers, progress, import button.
-2. Import – pick EPUB + audio file(s) with the Android file picker; copy into app storage;
-   show sync status per chapter.
-3. Reader – book text, chapters, font size, light/dark theme.
-4. Listen view – lyrics-style: current sentence highlighted and centered, auto-scroll,
-   tap any sentence to jump the audio there. Chapter icon / image shown when relevant.
-5. Player controls – mini player on every screen; full player with play/pause, ±15/30 s,
-   speed, sleep timer, chapter list.
+## Design
+All UI work follows docs/design.md (v3) and the interactive prototype it references. Fonts are
+bundled: Fraunces (display), Literata (reading), Manrope (UI), IBM Plex Mono (labels), Doto
+(dot-matrix numerals). Library and Book share one theme (Paper / Sepia / Night).
+
+## Screens (simplified 6 Nov 2026: as few screens and buttons as possible)
+Flow: Splash → Library → tap a book → Book screen. That's it.
+1. Splash – Android SplashScreen API with the Reed logo on oxblood; brief, no extra delay.
+2. Library – per docs/design.md: glyph + mono date, two-tone title, filter chips, a swipeable
+   "Continue" deck of stacked cards, a "Shelf" grid, dark "+ Import" pill. Import flow as before.
+3. Book screen – ONE screen for reading AND listening. Opens at the cover for a new book,
+   otherwise at the last position (shared sentence bookmark).
+   - Minimal top bar (back, Aa, chapters) that hides while reading; tap the page to show it.
+   - Mini player bar at the bottom. Tap or swipe up → a bottom sheet covering ~25% of the
+     screen with play/pause, ±15/30 s, scrubber, speed, sleep timer, current chapter.
+     The book text stays visible above it at all times. Swipe down to shrink it again.
+   - When audio plays, the same page follows the narrator (flowing highlight, gentle
+     auto-scroll); scrolling by hand pauses following and shows "Back to narrator".
+   - No separate Reader / Listen view / Player screens.
+4. The developer screen stays hidden (long-press) and is not part of normal use.
+
+## Listening highlight style ("eye flow", decided 6 Nov 2026)
+- Instead of highlighting a whole sentence at once, a soft, continuous "ink" sweep moves
+  through the words letter by letter, the way eyes travel along a line: words already spoken
+  in full ink colour, upcoming words slightly lighter, a gentle soft edge at the sweep front.
+  No jumping boxes, no bold flashes, no bouncing. Low contrast, premium, calm.
+- The current sentence may carry a very faint background tint so the eye finds its place.
+- Timing source is separate from the look:
+  - Now: estimated word/character timing inside each sentence, spread between the sentence's
+    start and the next sentence's start by syllables, using short pauses inside the sentence
+    (commas) as extra anchors.
+  - Later (Milestone 8): true word timings from just-in-time forced alignment replace the
+    estimate without changing the visual style.
+- Optional tiny lead (~100–150 ms) so the sweep sits just ahead of the voice, as eyes do.
+- Works smoothly at 0.5x–3x (frame-based timing, no per-word animations being created).
+- Settings: highlight style "Flow" (default) / "Sentence" / "Off"; respect the system
+  "Remove animations" setting.
 
 ## Build order (milestones)
-1. Project skeleton, app runs on emulator; Library screen with fake data. ✅ Done 2026-11-03
-   (4 modules, launcher icon, light/dark theme, Library grid fed by FakeLibraryRepository).
-2. Import EPUB + audio, store in Room, show in Library. ✅ Done 2026-11-03
-   (Room database v2, file-picker import with progress, real title/author/cover from the EPUB, duplicate check).
-3. EPUB parsing + Reader screen. ✅ Done 2026-11-04
-   (chapters/sentences with stable IDs, chapter list, shared sentence bookmark, text size, Paper/Sepia/Night, inline images).
-4. Audio player with Media3: background play, notification, speed control. ✅ Done 2026-11-04
-   (PlaybackService + notification/lock screen, speed 0.5×–3× remembered per book, sleep timer with fade-out).
-5. Chapter finder (M4B markers, multi-file, single-file estimate) → chapter-level sync. ✅ Done 2026-11-04
-   (shared chapter list, M4B/M4A marker reader, one-file-per-chapter, matching to the EPUB incl. pages missing from its
-   contents, Player chapter list + "End of chapter" timer, Listen-from-Reader / Read-along-from-Player at chapter level).
-   To do: the single-file-no-markers adapter, once we have a test book without markers (see docs/decisions.md).
+1. Project skeleton, app runs on emulator; Library screen with fake data.
+2. Import EPUB + audio, store in Room, show in Library.
+3. EPUB parsing + Reader screen.
+4. Audio player with Media3: background play, notification, speed control.
+5. Chapter finder (M4B markers, multi-file, single-file estimate) → chapter-level sync.
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
-   with boundary snapping, MP3 index seeking, and frame-smooth highlighting. ✅ Done 2026-11-07, apart from testing on
-   Terry's real phone (audio smoothness, sync feel, Bluetooth delay; open to-do in docs/decisions.md).
-   Part 1 ✅ 2026-11-04: the pause-rhythm aligner in :sync-engine + synthetic regression test.
-   Part 2 ✅ 2026-11-04: on-phone loudness measuring (streamed decoding) + temporary developer screen.
-   Part 3 ✅ 2026-11-05: chapters sync in the background when played; sync map saved in Room (DB v9, engine version 3).
-   Ear check ✅ 2026-11-06: Whisper (offline, on the Mac) checks sentence starts; engine v4 tuned on real narration:
-   95% of recognised sentence starts correct (was 88%). Run on-phone tests only via tools/device-test.sh (protects Reed's data).
-   Part 4 ✅ 2026-11-06: the Listen view (lyrics-style, frame-by-frame highlight with prediction, tap to jump, Back to current),
-   sentence-exact switching Reader ↔ Listen ↔ Player.
-   Boundary snapping tried 2026-11-07 and left out: by ear check it changed nothing (median gap to the voice onset 11 ms
-   before and after; the aligner's starts already sit on the onset). MP3 index seeking was already on (PlaybackService).
+   with MP3 index seeking and frame-smooth highlighting (boundary snapping tried, not needed).
+   DONE 7 Nov 2026 apart from the real-phone test.
 7. Background syncing of remaining chapters; shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.
 8. Polish; then word-level highlighting (just-in-time alignment), phoneme estimates,
    narrator learning, landmarks, OCR, image moments.
 
+Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts → 23 new Library →
+24 one Book screen with the player pill and panels → 25 the window-open transition → 26 eye-flow
+highlight.
+
 ## Test material
-- Dawnshard EPUB (owner's own copy) + its audiobook: one M4B file (7:05:46) with 26 embedded chapter markers
-  (QuickTime chapter track), so it uses the marker adapter. The single-file-no-markers case needs other test audio.
+- Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).
 - Note: Dawnshard's images contain no text (chapter icons, one illustration), so they don't affect sync.
 
 ## Out of scope for now

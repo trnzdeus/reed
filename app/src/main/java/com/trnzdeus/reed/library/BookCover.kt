@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.library
 
+import com.trnzdeus.reed.ui.theme.FrauncesTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +85,7 @@ fun BookCover(book: Book, modifier: Modifier = Modifier, showText: Boolean = tru
                 text = book.title,
                 color = style.text,
                 style = MaterialTheme.typography.titleSmall,
-                fontFamily = FontFamily.Serif,
+                fontFamily = FrauncesTitle,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,

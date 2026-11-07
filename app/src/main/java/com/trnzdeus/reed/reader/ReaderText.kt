@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.reader
 
+import com.trnzdeus.reed.ui.theme.FrauncesDisplay
+import com.trnzdeus.reed.ui.theme.ReedText
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,7 +30,7 @@ import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 
 /** Reed's reading style: a serif font with generous line spacing (1.55 × the text size). */
 internal fun paragraphStyle(textSizeSp: Int) =
-    TextStyle(fontFamily = FontFamily.Serif, fontSize = textSizeSp.sp, lineHeight = (textSizeSp * 1.55f).sp)
+    ReedText.reading(textSizeSp)
 
 /**
  * Where a paragraph's text ended up on screen: its layout (lines, positions) and where each of its sentences
@@ -106,7 +107,7 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
 internal fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
     val base = if (level <= 2) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
     val scale = textSizeSp / 18f
-    return base.copy(fontFamily = FontFamily.Serif, fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
+    return base.copy(fontFamily = FrauncesDisplay, fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
 }
 
 /** Two alternating background tints (plus the label colour) for the test-only "show sentences" view. */

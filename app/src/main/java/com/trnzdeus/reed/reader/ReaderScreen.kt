@@ -1,15 +1,11 @@
 package com.trnzdeus.reed.reader
 
 import java.io.File
-import com.trnzdeus.reed.ui.theme.readingColorScheme
+import com.trnzdeus.reed.ui.theme.resolvedTheme
 import com.trnzdeus.reed.data.ReadingTheme
 import com.trnzdeus.reed.data.ReaderSettings
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.platform.LocalView
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.isSystemInDarkTheme
-import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,41 +102,20 @@ fun ReaderRoute(
     DisposableEffect(viewModel) { onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() } }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    // Until you choose a reading theme, the Reader follows the phone: Paper when light, Night when dark
-    val theme = settings?.theme ?: if (isSystemInDarkTheme()) ReadingTheme.NIGHT else ReadingTheme.PAPER
-
-    MaterialTheme(colorScheme = readingColorScheme(theme)) {
-        ReaderSystemBars(night = theme == ReadingTheme.NIGHT)
-        ReaderScreen(
-            // Wait for the settings too, so the book is never laid out at the wrong text size first
-            state = if (settings == null) ReaderUiState.Loading else state,
-            settings = settings ?: ReaderSettings(),
-            theme = theme,
-            onBack = onBack,
-            onSavePosition = viewModel::savePosition,
-            onSettingsChange = viewModel::updateSettings,
-            loadImage = viewModel::imageFile,
-            onListen = onListen,
-            bottomBar = bottomBar,
-        )
-    }
-}
-
-/** Status-bar and navigation-bar icons: dark on Paper and Sepia, light on Night. Back to normal when leaving. */
-@Composable
-internal fun ReaderSystemBars(night: Boolean) {
-    val view = LocalView.current
-    val systemDark = isSystemInDarkTheme()
-    DisposableEffect(night, systemDark) {
-        val window = (view.context as? Activity)?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        bars?.isAppearanceLightStatusBars = !night
-        bars?.isAppearanceLightNavigationBars = !night
-        onDispose {
-            bars?.isAppearanceLightStatusBars = !systemDark
-            bars?.isAppearanceLightNavigationBars = !systemDark
-        }
-    }
+    // The colours come from the whole app's theme (ReedTheme); the Reader only needs to know which one it is
+    val theme = resolvedTheme(settings?.theme)
+    ReaderScreen(
+        // Wait for the settings too, so the book is never laid out at the wrong text size first
+        state = if (settings == null) ReaderUiState.Loading else state,
+        settings = settings ?: ReaderSettings(),
+        theme = theme,
+        onBack = onBack,
+        onSavePosition = viewModel::savePosition,
+        onSettingsChange = viewModel::updateSettings,
+        loadImage = viewModel::imageFile,
+        onListen = onListen,
+        bottomBar = bottomBar,
+    )
 }
 
 /**

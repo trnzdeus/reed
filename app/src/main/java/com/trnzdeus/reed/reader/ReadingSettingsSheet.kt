@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.reader
 
+import com.trnzdeus.reed.ui.theme.Literata
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,7 +71,7 @@ fun ReadingSettingsSheet(
                     onClick = { onTextSizeStep(-1) },
                     enabled = settings.textSizeSp > sizes.first(),
                     modifier = Modifier.semantics { contentDescription = smaller },
-                ) { Text("A−", fontSize = 14.sp, fontFamily = FontFamily.Serif) }
+                ) { Text("A−", fontSize = 14.sp, fontFamily = Literata) }
                 Text(
                     text = settings.textSizeSp.toString(),
                     style = MaterialTheme.typography.titleMedium,
@@ -83,7 +83,7 @@ fun ReadingSettingsSheet(
                     onClick = { onTextSizeStep(+1) },
                     enabled = settings.textSizeSp < sizes.last(),
                     modifier = Modifier.semantics { contentDescription = bigger },
-                ) { Text("A+", fontSize = 20.sp, fontFamily = FontFamily.Serif) }
+                ) { Text("A+", fontSize = 20.sp, fontFamily = Literata) }
             }
             Spacer(Modifier.height(24.dp))
 
@@ -130,7 +130,7 @@ private fun ThemeSwatch(option: ReadingTheme, selected: Boolean, onClick: () -> 
                     contentDescription = name
                 },
         ) {
-            Text("Aa", color = colors.onBackground, fontFamily = FontFamily.Serif, fontSize = 20.sp)
+            Text("Aa", color = colors.onBackground, fontFamily = Literata, fontSize = 20.sp)
         }
         Spacer(Modifier.height(6.dp))
         Text(

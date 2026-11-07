@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -70,7 +69,6 @@ import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.audio.sync.PositionPredictor
 import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.data.ReaderSettings
-import com.trnzdeus.reed.data.ReadingTheme
 import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 import com.trnzdeus.reed.epub.sentencesOrEmpty
@@ -78,10 +76,8 @@ import com.trnzdeus.reed.player.MiniPlayer
 import com.trnzdeus.reed.player.SyncLine
 import com.trnzdeus.reed.player.rememberChapterNumbering
 import com.trnzdeus.reed.reader.ImageBlock
-import com.trnzdeus.reed.reader.ReaderSystemBars
 import com.trnzdeus.reed.reader.headingStyle
 import com.trnzdeus.reed.reader.paragraphStyle
-import com.trnzdeus.reed.ui.theme.readingColorScheme
 import kotlin.math.abs
 
 /** Connects the Listen view to the audio player. */
@@ -117,23 +113,19 @@ fun ListenRoute(
         if (audioChapter != null && chapter != null) viewModel.show(bookId, audioChapter, chapter, synced)
     }
 
-    val theme = settings?.theme ?: if (isSystemInDarkTheme()) ReadingTheme.NIGHT else ReadingTheme.PAPER
-    MaterialTheme(colorScheme = readingColorScheme(theme)) {
-        ReaderSystemBars(night = theme == ReadingTheme.NIGHT)
-        ListenScreen(
-            view = view,
-            live = live,
-            content = content,
-            settings = settings ?: ReaderSettings(),
-            onBack = onBack,
-            onRead = onRead,
-            onOpenPlayer = onOpenPlayer,
-            onPlayPause = player::playPause,
-            onPlayFrom = player::playFrom,
-            onSpoken = { bookId, sentence, now -> viewModel.saveBookmark(bookId, sentence, now) },
-            loadImage = viewModel::imageFile,
-        )
-    }
+    ListenScreen(
+        view = view,
+        live = live,
+        content = content,
+        settings = settings ?: ReaderSettings(),
+        onBack = onBack,
+        onRead = onRead,
+        onOpenPlayer = onOpenPlayer,
+        onPlayPause = player::playPause,
+        onPlayFrom = player::playFrom,
+        onSpoken = { bookId, sentence, now -> viewModel.saveBookmark(bookId, sentence, now) },
+        loadImage = viewModel::imageFile,
+    )
 }
 
 /** What the Listen view's page depends on: changes with the chapter, its sync or play/pause, not with the clock. */

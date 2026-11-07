@@ -343,6 +343,11 @@ Everything so far was tested on the emulator only. Test on Terry's real phone: a
 view's glide at 1× and 3×), how the sync feels while listening, and the Bluetooth delay with real headphones (which
 Milestone 7's sync offset and earphone profiles will compensate).
 
+## TO DO: the Library's % goes stale after listening
+Found 2026-11-07: the Listen view saves the spoken sentence as the bookmark but leaves the book's progress (%) as it was,
+so the Library showed 7% while the bookmark was at 80%, until the Reader opened and recalculated it. The bookmark itself
+was always right. Fix when the Book screen replaces the Reader and Listen view: compute progress whenever the bookmark is saved.
+
 ## TO DO: "single file with no chapter markers" adapter
 Not built yet: Dawnshard has markers, so there's nothing real to test it on. Build it when we have a test book without
 markers (e.g. a single MP3): estimate each chapter's start from its share of the book's words, decode a few minutes around
@@ -488,3 +493,24 @@ between two loudness rules plus Whisper's word recognition, not a human ear.
 - MP3 index seeking (the other Milestone 6 item) was already on: `PlaybackService` sets `FLAG_ENABLE_INDEX_SEEKING`.
 - Next gains in sync come from choosing the right pause more often (Milestone 7: "Narrator is here" corrections;
   Milestone 8: word-level alignment), not from finer timing.
+
+## 2026-11-07: Fonts bundled in the app; one shared theme for the whole app (design groundwork, Step 23a)
+Decision: the five typefaces of docs/design.md are bundled as app resources (res/font), and Paper / Sepia / Night is now
+the theme of the WHOLE app (Library, Player, everything), chosen in Aa; none chosen = follow the phone (Paper / Night).
+- Fonts: from github.com/google/fonts, commit 86aced91de05cd4f96a06838124cca45be337b2b (ofl/…): Fraunces (variable;
+  headings/display, opsz 144 for big text, 36 for titles), Literata + Literata Italic (variable; book text), Manrope
+  (variable; UI), IBM Plex Mono Regular/Medium/SemiBold (labels, tabular figures), Doto (variable; big numerals).
+  About 3.3 MB. All SIL Open Font License 1.1; each OFL.txt ships in assets/licenses. Left out: Fraunces Italic and the
+  other Plex weights (the spec doesn't use them).
+- Why bundled, not downloaded: Reed must work fully offline ("everything runs on the phone"), with no request to Google
+  revealing who reads what; the letters are the same on every phone and the text never re-flows when a font arrives late
+  (which would also move the reading position).
+- Typography: Material roles keep their sizes; display/headline/title-large → Fraunces 500 (−0.02 em), the rest → Manrope.
+  Extra levels in `ReedText`: reading (Literata), mono (Plex Mono 11 sp, 0.14 em, tabular figures), numerals (Doto 700).
+  Text size (18 sp default) and line height (1.55) unchanged for now; the spec's 19 sp / 1.62 come with the Book screen.
+- Colours: the spec's five tokens per theme (background, ink, secondary, accent, tint) map onto Material roles
+  (background/surface, onBackground/onSurface, onSurfaceVariant, primary, surfaceVariant); panel steps are the page
+  nudged 3–11% towards the ink. Dark surfaces (#2A1A1D) and deck/cover colours are named constants for the coming screens.
+  Unit test: body text 14.2:1 (Paper), 9.9:1 (Sepia), 13.0:1 (Night); secondary text ≥ 4.5:1 (Sepia 4.7:1).
+- `ReedTheme` in MainActivity reads the saved setting, so the Reader and Listen view no longer wrap themselves; the
+  status/navigation bar icons follow the theme there too (light icons on Night even when the phone is in light mode).

@@ -50,8 +50,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         val app = application as ReedApplication
         val player = app.audioPlayer
+        // The chosen theme (Aa) for the whole app; null until it's loaded / when none is chosen = follow the phone
+        val readerSettings = app.settingsRepository.readerSettings()
         setContent {
-            ReedTheme {
+            val settings by readerSettings.collectAsStateWithLifecycle(initialValue = null)
+            ReedTheme(settings?.theme) {
                 // The screens you've opened, in order (the last one is showing). "Saveable" so it survives rotation.
                 var stack by rememberSaveable { mutableStateOf(listOf(LIBRARY)) }
                 fun open(screen: String) {

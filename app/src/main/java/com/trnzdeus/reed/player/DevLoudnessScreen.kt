@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.player
 
+import com.trnzdeus.reed.ui.theme.PlexMono
 import androidx.activity.compose.LocalActivity
 import android.icu.text.DateFormat
 import androidx.compose.foundation.background
@@ -46,7 +47,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -167,7 +167,7 @@ fun DevLoudnessScreen(
                         Text(
                             sentence.startMs?.let(::formatPrecise) ?: "–",
                             style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PlexMono,
                             color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(sentence.text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -183,7 +183,7 @@ fun DevLoudnessScreen(
 private fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = PlexMono)
     }
 }
 
@@ -229,7 +229,7 @@ private fun LoudnessDetails(state: DevLoudnessState) {
                 "pause ${formatPrecise(result.startMs + p.start * FRAME_MS)} → ${formatPrecise(result.startMs + p.end * FRAME_MS)} (${p.frames * FRAME_MS} ms)"
             },
             style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = PlexMono,
         )
     }
 }
