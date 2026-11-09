@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import com.trnzdeus.reed.data.HighlightStyle
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -107,24 +111,31 @@ fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, conte
     }
 }
 
-/** One labelled row of the Aa panel: "SIZE", "THEME" in mono on the left. */
+/** One labelled row of the Aa panel: "SIZE", "THEME", "HIGHLIGHT" in mono on the left (one line). */
 @Composable
 private fun PanelRow(label: String, content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Normal),
-            modifier = Modifier.width(64.dp))
-        Spacer(Modifier.width(14.dp))
+            maxLines = 1, softWrap = false, modifier = Modifier.width(82.dp))
+        Spacer(Modifier.width(10.dp))
         content()
     }
 }
 
 /**
- * The Aa panel ("Reading"): text size (a slider over Reed's sizes) and theme (Paper / Sepia / Night swatches).
+ * The Aa panel ("Reading"): text size (a slider over Reed's sizes), theme (Paper / Sepia / Night swatches) and the
+ * listening highlight (Flow / Sentence / Off).
  * Changes apply at once; the screen keeps the same sentence in place while the text re-flows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AaPanelContent(settings: ReaderSettings, theme: ReadingTheme, onTextSize: (Int) -> Unit, onTheme: (ReadingTheme) -> Unit) {
+fun AaPanelContent(
+    settings: ReaderSettings,
+    theme: ReadingTheme,
+    onTextSize: (Int) -> Unit,
+    onTheme: (ReadingTheme) -> Unit,
+    onHighlight: (HighlightStyle) -> Unit,
+) {
     val sizes = ReaderSettings.TEXT_SIZES
     val index = sizes.indexOf(settings.textSizeSp).coerceAtLeast(0)
     PanelRow(stringResource(R.string.panel_size)) {
@@ -186,7 +197,43 @@ fun AaPanelContent(settings: ReaderSettings, theme: ReadingTheme, onTextSize: (I
             }
         }
     }
+    PanelRow(stringResource(R.string.panel_highlight)) {
+        // A segmented choice (the prototype's): a dark track; the chosen option is a cream pill with dark text
+        Row(
+            Modifier
+                .weight(1f)
+                .height(52.dp)
+                .background(SegmentTrack, RoundedCornerShape(26.dp))
+                .padding(4.dp)
+                .selectableGroup(),
+        ) {
+            HighlightStyle.entries.forEach { option ->
+                val on = option == settings.highlight
+                val name = stringResource(
+                    when (option) {
+                        HighlightStyle.FLOW -> R.string.highlight_flow
+                        HighlightStyle.SENTENCE -> R.string.highlight_sentence
+                        HighlightStyle.OFF -> R.string.highlight_off
+                    },
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (on) Cream else Color.Transparent)
+                        .selectable(selected = on, role = Role.RadioButton) { onHighlight(option) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(name, color = if (on) DarkSurface else Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
+            }
+        }
+    }
 }
+
+/** The Highlight choice's track: darker than the panel. */
+private val SegmentTrack = Color(0xFF1C1214)
 
 /** One line of the Chapters panel. [startMs] null = no audio for it (a contents entry); [page] null = audio only. */
 data class ChapterLine(

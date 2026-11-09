@@ -21,10 +21,11 @@ import androidx.room.TypeConverters
  *   7 = + books.playback_speed
  *   8 = + audio_chapters table, books.chapters_version
  *   9 = + sync_map and synced_chapters tables (the sentence sync)
+ *  10 = + reader_settings.highlight_style
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

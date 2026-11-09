@@ -210,7 +210,7 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 
 Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts ✅ → 23 new Library ✅ →
 24 one Book screen with the player pill and panels ✅ → 25 the open transition (into the pill) ✅ → 26 eye-flow
-highlight.
+highlight ✅ (design build done, 9 Nov 2026).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).

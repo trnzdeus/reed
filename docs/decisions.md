@@ -632,3 +632,30 @@ Same timing every time; "Remove animations": a plain 200 ms crossfade (unchanged
 - Tests: CoverMathTest (Mac: flight start/middle/end, corners, clamping, the ease); CoverTransitionTest (phone: the open
   flies into the pill in ~0.46 s with both slots hidden, every open takes the same time, the close flies back in ~0.42 s,
   "Remove animations" gives a crossfade).
+
+## 2026-11-09: The eye-flow listening highlight, with Flow / Sentence / Off (design Step 26)
+Decision: while listening, sentences already spoken stay in full ink; the current one gets a faint rounded tint (one
+strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Paper/Sepia, 55% on Night; fades over
+250 ms) with a soft ink sweep moving through it letter by letter (spoken characters full ink, those ahead 60%, a
+4-character smoothstep edge); upcoming sentences at 70%. Values from the prototype's paint(). Replaces the old marks
+(spoken sentence in the accent colour, past sentences dimmed).
+- Styles (Aa panel, saved in the database: reader_settings.highlight_style, version 10): Flow (default); Sentence = the
+  tint only (upcoming still 70%, as in the prototype); Off = plain page, the page still follows the narrator.
+  "Remove animations" on: Flow shows as Sentence, and the tint appears without fading.
+- Timing (sync-engine, SweepTiming, pure Kotlin, tested): each character's share of the time between this sentence's
+  start and the next one's: a letter = its word's syllables / letters, space 0.15, `,` `;` `:` `—` `–` 1.1, other 0.2; a 1.6-unit
+  pause after the sentence is kept out so the sweep ends before the next sentence starts. 120 ms lead (sentence and
+  sweep). True word timings (Milestone 8) can replace SweepTiming without touching the drawing.
+- Drawing (why it stays smooth at 3x): nothing is rebuilt per frame. Each paragraph is drawn in layers: the tint behind,
+  the row's own layer (70% alpha for a row still to come; an offscreen layer only for the row being spoken), masks
+  drawn over the letters with BlendMode.DstIn (keep the letters, lower their ink), and the letters themselves in their
+  own layer, recorded once. The sweep position is a state read only inside the spoken row's drawing, so each frame
+  repaints one row's handful of rectangles; the letters' layout and the rest of the page are untouched.
+- Frame timing on the emulator while following the narrator (last 120 frames each): 1x p50/p90/p99 17.6/20.0/28.9 ms,
+  app work median 1.6 ms; 1.75x 17.3/18.6/20.1 ms, 1.9 ms; 3x 17.2/18.5/19.9 ms, 1.0 ms; no frame over 33 ms at
+  1.75x or 3x (one at 1x). ~17 ms is the emulator's 60 Hz frame with its software drawing. To re-check on the real phone.
+- Checked: screenshots in Night (Flow) and Paper (Sentence, Off); the sweep moves on word by word; "Remove animations"
+  falls back to Sentence. Place, speed, theme and sync map put back exactly after testing.
+- Tests: SweepTimingTest (Mac), SyncTimeline.startAt (Mac), SettingsRepositoryTest (highlight saved), MigrationTest
+  9 -> 10 (settings kept, Flow chosen).
+

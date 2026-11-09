@@ -21,7 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Path
+import com.trnzdeus.reed.data.HighlightStyle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -134,7 +137,8 @@ fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
  */
 class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray, val styleKey: Any)
 
-/** How a row is drawn while listening: all of it already spoken, sentence k of it being spoken (k ≥ 0), or not reached. */
+/** How a row is drawn while listening: all of it already spoken, sentence k of it being spoken (k ≥ 0), or all of it
+ * still to come (see also [NO_MARK]). */
 const val NOT_YET = -1
 const val ALL_SPOKEN = Int.MAX_VALUE
 
@@ -177,8 +181,8 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
  * One heading, paragraph or scene break (pictures are drawn by ImageBlock). Space ABOVE it comes from [topSpace]; the
  * space below is part of it.
  *
- * @param mark how the row is drawn while listening ([NOT_YET], [ALL_SPOKEN] or the sentence being spoken); read only
- *   while PAINTING, so a new sentence repaints the row without rebuilding or re-measuring it
+ * @param highlight the listening highlight; [row] is this row's index. Read only while PAINTING, so the narrator moving
+ *   on repaints the row without rebuilding or re-measuring it
  * @param onTapSentence a tap on sentence k; returns true if it was used (moved the audio), else the tap is left for the
  *   page (it shows the top bar)
  */
@@ -187,15 +191,16 @@ fun BookTextRow(
     block: Block,
     textSizeSp: Int,
     styleKey: Any,
-    mark: () -> Int,
+    highlight: Highlight,
+    row: Int,
     onDisplayed: (DisplayedText) -> Unit,
     onTapSentence: (Int) -> Boolean,
 ) {
     when (block) {
         is Block.Heading -> SpokenText(block.text, block.styles, block.sentences, headingStyle(block.level, textSizeSp),
-            TextAlign.Center, bottom = 18.dp, styleKey, mark, onDisplayed, onTapSentence)
+            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, onDisplayed, onTapSentence)
         is Block.Paragraph -> SpokenText(block.text, block.styles, block.sentences, paragraphStyle(textSizeSp),
-            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, mark, onDisplayed, onTapSentence)
+            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, onDisplayed, onTapSentence)
         is Block.Image -> Unit
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
@@ -208,12 +213,14 @@ fun BookTextRow(
 }
 
 /**
- * A heading or paragraph. Its text never changes as the narrator moves on: the marks are only PAINTED over it
- * (from the Listen view, where this kept 3× smooth):
- * - behind the spoken sentence: a soft tint of the accent colour;
- * - over the sentences already spoken (in this chapter): the page colour at 50%, which dims the letters;
- * - over the spoken sentence: the accent colour, blended "lighten" on light pages or "darken" on Night, so only the
- *   letters change colour.
+ * A heading or paragraph. Its text never changes as the narrator moves on: the highlight ("eye flow") is only PAINTED
+ * around it, in four layers, outside to inside:
+ * 1. behind the text: the current sentence's rounded tint (and the previous one's, fading out);
+ * 2. the row's own layer: 70% for a row still to come; for the row being spoken, an offscreen layer so step 3 can lower
+ *    the opacity of some of its letters;
+ * 3. over the text: masks that keep the letters but lower their ink (upcoming sentences 70%, the sweep's 60% ahead);
+ * 4. the text itself in its own layer: recorded once and replayed, so a frame of the sweep redraws only a few
+ *    rectangles, never the letters' layout.
  */
 @Composable
 private fun SpokenText(
@@ -224,18 +231,15 @@ private fun SpokenText(
     align: TextAlign,
     bottom: Dp,
     styleKey: Any,
-    mark: () -> Int,
+    highlight: Highlight,
+    row: Int,
     onDisplayed: (DisplayedText) -> Unit,
     onTapSentence: (Int) -> Boolean,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val page = MaterialTheme.colorScheme.background
-    val accent = MaterialTheme.colorScheme.primary
     val night = page.luminance() < 0.5f
-    // On Night the accent is cream like the text, so the tint carries the highlight: a little stronger there
-    val tint = accent.copy(alpha = if (night) 0.18f else 0.12f)
-    val wash = page.copy(alpha = 0.5f)
-    val accentBlend = if (night) BlendMode.Darken else BlendMode.Lighten
+    val tint = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (night) Highlight.TINT_NIGHT else Highlight.TINT_LIGHT)
     val shown = remember(text, styles) {
         buildAnnotatedString {
             append(text)
@@ -252,7 +256,7 @@ private fun SpokenText(
     }
     val starts = remember(sentences) { IntArray(sentences.size) { sentences[it].start } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val paths = remember { MarkPaths() }
+    val shapes = remember { HighlightShapes() }
     Text(
         text = shown,
         style = style,
@@ -267,15 +271,31 @@ private fun SpokenText(
             .padding(bottom = bottom)
             .drawBehind {
                 val l = layout ?: return@drawBehind
-                paths.update(l, sentences, mark())
-                paths.spoken?.let { drawPath(it, tint) }
+                val radius = 6.dp.toPx()
+                val pad = 2.dp.toPx()
+                val m = highlight.mark(row)
+                if (m >= 0 && m < sentences.size && highlight.style != HighlightStyle.OFF) {
+                    drawPath(shapes.tint(l, sentences[m], m, radius, pad), tint, alpha = highlight.fade.value)
+                }
+                val out = highlight.fadingOut(row)
+                if (out >= 0 && out < sentences.size && out != m) {
+                    drawPath(shapes.tint(l, sentences[out], out, radius, pad), tint, alpha = 1f - highlight.fade.value)
+                }
+            }
+            .graphicsLayer {
+                val m = highlight.mark(row)
+                alpha = if (m == NOT_YET) Highlight.UPCOMING_INK else 1f
+                compositingStrategy = if (m >= 0 && m < sentences.size) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
             .drawWithContent {
                 drawContent()
                 val l = layout ?: return@drawWithContent
-                paths.update(l, sentences, mark())
-                paths.before?.let { drawPath(it, wash) }
-                paths.spoken?.let { drawPath(it, accent, blendMode = accentBlend) }
+                val m = highlight.mark(row)
+                if (m < 0 || m >= sentences.size) return@drawWithContent
+                val s = sentences[m]
+                shapes.upcoming(l, s.end)?.let { drawPath(it, UPCOMING_MASK, blendMode = BlendMode.DstIn) }
+                // Only this row (the one being spoken) reads the sweep, so only it repaints every frame
+                if (highlight.style == HighlightStyle.FLOW) drawSweepMask(l, s, highlight.sweep.floatValue)
             }
             .pointerInput(sentences) {
                 // A tap on a sentence: used only if the screen says so (while listening); otherwise left for the page
@@ -287,33 +307,10 @@ private fun SpokenText(
                     val k = sentences.indexOfLast { it.start <= offset }
                     if (k >= 0 && onTapSentence(k)) up.consume()
                 }
-            },
+            }
+            .graphicsLayer(), // the letters in their own layer: drawn once, replayed while the marks above change
     )
 }
 
-/** The shapes of a paragraph's marks, worked out once per layout and mark (not on every repaint). */
-private class MarkPaths {
-    private var layout: TextLayoutResult? = null
-    private var mark = NOT_YET - 1
-    var before: Path? = null
-        private set
-    var spoken: Path? = null
-        private set
-
-    fun update(l: TextLayoutResult, sentences: List<Sentence>, m: Int) {
-        if (l === layout && m == mark) return
-        layout = l
-        mark = m
-        val length = l.layoutInput.text.length
-        before = null
-        spoken = null
-        when {
-            m == ALL_SPOKEN -> before = l.getPathForRange(0, length)
-            m >= 0 && m < sentences.size -> {
-                val s = sentences[m]
-                if (s.start > 0) before = l.getPathForRange(0, s.start.coerceAtMost(length))
-                spoken = l.getPathForRange(s.start.coerceAtMost(length), s.end.coerceAtMost(length))
-            }
-        }
-    }
-}
+/** Multiplies the ink of what it covers by 70% (used with DstIn). */
+private val UPCOMING_MASK = Color.Black.copy(alpha = Highlight.UPCOMING_INK)

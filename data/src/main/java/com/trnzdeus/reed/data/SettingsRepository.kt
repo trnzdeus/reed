@@ -8,11 +8,19 @@ import kotlinx.coroutines.flow.map
 /** The Reader's look. Paper and Sepia are light; Night is dark. */
 enum class ReadingTheme { PAPER, SEPIA, NIGHT }
 
+/** The listening highlight: the "eye flow" sweep, the current sentence's tint only, or none (the page still follows). */
+enum class HighlightStyle { FLOW, SENTENCE, OFF }
+
 /**
  * @param textSizeSp body text size; one of [TEXT_SIZES]
  * @param theme the chosen reading theme, or null = follow the phone (Paper when light, Night when dark)
+ * @param highlight how the narrator's place is shown while listening
  */
-data class ReaderSettings(val textSizeSp: Int = DEFAULT_TEXT_SIZE, val theme: ReadingTheme? = null) {
+data class ReaderSettings(
+    val textSizeSp: Int = DEFAULT_TEXT_SIZE,
+    val theme: ReadingTheme? = null,
+    val highlight: HighlightStyle = HighlightStyle.FLOW,
+) {
     companion object {
         val TEXT_SIZES = listOf(14, 16, 18, 20, 22, 24, 26, 28)
         const val DEFAULT_TEXT_SIZE = 18
@@ -33,12 +41,20 @@ class SettingsRepository internal constructor(private val dao: ReaderSettingsDao
         else ReaderSettings(
             textSizeSp = row.textSizeSp.takeIf { it in ReaderSettings.TEXT_SIZES } ?: ReaderSettings.DEFAULT_TEXT_SIZE,
             theme = row.theme?.let { name -> ReadingTheme.entries.firstOrNull { it.name == name } },
+            highlight = HighlightStyle.entries.firstOrNull { it.name == row.highlightStyle } ?: HighlightStyle.FLOW,
         )
     }
 
     suspend fun save(settings: ReaderSettings) {
         val asked = dao.get()?.askedNotifications ?: false // keep the other setting in the same row
-        dao.save(ReaderSettingsEntity(textSizeSp = settings.textSizeSp, theme = settings.theme?.name, askedNotifications = asked))
+        dao.save(
+            ReaderSettingsEntity(
+                textSizeSp = settings.textSizeSp,
+                theme = settings.theme?.name,
+                askedNotifications = asked,
+                highlightStyle = settings.highlight.name,
+            ),
+        )
     }
 
     /** Has Reed already asked for the notification permission? (It asks only once.) */

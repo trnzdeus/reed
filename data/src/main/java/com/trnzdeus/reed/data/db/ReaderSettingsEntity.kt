@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
  * Reed's settings: ONE row (id = 1). No row yet = the defaults. Added in version 4.
  * @param theme "PAPER", "SEPIA", "NIGHT", or null = follow the phone's light/dark mode
  * @param askedNotifications true once Reed has asked for the notification permission (asked only once). Version 6.
+ * @param highlightStyle the listening highlight: "FLOW", "SENTENCE" or "OFF". Version 10.
  */
 @Entity(tableName = "reader_settings")
 data class ReaderSettingsEntity(
@@ -20,6 +21,7 @@ data class ReaderSettingsEntity(
     @ColumnInfo(name = "text_size_sp") val textSizeSp: Int,
     val theme: String?,
     @ColumnInfo(name = "asked_notifications", defaultValue = "0") val askedNotifications: Boolean = false,
+    @ColumnInfo(name = "highlight_style", defaultValue = "FLOW") val highlightStyle: String = "FLOW",
 ) {
     companion object {
         const val SINGLE_ROW = 1

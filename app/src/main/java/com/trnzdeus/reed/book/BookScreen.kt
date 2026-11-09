@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -78,37 +79,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.trnzdeus.reed.R
-import com.trnzdeus.reed.audio.BookChapters
-import com.trnzdeus.reed.audio.PlayerState
-import com.trnzdeus.reed.audio.ReedAudioPlayer
-import com.trnzdeus.reed.audio.sync.PositionPredictor
-import com.trnzdeus.reed.audio.sync.SyncStatus
-import com.trnzdeus.reed.audio.sync.SyncTimeline
-import com.trnzdeus.reed.data.BookChapter
-import com.trnzdeus.reed.data.ReaderSettings
-import com.trnzdeus.reed.data.ReadingTheme
-import com.trnzdeus.reed.epub.Block
-import com.trnzdeus.reed.epub.BookProgress
-import com.trnzdeus.reed.epub.SentenceId
-import com.trnzdeus.reed.epub.TableOfContents
-import com.trnzdeus.reed.epub.sentencesOrEmpty
-import com.trnzdeus.reed.player.PillBook
-import com.trnzdeus.reed.player.PlayerPill
-import com.trnzdeus.reed.player.PlayerSheetState
-import com.trnzdeus.reed.player.pillActions
-import com.trnzdeus.reed.player.rememberChapterNumbering
-import com.trnzdeus.reed.reader.ImageBlock
-import com.trnzdeus.reed.reader.TopSentence
-import com.trnzdeus.reed.ui.ChapterTitles
-import com.trnzdeus.reed.ui.theme.Cream
-import com.trnzdeus.reed.ui.theme.DarkSurface
-import com.trnzdeus.reed.ui.theme.Literata
-import com.trnzdeus.reed.ui.theme.Manrope
-import com.trnzdeus.reed.ui.theme.ReedText
-import com.trnzdeus.reed.ui.theme.resolvedTheme
-import com.trnzdeus.reed.ui.cover.FlyingCover
-import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -118,6 +88,41 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import com.trnzdeus.reed.R
+import com.trnzdeus.reed.audio.BookChapters
+import com.trnzdeus.reed.audio.PlayerState
+import com.trnzdeus.reed.audio.ReedAudioPlayer
+import com.trnzdeus.reed.audio.sync.PositionPredictor
+import com.trnzdeus.reed.audio.sync.SyncStatus
+import com.trnzdeus.reed.audio.sync.SyncTimeline
+import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.HighlightStyle
+import com.trnzdeus.reed.data.ReaderSettings
+import com.trnzdeus.reed.data.ReadingTheme
+import com.trnzdeus.reed.epub.Block
+import com.trnzdeus.reed.epub.BookProgress
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.TableOfContents
+import com.trnzdeus.reed.epub.sentencesOrEmpty
+import com.trnzdeus.reed.epub.textOrNull
+import com.trnzdeus.reed.player.PillBook
+import com.trnzdeus.reed.player.PlayerPill
+import com.trnzdeus.reed.player.PlayerSheetState
+import com.trnzdeus.reed.player.pillActions
+import com.trnzdeus.reed.player.rememberChapterNumbering
+import com.trnzdeus.reed.reader.ImageBlock
+import com.trnzdeus.reed.reader.TopSentence
+import com.trnzdeus.reed.sync.timing.SweepTiming
+import com.trnzdeus.reed.ui.ChapterTitles
+import com.trnzdeus.reed.ui.cover.FlyingCover
+import com.trnzdeus.reed.ui.cover.LocalCoverTransition
+import com.trnzdeus.reed.ui.rememberReduceMotion
+import com.trnzdeus.reed.ui.theme.Cream
+import com.trnzdeus.reed.ui.theme.DarkSurface
+import com.trnzdeus.reed.ui.theme.Literata
+import com.trnzdeus.reed.ui.theme.Manrope
+import com.trnzdeus.reed.ui.theme.ReedText
+import com.trnzdeus.reed.ui.theme.resolvedTheme
 
 private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -276,24 +281,14 @@ private fun BookScreen(
         }
     }
 
-    // ---- Which sentence is being spoken: worked out every screen frame while playing (the Listen view's method)
-    val predictor = remember { PositionPredictor() }
-    var spoken by remember(timeline) { mutableIntStateOf(-1) } // index in the timeline, −1 = none
-    LaunchedEffect(timeline, audio.playing) {
-        if (timeline == null || timeline.isEmpty) return@LaunchedEffect
-        fun update(nowNanos: Long) {
-            val s = live.value
-            predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
-            val i = timeline.indexAt(predictor.predict(nowNanos))
-            if (i != spoken) spoken = i // only a CHANGE redraws anything
-        }
-        if (audio.playing) {
-            while (true) withFrameNanos(::update)
-        } else {
-            snapshotFlow { live.value.positionMs }.collect { update(System.nanoTime()) }
-        }
+    // ---- The listening highlight (eye flow): its style, and the sweep inside the sentence being spoken
+    val highlight = remember { Highlight() }
+    val reduceMotion = rememberReduceMotion()
+    val chosenStyle = settings?.highlight ?: HighlightStyle.FLOW
+    SideEffect {
+        highlight.animate = !reduceMotion
+        highlight.style = if (reduceMotion && chosenStyle == HighlightStyle.FLOW) HighlightStyle.SENTENCE else chosenStyle
     }
-    val spokenId = if (spoken >= 0 && timeline != null && spoken < timeline.size) timeline.idAt(spoken) else null
     // Where each sentence is in the list (row, sentence in the row)
     val where = remember(rows) {
         HashMap<SentenceId, Pair<Int, Int>>().also { map ->
@@ -302,20 +297,56 @@ private fun BookScreen(
             }
         }
     }
-    val place = spokenId?.let(where::get)
-    // Highlight only within the chapter playing: from its first sentence's row to the spoken one
-    val chapterStartRow = timeline?.takeIf { !it.isEmpty }?.let { where[it.idAt(0)]?.first }
-    val placeState = rememberUpdatedState(place)
-    val startState = rememberUpdatedState(chapterStartRow)
-    fun markFor(row: Int): Int {
-        val p = placeState.value ?: return NOT_YET
-        val start = startState.value ?: p.first
-        return when {
-            row in start until p.first -> ALL_SPOKEN
-            row == p.first -> p.second
-            else -> NOT_YET
+    val currentWhere by rememberUpdatedState(where)
+    // The timing estimate of the sentence being spoken (worked out once per sentence, not per frame)
+    val sweepTiming = remember(timeline, rows) { object { var index = -2; var timing: SweepTiming? = null } }
+    fun sweepTimingFor(i: Int): SweepTiming? {
+        if (i != sweepTiming.index) {
+            sweepTiming.index = i
+            sweepTiming.timing = timeline?.takeIf { i >= 0 && i < it.size }?.idAt(i)?.let(currentWhere::get)?.let { (r, k) ->
+                val block = (currentRows.getOrNull(r) as? BookRow.TextBlock)?.block
+                val s = block?.sentencesOrEmpty?.getOrNull(k)
+                val text = block?.textOrNull
+                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length))) else null
+            }
+        }
+        return sweepTiming.timing
+    }
+
+    // ---- Which sentence is being spoken: worked out every screen frame while playing (the Listen view's method),
+    // a little ahead of the voice (the lead), as eyes are
+    val predictor = remember { PositionPredictor() }
+    var spoken by remember(timeline) { mutableIntStateOf(-1) } // index in the timeline, −1 = none
+    LaunchedEffect(timeline, audio.playing) {
+        if (timeline == null || timeline.isEmpty) return@LaunchedEffect
+        fun update(nowNanos: Long) {
+            val s = live.value
+            predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
+            val at = predictor.predict(nowNanos) + Highlight.LEAD_MS
+            val i = timeline.indexAt(at)
+            if (i != spoken) spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+            // The sweep: written every frame, read only while drawing the row being spoken
+            if (highlight.style == HighlightStyle.FLOW && i >= 0) {
+                val timing = sweepTimingFor(i)
+                val start = timeline.startAt(i)
+                if (timing != null && start != null) {
+                    val next = timeline.startAt(i + 1)
+                        ?: s.currentChapterIndex?.let { s.chapters.getOrNull(it) }?.endMs
+                        ?: (start + (timing.total * 250).toLong())
+                    highlight.sweep.floatValue = timing.position(at - start, next - start)
+                }
+            }
+        }
+        if (audio.playing) {
+            while (true) withFrameNanos(::update)
+        } else {
+            snapshotFlow { live.value.positionMs }.collect { update(System.nanoTime()) }
         }
     }
+    val spokenId = if (spoken >= 0 && timeline != null && spoken < timeline.size) timeline.idAt(spoken) else null
+    val place = spokenId?.let(where::get)
+    val placeState = rememberUpdatedState(place)
+    LaunchedEffect(place) { highlight.moveTo(place) } // the tint fades from the old sentence to the new one
 
     // ---- The shared bookmark, while playing: the spoken sentence (at most every 5 s, and when leaving)
     val spokenSaver = remember { object { var lastAt = 0L; var last: SentenceId? = null } }
@@ -394,7 +425,7 @@ private fun BookScreen(
                 topPadding = statusTop,
                 bottomPaddingPx = viewportPx * 0.6f,
                 playing = audio.playing,
-                mark = ::markFor,
+                highlight = highlight,
                 loadImage = loadImage,
                 onSavePosition = onSavePosition,
                 onTapPage = ::showBar,
@@ -481,6 +512,7 @@ private fun BookScreen(
                     onSettingsChange((settings ?: ReaderSettings()).copy(textSizeSp = size))
                 },
                 onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
+                onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
             )
         }
         Panel(panel == OpenPanel.CHAPTERS, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }) {
@@ -525,7 +557,7 @@ private fun BookPage(
     topPadding: androidx.compose.ui.unit.Dp,
     bottomPaddingPx: Float,
     playing: Boolean,
-    mark: (Int) -> Int,
+    highlight: Highlight,
     loadImage: suspend (path: String) -> java.io.File?,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onTapPage: () -> Unit,
@@ -670,7 +702,8 @@ private fun BookPage(
                                 block = row.block,
                                 textSizeSp = textSizeSp,
                                 styleKey = styleKey,
-                                mark = { mark(index) },
+                                highlight = highlight,
+                                row = index,
                                 onDisplayed = { displayed[row.key] = it },
                                 onTapSentence = { k -> onTapSentence(index, k) },
                             )

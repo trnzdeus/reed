@@ -40,4 +40,7 @@ class SyncTimeline(starts: List<SentenceStart>) {
     fun startOf(id: SentenceId): Long? = byId[id]?.let { times[it] }
 
     fun idAt(index: Int): SentenceId = sorted[index].id
+
+    /** Where the sentence at [index] starts (whole-book audio ms), or null past either end. */
+    fun startAt(index: Int): Long? = times.getOrNull(index)
 }

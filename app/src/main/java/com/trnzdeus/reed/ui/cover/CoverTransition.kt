@@ -1,6 +1,6 @@
 package com.trnzdeus.reed.ui.cover
 
-import android.provider.Settings
+import com.trnzdeus.reed.ui.reduceMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -261,9 +261,8 @@ fun rememberCoverTransition(): CoverTransition {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     return remember {
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val loader = context.applicationContext.imageLoader
-        CoverTransition(scope, reduceMotion = scale == 0f) { path ->
+        CoverTransition(scope, reduceMotion = reduceMotion(context)) { path ->
             // The largest cover slot is the deck card's (104 × 170 dp): decode a little above that, off the main thread
             val px = (200 * context.resources.displayMetrics.density).roundToInt()
             val request = ImageRequest.Builder(context).data(File(path)).size(px * 2 / 3, px).build()

@@ -34,6 +34,15 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun highlightIsFlowUntilChosenAndThenRemembered() = runTest {
+        assertEquals(HighlightStyle.FLOW, repository.readerSettings().first().highlight)
+        repository.save(ReaderSettings(textSizeSp = 20, theme = ReadingTheme.NIGHT, highlight = HighlightStyle.SENTENCE))
+        assertEquals(ReaderSettings(20, ReadingTheme.NIGHT, HighlightStyle.SENTENCE), repository.readerSettings().first())
+        repository.save(ReaderSettings(textSizeSp = 20, theme = ReadingTheme.NIGHT, highlight = HighlightStyle.OFF))
+        assertEquals(HighlightStyle.OFF, repository.readerSettings().first().highlight)
+    }
+
+    @Test
     fun sizeStepsStayWithinRange() {
         assertEquals(20, ReaderSettings(18).withTextSizeStep(+1).textSizeSp)
         assertEquals(28, ReaderSettings(28).withTextSizeStep(+1).textSizeSp)

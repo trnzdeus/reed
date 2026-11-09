@@ -1,6 +1,6 @@
 package com.trnzdeus.reed.player
 
-import android.provider.Settings
+import com.trnzdeus.reed.ui.reduceMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -150,8 +150,7 @@ fun rememberPlayerSheetState(): PlayerSheetState {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     return remember {
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        PlayerSheetState(scope, reduceMotion = scale == 0f)
+        PlayerSheetState(scope, reduceMotion = reduceMotion(context))
     }
 }
 

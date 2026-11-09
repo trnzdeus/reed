@@ -187,4 +187,21 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM sync_map").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM synced_chapters").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version9To10KeepsSettingsAndChoosesFlow() {
+        val name = "migration-test-10.db"
+        helper.createDatabase(name, 9).apply {
+            execSQL("INSERT INTO reader_settings (id, text_size_sp, theme, asked_notifications) VALUES (1, 18, 'NIGHT', 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 10, true, MIGRATION_9_10)
+        db.query("SELECT text_size_sp, theme, asked_notifications, highlight_style FROM reader_settings").use { c ->
+            c.moveToFirst()
+            assertEquals(18, c.getInt(0))
+            assertEquals("NIGHT", c.getString(1))
+            assertEquals(1, c.getInt(2))
+            assertEquals("FLOW", c.getString(3))
+        }
+    }
 }

@@ -25,6 +25,8 @@ class ListenTimingTest {
         assertNull(timeline.sentenceAt(0))
         assertEquals(36_000L, timeline.startOf(s(2)))
         assertNull(timeline.startOf(s(9)))
+        assertEquals(31_500L, timeline.startAt(1)) // this sentence's start and the next one's, for the sweep
+        assertNull(timeline.startAt(3))
         assertEquals(-1, SyncTimeline(emptyList()).indexAt(1_000))
     }
 
