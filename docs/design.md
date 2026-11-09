@@ -1,4 +1,4 @@
-# Reed – UI design spec (v3, 6 Nov 2026)
+# Reed – UI design spec (v4, 9 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -43,12 +43,13 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 - "SHELF": a 3-column grid of covers (2:3, 6 dp corners) with title (2 lines) and a thin progress line + "42%" / "New" / "Finished".
 - Empty state: faded logo, "Your shelf is empty", Import pill.
 
-## Opening a book (the signature transition, ~1.4 s total; after the first open in a session, skip the label hold → ~0.9 s)
-1. Window opens (650 ms, ease-out): the tapped cover (6 dp corners) becomes a rounded rectangle (34 dp) and grows to fill the whole screen. The cover art inside settles from medallion scale to full scale, so the window appears to open onto the cover rather than stretch it. The Library fades and scales to 0.97 behind it. The player pill stays on top throughout.
-2. Labels decode in (from 330 ms): mono labels over the cover in the cover's foreground colour: "CHAPTER_07", the chapter name, "1:24:05 · SYNCED"; a big Doto "42%" lower-left; "OPENING_WHERE_YOU_LEFT_OFF…" under it. Each label types in left to right with 3 scrambling glyphs at the front (400–700 ms).
-3. Tuck (from 1000 ms, 620 ms): the full-screen cover shrinks into the small cover slot of the player pill (same art, same shape), while the Book page fades up from 22 dp below. Result: the thing you tapped now lives in the pill.
-- Closing reverses it: cover grows out of the pill over the page, then shrinks back into its place in the deck or shelf (that cover is hidden meanwhile) as the Library fades in. ~1.1 s.
-- Implementation notes (Android): one shared element = the cover drawable, rendered at every size. Use Compose shared-element transitions (or a custom overlay) with clip shape animating circle → RoundedCorner(34) → full, plus a scale on the art; "Remove animations" on → plain 200 ms crossfade.
+## Opening a book ("into the pill", chosen 9 Nov 2026; replaces the window-open transition)
+- Open (~460 ms, the prototype's ease-out curve, cubic-bezier(.22,1,.36,1)): the tapped cover (deck card or shelf tile) flies straight from its place into the mini cover slot of the player pill, shrinking and keeping its corners (6 dp → 5 dp). At the same moment the Library fades and scales to 0.97, and the Book page fades up from 22 dp below. No full-screen cover, no labels, no hold.
+- The flying cover travels above the player pill; the pill's own mini cover stays hidden until it lands, so there is only ever one cover on screen. The cover's original spot stays hidden while the book is open.
+- Close (~420 ms): the reverse. The cover flies out of the pill back to its exact place in the deck or shelf as the page fades down and the Library fades back in.
+- Same timing every time (no "first open" variant needed). "Remove animations" on → plain 200 ms crossfade.
+- Implementation (Android): Compose shared element transition with the cover as the one shared element (deck/shelf cover ↔ pill mini cover); render it above the pill during the flight.
+- The window-open transition and decoding labels were tried and dropped: too slow for everyday use.
 
 ## Book screen (reading + listening on one screen)
 - Opens at the cover for a new book, otherwise at the last sentence (shared bookmark).

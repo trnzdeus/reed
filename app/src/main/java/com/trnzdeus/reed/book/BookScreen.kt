@@ -107,7 +107,7 @@ import com.trnzdeus.reed.ui.theme.Literata
 import com.trnzdeus.reed.ui.theme.Manrope
 import com.trnzdeus.reed.ui.theme.ReedText
 import com.trnzdeus.reed.ui.theme.resolvedTheme
-import com.trnzdeus.reed.ui.cover.HeroLayer
+import com.trnzdeus.reed.ui.cover.FlyingCover
 import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -456,9 +456,6 @@ private fun BookScreen(
         }
         } // the page layer
 
-        // The opening/closing transition's cover, under the pill
-        HeroLayer()
-
         // The player pill: this book (playing, or its saved numbers)
         if (pillBook != null) {
             PlayerPill(
@@ -470,6 +467,9 @@ private fun BookScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+
+        // Opening or closing the book: the flying cover, above the pill
+        FlyingCover()
 
         // The panels, over everything
         Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }) {

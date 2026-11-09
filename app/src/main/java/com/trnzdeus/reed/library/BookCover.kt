@@ -58,20 +58,16 @@ private fun coverStyleFor(book: Book): CoverStyle =
 private val DesignWidth = 120.dp
 private val DesignHeight = 180.dp
 
-/** The cover's colours for things drawn over it (the opening transition's labels); null for a real cover picture. */
-fun generatedCoverColors(book: Book): Pair<Color, Color>? =
-    if (book.coverImagePath != null) null else coverStyleFor(book).let { it.background to it.text }
-
 /**
- * The book's cover: ONE picture, the same at every size (deck card, shelf, pill, full screen in the opening transition).
+ * The book's cover: ONE picture, the same at every size (deck card, shelf, pill, and the cover flying between them).
  * If the EPUB had a cover picture, it's shown; otherwise (or while it loads, or if the file is broken) a simple
  * generated cover: coloured block, darker "spine" strip on the left, title in a bookish serif, author at the bottom.
  * Both are centre-cropped into the slot the same way: the picture by ContentScale.Crop, the generated cover by being
  * laid out once at its 2:3 design size and scaled to fill (so its text never re-flows into a different cover).
  *
  * @param keepShape true = a 2:3 box; false = the caller sets the size (the cover is centre-cropped into it)
- * @param corner the rounded corners (6 dp covers, 5 dp the pill's mini cover, 0 for the full-screen transition)
- * @param withShadow the soft shadow under covers (off for the full-screen transition)
+ * @param corner the rounded corners (6 dp covers, 5 dp the pill's mini cover; 0 inside the flying cover, which rounds its own)
+ * @param withShadow the soft shadow under covers (off inside the flying cover)
  */
 @Composable
 fun BookCover(

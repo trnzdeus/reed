@@ -574,6 +574,7 @@ navigation, and the headphones and ¶ buttons are gone. Flow: Library -> Book sc
   a real graphics chip; the follow loop is no worse than plain scrolling. To re-check on the real phone.
 
 ## 2026-11-07: Open/close transition: one cover through a window (design Step 25)
+(Replaced on 9 Nov by "into the pill", see the entry below. This one stays as the record.)
 Decision: tapping a cover opens a "window" onto it (docs/design.md "Opening a book", prototype frames 04-07), built as a
 custom overlay (Terry's choice over Compose's SharedTransitionLayout, which can't hold full screen with labels mid-way,
 animate the clip through the 34 dp keyframe, or let the art settle independently of the window; the spec allows both).
@@ -605,3 +606,29 @@ animate the clip through the 34 dp keyframe, or let the art settle independently
 - Tests: CoverMathTest (Mac: crop, art transform lands on the slot, window keyframes, ease, decode); CoverTransitionTest
   (phone: the stages in order, the quick open, the close back into the slot, the crossfade).
 
+## 2026-11-09: Change of decision: "into the pill" replaces the window transition (design v4, Step 25b)
+Decision: opening a book is now one short flight. The tapped cover (deck card or shelf tile) flies straight into the
+player pill's mini cover (460 ms, cubic-bezier(.22,1,.36,1), corners 6 -> 5 dp) while the Library fades and steps back
+to 0.97 and the page fades up from 22 dp below. Close (420 ms) is the exact reverse, back to the cover's exact slot.
+Same timing every time; "Remove animations": a plain 200 ms crossfade (unchanged).
+- Why: the window version (full-screen cover, decoding labels, a hold, then the tuck into the pill, ~1.6 s on first
+  open) looked special once but was too slow for opening a book many times a day. Terry chose "into the pill" from the
+  options in docs/design.md v4.
+- One cover on screen: the flying cover is drawn above the pill; the pill's own mini cover and the cover's original
+  slot stay hidden until it lands (open) or until it is back (close).
+- Kept from Step 25: the slot registry (coverSlot), the hand-over of the overlay between the two screens, the cover
+  picture loaded once (no half-loaded flash), the Library keeping its scroll position, the bookmark-drift fix, and
+  building the next screen (and waiting for its slot) BEFORE anything moves, so its slow first layout isn't seen.
+- Deleted (git history keeps it, see commit 1ad9b1d): the full-screen stages and window keyframes, the art transform,
+  the decoding labels and their strings, the "first open of the session" logic, and the label-only facts in the
+  Library model (chapter title, place, synced). Code that is switched off still has to be read, built and kept
+  working; deleting it keeps the app simple and the old version is one git command away.
+- Frame timing on the emulator (3 opens + 3 closes): 50th/90th percentile 18/34 ms per frame; main thread median
+  1.3 ms, 90th 3.8 ms (it was 3.3 ms median with the window); drawing ~15 ms per frame is the emulator's software
+  graphics floor. The one big main-thread moment (~157 ms, building the Book screen) happens before the flight starts.
+  To re-check on the real phone.
+- Checked by screen recording: the cover reaches the pill fast and settles; on close it lands back in the deck card.
+  Bookmark, audio place, speed, theme and sync map unchanged after testing.
+- Tests: CoverMathTest (Mac: flight start/middle/end, corners, clamping, the ease); CoverTransitionTest (phone: the open
+  flies into the pill in ~0.46 s with both slots hidden, every open takes the same time, the close flies back in ~0.42 s,
+  "Remove animations" gives a crossfade).

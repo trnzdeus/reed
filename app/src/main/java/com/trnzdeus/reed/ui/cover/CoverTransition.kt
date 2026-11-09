@@ -4,252 +4,190 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import kotlinx.coroutines.withTimeoutOrNull
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.library.BookCover
-import com.trnzdeus.reed.library.generatedCoverColors
-import com.trnzdeus.reed.ui.cover.CoverMath.ArtTransform
-import com.trnzdeus.reed.ui.cover.CoverMath.Window
-import com.trnzdeus.reed.ui.theme.Cream
-import com.trnzdeus.reed.ui.theme.DarkSurface
-import com.trnzdeus.reed.ui.theme.Doto
-import com.trnzdeus.reed.ui.theme.ReedText
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import kotlin.random.Random
+import kotlin.math.roundToInt
 
-/** The pill's mini cover (the transition's target when opening, its start when closing). */
+/** The pill's mini cover (where the cover flies when opening, and from when closing). */
 const val PILL_SLOT = "pill"
 fun deckSlot(bookId: String) = "deck:$bookId"
 fun shelfSlot(bookId: String) = "shelf:$bookId"
 
-/** What the labels say while the book opens (stage 2). */
-data class HeroLabels(val line1: String, val line2: String, val line3: String, val percent: String, val footer: String)
-
-/** Which part of the transition is running: the window's keyframes and the art's start and end differ per stage. */
-enum class HeroStage { NONE, PREPARE, OPEN_GROW, OPEN_TUCK, CLOSE_GROW, CLOSE_SHRINK }
+/** Which way the cover is flying. */
+enum class Flight { NONE, IN, OUT }
 
 /**
- * The open/close transition (docs/design.md "Opening a book"): ONE cover, drawn full screen above the page and seen
- * through a rounded "window" that grows from the cover's slot to the whole screen, then shrinks into the player pill;
- * Back reverses it into the cover's exact place. Owned by MainActivity; screens read it through [LocalCoverTransition].
+ * Opening and closing a book (docs/design.md v4, "Opening a book: into the pill"): the tapped cover flies straight from
+ * its place in the Library into the player pill's mini cover (460 ms), while the Library fades back and the Book page
+ * rises; Back flies it out of the pill to its exact place again (420 ms). Owned by MainActivity; screens read it through
+ * [LocalCoverTransition].
  *
- * Everything that moves is a Compose state read only while DRAWING (graphicsLayer / drawWithContent), so a frame of the
- * transition redraws, nothing is rebuilt.
+ * There is only ever ONE cover on screen: the flying one. The cover in its Library slot and the pill's mini cover are
+ * hidden until it lands. Everything that moves is a Compose state read only while laying out or drawing, so a frame of
+ * the flight never rebuilds anything.
  */
 @Stable
 class CoverTransition internal constructor(
     private val scope: CoroutineScope,
     val reduceMotion: Boolean,
-    /** Loads a cover picture once (whichever screen draws the overlay uses this same bitmap). */
+    /** Loads a cover picture once (whichever screen draws the flying cover uses this same bitmap). */
     private val loadPicture: suspend (path: String) -> ImageBitmap?,
 ) {
     /** Where each cover slot is on screen (px): deck:<id>, shelf:<id>, pill. A plain map: written while laying out. */
     internal val slots = HashMap<String, Rect>()
-    internal var pillMeasuredAt = 0L
-    /** The screen's size (px), set by MainActivity. */
-    var screen = Size.Zero
-    /** The pill's mini cover if it hasn't been measured (the pill's fixed place above the navigation bar). */
+    private val measuredAt = HashMap<String, Long>()
+    /** The pill's mini cover if it hasn't been measured (its fixed place above the navigation bar), set by MainActivity. */
     var pillFallback = Rect.Zero
 
-    /** The cover hidden in its slot while the transition shows it elsewhere. */
-    var hiddenSlot by mutableStateOf<String?>(null)
+    /** The covers hidden in their slots while the flying cover stands in for them. */
+    var hidden by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** The book in the window (null: nothing running). */
+    /** The book whose cover is flying (null: nothing running). */
     var book by mutableStateOf<Book?>(null)
         private set
-    var labels by mutableStateOf<HeroLabels?>(null)
-        private set
-    var stage by mutableStateOf(HeroStage.NONE)
+    var flight by mutableStateOf(Flight.NONE)
         private set
     /** True while a transition runs: taps and Back that would start another are ignored. */
     var running by mutableStateOf(false)
         private set
-    /** Keep the Library drawn under the Book screen (opening: from stage 3; closing: the second half). */
+    /** Keep the Library drawn under the Book screen while it fades out (opening). */
     var keepLibrary by mutableStateOf(false)
         private set
-    /** Keep this book's screen drawn over the Library while it fades out (closing: the first half). */
+    /** Keep this book's screen drawn over the Library while it fades out (closing). */
     var keepBook by mutableStateOf<String?>(null)
         private set
 
-    /** The current stage's eased progress, 0…1. */
+    /** The flight's progress, 0…1 (eased while drawing). */
     internal val progress = Animatable(0f)
     internal var from = Rect.Zero
     internal var to = Rect.Zero
-    val labelAlpha = Animatable(0f)
-    var labelsStartedAt by mutableLongStateOf(0L)
-        internal set
     val libraryAlpha = Animatable(1f)
     val libraryScale = Animatable(1f)
     val bookAlpha = Animatable(1f)
     val bookOffsetDp = Animatable(0f)
-    /** The cover's own shape (px), known once its picture has loaded; 2:3 until then. */
-    var imageSize by mutableStateOf(Size(2f, 3f))
-    /** The cover's picture, loaded once per opening (null: a generated cover, or it couldn't be read). */
+    /** The cover's picture, loaded once (null: a generated cover, or it couldn't be read). */
     var picture by mutableStateOf<ImageBitmap?>(null)
         private set
     private var picturePath: String? = null
-
+    /** Where the open book's cover came from (its slot in the Library), to fly back to. */
     private var openedSlot: String? = null
-    private var openedBefore = false
-    private var job: Job? = null
 
     /** A cover reports where it is (called while laying out). */
     internal fun report(key: String, rect: Rect) {
         slots[key] = rect
-        if (key == PILL_SLOT) pillMeasuredAt = System.nanoTime()
+        measuredAt[key] = System.nanoTime()
+    }
+
+    /** Waits (a frame at a time, at most [frames]) until [key] has reported its place since [since]. */
+    private suspend fun awaitSlot(key: String, since: Long, frames: Int = 6) {
+        repeat(frames) { if ((measuredAt[key] ?: 0L) < since) withFrameMillis { } }
     }
 
     /**
-     * Opens [book] from the cover in [slotKey]: the window opens, labels decode in, the cover tucks into the pill.
-     * [showBook] adds the Book screen (at stage 3); [done] is called at the end.
+     * Opens [book] from its cover in [slotKey]: the cover flies into the pill. [showBook] adds the Book screen (built
+     * first, invisibly, so laying out its text happens before anything moves).
      */
-    fun open(book: Book, slotKey: String?, labels: HeroLabels, showBook: () -> Unit) {
+    fun open(book: Book, slotKey: String?, showBook: () -> Unit) {
         if (running) return
         val start = slotKey?.let { slots[it] }
         running = true
-        job = scope.launch {
+        scope.launch {
             this@CoverTransition.book = book
             if (reduceMotion || start == null) {
                 crossfadeOpen(showBook)
             } else {
                 openedSlot = slotKey
-                this@CoverTransition.labels = labels.takeIf { !openedBefore }
-                // First load the cover's picture, once (the cover stays in its slot meanwhile), so the window never shows
-                // a half-loaded picture and every screen that draws the overlay uses the very same bitmap. At most 0.4 s.
-                stage = HeroStage.PREPARE
                 preparePicture(book)
-                hiddenSlot = slotKey
-                from = start
-                val quick = openedBefore
-                // Later opens skip the label hold: 450 + 450 ms, about 0.9 s
-                val grow = if (quick) 450 else 650
-                // The Library fades and steps back behind the window (alongside; the stages don't wait for it)
-                val fade = if (quick) 350 else 500
-                val move = if (quick) 400 else 600
-                launch { libraryAlpha.animateTo(0f, tween(fade, easing = CoverMath.Ease)) }
-                launch { libraryScale.animateTo(0.97f, tween(move, easing = CoverMath.Ease)) }
-                coroutineScope {
-                    // Stage 2: the labels decode in over the cover (first open of the session only)
-                    if (!quick) launch {
-                        delay(330)
-                        labelsStartedAt = System.currentTimeMillis()
-                        labelAlpha.animateTo(1f, tween(250))
-                    }
-                    // Stage 1: the window opens onto the cover
-                    stage = HeroStage.OPEN_GROW
-                    runStage(grow)
-                }
-                // The window now fills the screen: build the Book screen underneath, invisible, while nothing moves (laying
-                // out the book's text takes a moment; done here, it can't be seen as a hitch in the motion)
+                // Build the Book screen underneath, invisible; its pill reports where the mini cover is
                 bookAlpha.snapTo(0f)
                 bookOffsetDp.snapTo(22f)
                 keepLibrary = true
+                hidden = setOf(slotKey!!, PILL_SLOT)
                 val asked = System.nanoTime()
                 showBook()
-                // The Book screen's pill reports its place within a frame or two
-                repeat(10) { if (pillMeasuredAt < asked) withFrameMillis { } }
-                if (!quick) delay((1000L - grow - 32).coerceAtLeast(0)) // the label hold until 1 s
-                // Stage 3: the cover tucks into the pill while the page rises underneath
-                launch { labelAlpha.animateTo(0f, tween(250)) }
+                awaitSlot(PILL_SLOT, asked)
+                from = start
                 to = slots[PILL_SLOT] ?: pillFallback
-                stage = HeroStage.OPEN_TUCK
-                coroutineScope {
-                    launch { bookAlpha.animateTo(1f, tween(fade, easing = CoverMath.Ease)) }
-                    launch { bookOffsetDp.animateTo(0f, tween(move, easing = CoverMath.Ease)) }
-                    runStage(if (quick) 450 else 620)
-                }
-                openedBefore = true
+                flight = Flight.IN
+                fly(OPEN_MS, libraryTo = 0f, libraryScaleTo = 0.97f, bookTo = 1f, bookOffsetTo = 0f)
             }
             finish()
         }
     }
 
-    /**
-     * Closes the book: the cover grows out of the pill over the page, then shrinks back into its place in the Library.
-     * [showLibrary] makes the Library the screen on top (the Book screen stays drawn over it, fading, until halfway).
-     */
+    /** Closes the book: the cover flies out of the pill back to its place in the Library. */
     fun close(bookId: String, showLibrary: () -> Unit) {
         if (running) return
         val slot = openedSlot
         val pill = slots[PILL_SLOT]
         running = true
-        job = scope.launch {
+        scope.launch {
             keepBook = bookId
             if (reduceMotion || slot == null || pill == null || book?.id != bookId) {
                 crossfadeClose(showLibrary)
             } else {
-                hiddenSlot = slot
-                from = pill
-                stage = HeroStage.CLOSE_GROW
+                hidden = setOf(slot, PILL_SLOT)
+                libraryAlpha.snapTo(0f)
+                libraryScale.snapTo(0.97f)
+                // The Library comes back under the page (at its saved scroll position) and reports the cover's place
+                val asked = System.nanoTime()
                 showLibrary()
-                coroutineScope {
-                    launch { bookAlpha.animateTo(0f, tween(500, easing = CoverMath.Ease)) }
-                    launch { bookOffsetDp.animateTo(22f, tween(600, easing = CoverMath.Ease)) }
-                    launch { libraryAlpha.animateTo(1f, tween(500, easing = CoverMath.Ease)) }
-                    launch { libraryScale.animateTo(1f, tween(600, easing = CoverMath.Ease)) }
-                    runStage(520)
-                    delay(20)
-                }
-                keepBook = null
-                // Back into its cover, which the Library (restored at the same scroll position) has reported again
-                to = slots[slot] ?: from
-                stage = HeroStage.CLOSE_SHRINK
-                runStage(600)
+                awaitSlot(slot, asked)
+                from = pill
+                to = slots[slot] ?: pill
+                flight = Flight.OUT
+                fly(CLOSE_MS, libraryTo = 1f, libraryScaleTo = 1f, bookTo = 0f, bookOffsetTo = 22f)
             }
             openedSlot = null
             finish()
         }
+    }
+
+    /** One flight: the cover moves while the Library and the page fade, all with the same easing and length. */
+    private suspend fun fly(ms: Int, libraryTo: Float, libraryScaleTo: Float, bookTo: Float, bookOffsetTo: Float) = coroutineScope {
+        val spec = tween<Float>(ms, easing = CoverMath.Ease)
+        launch { libraryAlpha.animateTo(libraryTo, spec) }
+        launch { libraryScale.animateTo(libraryScaleTo, spec) }
+        launch { bookAlpha.animateTo(bookTo, spec) }
+        launch { bookOffsetDp.animateTo(bookOffsetTo, spec) }
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(ms, easing = LinearEasing)) // eased while drawing
     }
 
     private suspend fun preparePicture(book: Book) {
@@ -257,19 +195,12 @@ class CoverTransition internal constructor(
         if (path == null) {
             picture = null
             picturePath = null
-            imageSize = Size(2f, 3f)
             return
         }
         if (path == picturePath && picture != null) return // the same book as last time: already loaded
         val bitmap = withTimeoutOrNull(400) { loadPicture(path) }
         picture = bitmap
         picturePath = path.takeIf { bitmap != null }
-        imageSize = bitmap?.let { Size(it.width.toFloat(), it.height.toFloat()) } ?: Size(2f, 3f)
-    }
-
-    private suspend fun runStage(durationMs: Int) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(durationMs, easing = LinearEasing)) // eased while drawing (keyframes in between)
     }
 
     private suspend fun crossfadeOpen(showBook: () -> Unit) {
@@ -278,8 +209,8 @@ class CoverTransition internal constructor(
         bookOffsetDp.snapTo(0f)
         showBook()
         coroutineScope {
-            launch { libraryAlpha.animateTo(0f, tween(200)) }
-            bookAlpha.animateTo(1f, tween(200))
+            launch { libraryAlpha.animateTo(0f, tween(CROSSFADE_MS)) }
+            bookAlpha.animateTo(1f, tween(CROSSFADE_MS))
         }
     }
 
@@ -288,19 +219,16 @@ class CoverTransition internal constructor(
         libraryScale.snapTo(1f)
         showLibrary()
         coroutineScope {
-            launch { libraryAlpha.animateTo(1f, tween(200)) }
-            bookAlpha.animateTo(0f, tween(200))
+            launch { libraryAlpha.animateTo(1f, tween(CROSSFADE_MS)) }
+            bookAlpha.animateTo(0f, tween(CROSSFADE_MS))
         }
-        keepBook = null
     }
 
     private suspend fun finish() {
-        stage = HeroStage.NONE
-        hiddenSlot = null
-        labels = null
+        flight = Flight.NONE
+        hidden = emptySet()
         keepLibrary = false
         keepBook = null
-        labelAlpha.snapTo(0f)
         bookAlpha.snapTo(1f)
         bookOffsetDp.snapTo(0f)
         libraryAlpha.snapTo(1f)
@@ -308,39 +236,24 @@ class CoverTransition internal constructor(
         running = false
     }
 
-    /** The window right now (px), from the stage's keyframes and the eased progress. */
-    internal fun windowNow(d: Float): Window {
+    /** The flying cover right now (px): its rectangle and corner radius. */
+    internal fun coverNow(density: Float): CoverMath.FlyingCover {
         val e = CoverMath.Ease.transform(progress.value)
-        val full = Window(Rect(Offset.Zero, screen), 0f)
-        val keys = when (stage) {
-            HeroStage.OPEN_GROW -> listOf(0f to Window(from, 6 * d), 0.3f to Window(CoverMath.grow(from, 24 * d), 34 * d), 1f to full)
-            HeroStage.OPEN_TUCK -> listOf(0f to full, 1f to Window(to, 5 * d))
-            HeroStage.CLOSE_GROW -> listOf(0f to Window(from, 5 * d), 1f to full)
-            HeroStage.CLOSE_SHRINK -> listOf(0f to full, 0.65f to Window(CoverMath.grow(to, 24 * d), 34 * d), 1f to Window(to, 6 * d))
-            HeroStage.NONE, HeroStage.PREPARE -> return full
-        }
-        return CoverMath.window(keys, e)
+        val (r0, r1) = if (flight == Flight.IN) 6f to 5f else 5f to 6f
+        return CoverMath.flight(from, to, r0 * density, r1 * density, e)
     }
 
-    /** The art's transform right now: from "the cover in its slot" to full screen, or back. */
-    internal fun artNow(): ArtTransform {
-        val e = CoverMath.Ease.transform(progress.value)
-        val image = imageSize
-        fun at(r: Rect) = CoverMath.artTransform(r, screen, image)
-        return when (stage) {
-            HeroStage.OPEN_GROW -> CoverMath.lerpArt(at(from), ArtTransform.Identity, e)
-            HeroStage.OPEN_TUCK -> CoverMath.lerpArt(ArtTransform.Identity, at(to), e)
-            HeroStage.CLOSE_GROW -> CoverMath.lerpArt(at(from), ArtTransform.Identity, e)
-            HeroStage.CLOSE_SHRINK -> CoverMath.lerpArt(ArtTransform.Identity, at(to), e)
-            HeroStage.NONE, HeroStage.PREPARE -> ArtTransform.Identity
-        }
+    companion object {
+        const val OPEN_MS = 460
+        const val CLOSE_MS = 420
+        const val CROSSFADE_MS = 200
     }
 }
 
 /** The app's one transition, for the screens. */
 val LocalCoverTransition = staticCompositionLocalOf<CoverTransition?> { null }
 
-/** Whether this screen is the one on top (only that one draws the overlay). */
+/** Whether this screen is the one on top (only that one draws the flying cover). */
 val LocalHeroHost = staticCompositionLocalOf { true }
 
 @Composable
@@ -351,140 +264,58 @@ fun rememberCoverTransition(): CoverTransition {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val loader = context.applicationContext.imageLoader
         CoverTransition(scope, reduceMotion = scale == 0f) { path ->
-            // Decoded at the screen's size at most (enough for full screen), off the main thread
-            val metrics = context.resources.displayMetrics
-            val request = ImageRequest.Builder(context).data(File(path))
-                .size(metrics.widthPixels * 3 / 2, metrics.heightPixels).build()
+            // The largest cover slot is the deck card's (104 × 170 dp): decode a little above that, off the main thread
+            val px = (200 * context.resources.displayMetrics.density).roundToInt()
+            val request = ImageRequest.Builder(context).data(File(path)).size(px * 2 / 3, px).build()
             (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
         }
     }
 }
 
 /**
- * A cover's slot: reports where the cover is (so the transition can start or end exactly there), and hides the cover
- * while the transition is showing it in the window instead.
+ * A cover's slot: reports where the cover is (so the flight can start or end exactly there), and hides the cover while
+ * the flying cover stands in for it.
  */
 @Composable
 fun Modifier.coverSlot(key: String): Modifier {
     val t = LocalCoverTransition.current ?: return this
     return this
         .onGloballyPositioned { t.report(key, it.boundsInRoot()) }
-        .graphicsLayer { alpha = if (t.hiddenSlot == key) 0f else 1f }
+        .graphicsLayer { alpha = if (key in t.hidden) 0f else 1f }
 }
 
-private val GlyphRandom = Random(7)
-
 /**
- * The overlay: the cover, full screen, moved and scaled to look like the cover in its slot (or anywhere between), seen
- * through the rounded window; the labels on top. Put it in a full-screen Box, below the player pill.
+ * The flying cover: the book's cover (the same picture, the same centre crop as in its slots) at the flight's
+ * rectangle, its corners rounded by the flight's radius. Put it in a full-screen Box, AFTER the player pill (it flies
+ * above it).
  */
 @Composable
-fun HeroLayer() {
+fun FlyingCover() {
     val t = LocalCoverTransition.current ?: return
     if (!LocalHeroHost.current) return
     val book = t.book ?: return
-    if (t.stage == HeroStage.NONE) return
+    if (t.flight == Flight.NONE) return
     val density = LocalDensity.current
-    val colors = generatedCoverColors(book)
-    // The cover's picture, loaded once by the transition (the same bitmap whichever screen draws this)
     val picture = t.picture
-    val image = t.imageSize
-    // The art at its full-screen crop size: may be larger than the screen (only the window clips it)
-    val fullScale = CoverMath.cropScale(t.screen, image)
-    val windowBackground = colors?.first ?: DarkSurface
-    val artWpx = image.width * fullScale
-    val artHpx = image.height * fullScale
-
-    Box(Modifier.fillMaxSize()) {
-        // The window: a layer placed and sized at the window's rectangle, clipped to its rounded outline. A rounded
-        // layer outline is clipped by the graphics hardware (much cheaper than clipping to a drawn path every frame).
-        // Position and size are read while laying out and the radius while drawing: no rebuilding, frame after frame.
-        Box(
-            Modifier
-                .layout { measurable, constraints ->
-                    val w = t.windowNow(density.density)
-                    val width = w.rect.width.roundToInt().coerceAtLeast(0)
-                    val height = w.rect.height.roundToInt().coerceAtLeast(0)
-                    val placeable = measurable.measure(Constraints.fixed(width, height))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.placeWithLayer(w.rect.left.roundToInt(), w.rect.top.roundToInt()) {
-                            if (t.stage == HeroStage.PREPARE) alpha = 0f // loading the picture: nothing to show yet
-                            clip = true
-                            shape = RoundedCornerShape(t.windowNow(density.density).radius)
-                        }
-                    }
-                }
-                .background(windowBackground),
-        ) {
-            // The art: the cover at its full-screen crop size (it may be larger than the screen), centred on the screen
-            // plus the art's move, scaled by the art transform. Placed relative to the window, which clips it.
-            Box(
-                Modifier
-                    .layout { measurable, _ ->
-                        val placeable = measurable.measure(Constraints.fixed(artWpx.roundToInt(), artHpx.roundToInt()))
-                        val w = t.windowNow(density.density)
-                        layout(0, 0) {
-                            val x = (t.screen.width - artWpx) / 2 - w.rect.left
-                            val y = (t.screen.height - artHpx) / 2 - w.rect.top
-                            placeable.placeWithLayer(x.roundToInt(), y.roundToInt()) {
-                                val a = t.artNow()
-                                scaleX = a.scale
-                                scaleY = a.scale
-                                translationX = a.dx
-                                translationY = a.dy
-                            }
-                        }
-                    },
-            ) {
-                if (picture != null) {
-                    Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    BookCover(book, Modifier.fillMaxSize(), keepShape = false, corner = 0.dp, withShadow = false)
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val c = t.coverNow(density.density)
+            val placeable = measurable.measure(
+                Constraints.fixed(c.rect.width.roundToInt().coerceAtLeast(1), c.rect.height.roundToInt().coerceAtLeast(1)),
+            )
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                placeable.placeWithLayer(c.rect.left.roundToInt(), c.rect.top.roundToInt()) {
+                    // A rounded layer outline: clipped by the graphics hardware
+                    clip = true
+                    shape = RoundedCornerShape(t.coverNow(density.density).radius)
                 }
             }
-        }
-        t.labels?.let { labels -> HeroLabelsLayer(t, labels, colors?.second) }
-    }
-}
-
-/** The labels, typing in with scrambling glyphs at the front (design: "Labels decode in"). */
-@Composable
-private fun HeroLabelsLayer(t: CoverTransition, labels: HeroLabels, coverText: Color?) {
-    var now by remember { mutableLongStateOf(0L) }
-    val started = t.labelsStartedAt
-    LaunchedEffect(started) {
-        if (started == 0L) return@LaunchedEffect
-        // Redraw every frame until the longest label (700 ms) has typed in
-        while (System.currentTimeMillis() - started < 800) withFrameMillis { now = System.currentTimeMillis() }
-        now = System.currentTimeMillis()
-    }
-    fun decoded(text: String, durationMs: Int): String {
-        if (started == 0L) return ""
-        val p = ((now - started).toFloat() / durationMs).coerceIn(0f, 1f)
-        return CoverMath.decodeText(text, p) { CoverMath.GLYPHS[GlyphRandom.nextInt(CoverMath.GLYPHS.length)] }
-    }
-    // Photos: cream on a soft dark gradient (readable on any picture); generated covers: their own text colour
-    val color = coverText ?: Cream
-    val style = ReedText.mono.copy(fontSize = 12.sp, lineHeight = (12 * 1.7).sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = t.labelAlpha.value }
-            .then(
-                if (coverText == null) Modifier.background(
-                    Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.35f to Color.Transparent, 0.65f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.5f)),
-                ) else Modifier,
-            ),
+        },
     ) {
-        Column(Modifier.padding(start = 26.dp, top = 118.dp)) {
-            Text(decoded(labels.line1, 420), color = color, style = style)
-            Text(decoded(labels.line2, 560), color = color, style = style)
-            Text(decoded(labels.line3, 520), color = color, style = style)
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 124.dp)) {
-            Text(decoded(labels.percent, 380), color = color, fontFamily = Doto, fontWeight = FontWeight.Bold, fontSize = 64.sp, lineHeight = 64.sp)
-            Text(decoded(labels.footer, 700), color = color, style = style, modifier = Modifier.padding(top = 6.dp))
+        if (picture != null) {
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            BookCover(book, Modifier.fillMaxSize(), keepShape = false, corner = 0.dp, withShadow = false)
         }
     }
 }
-

@@ -23,18 +23,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
-import com.trnzdeus.reed.library.BookStatus
 import com.trnzdeus.reed.library.LibraryBook
 import com.trnzdeus.reed.player.PillBook
-import com.trnzdeus.reed.ui.BookTitles
-import com.trnzdeus.reed.ui.ChapterTitles
 import com.trnzdeus.reed.ui.cover.CoverTransition
-import com.trnzdeus.reed.ui.cover.HeroLabels
-import com.trnzdeus.reed.ui.cover.HeroLayer
+import com.trnzdeus.reed.ui.cover.FlyingCover
 import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import com.trnzdeus.reed.ui.cover.LocalHeroHost
 import com.trnzdeus.reed.ui.cover.PILL_SLOT
@@ -108,13 +102,11 @@ class MainActivity : ComponentActivity() {
                 // back at the same scroll position, so the cover is exactly where it was)
                 val transition = rememberCoverTransition()
                 val saved = rememberSaveableStateHolder()
-                val numbered = rememberChapterNumbering()
-                val resources = LocalContext.current.resources
 
                 /** Opens a book from its cover in [slot] (the transition starts there). */
                 fun openBook(book: LibraryBook, slot: String?) {
                     if (transition.running) return
-                    transition.open(book.book, slot, heroLabels(book, numbered, resources)) { open(BOOK + book.id) }
+                    transition.open(book.book, slot) { open(BOOK + book.id) }
                 }
                 /** Closes the book on top: the cover goes back into its place in the Library. */
                 fun closeBook() {
@@ -150,7 +142,6 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                             .onSizeChanged { size ->
-                                transition.screen = size.toSize()
                                 // Where the pill's mini cover sits if it hasn't been measured yet (24 dp in, above the
                                 // navigation bar), for the end of the opening
                                 with(density) {
@@ -171,8 +162,9 @@ class MainActivity : ComponentActivity() {
                                         LibraryRoute(
                                             onOpenBook = ::openBook,
                                             overlay = { ui ->
-                                                HeroLayer()
                                                 LibraryPill(ui, player, live, sheet, transition, onOpenBook = { b -> openBook(b, PILL_SLOT) })
+                                                // The flying cover, above the pill
+                                                FlyingCover()
                                             },
                                         )
                                     }
@@ -306,23 +298,5 @@ private fun NotificationQuestion(onContinue: () -> Unit, onNotNow: () -> Unit) {
         confirmButton = { TextButton(onClick = onContinue) { Text(stringResource(R.string.notifications_ask_continue)) } },
         dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.notifications_ask_not_now)) } },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    )
-}
-
-/** The words that decode in over the cover while [book] opens (chapter, its name, the place, the %). */
-private fun heroLabels(book: LibraryBook, numbered: (String) -> String, res: android.content.res.Resources): HeroLabels {
-    val number = book.chapterNumber
-    return if (number == null) HeroLabels(
-        line1 = res.getString(R.string.hero_cover),
-        line2 = BookTitles.split(book.book.title).title.uppercase(),
-        line3 = book.book.author.uppercase(),
-        percent = book.percent,
-        footer = res.getString(if (book.status == BookStatus.NEW) R.string.hero_start else R.string.hero_resume),
-    ) else HeroLabels(
-        line1 = res.getString(R.string.hero_chapter, number),
-        line2 = (book.chapterTitle?.let { ChapterTitles.display(it, numbered) } ?: numbered("$number")).uppercase(),
-        line3 = book.place?.let { if (book.synced) res.getString(R.string.hero_synced, it) else it }.orEmpty(),
-        percent = book.percent,
-        footer = res.getString(R.string.hero_resume),
     )
 }

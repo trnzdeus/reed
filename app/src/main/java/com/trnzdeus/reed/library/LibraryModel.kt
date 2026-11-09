@@ -40,13 +40,6 @@ data class LibraryBook(
     val chapterLine: String? = null,
     /** "1:14": hours:minutes left at the book's speed */
     val timeLeft: String? = null,
-    /** For the opening labels: the chapter's number (18), its own name ("Chapter 18"), the place ("5:52:18"). */
-    val chapterNumber: Int? = null,
-    val chapterTitle: String? = null,
-    val place: String? = null,
-    /** The audio chapter at the place (a position in the chapter list), and whether it's synced. */
-    val audioChapter: Int? = null,
-    val synced: Boolean = false,
 ) {
     val id: String get() = book.id
 }
@@ -125,23 +118,7 @@ object LibraryModel {
             chapterLine = listOfNotNull(chapterLabel(facts.chapters, position), formatTime(position)).joinToString(" · ")
             timeLeft = timeLeft(total, position, book.speed)
         }
-        // For the opening labels (any opened book with audio facts)
-        var number: Int? = null
-        var title: String? = null
-        var place: String? = null
-        var index: Int? = null
-        if (facts != null && position != null && status != BookStatus.NEW) {
-            index = BookChapters.indexAt(facts.chapters, position)
-            index?.let { facts.chapters.getOrNull(it) }?.let { chapter ->
-                number = chapterNumber(facts.chapters, position)
-                title = chapter.epubTitle?.takeIf(String::isNotBlank) ?: chapter.audioTitle
-                place = formatTime(position)
-            }
-        }
-        return LibraryBook(
-            book, progress, status, percent(progress), lastUsed(book), chapterLine, timeLeft,
-            chapterNumber = number, chapterTitle = title, place = place, audioChapter = index,
-        )
+        return LibraryBook(book, progress, status, percent(progress), lastUsed(book), chapterLine, timeLeft)
     }
 
     /** The Continue deck: up to [DECK_SIZE] books in progress, most recently used first (their ids). */

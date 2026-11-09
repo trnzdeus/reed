@@ -92,8 +92,6 @@ class LibraryViewModel(
     private val importer: BookImporter,
     /** A book's audio lengths, chapters and bookmark place (shared with the player pill). */
     private val audioFacts: AudioFactsLoader,
-    /** Whether an audio chapter of a book has been synced (for the opening labels). */
-    private val isSynced: suspend (bookId: String, audioChapter: Int) -> Boolean = { _, _ -> false },
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
@@ -111,11 +109,6 @@ class LibraryViewModel(
         // The deck's cards also show chapter, place and time left
         val inDeck = LibraryModel.deck(all).toSet()
         val described = all.map { if (it.id in inDeck) LibraryModel.describe(it.book, facts[it.id], inDeck = true) else it }
-            .map { b ->
-                // Is the chapter at the book's place synced? (the opening labels say "· SYNCED")
-                val chapter = b.audioChapter ?: return@map b
-                b.copy(synced = runCatching { isSynced(b.id, chapter) }.getOrDefault(false))
-            }
         val pills = books.filter { it.started || it.listening != null }.associate { it.id to PillText.pillBook(it, facts[it.id]) }
         val lastPlayed = books.filter { it.listening != null }.maxByOrNull { it.listenedAt ?: 0L }?.id
         Described(described, pills, lastPlayed)
@@ -271,7 +264,7 @@ class LibraryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                LibraryViewModel(app.libraryRepository, app.bookImporter, app.audioFacts) { id, chapter -> app.syncStore.syncedChapter(id, chapter) != null }
+                LibraryViewModel(app.libraryRepository, app.bookImporter, app.audioFacts)
             }
         }
     }
