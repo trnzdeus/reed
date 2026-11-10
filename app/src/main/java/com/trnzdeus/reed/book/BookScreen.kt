@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,7 +45,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +60,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +79,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -259,27 +257,11 @@ private fun BookScreen(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
 
-    // ---- The top bar: shown on opening and when you tap the page; hides after 3 s, when you scroll down, and while following
-    var barShown by remember { mutableStateOf(true) }
-    var barShownAt by remember { mutableLongStateOf(System.nanoTime()) }
-    fun showBar() {
-        barShown = true
-        barShownAt = System.nanoTime()
-    }
-    LaunchedEffect(barShownAt, panel) {
-        if (panel != OpenPanel.NONE) return@LaunchedEffect
-        delay(3_000)
-        barShown = false
-    }
-    LaunchedEffect(audio.playing, following) { if (audio.playing && following) barShown = false }
-    val hideOnScrollDown = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -2f) barShown = false // the finger moves up = reading on, down the page
-                return Offset.Zero
-            }
-        }
-    }
+    // ---- The top bar: a tap anywhere toggles it, scrolling up shows it, scrolling down hides it; it hides by itself
+    // (after 4 s) only while following the narrator, so while paused it stays where you can reach it
+    val bar = rememberTopBarState(autoHide = audio.playing && following && panel == OpenPanel.NONE)
+    // ---- A long-pressed sentence: its menu
+    var pressed by remember { mutableStateOf<SentencePress?>(null) }
 
     // ---- The listening highlight (eye flow): its style, and the sweep inside the sentence being spoken
     val highlight = remember { Highlight() }
@@ -390,9 +372,9 @@ private fun BookScreen(
         ready?.toc.orEmpty().ifEmpty { TableOfContents.fromSpine(ready?.chapters.orEmpty()) { context.getString(R.string.reader_section, it) } }
     }
 
-    BackHandler(enabled = panel != OpenPanel.NONE || sheet.isOpen) {
-        if (panel != OpenPanel.NONE) panel = OpenPanel.NONE else sheet.close()
-    }
+    // Back: an open panel closes first; otherwise it goes back to the Library (MainActivity), with the player sheet
+    // open or not. (The sentence menu closes itself on Back.)
+    BackHandler(enabled = panel != OpenPanel.NONE) { panel = OpenPanel.NONE }
 
     val transition = LocalCoverTransition.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -428,18 +410,9 @@ private fun BookScreen(
                 highlight = highlight,
                 loadImage = loadImage,
                 onSavePosition = onSavePosition,
-                onTapPage = ::showBar,
-                onTapSentence = { row, k ->
-                    // While this book plays, a tap on a sentence of the chapter playing moves the audio there
-                    val id = (currentRows.getOrNull(row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(k)?.id
-                    val start = id?.let { timeline?.startOf(it) }
-                    if (audio.playing && start != null) {
-                        following = true
-                        player.playFrom(start)
-                        true
-                    } else false
-                },
-                nestedScroll = hideOnScrollDown,
+                onTapPage = bar::toggle,
+                onLongPressSentence = { press -> pressed = press },
+                nestedScroll = bar.scrollWatcher,
             )
         }
 
@@ -466,7 +439,7 @@ private fun BookScreen(
             (own ?: TableOfContents.current(toc, index)?.title)?.let { ChapterTitles.display(it, numbered) }
         }.orEmpty()
         TopBar(
-            shown = barShown && ready != null,
+            shown = bar.shown && ready != null,
             topInset = statusTop,
             label = label,
             onBack = onBack,
@@ -501,6 +474,22 @@ private fun BookScreen(
 
         // Opening or closing the book: the flying cover, above the pill
         FlyingCover()
+
+        // The long-pressed sentence's menu
+        pressed?.let { press ->
+            val id = (rows.getOrNull(press.row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(press.sentence)?.id
+            if (id != null) {
+                // Milestone 7 adds "Narrator is here" here: one more SentenceAction
+                val actions = listOf(
+                    SentenceAction(stringResource(R.string.book_play_from_here)) {
+                        following = true
+                        val start = timeline?.startOf(id)
+                        if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
+                    },
+                )
+                SentenceMenu(press.at, actions, onDismiss = { pressed = null })
+            }
+        }
 
         // The panels, over everything
         Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }) {
@@ -561,7 +550,7 @@ private fun BookPage(
     loadImage: suspend (path: String) -> java.io.File?,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onTapPage: () -> Unit,
-    onTapSentence: (row: Int, k: Int) -> Boolean,
+    onLongPressSentence: (SentencePress) -> Unit,
     nestedScroll: NestedScrollConnection,
 ) {
     val density = LocalDensity.current
@@ -705,7 +694,8 @@ private fun BookPage(
                                 highlight = highlight,
                                 row = index,
                                 onDisplayed = { displayed[row.key] = it },
-                                onTapSentence = { k -> onTapSentence(index, k) },
+                                onTap = onTapPage,
+                                onLongPress = { k, at -> onLongPressSentence(SentencePress(index, k, at)) },
                             )
                             DisposableEffect(row.key) { onDispose { displayed.remove(row.key) } }
                         }
@@ -800,6 +790,7 @@ private fun TopBar(
                 alpha = t
             }
             .background(Brush.verticalGradient(0f to page, 0.82f to page, 1f to page.copy(alpha = 0f)))
+            .pointerInput(Unit) { detectTapGestures { } } // a tap on the bar between its buttons doesn't hide it
             .padding(top = topInset + 4.dp, start = 10.dp, end = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -837,6 +828,7 @@ private fun TopBar(
 private fun BackToNarrator(below: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
+            .heightIn(min = 48.dp) // a comfortable touch target
             .background(DarkSurface, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),

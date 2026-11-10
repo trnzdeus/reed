@@ -111,14 +111,23 @@ class MainActivity : ComponentActivity() {
                 /** Closes the book on top: the cover goes back into its place in the Library. */
                 fun closeBook() {
                     val top = stack.last()
-                    if (!top.startsWith(BOOK) || transition.running) return
+                    if (!top.startsWith(BOOK)) return // (while still opening, the transition closes once it has landed)
                     sheet.close()
                     transition.close(top.removePrefix(BOOK)) { back() }
                 }
 
                 // The phone's Back gesture/button: a book closes (with the transition); other screens go back one step.
-                // On the Library, it leaves the app as usual. Screens add their own (a panel or the open player first).
-                BackHandler(enabled = stack.size > 1) { if (stack.last().startsWith(BOOK)) closeBook() else back() }
+                // On the Library, it leaves the app as usual. Screens add their own first (an open panel or menu).
+                // While a book is still opening (its page maybe not added yet), Back waits for it and then closes it.
+                BackHandler(enabled = stack.size > 1 || transition.running) {
+                    val flying = transition.book
+                    when {
+                        stack.last().startsWith(BOOK) -> closeBook()
+                        transition.running && flying != null -> transition.close(flying.id) { back() }
+                        transition.running -> Unit // (close() ignores it when a close is already under way)
+                        else -> back()
+                    }
+                }
 
                 // Opened from the notification → that book, with the player open
                 val openPlayer by openPlayerRequested

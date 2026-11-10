@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4, 9 Nov 2026)
+# Reed – UI design spec (v4.1, 9 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -53,7 +53,9 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 
 ## Book screen (reading + listening on one screen)
 - Opens at the cover for a new book, otherwise at the last sentence (shared bookmark).
-- Top bar: back, chapter mono label centred ("CHAPTER 7 · THE LIGHTHOUSE LEDGER"), Aa, chapters; sits on a gradient of the page colour. It hides while following the narrator or scrolling; tap the page to show it; auto-hides after 3 s.
+- Top bar: back, chapter mono label centred ("CHAPTER 7 · THE LIGHTHOUSE LEDGER"), Aa, chapters; sits on a gradient of the page colour.
+  - Updated 9 Nov after real-phone testing: a single tap ANYWHERE on the page (words included) toggles the top bar; scrolling up a little also reveals it; it stays visible while audio is paused and only auto-hides (after 4 s) while following the narrator. The system Back gesture always returns to the Library.
+  - Jumping the audio to a sentence moves to a long-press: long-press a sentence → a small dark menu with "Play from here" (and, in Milestone 7, "Narrator is here").
 - Chapter heading: mono eyebrow "CHAPTER 7" + Fraunces title (2 em).
 - Images inline, centred, scaled to fit; chapter-head icons max ~64 dp tall.
 - Following the narrator: keep the current line about 40% down the visible area (above the pill), easing toward it every frame, never jumping. Manual scroll stops following and shows a dark "Back to narrator" pill above the player.

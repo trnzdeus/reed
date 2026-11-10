@@ -83,7 +83,7 @@ class CoverTransition internal constructor(
         private set
     var flight by mutableStateOf(Flight.NONE)
         private set
-    /** True while a transition runs: taps and Back that would start another are ignored. */
+    /** True while a transition runs: taps that would start another are ignored (a Back while opening waits, see [close]). */
     var running by mutableStateOf(false)
         private set
     /** Keep the Library drawn under the Book screen while it fades out (opening). */
@@ -107,6 +107,10 @@ class CoverTransition internal constructor(
     private var picturePath: String? = null
     /** Where the open book's cover came from (its slot in the Library), to fly back to. */
     private var openedSlot: String? = null
+    /** True while an OPEN runs. */
+    private var opening = false
+    /** A close asked for while the book was still opening: done as soon as the open lands (so Back is never lost). */
+    private var pendingClose: Pair<String, () -> Unit>? = null
 
     /** A cover reports where it is (called while laying out). */
     internal fun report(key: String, rect: Rect) {
@@ -127,6 +131,7 @@ class CoverTransition internal constructor(
         if (running) return
         val start = slotKey?.let { slots[it] }
         running = true
+        opening = true
         scope.launch {
             this@CoverTransition.book = book
             if (reduceMotion || start == null) {
@@ -147,13 +152,24 @@ class CoverTransition internal constructor(
                 flight = Flight.IN
                 fly(OPEN_MS, libraryTo = 0f, libraryScaleTo = 0.97f, bookTo = 1f, bookOffsetTo = 0f)
             }
+            opening = false
             finish()
+            pendingClose?.let { (bookId, showLibrary) ->
+                pendingClose = null
+                close(bookId, showLibrary)
+            }
         }
     }
 
-    /** Closes the book: the cover flies out of the pill back to its place in the Library. */
+    /**
+     * Closes the book: the cover flies out of the pill back to its place in the Library. Asked while the book is still
+     * opening, it waits for the open to land and then closes (a Back straight after a tap is never lost).
+     */
     fun close(bookId: String, showLibrary: () -> Unit) {
-        if (running) return
+        if (running) {
+            if (opening) pendingClose = bookId to showLibrary
+            return
+        }
         val slot = openedSlot
         val pill = slots[PILL_SLOT]
         running = true

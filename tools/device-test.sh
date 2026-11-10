@@ -1,5 +1,6 @@
 #!/bin/bash
 # Runs Gradle tasks that use the emulator (on-phone tests, the ear check) WITHOUT ever wiping Reed's data.
+# Always on the emulator only, even when a real phone is plugged in too.
 #
 #   tools/device-test.sh :app:connectedDebugAndroidTest :data:connectedDebugAndroidTest
 #   tools/device-test.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true ...
@@ -14,6 +15,18 @@ cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
 APP=com.trnzdeus.reed
+
+# Only ever the emulator: with a real phone plugged in too, adb and Gradle would otherwise use (or fail on) both.
+# Both adb and Gradle's install/tests use the device named in ANDROID_SERIAL.
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+  ANDROID_SERIAL=$(adb devices | tr -d '\r' | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1; exit }')
+fi
+if [ -z "$ANDROID_SERIAL" ] || [[ "$ANDROID_SERIAL" != emulator-* ]]; then
+  echo "STOP: no running emulator found (this script only tests on the emulator, never on a phone)." >&2
+  exit 2
+fi
+export ANDROID_SERIAL
+echo "Using the emulator $ANDROID_SERIAL only."
 KEEP=android.injected.androidTest.leaveApksInstalledAfterRun=true
 
 if ! grep -qx "$KEEP" gradle.properties; then

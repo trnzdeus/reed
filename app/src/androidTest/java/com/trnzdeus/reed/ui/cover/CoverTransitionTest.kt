@@ -122,6 +122,22 @@ class CoverTransitionTest {
     }
 
     @Test
+    fun backWhileOpeningStillReturnsToTheLibrary() {
+        show()
+        compose.runOnIdle { t.open(book, shelfSlot("b")) { screen = "book" } }
+        advance(200)
+        compose.runOnIdle { t.close("b") { screen = "library" } } // Back, before the open has landed
+        // The open lands, then the close starts at once
+        val start = compose.mainClock.currentTime
+        while (t.flight != Flight.OUT && compose.mainClock.currentTime - start < 1_000) advance(16)
+        assertEquals("the reverse flight runs", Flight.OUT, t.flight)
+        runToEnd()
+        assertEquals("library", screen)
+        assertTrue(t.hidden.isEmpty())
+        assertFalse(t.running)
+    }
+
+    @Test
     fun removeAnimationsGivesAPlainCrossfade() {
         show(reduceMotion = true)
         compose.runOnIdle { t.open(book, shelfSlot("b")) { screen = "book" } }

@@ -1,8 +1,5 @@
 package com.trnzdeus.reed.book
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +25,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -183,8 +187,8 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
  *
  * @param highlight the listening highlight; [row] is this row's index. Read only while PAINTING, so the narrator moving
  *   on repaints the row without rebuilding or re-measuring it
- * @param onTapSentence a tap on sentence k; returns true if it was used (moved the audio), else the tap is left for the
- *   page (it shows the top bar)
+ * @param onTap a tap on the text (it toggles the top bar, as a tap anywhere on the page does)
+ * @param onLongPress a long-press on sentence k, with where the finger was in the window (px): the sentence menu
  */
 @Composable
 fun BookTextRow(
@@ -194,13 +198,14 @@ fun BookTextRow(
     highlight: Highlight,
     row: Int,
     onDisplayed: (DisplayedText) -> Unit,
-    onTapSentence: (Int) -> Boolean,
+    onTap: () -> Unit,
+    onLongPress: (k: Int, at: Offset) -> Unit,
 ) {
     when (block) {
         is Block.Heading -> SpokenText(block.text, block.styles, block.sentences, headingStyle(block.level, textSizeSp),
-            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, onDisplayed, onTapSentence)
+            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, onDisplayed, onTap, onLongPress)
         is Block.Paragraph -> SpokenText(block.text, block.styles, block.sentences, paragraphStyle(textSizeSp),
-            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, onDisplayed, onTapSentence)
+            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, onDisplayed, onTap, onLongPress)
         is Block.Image -> Unit
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
@@ -234,7 +239,8 @@ private fun SpokenText(
     highlight: Highlight,
     row: Int,
     onDisplayed: (DisplayedText) -> Unit,
-    onTapSentence: (Int) -> Boolean,
+    onTap: () -> Unit,
+    onLongPress: (k: Int, at: Offset) -> Unit,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val page = MaterialTheme.colorScheme.background
@@ -257,6 +263,10 @@ private fun SpokenText(
     val starts = remember(sentences) { IntArray(sentences.size) { sentences[it].start } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val shapes = remember { HighlightShapes() }
+    val placed = remember { object { var at: LayoutCoordinates? = null } } // where the text is (not state: read on touch only)
+    val haptics = LocalHapticFeedback.current
+    val tapped by rememberUpdatedState(onTap)
+    val pressed by rememberUpdatedState(onLongPress)
     Text(
         text = shown,
         style = style,
@@ -297,16 +307,22 @@ private fun SpokenText(
                 // Only this row (the one being spoken) reads the sweep, so only it repaints every frame
                 if (highlight.style == HighlightStyle.FLOW) drawSweepMask(l, s, highlight.sweep.floatValue)
             }
+            .onPlaced { placed.at = it }
             .pointerInput(sentences) {
-                // A tap on a sentence: used only if the screen says so (while listening); otherwise left for the page
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
-                    val l = layout ?: return@awaitEachGesture
-                    val offset = l.getOffsetForPosition(up.position)
-                    val k = sentences.indexOfLast { it.start <= offset }
-                    if (k >= 0 && onTapSentence(k)) up.consume()
-                }
+                // A tap toggles the top bar; a long-press opens the sentence menu. (A drag is the page's: once the finger
+                // moves past the touch slop the list takes the touch and both of these are cancelled.)
+                detectTapGestures(
+                    onTap = { tapped() },
+                    onLongPress = { position ->
+                        val l = layout ?: return@detectTapGestures
+                        val offset = l.getOffsetForPosition(position)
+                        val k = sentences.indexOfLast { it.start <= offset }
+                        if (k >= 0) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            pressed(k, placed.at?.takeIf { it.isAttached }?.localToWindow(position) ?: position)
+                        }
+                    },
+                )
             }
             .graphicsLayer(), // the letters in their own layer: drawn once, replayed while the marks above change
     )

@@ -50,6 +50,7 @@
     <string name="highlight_sentence">Sentence</string>
     <string name="highlight_off">Off</string>
     <string name="book_back_to_narrator">Back to narrator</string>
+    <string name="book_play_from_here">Play from here</string>
     <string name="book_text_and_theme">Text and theme</string>
 
     <!-- Reader -->

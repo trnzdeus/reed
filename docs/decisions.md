@@ -659,3 +659,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - Tests: SweepTimingTest (Mac), SyncTimeline.startAt (Mac), SettingsRepositoryTest (highlight saved), MigrationTest
   9 -> 10 (settings kept, Flow chosen).
 
+
+## 10 Nov 2026 – Step 27: reaching the top bar (real-phone feedback, design v4.1)
+- Decision: a single tap anywhere on the page (words included) toggles the top bar; scrolling up about 24 dp shows it,
+  scrolling down hides it; it hides by itself (after 4 s) only while following the narrator, never while paused.
+- Decision: tap-to-jump is removed. Long-press a sentence -> a small dark menu ("Play from here"). The menu takes a list
+  of actions, so Milestone 7 adds "Narrator is here" as one more item.
+- Decision: the system Back always returns to the Library with the reverse flight. An open panel or the sentence menu
+  closes first; the open player sheet no longer holds Back. A Back pressed while the book is still opening waits for
+  the open to land, then closes (before, it was silently dropped).
+- Why: on the Redmi, a tap on a word while playing jumped the audio and swallowed the tap, and the bar hid after 3 s
+  even while paused, so the back / Aa / chapters buttons were hard to reach.
+- How: each paragraph uses the standard tap/long-press detector; the page keeps one for the gaps between paragraphs.
+  Whichever reader claims a touch consumes it, so a tap toggles exactly once and a drag (past the touch slop) belongs to
+  the list. The bar's rules live in TopBarState, shared by the screen and its test.
+- Also: "Back to narrator" is now at least 48 dp tall; tools/device-test.sh only ever uses the emulator
+  (ANDROID_SERIAL), so a plugged-in phone is never tested on or touched by it.
+- Tests: BookGesturesTest (tap on words, tap in a gap, scroll up, long-press -> menu, 4 s hide only while following,
+  48 dp menu rows) and CoverTransitionTest (Back while opening still returns to the Library).
