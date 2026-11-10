@@ -8,6 +8,7 @@ import android.os.Debug
 import android.os.SystemClock
 import com.trnzdeus.reed.sync.align.FRAME_MS
 import com.trnzdeus.reed.sync.align.LoudnessFrames
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -48,6 +49,8 @@ class LoudnessMeter {
     /**
      * @param files the book's audio files in order, with their lengths ([fileDurationsMs])
      * @param startMs / [endMs] the chapter, in whole-book audio time (the same time the progress bar shows)
+     * @param dispatcher / [decodeDispatcher] the threads that measure and decode (a low-priority pool for chapters
+     *   prepared ahead; decoders mostly wait on Android's decoder, hence IO by default)
      * @param onProgress how far it got, 0…1 (called often, from a background thread)
      */
     suspend fun measure(
@@ -55,8 +58,11 @@ class LoudnessMeter {
         fileDurationsMs: List<Long>,
         startMs: Long,
         endMs: Long,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxDecoders: Int = MAX_PARTS,
         onProgress: (Float) -> Unit = {},
-    ): LoudnessResult = withContext(Dispatchers.Default) {
+    ): LoudnessResult = withContext(dispatcher) {
         val began = SystemClock.elapsedRealtime()
         val frames = FloatArray(((endMs - startMs + FRAME_MS - 1) / FRAME_MS).toInt().coerceAtLeast(0)) { LoudnessFrames.SILENCE_DB }
         val runtime = Runtime.getRuntime()
@@ -83,10 +89,10 @@ class LoudnessMeter {
                 if (from < to) {
                     // Several decoders at once, each on its own part (Android's decoder is slow mainly because it's handed
                     // one 23 ms piece at a time; parts in parallel hide that). Frames are placed by time, so parts fit exactly.
-                    val parts = splitIntoParts(from, to, canSeek = !isMp3(file))
+                    val parts = splitIntoParts(from, to, canSeek = !isMp3(file), maxParts = maxDecoders)
                     val reached = LongArray(parts.size)
                     parts.mapIndexed { p, (partFrom, partTo) ->
-                        async(Dispatchers.IO) {
+                        async(decodeDispatcher) {
                             val piece = LoudnessFrames((partFrom - fileStart) * 1000, (partTo - fileStart) * 1000)
                             decode(file, piece) { reachedUs ->
                                 reached[p] = reachedUs / 1000 - (partFrom - fileStart)
@@ -106,8 +112,8 @@ class LoudnessMeter {
     }
 
     /** [from]…[to] (ms) cut into up to [MAX_PARTS] parts of at least a minute, on whole 10 ms frames. */
-    private fun splitIntoParts(from: Long, to: Long, canSeek: Boolean): List<Pair<Long, Long>> {
-        val count = if (!canSeek) 1 else ((to - from) / MIN_PART_MS).toInt().coerceIn(1, MAX_PARTS)
+    private fun splitIntoParts(from: Long, to: Long, canSeek: Boolean, maxParts: Int): List<Pair<Long, Long>> {
+        val count = if (!canSeek) 1 else ((to - from) / MIN_PART_MS).toInt().coerceIn(1, maxParts.coerceAtLeast(1))
         val step = ((to - from) / count / FRAME_MS) * FRAME_MS
         return List(count) { i -> (from + i * step) to (if (i == count - 1) to else from + (i + 1) * step) }
     }
@@ -223,12 +229,13 @@ class LoudnessMeter {
         }
     }
 
-    private companion object {
-        const val TIMEOUT_US = 10_000L
-        const val WARM_UP_US = 200_000L
+    companion object {
+        /** The most decoders at once on one chapter (each on its own part). */
         const val MAX_PARTS = 4
-        const val MIN_PART_MS = 60_000L
+        private const val TIMEOUT_US = 10_000L
+        private const val WARM_UP_US = 200_000L
+        private const val MIN_PART_MS = 60_000L
         /** Read a little past the end, so the last frames get all their sound. */
-        const val PAST_END_US = 100_000L
+        private const val PAST_END_US = 100_000L
     }
 }

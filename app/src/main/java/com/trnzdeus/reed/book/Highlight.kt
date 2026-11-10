@@ -57,12 +57,14 @@ class Highlight {
         previous = place
         place = p
         sweep.floatValue = 0f
-        if (!animate || previous == null) {
+        if (!animate || p == null) {
             fade.snapTo(1f)
             return
         }
+        // The first sentence (the sync just arrived, or the page just opened) fades in a little slower, so the switch
+        // from following at chapter level to the sentence highlight is calm, never a sudden flash (Step 30)
         fade.snapTo(0f)
-        fade.animateTo(1f, tween(FADE_MS))
+        fade.animateTo(1f, tween(if (previous == null) FollowMath.SYNC_ARRIVES_FADE_MS else FADE_MS))
     }
 
     /** How [row] is drawn: [NO_MARK], [ALL_SPOKEN], [NOT_YET], or the index of the sentence in it being spoken. */

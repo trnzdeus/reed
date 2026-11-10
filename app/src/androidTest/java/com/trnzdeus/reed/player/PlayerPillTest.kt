@@ -17,6 +17,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trnzdeus.reed.audio.PlayerState
+import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.ReadingTheme
@@ -38,12 +39,12 @@ class PlayerPillTest {
     private var plays = 0
     private val speeds = mutableListOf<Float>()
 
-    private fun show() {
+    private fun show(sync: SyncStatus? = null) {
         val hour = 3_600_000L
         val chapters = listOf(BookChapter("1", 0, hour), BookChapter("2", hour, 2 * hour))
         val live = mutableStateOf(
             PlayerState(bookId = "b", title = "Salt and Starlight: A Novel", author = "Theo Brandt", positionMs = hour + 600_000,
-                durationMs = 2 * hour, speed = 1f, chapters = chapters),
+                durationMs = 2 * hour, speed = 1f, chapters = chapters, sync = sync),
         )
         val book = PillBook(Book("b", "Salt and Starlight: A Novel", "Theo Brandt", 0.55f, audioFileCount = 1), "Ch 2", "50:00", "55%", 0.55f)
         compose.setContent {
@@ -69,6 +70,22 @@ class PlayerPillTest {
     private fun settle() {
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
+    }
+
+    @Test
+    fun whileTheChapterIsPreparedThePillSaysSoQuietly() {
+        show(sync = SyncStatus.Syncing(0.4f))
+        compose.onNodeWithText("Ch 2 · PREPARING SYNC").assertExists() // instead of the time left
+        compose.onNodeWithText("Salt and Starlight").performClick()
+        settle()
+        compose.onNodeWithText("PREPARING SYNC · 40%").assertExists() // the sheet's line
+    }
+
+    @Test
+    fun onceSyncedThePillShowsTheTimeLeftAgain() {
+        show(sync = SyncStatus.Synced)
+        compose.onNodeWithText("PREPARING SYNC", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Ch 2", substring = true).assertExists()
     }
 
     @Test

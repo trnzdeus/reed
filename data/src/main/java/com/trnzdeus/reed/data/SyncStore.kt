@@ -24,9 +24,13 @@ data class SentenceStart(val id: SentenceId, val startMs: Long)
 class SyncStore internal constructor(private val dao: SyncDao) {
 
     suspend fun syncedChapter(bookId: String, audioChapter: Int): SyncedChapter? =
-        dao.syncedChapter(bookId, audioChapter)?.let {
-            SyncedChapter(it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs)
-        }
+        dao.syncedChapter(bookId, audioChapter)?.let(::toSynced)
+
+    /** Every synced chapter of [bookId], in order (one query: what the background sync needs to plan). */
+    suspend fun syncedChapters(bookId: String): List<SyncedChapter> = dao.syncedChapters(bookId).map(::toSynced)
+
+    private fun toSynced(it: SyncedChapterEntity) =
+        SyncedChapter(it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs)
 
     /** The sentences of [pages] (spine indexes) that have a start, in reading order. */
     suspend fun sentenceStarts(bookId: String, pages: IntRange): List<SentenceStart> =

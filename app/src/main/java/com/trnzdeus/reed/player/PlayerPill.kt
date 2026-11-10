@@ -331,7 +331,14 @@ private fun Modifier.sheetDrag(sheet: PlayerSheetState, onTap: (() -> Unit)?): M
 }
 
 /** What the pill's row shows, rounded to what it displays (so it redraws once a second, not 10×). */
-private data class MiniInfo(val chapter: String?, val left: String?, val percent: String, val playing: Boolean)
+private data class MiniInfo(
+    val chapter: String?,
+    val left: String?,
+    val percent: String,
+    val playing: Boolean,
+    /** The chapter playing has no sentence sync yet (it's being prepared): the line says so, quietly. */
+    val preparing: Boolean = false,
+)
 
 @Composable
 private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, onPlay: () -> Unit) {
@@ -343,6 +350,7 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
                 PillText.chapterLeft(s.chapters, s.positionMs, s.speed),
                 PillText.percent(s.positionMs, s.durationMs),
                 s.isPlaying,
+                preparing = s.sync is SyncStatus.Syncing, // only changes with the status, never per percent
             ) else MiniInfo(book.chapterShort, book.timeLeft, book.percent, playing = false)
         }
     }
@@ -352,8 +360,15 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
         Column(Modifier.weight(1f)) {
             Text(title, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = if (noAudioHere) stringResource(R.string.player_no_audio_here)
-                else listOfNotNull(info.chapter, info.left?.let { stringResource(R.string.mini_player_left, it) }).joinToString(" · ")
+            val preparing = stringResource(R.string.player_preparing_sync)
+            val line = when {
+                noAudioHere -> AnnotatedString(stringResource(R.string.player_no_audio_here))
+                // "Ch 7 · PREPARING SYNC": a mono caps label (design.md: technical labels) instead of the time left
+                info.preparing -> preparingLine(info.chapter, preparing)
+                else -> AnnotatedString(
+                    listOfNotNull(info.chapter, info.left?.let { stringResource(R.string.mini_player_left, it) }).joinToString(" · "),
+                )
+            }
             if (line.isNotEmpty()) {
                 Text(line, color = Muted, style = ReedText.mono.copy(fontSize = 11.5.sp, letterSpacing = 0.em, fontWeight = FontWeight.Normal),
                     maxLines = 1, modifier = Modifier.padding(top = 2.dp))
@@ -362,6 +377,12 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
         Text(pillPercent(info.percent), color = Cream.copy(alpha = 0.9f), fontFamily = Doto, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         PlayButton(info.playing, 48, enabled, onPlay)
     }
+}
+
+/** "Ch 7 · PREPARING SYNC": the chapter as usual, the label as a quiet mono caps label in the eyebrow colour. */
+internal fun preparingLine(chapter: String?, label: String): AnnotatedString = buildAnnotatedString {
+    if (chapter != null) append("$chapter · ")
+    withStyle(SpanStyle(color = Eyebrow, fontSize = 10.5.sp, letterSpacing = 0.14.em)) { append(label.uppercase()) }
 }
 
 /**
@@ -493,7 +514,7 @@ private fun DarkSyncLine(sync: SyncStatus?, noAudioHere: Boolean) {
     val text = when {
         noAudioHere -> stringResource(R.string.player_no_audio_here)
         else -> when (sync) {
-        is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt())
+        is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt()).uppercase()
         is SyncStatus.Failed -> stringResource(R.string.sync_failed)
         else -> return // synced (the usual case) or nothing to sync: no line, keeps the sheet calm
         }

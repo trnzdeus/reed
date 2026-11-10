@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -205,6 +206,7 @@ fun BookRoute(
         onSavePosition = viewModel::savePosition,
         onSettingsChange = viewModel::updateSettings,
         loadImage = viewModel::imageFile,
+        onReadingChapter = { chapter -> viewModel.reading(bookId, chapter) },
     )
 }
 
@@ -244,6 +246,7 @@ private fun BookScreen(
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onSettingsChange: (ReaderSettings) -> Unit,
     loadImage: suspend (path: String) -> java.io.File?,
+    onReadingChapter: (Int?) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
@@ -272,6 +275,19 @@ private fun BookScreen(
             val page = rows.getOrNull(listState.firstVisibleItemIndex)?.chapter ?: -1
             page >= 0 && !ChapterSync.hasAudio(audioChapters, page)
         }
+    }
+    // ---- The audio chapter you're reading: once you settle there (opened the book, jumped), it's prepared first.
+    // Not while this book plays: then the chapter playing decides (the top of the page may still show the end of the
+    // chapter before, because the spoken line sits 40% down)
+    val readingChapter by remember(rows, audioChapters, audio.playing) {
+        derivedStateOf {
+            val page = rows.getOrNull(listState.firstVisibleItemIndex)?.chapter ?: -1
+            if (page < 0 || ready == null || audio.playing) null else ChapterSync.audioChapterFor(audioChapters, page)
+        }
+    }
+    LaunchedEffect(readingChapter) {
+        delay(READING_SETTLES_MS) // not every chapter flicked past on the way
+        onReadingChapter(readingChapter)
     }
 
     // ---- The listening highlight (eye flow): its style, and the sweep inside the sentence being spoken
@@ -751,6 +767,8 @@ private fun FollowNarrator(
     val density = LocalDensity.current
     val currentRows by rememberUpdatedState(rows)
     val visible by rememberUpdatedState(visibleHeightPx)
+    // Was the page following at chapter level until now (sync still being prepared)? Then the first move glides.
+    var justSynced by remember { mutableStateOf(false) }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         var last = 0L
@@ -767,15 +785,24 @@ private fun FollowNarrator(
                 val y = item.offset + with(density) { r.topSpace().toPx() } + lineTop
                 val d = FollowMath.distance(y, 0f, visible())
                 if (FollowMath.isFar(d, visible())) return@withFrameNanos row
+                justSynced = false // near: the normal per-frame glide takes it from here
                 val step = FollowMath.step(d, dt)
                 if (step != 0f) listState.dispatchRawDelta(step)
                 null
             }
-            if (farRow != null) listState.scrollToItem(farRow, -(visible() * FollowMath.TARGET_SHARE).roundToInt())
+            if (farRow != null) {
+                val offset = -(visible() * FollowMath.TARGET_SHARE).roundToInt()
+                when (FollowMath.farMove(justSynced)) {
+                    FollowMath.FarMove.GLIDE -> listState.animateScrollToItem(farRow, offset)
+                    FollowMath.FarMove.JUMP -> listState.scrollToItem(farRow, offset)
+                }
+                justSynced = false
+            }
         }
     }
     // Not synced: follow at chapter level (the chapter's first page, once each time the chapter changes)
     LaunchedEffect(active, chapterPage) {
+        if (chapterPage != null) justSynced = true // when the sync arrives, glide to the narrator instead of jumping
         if (!active || chapterPage == null) return@LaunchedEffect
         val index = currentRows.indexOfFirst { it.chapter >= chapterPage }
         if (index >= 0) listState.scrollToItem(index)
@@ -870,3 +897,6 @@ private fun CouldNotOpen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         androidx.compose.material3.Button(onClick = onBack) { Text(stringResource(R.string.reader_back)) }
     }
 }
+
+/** How long you stay on a chapter before it counts as "the one you're reading" (it then goes first in the sync queue). */
+private const val READING_SETTLES_MS = 600L

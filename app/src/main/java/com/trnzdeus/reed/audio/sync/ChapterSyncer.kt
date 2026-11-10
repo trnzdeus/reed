@@ -5,6 +5,7 @@ import android.util.Log
 import com.trnzdeus.reed.audio.AudioFiles
 import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.analysis.LoudnessMeter
+import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.data.SyncStore
@@ -13,6 +14,7 @@ import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.TableOfContents
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,70 +74,130 @@ class ChapterSyncer(
         job?.cancel()
         jobKey = key
         job = scope.launch {
-            fun post(status: SyncStatus) {
-                if (jobKey == key) _state.value = ChapterSyncState(bookId, audioChapter, status)
-            }
-            try {
-                val chapters = chapterLoader.chapters(bookId)
-                val chapter = chapters.getOrNull(audioChapter) ?: return@launch post(SyncStatus.NoText)
-                if (chapter.epubChapter == null) return@launch post(SyncStatus.NoText)
-                if (!force && ChapterText.isUpToDate(store.syncedChapter(bookId, audioChapter), chapter)) {
-                    return@launch post(SyncStatus.Synced)
-                }
-                post(SyncStatus.Syncing(0f))
+            syncOne(bookId, audioChapter, force) { status -> if (jobKey == key) _state.value = ChapterSyncState(bookId, audioChapter, status) }
+        }
+    }
 
-                val text = chapterSentences(bookId, chapter.epubChapter!!) ?: return@launch post(SyncStatus.Failed("Couldn't read the book"))
-                if (text.sentences.isEmpty()) return@launch post(SyncStatus.NoText)
-                val book = repository.bookForListening(bookId) ?: return@launch post(SyncStatus.Failed("Book not found"))
-                val durations = withContext(Dispatchers.IO) {
-                    book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") }
-                }
-
-                // 1. Loudness every 10 ms (most of the time)
-                // Progress at most once per whole percent: every update redraws the Player, and drawing competes with the
-                // decoding for the processor (measured: redrawing all the time halved the speed)
-                var shownPercent = 0
-                val loudness = LoudnessMeter().measure(book.audioFiles, durations, chapter.startMs, chapter.endMs) { p ->
-                    val percent = (p * 97).toInt()
-                    if (percent > shownPercent) {
-                        shownPercent = percent
-                        post(SyncStatus.Syncing(percent / 100f))
+    /**
+     * Syncs one audio chapter now and saves it straight away (in one go, so a stop halfway loses nothing finished).
+     * [post] hears how it goes. Returns how it ended. [dispatcher] runs the decoding and aligning (a low-priority pool
+     * for chapters prepared ahead).
+     */
+    suspend fun syncOne(
+        bookId: String,
+        audioChapter: Int,
+        force: Boolean = false,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxDecoders: Int = LoudnessMeter.MAX_PARTS,
+        post: (SyncStatus) -> Unit = {},
+    ): SyncStatus {
+        val status = try {
+            val chapters = chapterLoader.chapters(bookId)
+            val chapter = chapters.getOrNull(audioChapter)
+            when {
+                chapter == null || chapter.epubChapter == null -> SyncStatus.NoText
+                !force && ChapterText.isUpToDate(store.syncedChapter(bookId, audioChapter), chapter) -> SyncStatus.Synced
+                else -> {
+                    post(SyncStatus.Syncing(0f))
+                    when (val r = compute(bookId, chapters, audioChapter, dispatcher, decodeDispatcher, maxDecoders, post)) {
+                        is Computed.Done -> {
+                            store.save(
+                                bookId,
+                                SyncedChapter(
+                                    audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION,
+                                    System.currentTimeMillis(), r.starts.size, r.timings.decodeMs, r.timings.alignMs,
+                                ),
+                                r.pages,
+                                r.starts,
+                            )
+                            Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences)"))
+                            SyncStatus.Synced
+                        }
+                        is Computed.Stopped -> r.status
                     }
                 }
-                // 2. Sentences ↔ pauses
-                val alignStart = SystemClock.elapsedRealtime()
-                val aligned = withContext(Dispatchers.Default) {
-                    PauseRhythmAligner.align(
-                        loudness.frames,
-                        ChapterText.forAligner(text.sentences),
-                        firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter),
-                    )
-                }
-                val alignMs = SystemClock.elapsedRealtime() - alignStart
-                // 3. Save: audio time of the whole book = the chapter's start + where the aligner placed the sentence
-                val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
-                store.save(
-                    bookId,
-                    SyncedChapter(
-                        audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION, System.currentTimeMillis(),
-                        starts.size, loudness.decodeMs, alignMs,
-                    ),
-                    text.pages,
-                    starts,
-                )
-                Log.i(
-                    TAG,
-                    "Synced audio chapter $audioChapter (pages ${text.pages}): ${starts.size} sentences, " +
-                        "${loudness.audioMs / 1000} s of audio; loudness ${loudness.decodeMs} ms + aligning $alignMs ms",
-                )
-                post(SyncStatus.Synced)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Couldn't sync audio chapter $audioChapter", e)
-                post(SyncStatus.Failed(e.message ?: e.javaClass.simpleName))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't sync audio chapter $audioChapter", e)
+            SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
+        }
+        post(status)
+        return status
+    }
+
+    /**
+     * Times syncing [audioChapter] without saving anything (developer dry run, Step 30): the same work as a real sync,
+     * so the numbers can be compared before and after a speed-up, on chapters that are or aren't synced yet.
+     */
+    suspend fun timeDryRun(
+        bookId: String,
+        audioChapter: Int,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxDecoders: Int = LoudnessMeter.MAX_PARTS,
+        label: String = "Dry run",
+    ): SyncTimings? {
+        val chapters = chapterLoader.chapters(bookId)
+        if (chapters.getOrNull(audioChapter)?.epubChapter == null) return null
+        val r = compute(bookId, chapters, audioChapter, dispatcher, decodeDispatcher, maxDecoders) {} as? Computed.Done ?: return null
+        Log.i(TAG, r.timings.logLine("$label, audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences, not saved)"))
+        return r.timings
+    }
+
+    private sealed interface Computed {
+        class Done(val pages: IntRange, val starts: List<SentenceStart>, val timings: SyncTimings) : Computed
+        class Stopped(val status: SyncStatus) : Computed
+    }
+
+    /** Reads the chapter's text, measures its loudness and aligns them. Saves nothing. */
+    private suspend fun compute(
+        bookId: String,
+        chapters: List<BookChapter>,
+        audioChapter: Int,
+        dispatcher: CoroutineDispatcher,
+        decodeDispatcher: CoroutineDispatcher,
+        maxDecoders: Int,
+        post: (SyncStatus) -> Unit,
+    ): Computed {
+        val chapter = chapters[audioChapter]
+        val textStart = SystemClock.elapsedRealtime()
+        val text = chapterSentences(bookId, chapter.epubChapter!!) ?: return Computed.Stopped(SyncStatus.Failed("Couldn't read the book"))
+        if (text.sentences.isEmpty()) return Computed.Stopped(SyncStatus.NoText)
+        val book = repository.bookForListening(bookId) ?: return Computed.Stopped(SyncStatus.Failed("Book not found"))
+        val durations = withContext(Dispatchers.IO) {
+            book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") }
+        }
+        val textMs = SystemClock.elapsedRealtime() - textStart
+
+        // 1. Loudness every 10 ms (most of the time)
+        // Progress at most once per whole percent: every update redraws the Player, and drawing competes with the
+        // decoding for the processor (measured: redrawing all the time halved the speed)
+        var shownPercent = 0
+        val loudness = LoudnessMeter().measure(
+            book.audioFiles, durations, chapter.startMs, chapter.endMs, dispatcher, decodeDispatcher, maxDecoders,
+        ) { p ->
+            val percent = (p * 97).toInt()
+            if (percent > shownPercent) {
+                shownPercent = percent
+                post(SyncStatus.Syncing(percent / 100f))
             }
         }
+        // 2. Sentences ↔ pauses
+        val alignStart = SystemClock.elapsedRealtime()
+        val aligned = withContext(dispatcher) {
+            PauseRhythmAligner.align(
+                loudness.frames,
+                ChapterText.forAligner(text.sentences),
+                firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter),
+            )
+        }
+        val alignMs = SystemClock.elapsedRealtime() - alignStart
+        // 3. Audio time of the whole book = the chapter's start + where the aligner placed the sentence
+        val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
+        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs))
     }
 
     /** The pages and sentences an audio chapter starting at EPUB page [firstPage] reads (null if the EPUB can't be read). */

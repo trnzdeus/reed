@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.ChapterSync
+import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -83,6 +84,8 @@ class BookViewModel(
     private val loadChapters: suspend (bookId: String) -> List<BookChapter>,
     private val appScope: CoroutineScope,
     private val cacheDir: File,
+    /** The audio chapter you're reading (opened, or jumped to): prepare it first (Step 30). */
+    private val prepareSync: (bookId: String, audioChapter: Int?) -> Unit = { _, _ -> },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<BookUiState>(BookUiState.Loading)
@@ -125,6 +128,9 @@ class BookViewModel(
         _state.value = BookUiState.Loading
         loadJob = viewModelScope.launch { load(bookId) }
     }
+
+    /** You've settled on a page of audio chapter [audioChapter] (opened the book, or jumped): it's prepared first. */
+    fun reading(bookId: String, audioChapter: Int?) = prepareSync(bookId, audioChapter)
 
     /** The Book screen was closed: forget the text, to free memory. */
     fun close() {
@@ -245,7 +251,14 @@ class BookViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                BookViewModel(app.libraryRepository, app.settingsRepository, app.syncStore, app.audioFacts, app.chapterLoader::chapters, app.appScope, app.cacheDir)
+                BookViewModel(
+                    app.libraryRepository, app.settingsRepository, app.syncStore, app.audioFacts, app.chapterLoader::chapters,
+                    app.appScope, app.cacheDir,
+                    prepareSync = { bookId, chapter ->
+                        app.syncQueue.reading(bookId, chapter)
+                        PrepareSyncWorker.schedule(app)
+                    },
+                )
             }
         }
     }

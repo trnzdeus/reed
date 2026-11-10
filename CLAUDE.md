@@ -206,7 +206,8 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 6. Pause-rhythm sentence sync for the current chapter + listen view highlighting,
    with MP3 index seeking and frame-smooth highlighting (boundary snapping tried, not needed).
    DONE 7 Nov 2026 apart from the real-phone test.
-7. Background syncing of remaining chapters; shared bookmark between reading/listening;
+7. Background syncing of remaining chapters (DONE in Step 30: WorkManager queue, the chapter playing and the next one
+   first; see docs/decisions.md); shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.
 8. Polish; then word-level highlighting (just-in-time alignment), phoneme estimates,
@@ -225,7 +226,9 @@ highlight ✅ (design build done, 9 Nov 2026).
   own items there. Milestone 9 (Phone round) works through the list.
 - Speed rule: the phone is about 4× slower than the emulator. Anything that must keep up with playback (syncing a
   chapter, highlighting, following) has to run at least 4× faster than needed on the emulator, and log its timings so
-  the phone round can compare.
+  the phone round can compare. For syncing chapters ahead that means ≥ 12× real time on the emulator (the phone must
+  finish a chapter before it's reached even at 3×). Measured Step 30: ~80× (40× at background priority); decoding is
+  ~90% of the time. Time a chapter without saving: the debug-only TimeSyncReceiver (see its file).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).

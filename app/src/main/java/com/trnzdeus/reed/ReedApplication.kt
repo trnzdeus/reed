@@ -1,6 +1,7 @@
 package com.trnzdeus.reed
 
 import com.trnzdeus.reed.audio.AudioFiles
+import com.trnzdeus.reed.audio.AudioOutputMonitor
 import com.trnzdeus.reed.audio.ChapterSync
 import com.trnzdeus.reed.audio.sync.SentencePlace
 import com.trnzdeus.reed.audio.sync.SyncTimeline
@@ -9,7 +10,10 @@ import com.trnzdeus.reed.library.AudioFactsLoader
 import android.app.Application
 import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.ReedAudioPlayer
+import com.trnzdeus.reed.audio.sync.AppSyncSource
 import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
+import com.trnzdeus.reed.audio.sync.SyncQueue
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
@@ -28,6 +32,13 @@ import kotlinx.coroutines.SupervisorJob
  */
 class ReedApplication : Application() {
 
+    override fun onCreate() {
+        super.onCreate()
+        // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
+        PrepareSyncWorker.schedule(this)
+        audioOutput // starts watching the audio output, so every change is logged
+    }
+
     private val data: ReedData by lazy { ReedData(this) }
 
     val libraryRepository: LibraryRepository get() = data.libraryRepository
@@ -43,7 +54,7 @@ class ReedApplication : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The screens' remote control for the background playback service. Created the first time it's needed. */
-    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, chapterLoader, chapterSyncer, data.syncStore) }
+    val audioPlayer: ReedAudioPlayer by lazy { ReedAudioPlayer(this, libraryRepository, chapterLoader, syncQueue, data.syncStore) }
 
     /** Finds each book's audio chapters (once) and matches them to the EPUB. */
     val chapterLoader: ChapterLoader by lazy { ChapterLoader(libraryRepository, data.chapterStore) }
@@ -54,7 +65,8 @@ class ReedApplication : Application() {
     /** "Remove" with Undo: hides a book, and only deletes it once the Undo time is up. */
     val bookRemoval: BookRemoval by lazy {
         BookRemoval(appScope) { bookId ->
-            chapterSyncer.cancel(bookId) // nothing may still be writing its sync map
+            syncQueue.cancel(bookId) // nothing may still be writing its sync map
+            chapterSyncer.cancel(bookId)
             bookStorage.remove(bookId)
         }
     }
@@ -62,7 +74,6 @@ class ReedApplication : Application() {
     /** The sync map: where every sentence starts in the audio. */
     val syncStore: SyncStore get() = data.syncStore
 
-    /** Syncs the chapter you're listening to, in the background. */
     /** Audio lengths, chapters and bookmark places for the Library and the player pill (the same numbers in both). */
     val audioFacts: AudioFactsLoader by lazy {
         AudioFactsLoader(
@@ -80,5 +91,18 @@ class ReedApplication : Application() {
         )
     }
 
+    /** Syncs one chapter (used by [syncQueue]; the developer screen also uses it directly). */
     val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope) }
+
+    /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
+    val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this) }
+
+    /** Prepares chapters before you reach them: the one playing first, then the next, then the rest (Step 30). */
+    val syncQueue: SyncQueue by lazy {
+        SyncQueue(
+            AppSyncSource(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, hiddenBooks = { bookRemoval.hidden.value }),
+            appScope,
+            log = AppSyncSource::log,
+        )
+    }
 }

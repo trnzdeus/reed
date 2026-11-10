@@ -59,6 +59,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val player = buildPlayer()
         player.addListener(SaveWhenItMatters(player))
+        player.addAnalyticsListener(PlaybackSmoothness)
         player.addListener(SpeedAndSleepRules(player))
         session = MediaSession.Builder(this, player)
             .setCallback(LoadBookCallback())
@@ -331,5 +332,25 @@ class PlaybackService : MediaSessionService() {
         const val ARG_AT_POSITION_MS = "at_position_ms"
         const val EXTRA_SLEEP_AT_FILE_INDEX = "reed.sleep.at_file_index"
         const val EXTRA_SLEEP_AT_POSITION_MS = "reed.sleep.at_position_ms"
+    }
+}
+
+/**
+ * Logs every audio underrun (tag PlaybackSmoothness): the sound card ran out of sound to play, which you hear as a
+ * stutter. Step 30 checks that syncing in the background never causes one. [underruns] counts them since Reed started.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+object PlaybackSmoothness : androidx.media3.exoplayer.analytics.AnalyticsListener {
+    @Volatile var underruns = 0
+        private set
+
+    override fun onAudioUnderrun(
+        eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+        bufferSize: Int,
+        bufferSizeMs: Long,
+        elapsedSinceLastFeedMs: Long,
+    ) {
+        underruns++
+        android.util.Log.w("PlaybackSmoothness", "Audio underrun #$underruns (buffer $bufferSizeMs ms, last fed $elapsedSinceLastFeedMs ms ago)")
     }
 }

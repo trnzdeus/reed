@@ -56,3 +56,29 @@ Each item: **do** this → **pass** if that.
   like "8✗").
 - [ ] **Do:** import an omnibus EPUB with audio for its first book only (the made-up "Reed Omnibus Test"). **Pass:**
   book 1 plays and highlights; on a page of book 2 the pill says "No audio for this part", and the text reads normally.
+
+## Step 30 – syncing ahead, smoothness, the lag readout
+- [ ] **Real sync times. Do:** after installing, open Reed and leave it on the Library for ~15 minutes (charger in or
+  battery above ~20%); then `adb -s c427823c logcat -d -s ChapterSyncer SyncQueue`. **Pass:** one "Synced audio chapter"
+  line per chapter, each with "× real time" of at least **3×** (the emulator logged ~80× when waited for and ~40× in the
+  background; the phone is expected around 10–20×). Note the numbers next to the emulator's in docs/decisions.md.
+- [ ] **Does MIUI stop the background sync? Do:** with a book that has unsynced chapters (import the made-up
+  "Reed Sync Test"), open Reed, then swipe it away from recents and lock the phone for 10 minutes; then check
+  `logcat -s PrepareSyncWorker SyncQueue` (or the developer screen's "Sentence sync" for a later chapter). Try it with:
+  Settings → Apps → Reed → Battery saver on the MIUI default, then "No restrictions"; and Autostart off, then on.
+  **Pass:** new chapters keep appearing ("Synced audio chapter …") after Reed was closed. Note which settings it needs.
+- [ ] **Smooth while syncing. Do:** play a synced chapter of Dawnshard while the background sync is busy with another
+  book or chapter (right after importing the test book), for 2 minutes, by ear and watching the highlight.
+  **Pass:** no stutters or gaps in the sound; the sweep moves evenly; `logcat -s PlaybackSmoothness` shows no
+  "Audio underrun".
+- [ ] **A chapter start never waits. Do:** play Dawnshard into the next chapter (skip to ~1 minute before a chapter
+  ends). **Pass:** the new chapter highlights from its first sentence, without "PREPARING SYNC".
+- [ ] **Jump to an unsynced chapter. Do:** on a newly imported book, open the chapters list and jump to a late chapter,
+  then press play. **Pass:** the pill shows "PREPARING SYNC" while the page follows at chapter level; when it's ready,
+  the page glides to the spoken line and the highlight fades in, with no jump.
+- [ ] **The Bluetooth lag check with the readout. Do:** play Dawnshard, open the full player and long-press the chapter
+  title → the developer screen; read "Output", "Reported output latency" and "Gap" on the phone speaker, then with
+  Bluetooth earphones (`logcat -s AudioOutput` logs each switch with its reported latency). Listen for when a sentence
+  really starts and compare with "Its start". **Pass:** you can write down: speaker latency, Bluetooth latency, and by
+  ear how far the highlight is behind with each. These numbers are the input for Milestone 7's latency compensation.
+

@@ -54,6 +54,9 @@ interface SyncDao {
     @Query("SELECT * FROM synced_chapters WHERE book_id = :bookId AND audio_chapter = :audioChapter")
     suspend fun syncedChapter(bookId: String, audioChapter: Int): SyncedChapterEntity?
 
+    @Query("SELECT * FROM synced_chapters WHERE book_id = :bookId ORDER BY audio_chapter")
+    suspend fun syncedChapters(bookId: String): List<SyncedChapterEntity>
+
     @Query(
         "SELECT * FROM sync_map WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter ORDER BY chapter, sentence",
     )

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
+import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
@@ -107,6 +108,8 @@ class LibraryViewModel(
     /** Has the "Which files work" import help been shown yet? It opens by itself the first time only. */
     private val importHelpSeen: suspend () -> Boolean = { true },
     private val markImportHelpSeen: suspend () -> Unit = {},
+    /** A book was added: start preparing its chapters in the background (Step 30). */
+    private val prepareSync: () -> Unit = {},
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
@@ -271,6 +274,7 @@ class LibraryViewModel(
                 _importState.value = ImportUiState.Copying(p.fileName, p.fileNumber, p.fileCount, p.copiedBytes, p.totalBytes)
             }
             finishImport()
+            if (result is ImportResult.Success) prepareSync()
             _messages.send(result.toMessage())
         }
     }
@@ -327,6 +331,7 @@ class LibraryViewModel(
                     unloadFromPlayer = { app.audioPlayer.unload(it) },
                     importHelpSeen = app.settingsRepository::importHelpSeen,
                     markImportHelpSeen = app.settingsRepository::markImportHelpSeen,
+                    prepareSync = { PrepareSyncWorker.schedule(app) },
                 )
             }
         }

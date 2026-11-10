@@ -63,6 +63,15 @@ class SyncStoreTest {
     }
 
     @Test
+    fun allSyncedChaptersOfABookComeBackInOrder() = runTest {
+        assertEquals(emptyList<SyncedChapter>(), store.syncedChapters("b1"))
+        val later = chapter().copy(audioChapter = 5, startMs = 900_000, endMs = 1_200_000)
+        store.save("b1", later, 10..10, listOf(SentenceStart(SentenceId(10, 0), 900_100)))
+        store.save("b1", chapter(), 7..8, starts)
+        assertEquals(listOf(chapter(), later), store.syncedChapters("b1"))
+    }
+
+    @Test
     fun syncingAgainReplacesTheOldTimes() = runTest {
         store.save("b1", chapter(), 7..8, starts)
         val better = listOf(SentenceStart(SentenceId(7, 0), 251_150), SentenceStart(SentenceId(7, 1), 254_870))

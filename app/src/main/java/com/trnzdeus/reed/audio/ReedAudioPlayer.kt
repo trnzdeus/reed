@@ -12,7 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.trnzdeus.reed.data.AudioPosition
-import com.trnzdeus.reed.audio.sync.ChapterSyncer
+import com.trnzdeus.reed.audio.sync.SyncQueue
 import com.trnzdeus.reed.audio.sync.SentencePlace
 import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.audio.sync.SyncTimeline
@@ -84,7 +84,7 @@ class ReedAudioPlayer(
     private val context: Context,
     private val repository: LibraryRepository,
     private val chapterLoader: ChapterLoader,
-    private val syncer: ChapterSyncer,
+    private val syncQueue: SyncQueue,
     private val syncStore: SyncStore,
 ) {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -102,7 +102,7 @@ class ReedAudioPlayer(
     init {
         // The sync status of the chapter playing, shown on the Player
         mainScope.launch {
-            syncer.state.collect { _state.update { it.copy(sync = syncStatusFor(it)) } }
+            syncQueue.state.collect { _state.update { it.copy(sync = syncStatusFor(it)) } }
         }
         mainScope.launch {
             try {
@@ -272,17 +272,17 @@ class ReedAudioPlayer(
 
     private var requestedSync: Pair<String, Int>? = null
 
-    /** The chapter playing changed (opened, picked, or played on into it): sync it if it isn't yet. */
+    /** The chapter playing changed (opened, picked, or played on into it): it goes first in the queue, then the next one. */
     private fun requestSync(state: PlayerState) {
         val bookId = state.bookId ?: return
         val chapter = state.currentChapterIndex ?: return
         if (requestedSync == bookId to chapter) return
         requestedSync = bookId to chapter
-        syncer.ensureSynced(bookId, chapter)
+        syncQueue.playing(bookId, chapter)
     }
 
     private fun syncStatusFor(state: PlayerState): SyncStatus? {
-        val s = syncer.state.value ?: return null
+        val s = syncQueue.state.value ?: return null
         return s.status.takeIf { s.bookId == state.bookId && s.audioChapter == state.currentChapterIndex }
     }
 

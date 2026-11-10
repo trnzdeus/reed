@@ -84,7 +84,9 @@
     <string name="sleep_chip_minutes">%1$d min</string>
     <!-- Chapters -->
     <string name="chapters">Chapters</string>
-    <string name="sync_syncing">Syncing chapter… %1$d%%</string>
+    <string name="sync_syncing">Preparing sync · %1$d%%</string>
+    <!-- The pill while the chapter playing is being prepared (shown in capitals) -->
+    <string name="player_preparing_sync">Preparing sync</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>
     <!-- The page you're reading isn't covered by the audiobook (e.g. the later books of an omnibus) -->
     <string name="player_no_audio_here">No audio for this part</string>

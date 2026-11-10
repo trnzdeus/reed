@@ -726,3 +726,44 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   PillPercentTest, MigrationTest 10→11, SettingsRepositoryTest (help seen kept), ImportHelpTest (first time, "?",
   48 dp). On the emulator with a made-up "Reed Omnibus Test" (3 books, audio for book 1 in 3 files): book 1 matched,
   synced (67 s of audio in 1.2 s) and highlighted; book 2 showed "No audio for this part"; then removed.
+
+## 10 Nov 2026 – Step 30: preparing chapters ahead (faster syncing)
+- Measured first (emulator, Dawnshard, nothing saved, debug-only dry run `TimeSyncReceiver`):
+  | chapter | audio | text | decode | align | total | × real time |
+  |---|---|---|---|---|---|---|
+  | Ch 14 | 8.7 min | 0.46 s | 5.7 s | 0.38 s | 6.5 s | 80× |
+  | Ch 13 | 12.8 min | 0.32 s | 8.6 s | 0.33 s | 9.3 s | 83× |
+  | Ch 1 | 20.1 min | 0.31 s | 13.8 s | 0.83 s | 15.0 s | 80× |
+  | Ch 6 | 27.6 min | 0.30 s | 18.9 s | 1.28 s | 20.5 s | 81× |
+  Decoding is ~92% of the time. The 4× rule for syncing ahead: the phone must finish a chapter before it's reached even
+  at 3×, so ≥ 3× real time on the phone = ≥ 12× on the emulator. Met by far, so nothing was sped up. What made the phone
+  slow was *when* syncing happened: only once you reached a chapter (a 27-minute chapter ≈ 80 s on the phone).
+- Decision: chapters are prepared ahead by a queue (SyncQueue, order in the pure SyncPlan): 1. the chapter playing,
+  2. a chapter you opened or jumped to while reading (not while playing: then the chapter playing decides), 3. the
+  chapter after the one playing, 4. the rest in reading order from where you are, wrapping round; the book you're in
+  first, then other books by when they were last used. One chapter at a time, each saved at once (one transaction).
+- 1–3 run straight away in the app. 4 runs only inside a WorkManager job (PrepareSyncWorker, unique "prepare-sync",
+  KEEP, battery not low), started at app start, after an import and when a book opens; if Android stops it, it's run
+  again later and carries on from the next unfinished chapter. Chapters prepared ahead use low-priority threads
+  (THREAD_PRIORITY_BACKGROUND) and 2 decoders instead of 4: ~45× real time on the emulator.
+- Decision: the background never redoes a chapter that has a saved sync, even from another engine version (7 of
+  Dawnshard's chapters were saved by an uncommitted engine 5 experiment); only a chapter you play or open is redone
+  when its sync is out of date (as before).
+- While the chapter playing has no sync yet the pill says "Ch 7 · PREPARING SYNC" (mono caps label, changes only with
+  the status) and the page follows at chapter level; when it arrives the page glides (animateScrollToItem) instead of
+  jumping, and the first highlight fades in over 300 ms.
+- Developer screen: a live readout (predicted position, highlighted sentence + start, gap, lead, output, Android's
+  reported output latency via the hidden AudioManager.getOutputLatency, underruns). AudioOutputMonitor logs
+  "Output: …, reported latency N ms" (tag AudioOutput) on every change; PlaybackService logs audio underruns (tag
+  PlaybackSmoothness).
+- Checked on the emulator: Dawnshard's 14 missing chapters synced in the background without playing (bookmark, speed and
+  the 10 old chapters identical); with Reed behind the Home button it kept going; after swiping Reed away, Android put
+  the job back but hadn't run it 15 minutes later (it carries on when Reed is opened; the phone round checks MIUI).
+  Low battery (emulated): nothing ahead, only the chapter playing + the next. A made-up "Reed Sync Test" (6 × 1 min):
+  jump to an unsynced chapter → front of the queue, ready in ~1 s, "PREPARING SYNC" then a glide (screenshots).
+  Smoothness: 0 audio underruns in 5 runs with and without syncing; janky frames 2.6–4.5 % without, 2.7–8.6 % with,
+  worst frames 19–32 ms in both (emulator noise). Note: a dry run with Reed merely in the background (no job) is
+  throttled by Android to ~18×; the job itself isn't.
+- Tests: SyncPlanTest, SyncQueueTest (once each, never redone, stop keeps finished chapters, jump goes first, book order,
+  removed book), SyncTimingsTest, PreparingLineTest, SyncArrivesTest, DevLiveTest, AudioOutputTest, SyncStoreTest
+  (syncedChapters), PlayerPillTest (PREPARING SYNC in the pill and sheet).

@@ -51,7 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.audio.AudioOutput
 import com.trnzdeus.reed.audio.BookChapters
+import com.trnzdeus.reed.audio.PlaybackSmoothness
+import com.trnzdeus.reed.audio.sync.ChapterSyncState
+import com.trnzdeus.reed.audio.sync.PositionPredictor
+import com.trnzdeus.reed.book.Highlight
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import com.trnzdeus.reed.audio.PlayerState
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.sync.align.FRAME_MS
@@ -72,11 +79,15 @@ fun DevLoudnessScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sync by viewModel.sync.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val queueState by viewModel.queueState.collectAsStateWithLifecycle()
+    val output by viewModel.audioOutput.collectAsStateWithLifecycle()
     val index = player.currentChapterIndex
     val chapter = index?.let(player.chapters::getOrNull)
     val name = chapter?.let { BookChapters.name(it, index, rememberChapterNumbering()) } ?: "No chapter"
     // This chapter's sync status, and its saved sentence times (reloaded whenever a sync of it finishes)
-    val status = syncState?.takeIf { it.bookId == player.bookId && it.audioChapter == index }?.status
+    // "Sync again" reports through the syncer, everything else through the queue
+    fun ChapterSyncState?.mine() = this?.takeIf { it.bookId == player.bookId && it.audioChapter == index }?.status
+    val status = syncState.mine()?.takeIf { it is SyncStatus.Syncing } ?: queueState.mine() ?: syncState.mine()
     LaunchedEffect(player.bookId, index, status is SyncStatus.Synced) {
         if (player.bookId != null && index != null && chapter != null) viewModel.loadSync(player.bookId, index, chapter)
     }
@@ -100,6 +111,9 @@ fun DevLoudnessScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { Text("$name · ${chapter?.let { formatTime(it.endMs - it.startMs) } ?: ""}", style = MaterialTheme.typography.titleMedium) }
+
+            // ---- Live (Step 30: the lag check) ----
+            item { LiveReadout(player, sync?.sentences.orEmpty(), output) }
 
             // ---- Sync ----
             item {
@@ -176,6 +190,33 @@ fun DevLoudnessScreen(
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+}
+
+/**
+ * Live, every frame: the audio position (predicted, as the highlight does), the sentence the highlight shows and its
+ * start, the gap between them, the delay Android reports for the output, the output itself, and audio underruns.
+ */
+@Composable
+private fun LiveReadout(player: PlayerState, sentences: List<DevSentence>, output: AudioOutput?) {
+    val predictor = remember { PositionPredictor() }
+    predictor.report(player.positionMs, player.positionAtNanos, player.speed, player.isPlaying && !player.isBuffering)
+    var now by remember { mutableLongStateOf(System.nanoTime()) }
+    LaunchedEffect(player.isPlaying) {
+        while (player.isPlaying) withFrameNanos { now = System.nanoTime() }
+    }
+    val line = liveLine(predictor.predict(now), Highlight.LEAD_MS, sentences)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Live", style = MaterialTheme.typography.titleSmall)
+        InfoRow("Player position", formatPrecise(line.positionMs))
+        InfoRow("Highlighted sentence", line.sentence?.let { "${it.id.chapter}:${it.id.sentence}" } ?: "–")
+        line.sentence?.let { Text(it.text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        InfoRow("Its start", line.sentence?.startMs?.let(::formatPrecise) ?: "–")
+        InfoRow("Gap (position − start)", line.gapMs?.let { "%+,d ms".format(it) } ?: "–")
+        InfoRow("Highlight lead", "${Highlight.LEAD_MS} ms")
+        InfoRow("Output", output?.label ?: "–")
+        InfoRow("Reported output latency", output?.reportedLatencyMs?.let { "$it ms" } ?: "unknown")
+        InfoRow("Audio underruns", "${PlaybackSmoothness.underruns}")
     }
 }
 

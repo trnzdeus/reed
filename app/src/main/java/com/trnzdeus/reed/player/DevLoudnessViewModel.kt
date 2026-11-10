@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
+import com.trnzdeus.reed.audio.AudioOutput
 import com.trnzdeus.reed.audio.AudioFiles
 import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.audio.analysis.LoudnessResult
@@ -50,6 +51,10 @@ class DevLoudnessViewModel(
     private val repository: LibraryRepository,
     private val syncer: ChapterSyncer,
     private val syncStore: SyncStore,
+    /** How the chapter playing stands in the sync queue (Step 30). */
+    val queueState: StateFlow<ChapterSyncState?> = MutableStateFlow(null),
+    /** The audio output and its reported delay, for the live readout. */
+    val audioOutput: StateFlow<AudioOutput?> = MutableStateFlow(null),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DevLoudnessState())
@@ -118,7 +123,7 @@ class DevLoudnessViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                DevLoudnessViewModel(app.libraryRepository, app.chapterSyncer, app.syncStore)
+                DevLoudnessViewModel(app.libraryRepository, app.chapterSyncer, app.syncStore, app.syncQueue.state, app.audioOutput.output)
             }
         }
     }
