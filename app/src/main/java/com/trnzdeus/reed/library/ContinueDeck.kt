@@ -10,7 +10,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +100,8 @@ fun ContinueDeck(
     onBringForward: (bookId: String) -> Unit,
     onSwiped: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A long-press on a card: the book's menu, at this point in the window (the card's centre). */
+    onLongPress: (book: LibraryBook, at: Offset) -> Unit = { _, _ -> },
 ) {
     // As tall as the cards need: the front card, plus the peek of the cards behind (none when there's only one book)
     val height = CardHeight + abs(PEEK_DP[(deck.size - 1).coerceIn(0, 2)]).dp + (if (deck.size > 1) DotsRoom else 0.dp)
@@ -112,6 +116,7 @@ fun ContinueDeck(
                     colors = DeckCardColors[(colors[book.id] ?: 0).coerceIn(0, DeckCardColors.lastIndex)],
                     onTap = { if (position == 0) onOpen(book, deckSlot(book.id)) else onBringForward(book.id) },
                     onSwiped = onSwiped,
+                    onLongPress = { at -> onLongPress(book, at) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -144,9 +149,12 @@ private fun DeckCard(
     colors: Pair<Color, Color>,
     onTap: () -> Unit,
     onSwiped: () -> Unit,
+    onLongPress: (at: Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val placed = remember { object { var centre = Offset.Zero } } // read on long-press only, so not state
+    val optionsLabel = stringResource(R.string.library_book_options)
     val scope = rememberCoroutineScope()
     val move = tween<Float>(MOVE_MS, easing = DeckEasing)
     // Where the card sits in the stack: animated, and only READ in the draw phase (graphicsLayer), so moving cards
@@ -207,7 +215,13 @@ private fun DeckCard(
                     else CustomAccessibilityAction(forwardLabel) { onTap(); true },
                 )
             }
-            .clickable(onClickLabel = if (isFront) null else forwardLabel, onClick = onTap),
+            .onGloballyPositioned { placed.centre = it.boundsInWindow().center }
+            .combinedClickable(
+                onClickLabel = if (isFront) null else forwardLabel,
+                onLongClickLabel = optionsLabel,
+                onLongClick = { onLongPress(placed.centre) },
+                onClick = onTap,
+            ),
     ) {
         CardContent(book, text, description)
     }

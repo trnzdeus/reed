@@ -32,8 +32,13 @@ class ReedData(context: Context) {
 
     val syncStore: SyncStore by lazy { SyncStore(database.syncDao()) }
 
+    /** Removes books for good (database rows and Reed's copies of the files). */
+    val bookStorage: BookStorage by lazy { BookStorage(database.bookDao(), appContext.filesDir, appContext.cacheDir) }
+
     init {
         // If the app was closed in the middle of an import last time, remove the half-copied files.
         backgroundScope.launch { bookImporter.cleanUpUnfinishedImports() }
+        // If the app was stopped in the middle of removing a book, finish removing it.
+        backgroundScope.launch { bookStorage.finishInterruptedRemovals() }
     }
 }

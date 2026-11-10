@@ -13,6 +13,8 @@ import com.trnzdeus.reed.audio.sync.ChapterSyncer
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
+import com.trnzdeus.reed.data.BookStorage
+import com.trnzdeus.reed.library.BookRemoval
 import com.trnzdeus.reed.data.SettingsRepository
 import com.trnzdeus.reed.data.importing.BookImporter
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,17 @@ class ReedApplication : Application() {
 
     /** Finds each book's audio chapters (once) and matches them to the EPUB. */
     val chapterLoader: ChapterLoader by lazy { ChapterLoader(libraryRepository, data.chapterStore) }
+
+    /** Removes books for good (their database rows and Reed's copies of the files). */
+    val bookStorage: BookStorage get() = data.bookStorage
+
+    /** "Remove" with Undo: hides a book, and only deletes it once the Undo time is up. */
+    val bookRemoval: BookRemoval by lazy {
+        BookRemoval(appScope) { bookId ->
+            chapterSyncer.cancel(bookId) // nothing may still be writing its sync map
+            bookStorage.remove(bookId)
+        }
+    }
 
     /** The sync map: where every sentence starts in the audio. */
     val syncStore: SyncStore get() = data.syncStore

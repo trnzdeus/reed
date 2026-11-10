@@ -677,3 +677,23 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   (ANDROID_SERIAL), so a plugged-in phone is never tested on or touched by it.
 - Tests: BookGesturesTest (tap on words, tap in a gap, scroll up, long-press -> menu, 4 s hide only while following,
   48 dp menu rows) and CoverTransitionTest (Back while opening still returns to the Library).
+
+## 10 Nov 2026 – Step 28: removing a book (real-phone feedback)
+- Decision: long-press a book in the Library (deck card or shelf tile) → the shared dark menu (ui/DarkMenu, also used by
+  the Book screen's sentence menu) → "Remove" → a confirmation panel (what goes, its size; the originals in Downloads
+  stay) → "Removed <title> · Undo" for 5 s.
+- Decision: "Remove" only hides the book. Its database rows and files are deleted when the 5 s are up, or at once if
+  Reed is left (ON_STOP) or another book is removed. Why: a deleted file can't be brought back, so an Undo that works
+  must come before the delete; the wait costs nothing (the space is freed 5 s later).
+- Decision: the delete is written out table by table (books, audio_chapters, sync_map, synced_chapters) in one
+  transaction, not left to foreign-key cascades. The app-wide settings row is not per book and stays; the book's own
+  bookmark, listening place and speed are in its books row.
+- Safety: a book's folder is only deleted after a ".removing" marker is written in it, and the next start finishes
+  marked folders only. A folder without the marker is never deleted, so a damaged or empty database can't delete books.
+  Ids that aren't a plain folder name delete nothing.
+- If the book being removed is in the player: the player is stopped and emptied (its pill and notification go), and any
+  sync running for it is cancelled.
+- Tested: BookStorageTest (all rows and files gone, the other book and the settings untouched, size, interrupted
+  removal, unmarked folders kept, odd ids), BookRemovalTest (Undo deletes nothing, delete after 5 s, a second removal,
+  leaving Reed), LibraryRemoveTest (menu, panel, Cancel, Undo, 48 dp targets). On the emulator with a made-up
+  "Reed Test Book" (imported, removed, Undo, removed while playing); Dawnshard checked unchanged before and after.

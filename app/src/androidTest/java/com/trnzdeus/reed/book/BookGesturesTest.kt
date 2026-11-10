@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.book
 
+import com.trnzdeus.reed.ui.DarkMenu
+import com.trnzdeus.reed.ui.MenuAction
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -90,7 +92,7 @@ class BookGesturesTest {
                         }
                     }
                     pressed?.let { press ->
-                        SentenceMenu(press.at, listOf(SentenceAction("Play from here") { played++ }), onDismiss = { pressed = null })
+                        DarkMenu(press.at, listOf(MenuAction("Play from here") { played++ }), onDismiss = { pressed = null })
                     }
                 }
             }

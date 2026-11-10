@@ -215,6 +215,13 @@ class ReedAudioPlayer(
 
     fun playPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
 
+    /** If [bookId] is the book in the player: stops it and empties the player (its pill and notification go). */
+    fun unload(bookId: String) = withController { c ->
+        if (c.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf) != bookId) return@withController
+        c.stop()
+        c.clearMediaItems()
+    }
+
     /** Jumps forward (positive) or back (negative) by [deltaMs], staying inside the book. */
     fun skipBy(deltaMs: Long) = withController { c -> seek(c, bookPosition(c) + deltaMs) }
 

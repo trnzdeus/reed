@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -69,4 +70,28 @@ interface BookDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(books: List<BookEntity>)
+
+    // ---- Removing a book: every row that belongs to it (written out, so it doesn't depend on foreign keys being on)
+
+    @Query("DELETE FROM sync_map WHERE book_id = :id")
+    suspend fun deleteSyncMap(id: String)
+
+    @Query("DELETE FROM synced_chapters WHERE book_id = :id")
+    suspend fun deleteSyncedChapters(id: String)
+
+    @Query("DELETE FROM audio_chapters WHERE book_id = :id")
+    suspend fun deleteAudioChapters(id: String)
+
+    /** The book's own row: its title, files, bookmark, listening place and speed. */
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun deleteBook(id: String)
+
+    /** Deletes everything the database holds for book [id], in one go (all or nothing). */
+    @Transaction
+    suspend fun removeEverything(id: String) {
+        deleteSyncMap(id)
+        deleteSyncedChapters(id)
+        deleteAudioChapters(id)
+        deleteBook(id)
+    }
 }

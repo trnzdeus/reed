@@ -163,7 +163,7 @@ class BookViewModel(
     suspend fun imageFile(path: String): File? = withContext(Dispatchers.IO) {
         val bookId = openBookId ?: return@withContext null
         val epubFile = openEpubFile ?: return@withContext null
-        val target = File(cacheDir, "epub-images/$bookId/$path")
+        val target = File(cacheDir, "${com.trnzdeus.reed.data.BookStorage.IMAGES_FOLDER}/$bookId/$path")
         if (target.exists()) return@withContext target
         imageLock.withLock {
             if (target.exists()) return@withLock target

@@ -1,5 +1,7 @@
 package com.trnzdeus.reed
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -141,6 +143,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 NotificationPermission(app, playing = live.value.isPlaying)
+
+                // Leaving Reed (home, another app, screen off): a book waiting with "Undo" is removed now, so a phone
+                // that closes Reed in the background never leaves it half-removed
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { app.bookRemoval.commitNow() }
 
                 val top = stack.last()
                 val density = LocalDensity.current

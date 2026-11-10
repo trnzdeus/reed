@@ -57,6 +57,14 @@ class ChapterSyncer(
     private var job: Job? = null
     private var jobKey: Pair<String, Int>? = null
 
+    /** Stops syncing [bookId] if that's what is running (the book is being removed). */
+    fun cancel(bookId: String) {
+        if (jobKey?.first != bookId) return
+        job?.cancel()
+        job = null
+        jobKey = null
+    }
+
     /** Makes sure [audioChapter] of [bookId] is synced (does nothing if it already is, or is being synced). [force] = redo. */
     fun ensureSynced(bookId: String, audioChapter: Int, force: Boolean = false) {
         val key = bookId to audioChapter

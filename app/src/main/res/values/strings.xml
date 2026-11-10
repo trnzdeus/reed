@@ -116,4 +116,14 @@
     <string name="import_not_enough_space">Not enough free space: this book needs %1$s, but only %2$s is free. Free up some space and try again.</string>
     <string name="import_failed_file">Couldn’t copy “%1$s”. Nothing was added. Please try again.</string>
     <string name="import_failed">Something went wrong while adding the book. Nothing was added. Please try again.</string>
+    <!-- Removing a book (long-press in the Library) -->
+    <string name="library_book_options">Book options</string>
+    <string name="menu_remove">Remove</string>
+    <string name="remove_title">Remove %1$s?</string>
+    <string name="remove_body">Deletes Reed\'s copies of the book and audio (%1$s), your reading place and the sync data. The original files in Downloads aren\'t touched.</string>
+    <string name="remove_body_sizing">Deletes Reed\'s copies of the book and audio, your reading place and the sync data. The original files in Downloads aren\'t touched.</string>
+    <string name="remove_confirm">Remove</string>
+    <string name="remove_cancel">Cancel</string>
+    <string name="removed_title">Removed %1$s</string>
+    <string name="removed_undo">Undo</string>
 </resources>

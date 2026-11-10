@@ -1,4 +1,4 @@
-package com.trnzdeus.reed.book
+package com.trnzdeus.reed.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,18 +31,18 @@ import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.Manrope
 
-/** One thing to do with a long-pressed sentence ("Play from here"; Milestone 7 adds "Narrator is here"). */
-data class SentenceAction(val label: String, val onClick: () -> Unit)
-
-/** A long-pressed sentence: where it is (row, sentence in the row) and where the finger was in the window (px). */
-data class SentencePress(val row: Int, val sentence: Int, val at: Offset)
+/**
+ * One item of a long-press menu: a sentence's ("Play from here"; Milestone 7 adds "Narrator is here") or a book's in the
+ * Library ("Remove"; Step 31 adds "Prepare for listening…").
+ */
+data class MenuAction(val label: String, val onClick: () -> Unit)
 
 /**
- * The small dark menu shown on a long-pressed sentence: one row per [actions] (each at least 48 dp tall), just above the
+ * The small dark menu shown on a long-press (a sentence, a book): one row per [actions] (each at least 48 dp tall), just above the
  * finger (below it when there's no room above), kept on screen. Back or a tap outside closes it.
  */
 @Composable
-fun SentenceMenu(at: Offset, actions: List<SentenceAction>, onDismiss: () -> Unit) {
+fun DarkMenu(at: Offset, actions: List<MenuAction>, onDismiss: () -> Unit) {
     val gapPx = with(LocalDensity.current) { 12.dp.roundToPx() }
     Popup(
         popupPositionProvider = AboveFinger(at, gapPx),
@@ -51,7 +51,7 @@ fun SentenceMenu(at: Offset, actions: List<SentenceAction>, onDismiss: () -> Uni
     ) {
         Column(
             Modifier
-                .testTag(SENTENCE_MENU_TAG)
+                .testTag(DARK_MENU_TAG)
                 .widthIn(min = 160.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(DarkSurface)
@@ -79,14 +79,18 @@ fun SentenceMenu(at: Offset, actions: List<SentenceAction>, onDismiss: () -> Uni
     }
 }
 
-const val SENTENCE_MENU_TAG = "sentence-menu"
+const val DARK_MENU_TAG = "dark-menu"
 
-/** Places the menu centred over the finger, [gapPx] above it; below it if there's no room above; never off screen. */
+/**
+ * Places the menu centred over the finger, [gapPx] above it (below it if there's no room above), and at least
+ * [gapPx] from the screen's edges.
+ */
 private class AboveFinger(private val at: Offset, private val gapPx: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val x = (at.x - popupContentSize.width / 2f).toInt().coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width))
+        val maxX = maxOf(gapPx, windowSize.width - popupContentSize.width - gapPx)
+        val x = (at.x - popupContentSize.width / 2f).toInt().coerceIn(gapPx, maxX)
         val above = at.y.toInt() - gapPx - popupContentSize.height
-        val y = if (above >= 0) above else (at.y.toInt() + gapPx * 3).coerceAtMost(maxOf(0, windowSize.height - popupContentSize.height))
+        val y = if (above >= gapPx) above else (at.y.toInt() + gapPx * 3).coerceAtMost(maxOf(0, windowSize.height - popupContentSize.height - gapPx))
         return IntOffset(x, y)
     }
 }

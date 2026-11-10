@@ -1,5 +1,10 @@
 package com.trnzdeus.reed.library
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.trnzdeus.reed.ui.DarkMenu
+import com.trnzdeus.reed.ui.MenuAction
+import androidx.compose.ui.geometry.Offset
 import com.trnzdeus.reed.ui.cover.LocalCoverTransition
 import android.content.Context
 import android.text.format.Formatter
@@ -93,6 +98,8 @@ fun LibraryRoute(
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val removeAsk by viewModel.removeAsk.collectAsStateWithLifecycle()
+    val pendingRemoval by viewModel.pendingRemoval.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -133,6 +140,12 @@ fun LibraryRoute(
         onFilter = viewModel::onFilter,
         onDeckBringForward = viewModel::onDeckCardTapped,
         onDeckSwiped = viewModel::onDeckSwiped,
+        removeAsk = removeAsk,
+        pendingRemoval = pendingRemoval,
+        onRemove = viewModel::onRemoveAsked,
+        onRemoveConfirmed = viewModel::onRemoveConfirmed,
+        onRemoveCancelled = viewModel::onRemoveCancelled,
+        onUndoRemove = viewModel::onUndoRemove,
         overlay = { overlay(loaded) },
     )
 }
@@ -155,8 +168,19 @@ fun LibraryScreen(
     onDeckBringForward: (bookId: String) -> Unit,
     onDeckSwiped: () -> Unit,
     modifier: Modifier = Modifier,
+    /** "Remove <title>?" being asked, and the book waiting to be removed (Undo shown). */
+    removeAsk: RemoveAsk? = null,
+    pendingRemoval: BookRemoval.Pending? = null,
+    /** "Remove" chosen in a book's long-press menu. */
+    onRemove: (LibraryBook) -> Unit = {},
+    onRemoveConfirmed: () -> Unit = {},
+    onRemoveCancelled: () -> Unit = {},
+    onUndoRemove: () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    // A long-pressed book: its menu, at the card's or tile's centre
+    var menuFor by remember { mutableStateOf<Pair<LibraryBook, Offset>?>(null) }
+    val onLongPressBook: (LibraryBook, Offset) -> Unit = { book, at -> menuFor = book to at }
     // The shelf fades in when the filter changes (180 ms, as in the prototype)
     val shelfAlpha = remember { Animatable(1f) }
     val firstFilter = remember { ui.filter }
@@ -207,6 +231,7 @@ fun LibraryScreen(
                         onOpen = onOpenBook,
                         onBringForward = onDeckBringForward,
                         onSwiped = onDeckSwiped,
+                        onLongPress = onLongPressBook,
                         modifier = Modifier.padding(start = Edge, end = Edge, top = 4.dp),
                     )
                 }
@@ -222,7 +247,7 @@ fun LibraryScreen(
                             .graphicsLayer { alpha = shelfAlpha.value },
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        row.forEach { book -> ShelfTile(book, onOpenBook, Modifier.weight(1f)) }
+                        row.forEach { book -> ShelfTile(book, onOpenBook, Modifier.weight(1f), onLongPress = onLongPressBook) }
                         repeat(LibraryViewModel.SHELF_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -231,6 +256,15 @@ fun LibraryScreen(
     }
 
     overlay()
+
+    // Removing a book: its menu, "Remove <title>?", then "Removed <title> · Undo" above the pill
+    UndoRemoveBar(pendingRemoval, onUndoRemove)
+    menuFor?.let { (book, at) ->
+        // Step 31 adds "Prepare for listening…" here: one more MenuAction
+        val actions = listOf(MenuAction(stringResource(R.string.menu_remove)) { onRemove(book) })
+        DarkMenu(at, actions, onDismiss = { menuFor = null })
+    }
+    RemovePanel(removeAsk, onRemove = onRemoveConfirmed, onCancel = onRemoveCancelled)
     }
 
     when (importState) {

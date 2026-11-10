@@ -71,6 +71,9 @@ data class LibraryUi(
 /** Every book described, plus the pill's numbers. */
 private class Described(val books: List<LibraryBook>, val pills: Map<String, PillBook>, val lastPlayedId: String?)
 
+/** "Remove <title>?" is being asked; [bytes] = the space Reed's copies take (null while it's being added up). */
+data class RemoveAsk(val bookId: String, val title: String, val bytes: Long?)
+
 /** One-off messages shown in the snackbar. The screen turns them into words (strings.xml). */
 sealed interface LibraryMessage {
     data class Added(val title: String) : LibraryMessage
@@ -92,6 +95,12 @@ class LibraryViewModel(
     private val importer: BookImporter,
     /** A book's audio lengths, chapters and bookmark place (shared with the player pill). */
     private val audioFacts: AudioFactsLoader,
+    /** Remove with Undo (app-wide); books it hides aren't shown. */
+    private val removal: BookRemoval,
+    /** The space Reed's copies of a book take, in bytes. */
+    private val sizeOf: suspend (bookId: String) -> Long,
+    /** Stops the player if it has this book (called when a book is removed). */
+    private val unloadFromPlayer: (bookId: String) -> Unit,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
@@ -102,7 +111,9 @@ class LibraryViewModel(
     private val deckColors = HashMap<String, Int>()
 
     /** Every book with its labels worked out, most recently added first (as the database gives them). */
-    private val described: Flow<Described> = repository.books().mapLatest { books ->
+    private val described: Flow<Described> = combine(repository.books(), removal.hidden) { books, hidden ->
+        if (hidden.isEmpty()) books else books.filter { it.id !in hidden } // a removed book is gone at once
+    }.mapLatest { books ->
         // Audio facts (lengths, chapters) only for books that were opened or played: the others are simply "New"
         val facts = books.associate { it.id to if (it.started || it.listening != null) factsFor(it) else null }
         val all = books.map { LibraryModel.describe(it, facts[it.id], inDeck = false) }
@@ -147,6 +158,37 @@ class LibraryViewModel(
     fun onDeckCardTapped(bookId: String) {
         deckOrder.value = LibraryModel.bringForward(currentDeck(), bookId)
     }
+
+    // ---- Removing a book: ask (with its size) → hidden with "Removed · Undo" → deleted once the Undo time is up
+
+    private val _removeAsk = MutableStateFlow<RemoveAsk?>(null)
+    val removeAsk: StateFlow<RemoveAsk?> = _removeAsk.asStateFlow()
+
+    /** The book waiting to be removed, while Undo is offered. */
+    val pendingRemoval: StateFlow<BookRemoval.Pending?> = removal.pending
+
+    /** "Remove" was chosen in a book's menu: ask first. */
+    fun onRemoveAsked(book: LibraryBook) {
+        val ask = RemoveAsk(book.id, book.book.title, null)
+        _removeAsk.value = ask
+        viewModelScope.launch {
+            val bytes = sizeOf(book.id)
+            if (_removeAsk.value == ask) _removeAsk.value = ask.copy(bytes = bytes)
+        }
+    }
+
+    fun onRemoveCancelled() {
+        _removeAsk.value = null
+    }
+
+    fun onRemoveConfirmed() {
+        val ask = _removeAsk.value ?: return
+        _removeAsk.value = null
+        unloadFromPlayer(ask.bookId) // if it's playing: stop, and its pill goes
+        removal.request(ask.bookId, ask.title)
+    }
+
+    fun onUndoRemove() = removal.undo()
 
     private fun currentDeck(): List<String> = ui.value?.deck?.map { it.id } ?: deckOrder.value
 
@@ -264,7 +306,12 @@ class LibraryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                LibraryViewModel(app.libraryRepository, app.bookImporter, app.audioFacts)
+                LibraryViewModel(
+                    app.libraryRepository, app.bookImporter, app.audioFacts,
+                    removal = app.bookRemoval,
+                    sizeOf = app.bookStorage::sizeOf,
+                    unloadFromPlayer = { app.audioPlayer.unload(it) },
+                )
             }
         }
     }

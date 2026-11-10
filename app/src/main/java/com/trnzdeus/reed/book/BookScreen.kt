@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.book
 
+import com.trnzdeus.reed.ui.DarkMenu
+import com.trnzdeus.reed.ui.MenuAction
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.CubicBezierEasing
@@ -479,15 +481,15 @@ private fun BookScreen(
         pressed?.let { press ->
             val id = (rows.getOrNull(press.row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(press.sentence)?.id
             if (id != null) {
-                // Milestone 7 adds "Narrator is here" here: one more SentenceAction
+                // Milestone 7 adds "Narrator is here" here: one more MenuAction
                 val actions = listOf(
-                    SentenceAction(stringResource(R.string.book_play_from_here)) {
+                    MenuAction(stringResource(R.string.book_play_from_here)) {
                         following = true
                         val start = timeline?.startOf(id)
                         if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
                     },
                 )
-                SentenceMenu(press.at, actions, onDismiss = { pressed = null })
+                DarkMenu(press.at, actions, onDismiss = { pressed = null })
             }
         }
 

@@ -141,6 +141,9 @@ fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
  */
 class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray, val styleKey: Any)
 
+/** A long-pressed sentence: where it is (row, sentence in the row) and where the finger was in the window (px). */
+data class SentencePress(val row: Int, val sentence: Int, val at: Offset)
+
 /** How a row is drawn while listening: all of it already spoken, sentence k of it being spoken (k ≥ 0), or all of it
  * still to come (see also [NO_MARK]). */
 const val NOT_YET = -1

@@ -3,7 +3,10 @@ package com.trnzdeus.reed.library
 import com.trnzdeus.reed.ui.cover.shelfSlot
 import com.trnzdeus.reed.ui.cover.coverSlot
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,15 @@ private val TrackShape = RoundedCornerShape(2.dp)
 
 /** One book on the shelf: cover, title (2 lines), a thin progress line and "42%" / "New" / "Finished". */
 @Composable
-fun ShelfTile(book: LibraryBook, onOpen: (book: LibraryBook, slot: String) -> Unit, modifier: Modifier = Modifier) {
+fun ShelfTile(
+    book: LibraryBook,
+    onOpen: (book: LibraryBook, slot: String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** A long-press: the book's menu, at this point in the window (the tile's centre). */
+    onLongPress: (book: LibraryBook, at: Offset) -> Unit = { _, _ -> },
+) {
+    val placed = remember { object { var centre = Offset.Zero } } // read on long-press only, so not state
+    val optionsLabel = stringResource(R.string.library_book_options)
     val colors = MaterialTheme.colorScheme
     val label = when (book.status) {
         BookStatus.NEW -> stringResource(R.string.book_progress_new)
@@ -49,7 +60,12 @@ fun ShelfTile(book: LibraryBook, onOpen: (book: LibraryBook, slot: String) -> Un
     val description = stringResource(R.string.book_card_description, book.book.title, author, label)
     Column(
         modifier
-            .clickable { onOpen(book, shelfSlot(book.id)) }
+            .onGloballyPositioned { placed.centre = it.boundsInWindow().center }
+            .combinedClickable(
+                onLongClickLabel = optionsLabel,
+                onLongClick = { onLongPress(book, placed.centre) },
+                onClick = { onOpen(book, shelfSlot(book.id)) },
+            )
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         BookCover(book.book, Modifier.fillMaxWidth().coverSlot(shelfSlot(book.id)))

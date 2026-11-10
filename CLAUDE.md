@@ -165,6 +165,7 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 1. Splash – Android SplashScreen API with the Reed logo on oxblood; brief, no extra delay.
 2. Library – per docs/design.md: glyph + mono date, two-tone title, filter chips, a swipeable
    "Continue" deck of stacked cards, a "Shelf" grid, dark "+ Import" pill. Import flow as before.
+   Long-press a book → menu → "Remove" (confirm panel, then 5 s Undo; files deleted only after it).
 3. Book screen – ONE screen for reading AND listening. Opens at the cover for a new book,
    otherwise at the last position (shared sentence bookmark).
    - Minimal top bar (back, Aa, chapters). A tap anywhere on the page toggles it, scrolling up shows it; it hides by
