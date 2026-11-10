@@ -59,4 +59,14 @@ class SettingsRepositoryTest {
         assertEquals(true, repository.askedForNotifications())
         assertEquals(ReaderSettings(22, ReadingTheme.PAPER), repository.readerSettings().first())
     }
+
+    @Test
+    fun importHelpIsShownOnceAndKeptWhenSettingsChange() = runTest {
+        assertEquals(false, repository.importHelpSeen())
+        repository.markImportHelpSeen()
+        assertEquals(true, repository.importHelpSeen())
+        repository.save(ReaderSettings(textSizeSp = 16, theme = ReadingTheme.SEPIA))
+        assertEquals(true, repository.importHelpSeen())
+        assertEquals(false, repository.askedForNotifications()) // the other flag is untouched
+    }
 }

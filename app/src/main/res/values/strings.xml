@@ -86,6 +86,8 @@
     <string name="chapters">Chapters</string>
     <string name="sync_syncing">Syncing chapter… %1$d%%</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>
+    <!-- The page you're reading isn't covered by the audiobook (e.g. the later books of an omnibus) -->
+    <string name="player_no_audio_here">No audio for this part</string>
     <string name="chapter_numbered">Chapter %1$s</string>
     <string name="notifications_ask_title">Allow notifications?</string>
     <string name="notifications_ask_body">Reed shows its playback controls in the notification area and on the lock screen either way.\n\nAllowing notifications also lets Reed tell you about things like a finished background sync later on. You can change this anytime in Settings.</string>
@@ -98,6 +100,15 @@
     <string name="import_choose_audio_body_no_author">Book chosen: “%1$s”.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
     <string name="import_choose_audio_button">Choose audio</string>
     <string name="import_cancel">Cancel</string>
+    <!-- The import help ("?"): which files work together -->
+    <string name="import_help_open">Which files work?</string>
+    <string name="import_help_title">Which files work</string>
+    <string name="import_help_same_book">Use the same book and edition for both files: the EPUB and the audiobook made from it.</string>
+    <string name="import_help_unabridged">The audiobook must be unabridged (the full text read aloud, not a shortened version).</string>
+    <string name="import_help_drm_free">Both files must be DRM-free. Audible (.aax) and Kindle files won\'t open.</string>
+    <string name="import_help_parts">If the audiobook comes in several parts or files, select all of them at once.</string>
+    <string name="import_help_omnibus">An omnibus EPUB (several books in one) with only Part 1\'s audiobook is fine: Reed syncs the part the audio covers, and the rest stays readable without audio.</string>
+    <string name="import_help_done">Got it</string>
 
     <!-- Import: copying dialog -->
     <string name="import_copying_title">Adding book…</string>

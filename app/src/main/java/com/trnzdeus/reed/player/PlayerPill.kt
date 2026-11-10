@@ -68,7 +68,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -91,6 +95,7 @@ import com.trnzdeus.reed.ui.theme.Doto
 import com.trnzdeus.reed.ui.theme.FrauncesTitle
 import com.trnzdeus.reed.ui.theme.Manrope
 import com.trnzdeus.reed.ui.theme.NightTokens
+import com.trnzdeus.reed.ui.theme.PlexMono
 import com.trnzdeus.reed.ui.theme.ReedText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -190,6 +195,8 @@ class PillActions(
  *
  * @param live the player's state as it changes (10× a second): only the small parts that show time read it
  * @param loaded true when the player has [book] loaded (else the pill shows [book]'s saved numbers)
+ * @param noAudioHere the page you're reading isn't covered by the audio (an omnibus's later books): the pill and the
+ *   sheet say "No audio for this part" instead of a chapter
  */
 @Composable
 fun PlayerPill(
@@ -199,6 +206,7 @@ fun PlayerPill(
     loaded: Boolean,
     actions: PillActions,
     modifier: Modifier = Modifier,
+    noAudioHere: Boolean = false,
 ) {
     val density = LocalDensity.current
     val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -248,7 +256,7 @@ fun PlayerPill(
                     translationY = -p * 14 * density.density
                 },
         ) {
-            MiniRow(live, book, loaded, enabled = miniActive, onPlay = actions.onPlay)
+            MiniRow(live, book, loaded, noAudioHere, enabled = miniActive, onPlay = actions.onPlay)
         }
         // The thin progress line along the pill's bottom edge
         Box(
@@ -276,7 +284,7 @@ fun PlayerPill(
                     translationY = (1 - q) * 22 * density.density
                 },
         ) {
-            FullPlayer(live, book, loaded, enabled = fullActive, actions = actions)
+            FullPlayer(live, book, loaded, noAudioHere, enabled = fullActive, actions = actions)
         }
     }
 }
@@ -326,7 +334,7 @@ private fun Modifier.sheetDrag(sheet: PlayerSheetState, onTap: (() -> Unit)?): M
 private data class MiniInfo(val chapter: String?, val left: String?, val percent: String, val playing: Boolean)
 
 @Composable
-private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, enabled: Boolean, onPlay: () -> Unit) {
+private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, onPlay: () -> Unit) {
     val info by remember(loaded, book) {
         derivedStateOf {
             val s = live.value
@@ -344,16 +352,28 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, e
         Column(Modifier.weight(1f)) {
             Text(title, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = listOfNotNull(info.chapter, info.left?.let { stringResource(R.string.mini_player_left, it) }).joinToString(" · ")
+            val line = if (noAudioHere) stringResource(R.string.player_no_audio_here)
+                else listOfNotNull(info.chapter, info.left?.let { stringResource(R.string.mini_player_left, it) }).joinToString(" · ")
             if (line.isNotEmpty()) {
                 Text(line, color = Muted, style = ReedText.mono.copy(fontSize = 11.5.sp, letterSpacing = 0.em, fontWeight = FontWeight.Normal),
                     maxLines = 1, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        Text(info.percent, color = Cream.copy(alpha = 0.9f), fontFamily = Doto, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text(pillPercent(info.percent), color = Cream.copy(alpha = 0.9f), fontFamily = Doto, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         PlayButton(info.playing, 48, enabled, onPlay)
     }
 }
+
+/**
+ * The pill's "8%": the digits in Doto (the dot-matrix numerals), the % sign in IBM Plex Mono, because Doto's own % is
+ * made of dots that read like "8✗" at this size. A bit smaller, on the same baseline.
+ */
+internal fun pillPercent(text: String): AnnotatedString = buildAnnotatedString {
+    append(text.removeSuffix("%"))
+    if (text.endsWith("%")) withStyle(PERCENT_SIGN) { append("%") }
+}
+
+internal val PERCENT_SIGN = SpanStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
 
 /** The cream round play/pause button. [sizeDp] 48 in the pill, 68 in the full player (with a soft halo). */
 @Composable
@@ -389,7 +409,7 @@ private data class FullInfo(
 private enum class OptionRow { MAIN, SPEED, SLEEP }
 
 @Composable
-private fun FullPlayer(live: State<PlayerState>, book: PillBook, loaded: Boolean, enabled: Boolean, actions: PillActions) {
+private fun FullPlayer(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, actions: PillActions) {
     val info by remember(loaded) {
         derivedStateOf {
             val s = live.value
@@ -438,7 +458,7 @@ private fun FullPlayer(live: State<PlayerState>, book: PillBook, loaded: Boolean
                     modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
             }
         }
-        DarkSyncLine(info.sync)
+        DarkSyncLine(info.sync, noAudioHere)
         // The bar-style scrubber over the chapter playing
         Column {
             Scrubber(live, loaded, book.progress, enabled && loaded, actions.onSeek)
@@ -469,11 +489,14 @@ private fun FullPlayer(live: State<PlayerState>, book: PillBook, loaded: Boolean
 }
 
 @Composable
-private fun DarkSyncLine(sync: SyncStatus?) {
-    val text = when (sync) {
+private fun DarkSyncLine(sync: SyncStatus?, noAudioHere: Boolean) {
+    val text = when {
+        noAudioHere -> stringResource(R.string.player_no_audio_here)
+        else -> when (sync) {
         is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt())
         is SyncStatus.Failed -> stringResource(R.string.sync_failed)
         else -> return // synced (the usual case) or nothing to sync: no line, keeps the sheet calm
+        }
     }
     Text(text, color = Eyebrow, style = ReedText.mono.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Normal),
         modifier = Modifier.offset(y = (-8).dp))

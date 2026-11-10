@@ -161,4 +161,58 @@ class ChapterMatcherTest {
         )
         assertEquals(listOf(null, 1, 3, 5), ChapterMatcher.match(a, t).map { it.textIndex })
     }
+
+    // ---- An omnibus EPUB (three books in one) with the audiobook of the first book only ----
+
+    private val bookNames = listOf("One", "Two", "Three")
+
+    /** Three books, each a title page "Book …" and Chapters 1–5, then "Also by" at the very end. */
+    private fun omnibus(chapterMs: (book: Int, chapter: Int) -> Long): List<TextSection> {
+        val t = mutableListOf(TextSection("Cover", 0), TextSection("Contents", 80))
+        for (b in 0..2) {
+            t += TextSection("Book ${bookNames[b]}", 15)
+            for (c in 1..5) t += TextSection("Chapter $c", wordsFor(chapterMs(b, c)))
+        }
+        t += TextSection("Also by the Author", 120)
+        return t
+    }
+
+    private fun bookOneAudio(chapterMs: (chapter: Int) -> Long, title: (Int) -> String = { "Chapter $it" }) =
+        audio("Opening Credits" to 25_000L, *(1..5).map { title(it) to chapterMs(it) }.toTypedArray(), "End Credits" to 30_000L)
+
+    private fun assertBookOneOnly(t: List<TextSection>, matches: List<ChapterMatch>) {
+        val audioToText = matches.map { it.textIndex }
+        val bookOne = t.indexOfFirst { it.title == "Book One" }
+        assertEquals(listOf(null) + (1..5).map { bookOne + it } + listOf(null), audioToText, "book 1's chapters, in order")
+        val narrated = audioToText.filterNotNull()
+        val bookTwo = t.indexOfFirst { it.title == "Book Two" }
+        assertTrue(narrated.all { it < bookTwo }, "nothing in books 2 and 3 is matched")
+        assertEquals(bookTwo, ChapterMatcher.audioEndsBefore(matches, t.size), "the audio stops covering the book at Book Two")
+    }
+
+    @Test
+    fun anOmnibusWithAudioForBookOneOnly() {
+        // Each book's chapters have their own lengths; the audio reads book 1's
+        val ms = { b: Int, c: Int -> (8 + 3 * c + 5 * b) * 60_000L }
+        val t = omnibus(ms)
+        assertBookOneOnly(t, ChapterMatcher.match(bookOneAudio({ ms(0, it) }), t))
+    }
+
+    @Test
+    fun anOmnibusWhoseBooksLookAlikeStillStartsAtBookOne() {
+        // The hard case: all three books have Chapters 1–5 of the same lengths, so titles and lengths fit every book
+        // equally well. Only "the audio covers the start; the text runs on after it" decides.
+        val ms = { _: Int, c: Int -> (10 + 2 * c) * 60_000L }
+        val t = omnibus(ms)
+        assertBookOneOnly(t, ChapterMatcher.match(bookOneAudio({ ms(0, it) }), t))
+        // Untitled tracks too (matched by length alone)
+        assertBookOneOnly(t, ChapterMatcher.match(bookOneAudio({ ms(0, it) }, { "Track %02d".format(it) }), t))
+    }
+
+    @Test
+    fun audioThatReadsTheWholeBookHasNoEnd() {
+        val a = audio("Chapter 1" to 600_000L, "Chapter 2" to 900_000L)
+        val t = listOf(TextSection("Chapter 1", wordsFor(600_000)), TextSection("Chapter 2", wordsFor(900_000)))
+        assertNull(ChapterMatcher.audioEndsBefore(ChapterMatcher.match(a, t), t.size))
+    }
 }

@@ -3,22 +3,15 @@ package com.trnzdeus.reed.audio
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import com.trnzdeus.reed.BuildConfig
-import com.trnzdeus.reed.audio.sync.ChapterText
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.ChapterStore
 import com.trnzdeus.reed.data.LibraryRepository
-import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.EpubFile
-import com.trnzdeus.reed.epub.TableOfContents
-import com.trnzdeus.reed.epub.TocEntry
-import com.trnzdeus.reed.epub.textOrNull
 import com.trnzdeus.reed.sync.chapters.AudioChapter
 import com.trnzdeus.reed.sync.chapters.AudioFileInfo
 import com.trnzdeus.reed.sync.chapters.ChapterFinder
-import com.trnzdeus.reed.sync.chapters.ChapterMatcher
 import com.trnzdeus.reed.sync.chapters.FileSource
 import com.trnzdeus.reed.sync.chapters.Mp4Chapters
-import com.trnzdeus.reed.sync.chapters.TextSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,59 +53,40 @@ class ChapterLoader(
 
         val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists)
         val toc = epub?.let(::textSections).orEmpty()
-        val matches = ChapterMatcher.match(audio, toc.map { it.section })
-        val chapters = audio.mapIndexed { i, chapter ->
-            val entry = matches[i].textIndex?.let(toc::get)?.entry
-            BookChapter(chapter.title, chapter.startMs, chapter.endMs, entry?.chapterIndex, entry?.title)
-        }
+        val chapters = BookSections.chapters(audio, toc)
         if (BuildConfig.DEBUG) logMatches(audio, chapters, toc)
         return chapters
     }
 
-    private class Section(val entry: TocEntry, val section: TextSection)
-
-    /**
-     * The book's table of contents, each entry with the number of words it covers (until the next entry), plus pages the
-     * contents list leaves out but that have a name of their own (see PageLabel), like Dawnshard's Dedication.
-     */
-    private fun textSections(epubFile: File): List<Section> = EpubFile.open(epubFile).use { epub ->
+    private fun textSections(epubFile: File): List<BookSections.Section> = EpubFile.open(epubFile).use { epub ->
         val chapters = epub.chapters().toList()
-        val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }
-        val listedPages = toc.map { it.chapterIndex }.toSet()
-        val unlisted = ChapterText.unlistedNamedPages(chapters, toc) // the same rule the sync uses for a chapter's pages
+        val toc = epub.tableOfContents()
         if (BuildConfig.DEBUG) {
+            val listedPages = toc.map { it.chapterIndex }.toSet()
             chapters.filter { it.index !in listedPages }.forEach {
-                Log.d(TAG, "  page ${it.index} not in the contents: name=${it.label}, ${wordCount(it)} words")
+                Log.d(TAG, "  page ${it.index} not in the contents: name=${it.label}, ${BookSections.wordCount(it)} words")
             }
         }
-        val starts = (toc.map { it to true } + unlisted.map { TocEntry(it.label!!, it.index) to false })
-            .sortedBy { it.first.chapterIndex } // stable: listed entries stay in their own order
-        val words = chapters.associate { it.index to wordCount(it) }
-        starts.mapIndexed { i, (entry, listed) ->
-            val until = starts.drop(i + 1).firstOrNull { it.first.chapterIndex > entry.chapterIndex }?.first?.chapterIndex ?: Int.MAX_VALUE
-            val first = starts.indexOfFirst { it.first.chapterIndex == entry.chapterIndex } == i // two entries in one file: words go to the first
-            val count = if (!first) 0 else words.filterKeys { it >= entry.chapterIndex && it < until }.values.sum()
-            Section(entry, TextSection(entry.title, count, listed))
-        }
+        BookSections.of(chapters, toc)
     }
 
-    private fun wordCount(chapter: Chapter): Int =
-        chapter.blocks.sumOf { block -> block.textOrNull?.split(WHITESPACE)?.count { it.isNotEmpty() } ?: 0 }
-
-    private fun logMatches(audio: List<AudioChapter>, chapters: List<BookChapter>, toc: List<Section>) {
+    private fun logMatches(audio: List<AudioChapter>, chapters: List<BookChapter>, toc: List<BookSections.Section>) {
         Log.d(TAG, "Found ${audio.size} audio chapters, ${toc.size} table-of-contents entries")
         chapters.forEach { c ->
             Log.d(TAG, "  ${formatTime(c.startMs)}  ${c.audioTitle}  →  ${c.epubTitle ?: "(audio only)"}")
         }
-        val read = chapters.mapNotNull { it.epubTitle }.toSet()
-        toc.filter { it.entry.title !in read }.forEach { Log.d(TAG, "  not narrated: ${it.entry.title} (${it.section.words} words)") }
+        val read = chapters.mapNotNull { it.epubChapter }.toSet()
+        toc.filter { it.entry.chapterIndex !in read }.forEach {
+            Log.d(TAG, "  not narrated: ${it.entry.title} (page ${it.entry.chapterIndex}, ${it.section.words} words)")
+        }
+        val end = ChapterSync.audioEndsAt(chapters)
+        Log.d(TAG, if (end == null) "  the audio covers the whole book" else "  the audio stops covering the book at page $end")
     }
 
     companion object {
         /** Raise this when the finder or matcher improves: books are then looked at again. */
-        const val FINDER_VERSION = 3
+        const val FINDER_VERSION = 4 // 4: text after the audio (omnibus), where each chapter's text ends
         private const val TAG = "ChapterLoader"
-        private val WHITESPACE = Regex("\\s+")
     }
 }
 

@@ -8,6 +8,8 @@ import com.trnzdeus.reed.data.db.AudioChapterEntity
  * @param audioTitle the audio's own name ("1", "Opening Credits")
  * @param epubChapter the EPUB chapter (spine index) it reads; null = audio only (credits, intro)
  * @param epubTitle that chapter's name in the book's table of contents ("Chapter One")
+ * @param epubEnd the page (spine index) where the next table-of-contents entry starts, i.e. the first page this chapter
+ *   no longer reads; null = not known (matched before finder version 4) or audio only
  */
 data class BookChapter(
     val audioTitle: String?,
@@ -15,6 +17,7 @@ data class BookChapter(
     val endMs: Long,
     val epubChapter: Int? = null,
     val epubTitle: String? = null,
+    val epubEnd: Int? = null,
 ) {
     val isAudioOnly: Boolean get() = epubChapter == null
 }
@@ -28,12 +31,12 @@ class ChapterStore internal constructor(private val dao: AudioChapterDao) {
      */
     suspend fun chapters(bookId: String, finderVersion: Int): List<BookChapter>? {
         if (dao.version(bookId) != finderVersion) return null
-        return dao.forBook(bookId).map { BookChapter(it.title, it.startMs, it.endMs, it.epubChapter, it.epubTitle) }
+        return dao.forBook(bookId).map { BookChapter(it.title, it.startMs, it.endMs, it.epubChapter, it.epubTitle, it.epubEnd) }
     }
 
     suspend fun save(bookId: String, finderVersion: Int, chapters: List<BookChapter>) = dao.replace(
         bookId,
         finderVersion,
-        chapters.mapIndexed { i, c -> AudioChapterEntity(bookId, i, c.audioTitle, c.startMs, c.endMs, c.epubChapter, c.epubTitle) },
+        chapters.mapIndexed { i, c -> AudioChapterEntity(bookId, i, c.audioTitle, c.startMs, c.endMs, c.epubChapter, c.epubTitle, c.epubEnd) },
     )
 }

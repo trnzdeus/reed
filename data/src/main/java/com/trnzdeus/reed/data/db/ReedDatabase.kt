@@ -22,10 +22,11 @@ import androidx.room.TypeConverters
  *   8 = + audio_chapters table, books.chapters_version
  *   9 = + sync_map and synced_chapters tables (the sentence sync)
  *  10 = + reader_settings.highlight_style
+ *  11 = + audio_chapters.epub_end (where the audio stops covering the book), reader_settings.import_help_seen
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

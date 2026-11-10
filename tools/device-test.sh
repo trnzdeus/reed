@@ -49,6 +49,11 @@ else
   echo "Reed is not installed on the emulator: nothing to protect."
 fi
 
+# Screen tests need the screen on: an emulator left alone falls asleep, and then every Compose test fails with
+# "No compose hierarchies found". Wake it and lift the swipe lock (a no-op if it's already awake).
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard 2>/dev/null || true
+
 LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
 trap 'rm -f "$LOG"' EXIT
 ./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"

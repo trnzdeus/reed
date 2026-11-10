@@ -50,7 +50,7 @@ import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.Manrope
 
 // The panel's secondary text (the prototype's .prow .k)
-private val Secondary = Color(0xFFB8A68E)
+internal val PanelSecondary = Color(0xFFB8A68E)
 
 /**
  * "Remove <title>?": what goes (Reed's copies, their size, the reading place and sync data) and what doesn't (the
@@ -68,7 +68,7 @@ fun BoxScope.RemovePanel(ask: RemoveAsk?, onRemove: () -> Unit, onCancel: () -> 
         Text(
             text = shown.bytes?.let { stringResource(R.string.remove_body, Formatter.formatShortFileSize(context, it).replace(' ', '\u00A0')) }
                 ?: stringResource(R.string.remove_body_sizing),
-            color = Secondary,
+            color = PanelSecondary,
             fontFamily = Manrope,
             fontSize = 15.sp,
             lineHeight = 22.sp,
@@ -132,7 +132,7 @@ fun BoxScope.UndoRemoveBar(pending: BookRemoval.Pending?, onUndo: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false), // the dot and Undo follow the title
             )
-            Text(" · ", color = Secondary, fontFamily = Manrope, fontSize = 14.sp)
+            Text(" · ", color = PanelSecondary, fontFamily = Manrope, fontSize = 14.sp)
             Box(
                 Modifier
                     .heightIn(min = 48.dp)

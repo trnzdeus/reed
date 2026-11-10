@@ -166,6 +166,7 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 2. Library – per docs/design.md: glyph + mono date, two-tone title, filter chips, a swipeable
    "Continue" deck of stacked cards, a "Shelf" grid, dark "+ Import" pill. Import flow as before.
    Long-press a book → menu → "Remove" (confirm panel, then 5 s Undo; files deleted only after it).
+   Import step 2 has a small "?" → "Which files work" help (shown by itself on the first import).
 3. Book screen – ONE screen for reading AND listening. Opens at the cover for a new book,
    otherwise at the last position (shared sentence bookmark).
    - Minimal top bar (back, Aa, chapters). A tap anywhere on the page toggles it, scrolling up shows it; it hides by
@@ -210,10 +211,21 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    tap calibration; "Narrator is here" correction.
 8. Polish; then word-level highlighting (just-in-time alignment), phoneme estimates,
    narrator learning, landmarks, OCR, image moments.
+9. Phone round (last): install on the Redmi without wiping its data (`adb -s c427823c install -r`, never uninstall;
+   check firstInstallTime is unchanged), then work through docs/phone-checklist.md item by item.
 
 Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts ✅ → 23 new Library ✅ →
 24 one Book screen with the player pill and panels ✅ → 25 the open transition (into the pill) ✅ → 26 eye-flow
 highlight ✅ (design build done, 9 Nov 2026).
+
+## Testing on devices (decided 10 Nov 2026)
+- Terry won't connect the phone until all milestones are done. Test on the emulator only, always through
+  tools/device-test.sh. Never ask Terry to plug the phone in.
+- Anything only a real phone can show goes into docs/phone-checklist.md, with exactly what to check. Every step adds its
+  own items there. Milestone 9 (Phone round) works through the list.
+- Speed rule: the phone is about 4× slower than the emulator. Anything that must keep up with playback (syncing a
+  chapter, highlighting, following) has to run at least 4× faster than needed on the emulator, and log its timings so
+  the phone round can compare.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).

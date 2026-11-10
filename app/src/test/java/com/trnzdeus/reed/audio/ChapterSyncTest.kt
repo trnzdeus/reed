@@ -59,4 +59,32 @@ class ChapterSyncTest {
         assertEquals("Prologue", ChapterTitles.display("Prologue", numbered))
         assertEquals("Chapter 12", BookChapters.name(BookChapter("12", 0, 1, epubChapter = 3, epubTitle = "12"), 0, numbered))
     }
+
+    // An omnibus: book 1 (pages 1–10) has audio; books 2 and 3 (pages 11 on) don't. Saved by finder 4 with each
+    // chapter's text end.
+    private val omnibus = listOf(
+        BookChapter("Opening Credits", 0, 20_000),
+        BookChapter("Chapter 1", 20_000, 600_000, epubChapter = 2, epubTitle = "Chapter 1", epubEnd = 4),
+        BookChapter("Chapter 2", 600_000, 1_200_000, epubChapter = 4, epubTitle = "Chapter 2", epubEnd = 11),
+        BookChapter("End Credits", 1_200_000, 1_230_000),
+    )
+
+    @Test
+    fun pagesAfterTheAudioHaveNoAudioChapter() {
+        assertEquals(11, ChapterSync.audioEndsAt(omnibus))
+        assertTrue(ChapterSync.hasAudio(omnibus, 10))
+        assertFalse(ChapterSync.hasAudio(omnibus, 11))
+        assertEquals(2, ChapterSync.audioChapterFor(omnibus, 10))
+        assertNull("book 2: nothing to play", ChapterSync.audioChapterFor(omnibus, 11))
+        assertNull(ChapterSync.audioChapterFor(omnibus, 40))
+        assertEquals("the last narrated chapter stops at its own end", 4..10, ChapterSync.spineRangeFor(omnibus, 2))
+        assertEquals(4..10, ChapterSync.spineRangeFor(omnibus, 3)) // end credits borrow it
+    }
+
+    @Test
+    fun withoutAKnownEndEverythingHasAudio() {
+        assertNull(ChapterSync.audioEndsAt(chapters)) // matched by an older finder
+        assertTrue(ChapterSync.hasAudio(chapters, 500))
+        assertTrue(ChapterSync.hasAudio(emptyList(), 3)) // no chapters at all (one MP3): can't tell, so don't claim
+    }
 }

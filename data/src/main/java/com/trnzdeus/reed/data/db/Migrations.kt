@@ -94,7 +94,18 @@ internal val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * Version 11: where each audio chapter's text ends (existing rows: not known until the chapters are looked at again,
+ * which finder version 4 does), and whether the import help was seen.
+ */
+internal val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE audio_chapters ADD COLUMN epub_end INTEGER")
+        db.execSQL("ALTER TABLE reader_settings ADD COLUMN import_help_seen INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-    MIGRATION_9_10,
+    MIGRATION_9_10, MIGRATION_10_11,
 )

@@ -204,4 +204,39 @@ class MigrationTest {
             assertEquals("FLOW", c.getString(3))
         }
     }
+
+    @Test
+    fun version10To11KeepsChaptersSyncAndSettings() {
+        val name = "migration-test-11.db"
+        helper.createDatabase(name, 10).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, playback_speed, chapters_version)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 1.75, 3)""",
+            )
+            execSQL("INSERT INTO audio_chapters (book_id, position, title, start_ms, end_ms, epub_chapter, epub_title) VALUES ('b1', 0, '1', 0, 1000, 5, '1')")
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 5, 0, 120)")
+            execSQL("INSERT INTO reader_settings (id, text_size_sp, theme, asked_notifications, highlight_style) VALUES (1, 20, 'SEPIA', 1, 'SENTENCE')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 11, true, MIGRATION_10_11)
+        db.query("SELECT epub_chapter, epub_end FROM audio_chapters").use { c ->
+            c.moveToFirst()
+            assertEquals(5, c.getInt(0))
+            assertTrue("not known yet", c.isNull(1))
+        }
+        db.query("SELECT COUNT(*) FROM sync_map").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT playback_speed, chapters_version FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(1.75f, c.getFloat(0))
+            assertEquals(3, c.getInt(1))
+        }
+        db.query("SELECT text_size_sp, theme, asked_notifications, highlight_style, import_help_seen FROM reader_settings").use { c ->
+            c.moveToFirst()
+            assertEquals(20, c.getInt(0))
+            assertEquals("SEPIA", c.getString(1))
+            assertEquals(1, c.getInt(2))
+            assertEquals("SENTENCE", c.getString(3))
+            assertEquals("not seen yet", 0, c.getInt(4))
+        }
+    }
 }

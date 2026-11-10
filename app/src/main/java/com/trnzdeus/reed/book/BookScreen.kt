@@ -90,6 +90,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.audio.BookChapters
+import com.trnzdeus.reed.audio.ChapterSync
 import com.trnzdeus.reed.audio.PlayerState
 import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.audio.sync.PositionPredictor
@@ -264,6 +265,14 @@ private fun BookScreen(
     val bar = rememberTopBarState(autoHide = audio.playing && following && panel == OpenPanel.NONE)
     // ---- A long-pressed sentence: its menu
     var pressed by remember { mutableStateOf<SentencePress?>(null) }
+    // ---- Pages the audio doesn't cover (an omnibus's later books): they read normally, and the player says so
+    // instead of pretending (Play there carries on from where the audio is)
+    val noAudioHere by remember(rows, audioChapters) {
+        derivedStateOf {
+            val page = rows.getOrNull(listState.firstVisibleItemIndex)?.chapter ?: -1
+            page >= 0 && !ChapterSync.hasAudio(audioChapters, page)
+        }
+    }
 
     // ---- The listening highlight (eye flow): its style, and the sweep inside the sentence being spoken
     val highlight = remember { Highlight() }
@@ -471,6 +480,7 @@ private fun BookScreen(
                 loaded = audio.thisBook,
                 actions = pillActions(player, onPlay = onPlay, onChapters = { panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness),
                 modifier = Modifier.align(Alignment.BottomCenter),
+                noAudioHere = noAudioHere && !audio.playing, // while playing, the pill shows the narrator's real chapter
             )
         }
 
@@ -482,7 +492,9 @@ private fun BookScreen(
             val id = (rows.getOrNull(press.row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(press.sentence)?.id
             if (id != null) {
                 // Milestone 7 adds "Narrator is here" here: one more MenuAction
-                val actions = listOf(
+                val actions = if (!ChapterSync.hasAudio(audioChapters, id.chapter)) {
+                    listOf(MenuAction(stringResource(R.string.player_no_audio_here)) {}) // says so, and just closes
+                } else listOf(
                     MenuAction(stringResource(R.string.book_play_from_here)) {
                         following = true
                         val start = timeline?.startOf(id)

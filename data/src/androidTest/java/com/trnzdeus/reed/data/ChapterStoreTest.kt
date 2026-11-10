@@ -38,7 +38,7 @@ class ChapterStoreTest {
 
     private val chapters = listOf(
         BookChapter("Opening Credits", 0, 16_000),
-        BookChapter("1", 16_000, 600_000, epubChapter = 5, epubTitle = "Chapter One"),
+        BookChapter("1", 16_000, 600_000, epubChapter = 5, epubTitle = "Chapter One", epubEnd = 9),
     )
 
     @Test

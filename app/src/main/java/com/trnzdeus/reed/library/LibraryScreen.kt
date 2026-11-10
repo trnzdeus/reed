@@ -146,6 +146,7 @@ fun LibraryRoute(
         onRemoveConfirmed = viewModel::onRemoveConfirmed,
         onRemoveCancelled = viewModel::onRemoveCancelled,
         onUndoRemove = viewModel::onUndoRemove,
+        onImportHelpSeen = viewModel::onImportHelpSeen,
         overlay = { overlay(loaded) },
     )
 }
@@ -176,6 +177,7 @@ fun LibraryScreen(
     onRemoveConfirmed: () -> Unit = {},
     onRemoveCancelled: () -> Unit = {},
     onUndoRemove: () -> Unit = {},
+    onImportHelpSeen: () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     // A long-pressed book: its menu, at the card's or tile's centre
@@ -265,17 +267,19 @@ fun LibraryScreen(
         DarkMenu(at, actions, onDismiss = { menuFor = null })
     }
     RemovePanel(removeAsk, onRemove = onRemoveConfirmed, onCancel = onRemoveCancelled)
+
+    // Import step 2: choose the audio (with the "Which files work" help: by itself the first time, or the "?")
+    ChooseAudioPanel(
+        state = importState as? ImportUiState.ChooseAudio,
+        onChooseAudio = onChooseAudio,
+        onCancel = onCancelChooseAudio,
+        onHelpSeen = onImportHelpSeen,
+    )
     }
 
     when (importState) {
-        is ImportUiState.ChooseAudio -> ChooseAudioDialog(
-            title = importState.title,
-            author = importState.author,
-            onChooseAudio = onChooseAudio,
-            onCancel = onCancelChooseAudio,
-        )
         is ImportUiState.Copying -> CopyingDialog(state = importState, onCancel = onCancelCopy)
-        ImportUiState.Idle, ImportUiState.ReadingEpub, ImportUiState.PickingAudio -> Unit
+        is ImportUiState.ChooseAudio, ImportUiState.Idle, ImportUiState.ReadingEpub, ImportUiState.PickingAudio -> Unit
     }
 }
 

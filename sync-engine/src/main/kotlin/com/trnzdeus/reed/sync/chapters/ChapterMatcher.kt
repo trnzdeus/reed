@@ -28,6 +28,10 @@ data class ChapterMatch(val audioIndex: Int, val textIndex: Int?)
  * Every move has a cost; the best path (lowest total) is found with dynamic programming: work out the cheapest way to
  * reach every (audio, text) point once, from the points before it. Matching is cheap when the titles agree ("1" vs
  * "Chapter One") and when the audio's length fits the number of words; skipping is cheap for typical extras.
+ *
+ * Audio may cover only the start of the EPUB (an omnibus with the first book's audiobook): text left over after the
+ * last audio chapter costs very little, so the path ends where the audio ends and the rest stays without audio
+ * ([audioEndsBefore]).
  */
 object ChapterMatcher {
 
@@ -37,9 +41,26 @@ object ChapterMatcher {
         if (n == 0) return emptyList()
         if (m == 0) return audio.indices.map { ChapterMatch(it, null) }
 
-        // The narrator's pace for this book (ms per word), from the chapters that look like real reading
-        val msPerWord = pace(audio, text)
+        // Pass 1: the narrator's pace (ms per word) guessed from everything that looks like real reading
+        val first = solve(audio, text, pace(audio, text))
+        // Pass 2: the pace measured on what pass 1 matched. For a normal book that's nearly everything (no change); for
+        // an omnibus with audio for its first book only, it drops the other books' words, which aren't read aloud.
+        val measured = measuredPace(audio, text, first) ?: return first
+        return solve(audio, text, measured)
+    }
 
+    /**
+     * Where the audio stops covering the book: the index of the first text section after the last one that has audio,
+     * or null if the audio reads on to the last section.
+     */
+    fun audioEndsBefore(matches: List<ChapterMatch>, textCount: Int): Int? {
+        val last = matches.mapNotNull { it.textIndex }.maxOrNull() ?: return null
+        return (last + 1).takeIf { it < textCount }
+    }
+
+    private fun solve(audio: List<AudioChapter>, text: List<TextSection>, msPerWord: Double): List<ChapterMatch> {
+        val n = audio.size
+        val m = text.size
         val cost = Array(n + 1) { DoubleArray(m + 1) { Double.POSITIVE_INFINITY } }
         val move = Array(n + 1) { IntArray(m + 1) } // 1 = match, 2 = skip audio, 3 = skip text
         cost[0][0] = 0.0
@@ -57,7 +78,10 @@ object ChapterMatcher {
                 if (c < cost[i + 1][j]) { cost[i + 1][j] = c; move[i + 1][j] = 2 }
             }
             if (j < m) {
-                val c = here + textSkip[j]
+                // Once all the audio is used up, the rest of the text is simply "after the audio" (the other books of
+                // an omnibus, a bonus story): cheap. Text skipped before or between audio chapters keeps its full price,
+                // so the audio is laid on the book as early as it fits.
+                val c = here + if (i == n) AFTER_AUDIO else textSkip[j]
                 if (c < cost[i][j + 1]) { cost[i][j + 1] = c; move[i][j + 1] = 3 }
             }
         }
@@ -74,6 +98,15 @@ object ChapterMatcher {
             }
         }
         return result.map { it!! }
+    }
+
+    /** ms per word over the matched pairs only (null if nothing real was matched). */
+    private fun measuredPace(audio: List<AudioChapter>, text: List<TextSection>, matches: List<ChapterMatch>): Double? {
+        val pairs = matches.mapNotNull { mt -> mt.textIndex?.let { audio[mt.audioIndex] to text[it] } }.filter { it.second.words > 0 }
+        val ms = pairs.sumOf { it.first.durationMs }.toDouble()
+        val words = pairs.sumOf { it.second.words }.toDouble()
+        if (ms <= 0 || words <= 0) return null
+        return (ms / words).coerceIn(DEFAULT_MS_PER_WORD / 3, DEFAULT_MS_PER_WORD * 3)
     }
 
     // ---- costs ----
@@ -127,6 +160,9 @@ object ChapterMatcher {
         val measured = if (audioMs > 0 && words > 0) audioMs / words else DEFAULT_MS_PER_WORD
         return measured.coerceIn(DEFAULT_MS_PER_WORD / 3, DEFAULT_MS_PER_WORD * 3)
     }
+
+    /** The cost of each text section left over after the last of the audio. */
+    private const val AFTER_AUDIO = 0.2
 
     /** About 155 words a minute, a usual audiobook pace. */
     private const val DEFAULT_MS_PER_WORD = 60_000.0 / 155

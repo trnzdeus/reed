@@ -29,6 +29,8 @@ data class AudioChapterEntity(
     @ColumnInfo(name = "epub_chapter") val epubChapter: Int?,
     /** That EPUB chapter's name in the table of contents ("Chapter One"). */
     @ColumnInfo(name = "epub_title") val epubTitle: String?,
+    /** The first page (spine index) after the text it reads: where the next contents entry starts. Version 11. */
+    @ColumnInfo(name = "epub_end") val epubEnd: Int? = null,
 )
 
 @Dao

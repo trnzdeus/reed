@@ -36,8 +36,11 @@ sealed interface ImportUiState {
     data object Idle : ImportUiState
     /** Reading the chosen EPUB (usually a split second). */
     data object ReadingEpub : ImportUiState
-    /** EPUB read; asking the user to choose the audio next. */
-    data class ChooseAudio(val title: String, val author: String) : ImportUiState
+    /**
+     * EPUB read; asking the user to choose the audio next.
+     * @param helpFirst the "Which files work" help opens first (the first import only)
+     */
+    data class ChooseAudio(val title: String, val author: String, val helpFirst: Boolean = false) : ImportUiState
     /** The audio picker is open (no dialog on our side). */
     data object PickingAudio : ImportUiState
     data class Copying(
@@ -101,6 +104,9 @@ class LibraryViewModel(
     private val sizeOf: suspend (bookId: String) -> Long,
     /** Stops the player if it has this book (called when a book is removed). */
     private val unloadFromPlayer: (bookId: String) -> Unit,
+    /** Has the "Which files work" import help been shown yet? It opens by itself the first time only. */
+    private val importHelpSeen: suspend () -> Boolean = { true },
+    private val markImportHelpSeen: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
@@ -226,7 +232,8 @@ class LibraryViewModel(
             when (val result = importer.prepareEpub(uri)) {
                 is PrepareResult.Ready -> {
                     preparedEpub = result.epub
-                    _importState.value = ImportUiState.ChooseAudio(result.epub.title, result.epub.author)
+                    val helpFirst = !runCatching { importHelpSeen() }.getOrDefault(true)
+                    _importState.value = ImportUiState.ChooseAudio(result.epub.title, result.epub.author, helpFirst)
                 }
                 is PrepareResult.NotAnEpub -> fail(LibraryMessage.NotAnEpub(result.fileName))
                 is PrepareResult.Protected -> fail(LibraryMessage.Protected(result.fileName))
@@ -239,6 +246,13 @@ class LibraryViewModel(
     /** The user tapped "Choose audio" in our dialog; the screen opens the picker. */
     fun onChooseAudioClicked() {
         _importState.value = ImportUiState.PickingAudio
+    }
+
+    /** The import help was read ("Got it"): it won't open by itself again. */
+    fun onImportHelpSeen() {
+        val state = _importState.value
+        if (state is ImportUiState.ChooseAudio && state.helpFirst) _importState.value = state.copy(helpFirst = false)
+        viewModelScope.launch { runCatching { markImportHelpSeen() } }
     }
 
     /** The user tapped "Cancel" in the "now choose the audio" dialog. */
@@ -311,6 +325,8 @@ class LibraryViewModel(
                     removal = app.bookRemoval,
                     sizeOf = app.bookStorage::sizeOf,
                     unloadFromPlayer = { app.audioPlayer.unload(it) },
+                    importHelpSeen = app.settingsRepository::importHelpSeen,
+                    markImportHelpSeen = app.settingsRepository::markImportHelpSeen,
                 )
             }
         }

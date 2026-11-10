@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
  * @param theme "PAPER", "SEPIA", "NIGHT", or null = follow the phone's light/dark mode
  * @param askedNotifications true once Reed has asked for the notification permission (asked only once). Version 6.
  * @param highlightStyle the listening highlight: "FLOW", "SENTENCE" or "OFF". Version 10.
+ * @param importHelpSeen true once the "Which files work" import help has been shown (it opens by itself once). Version 11.
  */
 @Entity(tableName = "reader_settings")
 data class ReaderSettingsEntity(
@@ -22,6 +23,7 @@ data class ReaderSettingsEntity(
     val theme: String?,
     @ColumnInfo(name = "asked_notifications", defaultValue = "0") val askedNotifications: Boolean = false,
     @ColumnInfo(name = "highlight_style", defaultValue = "FLOW") val highlightStyle: String = "FLOW",
+    @ColumnInfo(name = "import_help_seen", defaultValue = "0") val importHelpSeen: Boolean = false,
 ) {
     companion object {
         const val SINGLE_ROW = 1

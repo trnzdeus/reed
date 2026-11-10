@@ -697,3 +697,32 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   removal, unmarked folders kept, odd ids), BookRemovalTest (Undo deletes nothing, delete after 5 s, a second removal,
   leaving Reed), LibraryRemoveTest (menu, panel, Cancel, Undo, 48 dp targets). On the emulator with a made-up
   "Reed Test Book" (imported, removed, Undo, removed while playing); Dawnshard checked unchanged before and after.
+
+## 10 Nov 2026 – Step 29: testing on devices, the import guide, omnibus books, the pill's %
+- Decision: Terry connects the phone only after all milestones. Until then everything is tested on the emulator
+  (tools/device-test.sh), and anything only a real phone can show goes into docs/phone-checklist.md with exactly what to
+  check; every step adds its own items. Milestone 9 "Phone round" installs on the Redmi without wiping data and works
+  through the list. Rule: the phone is ~4× slower than the emulator, so anything that must keep up with playback has to
+  run at least 4× faster than needed on the emulator, with its timings logged.
+- Decision (matcher): text left over after the last audio chapter costs almost nothing to leave out (0.2 per section
+  instead of up to 6). Why: before, an omnibus whose books all have "Chapter 1–5" could match the audio to book 2 just as
+  cheaply as to book 1 (it did, in the new test). An audiobook covering the start of an EPUB is normal; text skipped
+  before or between audio chapters keeps its full price, so the audio lands as early in the book as it fits.
+- Decision (matcher): the narrator's pace is measured twice: first over everything, then again over only what the first
+  pass matched. For a normal book nothing changes; for an omnibus the other books' words no longer make the narrator
+  look three times too fast.
+- Decision: each matched chapter now saves where its text ends (audio_chapters.epub_end, database v11; finder v4 matches
+  books again once). Pages from the end of the last narrated chapter on "have no audio": they read normally, the pill
+  and the sheet say "No audio for this part" (while not playing), the sentence menu says so instead of "Play from here",
+  and Play carries on from where the audio is instead of jumping into a chapter that doesn't read that page.
+- Checked: Dawnshard's 26 matches, sync map (3,119 rows), synced chapters, bookmark and speed are identical after its
+  re-match; its audio now ends at page 29 ("Also by"), which is right.
+- Import: step 2 is now the dark panel with a "?" for "Which files work" (same edition, unabridged, DRM-free, all parts,
+  omnibus with Part 1's audio is fine). It opens by itself the first time (reader_settings.import_help_seen).
+- The pill's percentage: Doto digits with an IBM Plex Mono % sign (Doto's own % read like "8✗").
+- Also: tools/device-test.sh wakes the emulator's screen first (a sleeping screen made every Compose test fail).
+- Tests: ChapterMatcherTest (omnibus, the look-alike-books tie, untitled tracks, whole-book audio), OmnibusEpubTest (a
+  real made-up 3-book EPUB through the app's own reading and matching), ChapterSyncTest (no audio after the end),
+  PillPercentTest, MigrationTest 10→11, SettingsRepositoryTest (help seen kept), ImportHelpTest (first time, "?",
+  48 dp). On the emulator with a made-up "Reed Omnibus Test" (3 books, audio for book 1 in 3 files): book 1 matched,
+  synced (67 s of audio in 1.2 s) and highlighted; book 2 showed "No audio for this part"; then removed.
