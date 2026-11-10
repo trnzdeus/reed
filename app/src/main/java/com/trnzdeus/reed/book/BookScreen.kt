@@ -81,6 +81,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.FlowPreview
+import com.trnzdeus.reed.audio.sync.PrepareEstimate
+import com.trnzdeus.reed.audio.sync.Readiness
+import com.trnzdeus.reed.audio.sync.SyncPlan
+import com.trnzdeus.reed.data.PrepareMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
@@ -173,6 +177,7 @@ fun BookRoute(
     val pillBook by viewModel.pillBook.collectAsStateWithLifecycle()
     val chapterMap by viewModel.chapterMap.collectAsStateWithLifecycle()
     val audioChapters by viewModel.audioChapters.collectAsStateWithLifecycle()
+    val readiness by viewModel.readiness.collectAsStateWithLifecycle()
     // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
     // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
     val live = player.state.collectAsStateWithLifecycle()
@@ -207,6 +212,10 @@ fun BookRoute(
         onSettingsChange = viewModel::updateSettings,
         loadImage = viewModel::imageFile,
         onReadingChapter = { chapter -> viewModel.reading(bookId, chapter) },
+        readiness = readiness,
+        onPrepareMode = { viewModel.setPrepareMode(bookId, it) },
+        onPrepareChapters = { viewModel.prepareChapters(bookId, it) },
+        onResync = { viewModel.resyncChapter(bookId, it) },
     )
 }
 
@@ -247,6 +256,10 @@ private fun BookScreen(
     onSettingsChange: (ReaderSettings) -> Unit,
     loadImage: suspend (path: String) -> java.io.File?,
     onReadingChapter: (Int?) -> Unit = {},
+    readiness: Readiness? = null,
+    onPrepareMode: (PrepareMode) -> Unit = {},
+    onPrepareChapters: (List<Int>) -> Unit = {},
+    onResync: (Int) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
@@ -535,10 +548,11 @@ private fun BookScreen(
             )
         }
         Panel(panel == OpenPanel.CHAPTERS, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }) {
-            val lines = remember(audioChapters, toc, panel) {
+            val lines = remember(audioChapters, toc, panel, readiness) {
                 if (audioChapters.isNotEmpty()) {
                     val position = live.value.takeIf { audio.thisBook }?.positionMs
                     chapterLines(audioChapters, position) { i -> BookChapters.name(audioChapters[i], i, numbered) }
+                        .map { line -> line.withReadiness(audioChapters, readiness) }
                 } else {
                     val current = currentChapter?.let { TableOfContents.current(toc, it) }
                     toc.mapIndexed { i, e ->
@@ -546,7 +560,16 @@ private fun BookScreen(
                     }
                 }
             }
-            ChaptersPanelContent(lines) { line ->
+            val prep = readiness?.takeIf { audioChapters.isNotEmpty() }?.let { r ->
+                ChapterPreparing(
+                    mode = r.mode,
+                    onModeChange = onPrepareMode,
+                    estimate = { lengths -> PrepareEstimate.label(PrepareEstimate.millis(lengths, r.timesRealTime)) },
+                    onPrepare = onPrepareChapters,
+                    onResync = onResync,
+                )
+            }
+            ChaptersPanelContent(lines, prep) { line ->
                 panel = OpenPanel.NONE
                 // Text and audio move together: the text to the chapter's page, the audio (if this book is loaded) to its start
                 line.page?.let { jumpRequests.value = JumpRequest(it) }
@@ -900,3 +923,11 @@ private fun CouldNotOpen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 /** How long you stay on a chapter before it counts as "the one you're reading" (it then goes first in the sync queue). */
 private const val READING_SETTLES_MS = 600L
+
+/** A Chapters-panel line with its preparing state (Step 31): ready, not ready (a dot), or being prepared (a thin line). */
+private fun ChapterLine.withReadiness(chapters: List<BookChapter>, readiness: Readiness?): ChapterLine {
+    val i = audioIndex ?: return this
+    if (readiness == null || !SyncPlan.hasText(chapters, i)) return this // audio only, or no audio for its text
+    return copy(ready = i in readiness.ready, preparing = readiness.progress.takeIf { readiness.working == i })
+}
+

@@ -17,6 +17,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import com.trnzdeus.reed.data.PrepareSettings
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -100,6 +103,8 @@ fun LibraryRoute(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val removeAsk by viewModel.removeAsk.collectAsStateWithLifecycle()
     val pendingRemoval by viewModel.pendingRemoval.collectAsStateWithLifecycle()
+    val askPrepare by viewModel.askPrepare.collectAsStateWithLifecycle()
+    val preparing by viewModel.preparing.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -147,6 +152,10 @@ fun LibraryRoute(
         onRemoveCancelled = viewModel::onRemoveCancelled,
         onUndoRemove = viewModel::onUndoRemove,
         onImportHelpSeen = viewModel::onImportHelpSeen,
+        askPrepare = askPrepare,
+        preparing = preparing,
+        onPrepareAnswered = viewModel::onPrepareAnswered,
+        onPreparingChanged = viewModel::onPreparingChanged,
         overlay = { overlay(loaded) },
     )
 }
@@ -178,8 +187,14 @@ fun LibraryScreen(
     onRemoveCancelled: () -> Unit = {},
     onUndoRemove: () -> Unit = {},
     onImportHelpSeen: () -> Unit = {},
+    /** The book just imported, while "How should Reed prepare your books?" is asked (Step 31); and the settings. */
+    askPrepare: String? = null,
+    preparing: PrepareSettings = PrepareSettings(),
+    onPrepareAnswered: (PrepareSettings) -> Unit = {},
+    onPreparingChanged: (PrepareSettings) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // A long-pressed book: its menu, at the card's or tile's centre
     var menuFor by remember { mutableStateOf<Pair<LibraryBook, Offset>?>(null) }
     val onLongPressBook: (LibraryBook, Offset) -> Unit = { book, at -> menuFor = book to at }
@@ -212,7 +227,7 @@ fun LibraryScreen(
             // Room at the bottom so the last row can scroll clear of the player pill
             contentPadding = PaddingValues(top = inner.calculateTopPadding() + 12.dp, bottom = inner.calculateBottomPadding() + 120.dp),
         ) {
-            item(key = "top") { TopRow(onImportClick, Modifier.padding(horizontal = Edge)) }
+            item(key = "top") { TopRow(onImportClick, onSettings = { settingsOpen = true }, Modifier.padding(horizontal = Edge)) }
             item(key = "title") { TwoToneTitle(Modifier.padding(start = Edge, end = Edge, top = 26.dp, bottom = 18.dp)) }
             if (ui.isEmpty) {
                 item(key = "empty") { EmptyShelf(onImportClick) }
@@ -262,7 +277,6 @@ fun LibraryScreen(
     // Removing a book: its menu, "Remove <title>?", then "Removed <title> · Undo" above the pill
     UndoRemoveBar(pendingRemoval, onUndoRemove)
     menuFor?.let { (book, at) ->
-        // Step 31 adds "Prepare for listening…" here: one more MenuAction
         val actions = listOf(MenuAction(stringResource(R.string.menu_remove)) { onRemove(book) })
         DarkMenu(at, actions, onDismiss = { menuFor = null })
     }
@@ -275,6 +289,9 @@ fun LibraryScreen(
         onCancel = onCancelChooseAudio,
         onHelpSeen = onImportHelpSeen,
     )
+    // After an import's last step, asked once; and Settings (the glyph circle)
+    AskPreparePanel(askPrepare, preparing, onDone = onPrepareAnswered)
+    SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false })
     }
 
     when (importState) {
@@ -285,11 +302,21 @@ fun LibraryScreen(
 
 /** The glyph in a dark circle, the date in three mono lines, and the Import pill on the right. */
 @Composable
-private fun TopRow(onImportClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopRow(onImportClick: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(44.dp).background(DarkSurface, CircleShape), contentAlignment = Alignment.Center) {
-            val name = stringResource(R.string.library_glyph)
-            ReedGlyph(Modifier.width(30.dp).height(17.dp).semantics { contentDescription = name })
+        // The glyph circle opens Settings (Step 31); 44 dp drawn, 48 dp to touch
+        val settings = stringResource(R.string.settings_open)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onSettings)
+                .semantics { contentDescription = settings },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(44.dp).background(DarkSurface, CircleShape), contentAlignment = Alignment.Center) {
+                ReedGlyph(Modifier.width(30.dp).height(17.dp))
+            }
         }
         Spacer(Modifier.width(14.dp))
         DateLabel(Modifier.weight(1f))

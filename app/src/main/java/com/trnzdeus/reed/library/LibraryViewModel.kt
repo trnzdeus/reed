@@ -17,6 +17,10 @@ import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.player.PillBook
 import com.trnzdeus.reed.player.PillText
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.PrepareMode
+import com.trnzdeus.reed.data.PrepareSettings
+import com.trnzdeus.reed.data.SettingsRepository
+import kotlinx.coroutines.flow.flowOf
 import com.trnzdeus.reed.data.importing.BookImporter
 import com.trnzdeus.reed.data.importing.ImportResult
 import com.trnzdeus.reed.data.importing.PrepareResult
@@ -108,9 +112,40 @@ class LibraryViewModel(
     /** Has the "Which files work" import help been shown yet? It opens by itself the first time only. */
     private val importHelpSeen: suspend () -> Boolean = { true },
     private val markImportHelpSeen: suspend () -> Unit = {},
-    /** A book was added: start preparing its chapters in the background (Step 30). */
-    private val prepareSync: () -> Unit = {},
+    /** Start (or, [replace] = the battery switches changed, restart) preparing chapters in the background (Step 30). */
+    private val prepareSync: (replace: Boolean) -> Unit = {},
+    /** How books are prepared (Step 31): the default mode and the battery switches, and the ask-once question. */
+    private val prepare: PrepareChoices = PrepareChoices.None,
 ) : ViewModel() {
+
+    /** The "How should Reed prepare your books?" panel, for the book just imported (null = not showing). */
+    private val _askPrepare = MutableStateFlow<String?>(null)
+    val askPrepare: StateFlow<String?> = _askPrepare.asStateFlow()
+
+    /** The preparing settings (for the Settings panel and the ask-once panel). */
+    val preparing: StateFlow<PrepareSettings> = prepare.settings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrepareSettings())
+
+    /** The ask-once panel was closed (Done, Back or outside): save the choice; it's the new book's mode too. */
+    fun onPrepareAnswered(choice: PrepareSettings) {
+        val bookId = _askPrepare.value ?: return
+        _askPrepare.value = null
+        viewModelScope.launch {
+            prepare.save(choice)
+            prepare.markAsked()
+            prepare.setBookMode(bookId, choice.defaultMode)
+            prepareSync(true) // the battery switches may have changed
+        }
+    }
+
+    /** A change in the Settings panel. Changed battery switches restart the background work with the new conditions. */
+    fun onPreparingChanged(new: PrepareSettings) {
+        val old = preparing.value
+        viewModelScope.launch {
+            prepare.save(new)
+            if (new.onlyWhileCharging != old.onlyWhileCharging || new.pauseBelow20 != old.pauseBelow20) prepareSync(true)
+        }
+    }
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
     /** The deck's order as the user arranged it (swipes, taps); follows the library when its most recent book changes. */
@@ -274,7 +309,14 @@ class LibraryViewModel(
                 _importState.value = ImportUiState.Copying(p.fileName, p.fileNumber, p.fileCount, p.copiedBytes, p.totalBytes)
             }
             finishImport()
-            if (result is ImportResult.Success) prepareSync()
+            if (result is ImportResult.Success) {
+                if (!runCatching { prepare.asked() }.getOrDefault(true)) {
+                    _askPrepare.value = result.bookId // the background work starts once it's answered
+                } else {
+                    runCatching { prepare.setBookMode(result.bookId, prepare.current().defaultMode) }
+                    prepareSync(false)
+                }
+            }
             _messages.send(result.toMessage())
         }
     }
@@ -331,9 +373,41 @@ class LibraryViewModel(
                     unloadFromPlayer = { app.audioPlayer.unload(it) },
                     importHelpSeen = app.settingsRepository::importHelpSeen,
                     markImportHelpSeen = app.settingsRepository::markImportHelpSeen,
-                    prepareSync = { PrepareSyncWorker.schedule(app) },
+                    prepareSync = { replace -> PrepareSyncWorker.schedule(app, replace) },
+                    prepare = PrepareChoices.of(app.settingsRepository, app.libraryRepository),
                 )
             }
+        }
+    }
+}
+
+/** The preparing settings and the ask-once question, as the Library needs them (Step 31). */
+interface PrepareChoices {
+    fun settings(): Flow<PrepareSettings>
+    suspend fun current(): PrepareSettings
+    suspend fun save(settings: PrepareSettings)
+    suspend fun asked(): Boolean
+    suspend fun markAsked()
+    suspend fun setBookMode(bookId: String, mode: PrepareMode)
+
+    /** Nothing to ask (as if answered with the defaults). */
+    object None : PrepareChoices {
+        override fun settings(): Flow<PrepareSettings> = flowOf(PrepareSettings())
+        override suspend fun current() = PrepareSettings()
+        override suspend fun save(settings: PrepareSettings) {}
+        override suspend fun asked() = true
+        override suspend fun markAsked() {}
+        override suspend fun setBookMode(bookId: String, mode: PrepareMode) {}
+    }
+
+    companion object {
+        fun of(repo: SettingsRepository, library: LibraryRepository) = object : PrepareChoices {
+            override fun settings() = repo.preparing()
+            override suspend fun current() = repo.preparingNow()
+            override suspend fun save(settings: PrepareSettings) = repo.savePreparing(settings)
+            override suspend fun asked() = repo.prepareAsked()
+            override suspend fun markAsked() = repo.markPrepareAsked()
+            override suspend fun setBookMode(bookId: String, mode: PrepareMode) = library.setPrepareMode(bookId, mode)
         }
     }
 }

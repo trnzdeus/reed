@@ -767,3 +767,34 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - Tests: SyncPlanTest, SyncQueueTest (once each, never redone, stop keeps finished chapters, jump goes first, book order,
   removed book), SyncTimingsTest, PreparingLineTest, SyncArrivesTest, DevLiveTest, AudioOutputTest, SyncStoreTest
   (syncedChapters), PlayerPillTest (PREPARING SYNC in the pill and sheet).
+
+## 10 Nov 2026 – Step 31: sync choices
+- Decision: two modes per book, Automatic (default; what Step 30 does) and "I'll pick" (only chapters you open or pick).
+  In both, the chapter you're reading and the next one while listening are prepared straight away. Asked once, after
+  the import's last step of the first import since this update; the answer is the default for new books (and the book
+  just imported); Back or a tap outside count as Done. Database v12: books.prepare_mode (existing books AUTOMATIC),
+  reader_settings.prepare_mode / prepare_asked / only_while_charging / pause_below_20, table prepare_requests (chapters
+  picked with "Prepare…" or asked to re-sync; deleted when saved).
+- Battery switches apply to preparing ahead only. "Only while charging" = WorkManager's charging constraint. "Pause below
+  20%" = WorkManager's battery-not-low constraint (Android's own level, ~15%) plus Reed's own check of 20% before every
+  chapter (PrepareRules); my reading of the spec: it doesn't pause while charging. Held back by the 20% rule, the job
+  returns retry (looks again within 15 minutes).
+- Found while testing: WorkManager never runs a job waiting for "retry later" early, so a "Prepare…" tapped after a
+  low-battery pause would have waited up to 15 minutes even on a full battery. Now every request replaces a job that is
+  only waiting (a running one is left alone; the constraints still apply).
+- Re-sync: the chapter is synced again with force; the old sync stays in use until the new one is saved (one
+  transaction), and the pill doesn't say PREPARING SYNC meanwhile.
+- The estimate ("~2 min"): this phone's speed = the median of audio length ÷ (measuring + aligning time) over the 12 most
+  recently synced chapters (saved with every chapter since Step 19); no measurements yet → 10×. Time = chosen chapters'
+  audio ÷ speed + 0.5 s each, rounded up to minutes.
+- Settings: the Reed glyph circle opens a dark panel ("Preparing books": default mode, the two switches). Shared dark
+  controls (ui/DarkControls.kt); the Aa panel's segmented control now uses it. The long-press menu got a lighter surface
+  with an edge when it opens over a dark panel (it disappeared into it).
+- Checked on the emulator (test book only): ask-once → "I'll pick" → nothing prepared ahead; playing prepared only the
+  chapter playing and the next; "Prepare…" → Next 3 prepared exactly those 3 in ~3 s ("under 1 min"); switching the book
+  to Automatic at 18% battery: "waits for the battery to be above 20%", while jumping to an unready chapter still
+  prepared it at once; at 50% the waiting re-sync ran; "Only while charging" unplugged: waited, `ac 1`: ran within
+  seconds. Dawnshard's bookmark, speed and all 24 synced chapters identical before and after.
+- Open: once, right after installing an update while a book was open, the Library came back drawn blank (the screen
+  tree was there). Not reproduced in five tries (process killed with a book / panel open, update with a book open).
+

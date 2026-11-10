@@ -4,6 +4,7 @@ import com.trnzdeus.reed.epub.SentenceId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Made-up books kept in memory (no database). Handy for screen previews in Android Studio.
@@ -26,6 +27,9 @@ class FakeLibraryRepository : LibraryRepository {
     override suspend fun saveListeningPosition(bookId: String, position: AudioPosition) = Unit
 
     override suspend fun saveSpeed(bookId: String, speed: Float) = Unit
+
+    override suspend fun setPrepareMode(bookId: String, mode: PrepareMode) =
+        library.update { books -> books.map { if (it.id == bookId) it.copy(prepareMode = mode) else it } }
 
     companion object {
         val sampleBooks: List<Book> = SampleBooks.books

@@ -42,6 +42,8 @@ class RoomLibraryRepository(
         bookDao.saveListening(bookId, position.fileIndex, position.positionMs.coerceAtLeast(0L), now())
 
     override suspend fun saveSpeed(bookId: String, speed: Float) = bookDao.saveSpeed(bookId, speed)
+
+    override suspend fun setPrepareMode(bookId: String, mode: PrepareMode) = bookDao.savePrepareMode(bookId, mode.name)
 }
 
 private fun BookEntity.bookmark(): SentenceId? {
@@ -64,4 +66,5 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     listenedAt = audioUpdatedAt,
     speed = playbackSpeed.takeIf { it in 0.25f..4f } ?: 1f,
     audioFileCount = audioPaths.size,
+    prepareMode = PrepareMode.entries.firstOrNull { it.name == prepareMode } ?: PrepareMode.AUTOMATIC,
 )

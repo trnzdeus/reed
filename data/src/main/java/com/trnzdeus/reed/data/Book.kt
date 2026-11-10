@@ -3,6 +3,13 @@ package com.trnzdeus.reed.data
 import com.trnzdeus.reed.epub.SentenceId
 
 /**
+ * How Reed prepares (syncs) a book's chapters (Step 31). In both, the chapter you're reading and the next one while
+ * listening are always prepared straight away.
+ * [AUTOMATIC]: the whole book, in the background, from where you are. [PICK]: only the chapters you open or pick.
+ */
+enum class PrepareMode { AUTOMATIC, PICK }
+
+/**
  * One book in the library. Plain information only: no colours, sizes or layout
  * (those belong to the screen).
  *
@@ -16,6 +23,7 @@ import com.trnzdeus.reed.epub.SentenceId
  * @param listenedAt when [listening] was saved, or null if never played
  * @param speed the book's listening speed (1.0 = normal)
  * @param audioFileCount how many audio files the book has
+ * @param prepareMode how its chapters are prepared (Step 31)
  */
 data class Book(
     val id: String,
@@ -30,6 +38,7 @@ data class Book(
     val listenedAt: Long? = null,
     val speed: Float = 1f,
     val audioFileCount: Int = 0,
+    val prepareMode: PrepareMode = PrepareMode.AUTOMATIC,
 ) {
     init {
         require(progress in 0f..1f) { "progress must be between 0 and 1, was $progress" }

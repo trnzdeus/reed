@@ -53,4 +53,6 @@ data class BookEntity(
      * A newer finder looks again. Added in version 8.
      */
     @ColumnInfo(name = "chapters_version", defaultValue = "0") val chaptersVersion: Int = 0,
+    /** How this book's chapters are prepared: "AUTOMATIC" or "PICK" (Step 31). Added in version 12. */
+    @ColumnInfo(name = "prepare_mode", defaultValue = "AUTOMATIC") val prepareMode: String = "AUTOMATIC",
 )

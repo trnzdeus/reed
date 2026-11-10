@@ -82,3 +82,23 @@ Each item: **do** this → **pass** if that.
   really starts and compare with "Its start". **Pass:** you can write down: speaker latency, Bluetooth latency, and by
   ear how far the highlight is behind with each. These numbers are the input for Milestone 7's latency compensation.
 
+## Step 31 – sync choices (Automatic / I'll pick, battery switches)
+- [ ] **Ask once. Do:** import the made-up "Reed Sync Test" (the first import after installing Step 31). **Pass:** after the
+  last step, "How should Reed prepare your books?" slides up; both option rows, both switches, the mono note and Done read
+  easily and are easy to hit with a thumb. It never comes back on later imports.
+- [ ] **Pause below 20% with a real battery. Do:** with "Pause below 20%" on, let the battery run below 20% (off the
+  charger) while a book has chapters to prepare (Chapters → "Prepare…" → All). **Pass:** `adb -s c427823c logcat -s
+  SyncQueue PrepareSyncWorker` shows "Preparing ahead waits for the battery to be above 20%"; the chapter you play still
+  gets prepared at once. Plug in: it carries on within ~15 minutes (or straight away if you tap Prepare… again).
+- [ ] **Only while charging with a real charger. Do:** turn it on in Settings (tap the Reed glyph), unplug, pick chapters
+  to prepare. **Pass:** nothing is prepared ahead (the dots stay); plug in → within a minute or so the dots turn into thin
+  progress lines and then disappear.
+- [ ] **Does MIUI let it run while charging? Do:** "Only while charging" on, pick a few chapters, swipe Reed away, lock
+  the phone on the charger for 15 minutes. **Pass:** the chapters are ready afterwards (no dots). Try with Battery saver
+  on the MIUI default and on "No restrictions", and Autostart off/on; note what it needs.
+- [ ] **The Chapters panel at real size. Do:** open Chapters in a book with chapters not ready. **Pass:** the dots and the
+  thin progress line are visible but calm (not alarming); "Prepare…", the chips and the cream button are easy to hit;
+  long-press on a ready chapter shows "Re-sync this chapter" clearly over the panel.
+- [ ] **The estimate. Do:** "Prepare…" → All on Dawnshard-sized chapters (or the test book), note the "~N min", then time
+  it. **Pass:** the real time is within about a factor of two of the estimate (it uses this phone's own measured speed).
+

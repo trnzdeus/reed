@@ -69,4 +69,19 @@ class SettingsRepositoryTest {
         assertEquals(true, repository.importHelpSeen())
         assertEquals(false, repository.askedForNotifications()) // the other flag is untouched
     }
+
+    @Test
+    fun preparingStartsAutomaticAndSurvivesOtherChanges() = runTest {
+        assertEquals(PrepareSettings(PrepareMode.AUTOMATIC, onlyWhileCharging = false, pauseBelow20 = true), repository.preparing().first())
+        assertEquals(false, repository.prepareAsked())
+        val mine = PrepareSettings(PrepareMode.PICK, onlyWhileCharging = true, pauseBelow20 = false)
+        repository.savePreparing(mine)
+        repository.markPrepareAsked()
+        repository.save(ReaderSettings(textSizeSp = 24, theme = ReadingTheme.NIGHT))
+        repository.markImportHelpSeen()
+        assertEquals(mine, repository.preparing().first())
+        assertEquals(mine, repository.preparingNow())
+        assertEquals(true, repository.prepareAsked())
+        assertEquals(24, repository.readerSettings().first().textSizeSp)
+    }
 }

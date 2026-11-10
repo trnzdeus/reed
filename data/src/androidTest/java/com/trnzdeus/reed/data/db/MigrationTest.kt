@@ -239,4 +239,48 @@ class MigrationTest {
             assertEquals("not seen yet", 0, c.getInt(4))
         }
     }
+
+    @Test
+    fun version11To12KeepsBooksSyncAndSettings() {
+        val name = "migration-test-12.db"
+        helper.createDatabase(name, 11).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, playback_speed, chapters_version)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 9, 75, 1.75, 4)""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 9, 75, 2153696)")
+            execSQL(
+                """INSERT INTO synced_chapters (book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count,
+                   loudness_ms, align_ms) VALUES ('b1', 5, 0, 1000, 4, 77, 1, 10, 2)""",
+            )
+            execSQL(
+                """INSERT INTO reader_settings (id, text_size_sp, theme, asked_notifications, highlight_style, import_help_seen)
+                   VALUES (1, 20, 'SEPIA', 1, 'SENTENCE', 1)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 12, true, MIGRATION_11_12)
+        db.query("SELECT bookmark_chapter, bookmark_sentence, playback_speed, prepare_mode FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(9, c.getInt(0))
+            assertEquals(75, c.getInt(1))
+            assertEquals(1.75f, c.getFloat(2))
+            assertEquals("existing books stay automatic", "AUTOMATIC", c.getString(3))
+        }
+        db.query("SELECT COUNT(*) FROM sync_map").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT synced_at FROM synced_chapters").use { c -> c.moveToFirst(); assertEquals(77, c.getInt(0)) }
+        db.query(
+            "SELECT text_size_sp, import_help_seen, prepare_mode, prepare_asked, only_while_charging, pause_below_20 FROM reader_settings",
+        ).use { c ->
+            c.moveToFirst()
+            assertEquals(20, c.getInt(0))
+            assertEquals(1, c.getInt(1))
+            assertEquals("AUTOMATIC", c.getString(2))
+            assertEquals("not asked yet", 0, c.getInt(3))
+            assertEquals("only while charging: off", 0, c.getInt(4))
+            assertEquals("pause below 20%: on", 1, c.getInt(5))
+        }
+        db.query("SELECT COUNT(*) FROM prepare_requests").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

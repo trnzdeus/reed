@@ -1,5 +1,28 @@
 package com.trnzdeus.reed.book
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import com.trnzdeus.reed.data.PrepareMode
+import com.trnzdeus.reed.ui.CreamButton
+import com.trnzdeus.reed.ui.ChipGap
+import com.trnzdeus.reed.ui.DarkCheckbox
+import com.trnzdeus.reed.ui.DarkChip
+import com.trnzdeus.reed.ui.DarkMenu
+import com.trnzdeus.reed.ui.DarkSwitch
+import com.trnzdeus.reed.ui.MenuAction
+import com.trnzdeus.reed.ui.MonoLabel
+import com.trnzdeus.reed.ui.PanelTextButton
+import com.trnzdeus.reed.ui.StatusWidth
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -62,6 +85,7 @@ import com.trnzdeus.reed.R
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.ReadingTheme
+import com.trnzdeus.reed.ui.DarkSegmented
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.FrauncesTitle
@@ -199,43 +223,30 @@ fun AaPanelContent(
     }
     PanelRow(stringResource(R.string.panel_highlight)) {
         // A segmented choice (the prototype's): a dark track; the chosen option is a cream pill with dark text
-        Row(
-            Modifier
-                .weight(1f)
-                .height(52.dp)
-                .background(SegmentTrack, RoundedCornerShape(26.dp))
-                .padding(4.dp)
-                .selectableGroup(),
-        ) {
-            HighlightStyle.entries.forEach { option ->
-                val on = option == settings.highlight
-                val name = stringResource(
+        DarkSegmented(
+            options = HighlightStyle.entries,
+            selected = settings.highlight,
+            label = { option ->
+                stringResource(
                     when (option) {
                         HighlightStyle.FLOW -> R.string.highlight_flow
                         HighlightStyle.SENTENCE -> R.string.highlight_sentence
                         HighlightStyle.OFF -> R.string.highlight_off
                     },
                 )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (on) Cream else Color.Transparent)
-                        .selectable(selected = on, role = Role.RadioButton) { onHighlight(option) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(name, color = if (on) DarkSurface else Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                }
-            }
-        }
+            },
+            onSelect = onHighlight,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
-/** The Highlight choice's track: darker than the panel. */
-private val SegmentTrack = Color(0xFF1C1214)
 
-/** One line of the Chapters panel. [startMs] null = no audio for it (a contents entry); [page] null = audio only. */
+/**
+ * One line of the Chapters panel. [startMs] null = no audio for it (a contents entry); [page] null = audio only.
+ * Step 31: [audioIndex] its audio chapter; [ready] null = nothing to prepare (no text or no audio), else whether its
+ * sentence sync is ready; [preparing] how far its preparing got (0…1) while it's being prepared; [audioMs] its length.
+ */
 data class ChapterLine(
     val number: String,
     val name: String,
@@ -244,33 +255,102 @@ data class ChapterLine(
     val current: Boolean,
     val startMs: Long?,
     val page: Int?,
+    val audioIndex: Int? = null,
+    val ready: Boolean? = null,
+    val preparing: Float? = null,
+    val audioMs: Long = 0,
 )
 
-/** The Chapters panel: mono number, name, mono length, a thin progress line; the current chapter in cream. */
+/** The Chapters panel's preparing controls (Step 31). Null = the book has no audio chapters to prepare. */
+class ChapterPreparing(
+    val mode: PrepareMode,
+    val onModeChange: (PrepareMode) -> Unit,
+    /** "~2 min" for chapters of these audio lengths, from this phone's measured speed. */
+    val estimate: (List<Long>) -> String,
+    val onPrepare: (List<Int>) -> Unit,
+    val onResync: (Int) -> Unit,
+)
+
+/**
+ * The Chapters panel: mono number, name, mono length, a thin progress line; the current chapter in cream.
+ * Step 31: a dot after the length = not ready yet; a short thin line instead = being prepared. Below: the book's mode
+ * and "Prepare…", which turns the list into a selection (checkboxes, quick chips, "Prepare 6 chapters · ~2 min").
+ * Long-press a ready chapter: "Re-sync this chapter".
+ */
 @Composable
-fun ChaptersPanelContent(lines: List<ChapterLine>, onPick: (ChapterLine) -> Unit) {
+fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? = null, onPick: (ChapterLine) -> Unit) {
     val currentIndex = lines.indexOfFirst { it.current }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0))
     val playingNow = stringResource(R.string.reader_current_chapter)
-    LazyColumn(state = listState, modifier = Modifier.heightIn(max = 380.dp).padding(horizontal = 0.dp)) {
+    val notReadyText = stringResource(R.string.chapters_not_ready)
+    val beingPrepared = stringResource(R.string.chapters_being_prepared)
+    var selecting by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(emptySet<Int>()) }
+    var menu by remember { mutableStateOf<Pair<Int, Offset>?>(null) }
+    // The lines that can be chosen: not ready yet (and not being prepared already)
+    val choosable = lines.filter { it.ready == false && it.preparing == null && it.audioIndex != null }
+    LazyColumn(state = listState, modifier = Modifier.heightIn(max = if (selecting) 330.dp else 380.dp)) {
         itemsIndexed(lines, key = { i, _ -> i }) { _, line ->
+            val canChoose = selecting && line in choosable
+            val isChosen = line.audioIndex in chosen
+            val placed = remember { object { var centre = Offset.Zero } }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { onPick(line) }
-                    .semantics { if (line.current) contentDescription = "${line.name}, $playingNow" }
+                    .onGloballyPositioned { placed.centre = it.boundsInWindow().center }
+                    .then(
+                        when {
+                            selecting -> Modifier
+                                .graphicsLayer { alpha = if (canChoose) 1f else 0.45f }
+                                .toggleable(value = isChosen, enabled = canChoose, role = Role.Checkbox) { on ->
+                                    chosen = if (on) chosen + line.audioIndex!! else chosen - line.audioIndex!!
+                                }
+                            else -> Modifier.combinedClickable(
+                                onClick = { onPick(line) },
+                                onLongClick = if (preparing != null && line.ready == true && line.audioIndex != null) {
+                                    { menu = line.audioIndex to placed.centre }
+                                } else null,
+                            )
+                        },
+                    )
+                    .semantics {
+                        val state = when {
+                            line.preparing != null -> beingPrepared
+                            line.ready == false -> notReadyText
+                            else -> null
+                        }
+                        val parts = listOfNotNull(line.name.takeIf { line.current || state != null }, playingNow.takeIf { line.current }, state)
+                        if (parts.isNotEmpty()) contentDescription = parts.joinToString(", ")
+                    }
                     .padding(horizontal = 0.dp, vertical = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(line.number, color = if (line.current) Cream else Number,
-                        style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.em, fontWeight = FontWeight.Normal),
-                        modifier = Modifier.width(44.dp))
+                    if (selecting) {
+                        Box(Modifier.width(44.dp)) { if (canChoose) DarkCheckbox(isChosen) }
+                    } else {
+                        Text(line.number, color = if (line.current) Cream else Number,
+                            style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.em, fontWeight = FontWeight.Normal),
+                            modifier = Modifier.width(44.dp))
+                    }
                     Text(line.name, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 14.5.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     line.length?.let {
                         Text(it, color = Key, style = ReedText.mono.copy(fontSize = 11.5.sp, letterSpacing = 0.em, fontWeight = FontWeight.Normal),
                             modifier = Modifier.padding(start = 10.dp))
+                    }
+                    // After the length: a dot (not ready yet) or a short thin line filling up (being prepared)
+                    if (preparing != null && line.ready != null) {
+                        Box(Modifier.padding(start = 8.dp).width(StatusWidth), contentAlignment = Alignment.Center) {
+                            val p = line.preparing
+                            when {
+                                p != null -> Box(
+                                    Modifier.testTag(PREPARING_LINE_TAG).fillMaxWidth().height(1.5.dp).clip(RoundedCornerShape(1.dp))
+                                        .background(Track).drawBehind { drawRect(Key, size = Size(size.width * p, size.height)) },
+                                )
+                                line.ready == false -> Box(Modifier.testTag(NOT_READY_DOT_TAG).size(5.dp).background(Key, CircleShape))
+                            }
+                        }
                     }
                 }
                 if (line.startMs != null) {
@@ -288,7 +368,84 @@ fun ChaptersPanelContent(lines: List<ChapterLine>, onPick: (ChapterLine) -> Unit
             }
         }
     }
+    if (preparing == null) return
+    if (selecting) {
+        PrepareSelection(lines, choosable, chosen, preparing, onChoose = { chosen = it }, onCancel = {
+            selecting = false
+            chosen = emptySet()
+        }) {
+            preparing.onPrepare(chosen.sorted())
+            selecting = false
+            chosen = emptySet()
+        }
+    } else {
+        // The book's mode and "Prepare…"
+        val label = stringResource(if (preparing.mode == PrepareMode.AUTOMATIC) R.string.chapters_preparing_auto else R.string.chapters_preparing_pick)
+        val switchName = stringResource(R.string.chapters_mode_switch)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .toggleable(value = preparing.mode == PrepareMode.AUTOMATIC, role = Role.Switch) { on ->
+                        preparing.onModeChange(if (on) PrepareMode.AUTOMATIC else PrepareMode.PICK)
+                    }
+                    .semantics { contentDescription = switchName },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MonoLabel(label)
+                DarkSwitch(preparing.mode == PrepareMode.AUTOMATIC, Modifier.padding(start = 10.dp).scale(0.82f))
+            }
+            PanelTextButton(stringResource(R.string.chapters_prepare), onClick = { selecting = true })
+        }
+    }
+    menu?.let { (index, at) ->
+        DarkMenu(at, listOf(MenuAction(stringResource(R.string.chapters_resync)) { preparing.onResync(index) }), onDismiss = { menu = null }, overDarkPanel = true)
+    }
 }
+
+/** "Prepare…": quick chips, then Cancel and "Prepare 6 chapters · ~2 min". */
+@Composable
+private fun PrepareSelection(
+    lines: List<ChapterLine>,
+    choosable: List<ChapterLine>,
+    chosen: Set<Int>,
+    preparing: ChapterPreparing,
+    onChoose: (Set<Int>) -> Unit,
+    onCancel: () -> Unit,
+    onPrepare: () -> Unit,
+) {
+    BackHandler(onBack = onCancel)
+    val chips = PrepareChips.of(lines, choosable)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = ChipGap) {
+        DarkChip(stringResource(R.string.chapters_from_here), on = chosen.isNotEmpty() && chosen == chips.fromHere, onClick = { onChoose(chips.fromHere) })
+        DarkChip(stringResource(R.string.chapters_next_3), on = chosen.isNotEmpty() && chosen == chips.next3, onClick = { onChoose(chips.next3) })
+        DarkChip(stringResource(R.string.chapters_all), on = chosen.isNotEmpty() && chosen == chips.all, onClick = { onChoose(chips.all) })
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        PanelTextButton(stringResource(R.string.chapters_cancel), onClick = onCancel)
+        Spacer(Modifier.weight(1f))
+        val lengths = lines.filter { it.audioIndex in chosen }.map { it.audioMs }
+        val label = if (chosen.isEmpty()) stringResource(R.string.chapters_choose_some)
+            else pluralStringResource(R.plurals.chapters_prepare_button, chosen.size, chosen.size, preparing.estimate(lengths))
+        CreamButton(label, onClick = onPrepare, enabled = chosen.isNotEmpty())
+    }
+}
+
+/** The quick choices, as sets of audio chapters not ready yet: from the current chapter on, the next 3 of those, all. */
+internal class PrepareChips(val fromHere: Set<Int>, val next3: Set<Int>, val all: Set<Int>) {
+    companion object {
+        fun of(lines: List<ChapterLine>, choosable: List<ChapterLine>): PrepareChips {
+            val current = lines.indexOfFirst { it.current }.coerceAtLeast(0)
+            val after = choosable.filter { lines.indexOf(it) >= current }.mapNotNull { it.audioIndex }
+            return PrepareChips(after.toSet(), after.take(3).toSet(), choosable.mapNotNull { it.audioIndex }.toSet())
+        }
+    }
+}
+
+const val NOT_READY_DOT_TAG = "chapter-not-ready"
+const val PREPARING_LINE_TAG = "chapter-preparing"
 
 /** The Chapters panel's lines from the audio's chapters: lengths, and progress from where the audio is. */
 fun chapterLines(
@@ -305,6 +462,6 @@ fun chapterLines(
             positionMs <= c.startMs -> 0f
             else -> ((positionMs - c.startMs).toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
         }
-        ChapterLine("%02d".format(i + 1), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter)
+        ChapterLine("%02d".format(i + 1), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter, audioIndex = i, audioMs = length)
     }
 }

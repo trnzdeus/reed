@@ -8,7 +8,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.ChapterSync
+import com.trnzdeus.reed.audio.sync.BookPreparing
 import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
+import com.trnzdeus.reed.audio.sync.Readiness
+import com.trnzdeus.reed.data.PrepareMode
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -86,7 +91,22 @@ class BookViewModel(
     private val cacheDir: File,
     /** The audio chapter you're reading (opened, or jumped to): prepare it first (Step 30). */
     private val prepareSync: (bookId: String, audioChapter: Int?) -> Unit = { _, _ -> },
+    /** The Chapters panel's preparing (Step 31); null in tests without it. */
+    private val preparing: BookPreparing? = null,
 ) : ViewModel() {
+
+    /** Which chapters of the open book are ready, which one is being prepared, its mode and this phone's speed. */
+    val readiness: StateFlow<Readiness?> by lazy { // lazy: [openId] is declared further down
+        openId
+            .flatMapLatest { id -> if (id == null || preparing == null) flowOf(null) else preparing.readiness(id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    fun setPrepareMode(bookId: String, mode: PrepareMode) { viewModelScope.launch { preparing?.setMode(bookId, mode) } }
+
+    fun prepareChapters(bookId: String, audioChapters: List<Int>) { appScope.launch { preparing?.prepare(bookId, audioChapters) } }
+
+    fun resyncChapter(bookId: String, audioChapter: Int) { appScope.launch { preparing?.resync(bookId, audioChapter) } }
 
     private val _state = MutableStateFlow<BookUiState>(BookUiState.Loading)
     val state: StateFlow<BookUiState> = _state.asStateFlow()
@@ -258,6 +278,7 @@ class BookViewModel(
                         app.syncQueue.reading(bookId, chapter)
                         PrepareSyncWorker.schedule(app)
                     },
+                    preparing = app.bookPreparing,
                 )
             }
         }

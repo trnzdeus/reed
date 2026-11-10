@@ -139,4 +139,38 @@
     <string name="remove_cancel">Cancel</string>
     <string name="removed_title">Removed %1$s</string>
     <string name="removed_undo">Undo</string>
+
+    <!-- Step 31: preparing books (design.md "Preparing books") -->
+    <string name="prepare_ask_title">How should Reed prepare your books?</string>
+    <string name="prepare_auto">Automatically</string>
+    <string name="prepare_auto_caption">Reed gets the whole book ready in the background, starting where you are</string>
+    <string name="prepare_pick">I\'ll pick chapters</string>
+    <string name="prepare_pick_caption">Reed prepares only the chapters you open or pick</string>
+    <string name="prepare_only_charging">Only while charging</string>
+    <string name="prepare_pause_low">Pause below 20%</string>
+    <string name="prepare_change_later">Change this any time in Settings</string>
+    <string name="prepare_done">Done</string>
+    <string name="settings">Settings</string>
+    <string name="settings_open">Settings</string>
+    <string name="settings_preparing">Preparing books</string>
+    <string name="settings_mode_auto">Automatic</string>
+    <string name="settings_mode_pick">I\'ll pick</string>
+    <string name="settings_mode_caption">For new books. Each book can change it in its Chapters panel.</string>
+    <string name="settings_battery_caption">Only for preparing in the background: the chapter you\'re in and the next one are always prepared.</string>
+    <string name="chapters_preparing_auto">Preparing · Automatic</string>
+    <string name="chapters_preparing_pick">Preparing · I\'ll pick</string>
+    <string name="chapters_mode_switch">Prepare this book automatically</string>
+    <string name="chapters_prepare">Prepare…</string>
+    <string name="chapters_not_ready">not ready yet</string>
+    <string name="chapters_being_prepared">being prepared</string>
+    <string name="chapters_from_here">From here to the end</string>
+    <string name="chapters_next_3">Next 3</string>
+    <string name="chapters_all">All</string>
+    <string name="chapters_cancel">Cancel</string>
+    <plurals name="chapters_prepare_button">
+        <item quantity="one">Prepare %1$d chapter · %2$s</item>
+        <item quantity="other">Prepare %1$d chapters · %2$s</item>
+    </plurals>
+    <string name="chapters_choose_some">Choose chapters to prepare</string>
+    <string name="chapters_resync">Re-sync this chapter</string>
 </resources>

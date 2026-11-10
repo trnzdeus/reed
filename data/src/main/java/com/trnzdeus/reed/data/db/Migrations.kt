@@ -105,7 +105,26 @@ internal val MIGRATION_10_11 = object : Migration(10, 11) {
     }
 }
 
+/**
+ * Version 12 (Step 31): how books are prepared. Existing books stay Automatic (what Reed did before); the battery
+ * switches start as "only while charging" off, "pause below 20%" on; the ask-once panel hasn't been answered yet.
+ */
+internal val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN prepare_mode TEXT NOT NULL DEFAULT 'AUTOMATIC'")
+        db.execSQL("ALTER TABLE reader_settings ADD COLUMN prepare_mode TEXT NOT NULL DEFAULT 'AUTOMATIC'")
+        db.execSQL("ALTER TABLE reader_settings ADD COLUMN prepare_asked INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE reader_settings ADD COLUMN only_while_charging INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE reader_settings ADD COLUMN pause_below_20 INTEGER NOT NULL DEFAULT 1")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `prepare_requests` (`book_id` TEXT NOT NULL, `audio_chapter` INTEGER NOT NULL, " +
+                "`resync` INTEGER NOT NULL, PRIMARY KEY(`book_id`, `audio_chapter`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-    MIGRATION_9_10, MIGRATION_10_11,
+    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
 )

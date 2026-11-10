@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trnzdeus.reed.data.db.BookEntity
 import com.trnzdeus.reed.data.db.ReedDatabase
 import com.trnzdeus.reed.epub.SentenceId
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +70,17 @@ class SyncStoreTest {
         store.save("b1", later, 10..10, listOf(SentenceStart(SentenceId(10, 0), 900_100)))
         store.save("b1", chapter(), 7..8, starts)
         assertEquals(listOf(chapter(), later), store.syncedChapters("b1"))
+    }
+
+    @Test
+    fun requestsAreKeptPerChapterAndClearedOneByOne() = runTest {
+        store.request("b1", listOf(3, 4, 5), resync = false)
+        store.request("b1", listOf(4), resync = true) // asking again for a re-sync replaces the plain request
+        assertEquals(mapOf(3 to false, 4 to true, 5 to false), store.requests("b1"))
+        store.clearRequest("b1", 4)
+        assertEquals(mapOf(3 to false, 5 to false), store.observeRequests("b1").first())
+        db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = 'b1'")
+        assertEquals(emptyMap<Int, Boolean>(), store.requests("b1"))
     }
 
     @Test

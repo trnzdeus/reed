@@ -11,6 +11,8 @@ import android.app.Application
 import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.audio.sync.AppSyncSource
+import com.trnzdeus.reed.audio.sync.BatteryState
+import com.trnzdeus.reed.audio.sync.BookPreparing
 import com.trnzdeus.reed.audio.sync.ChapterSyncer
 import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
 import com.trnzdeus.reed.audio.sync.SyncQueue
@@ -97,10 +99,20 @@ class ReedApplication : Application() {
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
     val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this) }
 
+    /** The Chapters panel's preparing: readiness, a book's mode, "Prepare…" and "Re-sync" (Step 31). */
+    val bookPreparing: BookPreparing by lazy {
+        BookPreparing(syncQueue, data.syncStore, libraryRepository, chapterLoader, schedule = { PrepareSyncWorker.schedule(this) })
+    }
+
     /** Prepares chapters before you reach them: the one playing first, then the next, then the rest (Step 30). */
     val syncQueue: SyncQueue by lazy {
         SyncQueue(
-            AppSyncSource(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, hiddenBooks = { bookRemoval.hidden.value }),
+            AppSyncSource(
+                libraryRepository, chapterLoader, chapterSyncer, data.syncStore,
+                hiddenBooks = { bookRemoval.hidden.value },
+                settings = { settingsRepository.preparingNow() },
+                battery = { BatteryState.read(this) },
+            ),
             appScope,
             log = AppSyncSource::log,
         )

@@ -39,9 +39,20 @@ class SyncQueue(
         suspend fun books(): List<Book>
         suspend fun chapters(bookId: String): List<BookChapter>
         suspend fun synced(bookId: String): List<SyncedChapter>
-        /** Syncs one chapter and saves it at once. [waitedFor]: you're waiting for it (full speed), else low priority. */
-        suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, post: (SyncStatus) -> Unit): SyncStatus
+        /**
+         * Syncs one chapter and saves it at once. [waitedFor]: you're waiting for it (full speed), else low priority.
+         * [force]: even if it's synced (a re-sync; the old sync stays until the new one is saved).
+         */
+        suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus
+        /** Chapters you asked for ("Prepare…" = false, "Re-sync" = true). */
+        suspend fun requests(bookId: String): Map<Int, Boolean> = emptyMap()
+        suspend fun clearRequest(bookId: String, audioChapter: Int) {}
+        /** May chapters be prepared ahead right now (the battery switches)? Never asked for the chapter you're in. */
+        suspend fun aheadAllowed(): Boolean = true
     }
+
+    /** The chapter being prepared right now, and how far it got (0…1), for the Chapters panel. */
+    data class Working(val bookId: String, val audioChapter: Int, val progress: Float)
 
     private val lock = Any()
 
@@ -58,6 +69,14 @@ class SyncQueue(
     private val removed = mutableSetOf<String>()
     private var lastFinished: SyncPlan.Pick? = null
     @Volatile private var posts = 0 // how many statuses a running sync has posted (newer than a worked-out guess)
+    private var heldBack = false // chapters ahead were waiting for the battery switches
+
+    private val _working = MutableStateFlow<Working?>(null)
+    val working: StateFlow<Working?> = _working.asStateFlow()
+
+    private val _finished = MutableStateFlow(0)
+    /** Goes up by one every time a chapter is saved (screens showing which chapters are ready look again). */
+    val finished: StateFlow<Int> = _finished.asStateFlow()
 
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** How the sync of the chapter playing stands (what the player pill shows). */
@@ -93,15 +112,16 @@ class SyncQueue(
     }
 
     /**
-     * Used by [PrepareSyncWorker]: also prepares the chapters ahead until nothing is left (returns then), or until the
-     * caller is stopped (low battery, or Android's time limit): then a chapter in progress that was only being prepared
-     * ahead is stopped too.
+     * Used by [PrepareSyncWorker]: also prepares the chapters ahead until nothing is left, or until the caller is stopped
+     * (Android's constraints or time limit): then a chapter in progress that was only being prepared ahead is stopped too.
+     * Returns false if chapters ahead are still waiting for the battery switches (then the worker tries again later).
      */
-    suspend fun prepareAhead() {
-        synchronized(lock) { aheadRunners++ }
+    suspend fun prepareAhead(): Boolean {
+        synchronized(lock) { aheadRunners++; heldBack = false }
         try {
             kick()
             idle.first { it }
+            return !synchronized(lock) { heldBack }
         } finally {
             synchronized(lock) {
                 aheadRunners--
@@ -192,6 +212,7 @@ class SyncQueue(
             again = false
             Snapshot(focusBook, playing, reading, aheadRunners > 0, skip.toSet(), removed.toSet())
         }
+        val ahead = now.ahead && source.aheadAllowed()
         val books = source.books()
             .filter { it.id !in now.removed }
             .sortedWith(compareByDescending<Book> { it.id == now.focus }.thenByDescending { maxOf(it.bookmarkAt ?: 0, it.listenedAt ?: 0) })
@@ -208,9 +229,15 @@ class SyncQueue(
                 playing = if (inIt) now.playing else null,
                 reading = if (inIt) now.reading else null,
                 bookmark = book.bookmark?.let { ChapterSync.audioChapterFor(chapters, it.chapter) },
+                mode = book.prepareMode,
+                requests = source.requests(book.id),
             )
         }
-        return SyncPlan.next(states, ahead = now.ahead, skip = now.skip)
+        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip)
+        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip) != null) {
+            synchronized(lock) { heldBack = true } // there's work ahead, but the battery switches say wait
+        }
+        return pick
     }
 
     private suspend fun prepare(pick: SyncPlan.Pick) {
@@ -219,15 +246,22 @@ class SyncQueue(
         val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }
         val post: (SyncStatus) -> Unit = { s ->
             synchronized(lock) {
+                if (s is SyncStatus.Syncing) _working.value = Working(pick.bookId, pick.audioChapter, s.progress)
+                // A re-sync of the chapter playing: it still has its old sync, so the pill keeps showing it as synced
+                if (pick.resync && s is SyncStatus.Syncing) return@synchronized
                 if (focusBook == pick.bookId && playing == pick.audioChapter) {
                     posts++
                     _state.value = ChapterSyncState(pick.bookId, pick.audioChapter, s)
                 }
             }
         }
-        log("Preparing audio chapter ${pick.audioChapter} of ${pick.bookId} (${if (waitedFor) "waited for" else "ahead"})")
+        log(
+            "Preparing audio chapter ${pick.audioChapter} of ${pick.bookId} " +
+                "(${if (waitedFor) "waited for" else "ahead"}${if (pick.resync) ", re-sync" else ""})",
+        )
+        _working.value = Working(pick.bookId, pick.audioChapter, 0f)
         val status = coroutineScope {
-            val job = async { source.sync(pick.bookId, pick.audioChapter, waitedFor, post) }
+            val job = async { source.sync(pick.bookId, pick.audioChapter, waitedFor, pick.resync, post) }
             synchronized(lock) { running = pick to job }
             try {
                 job.await()
@@ -237,9 +271,19 @@ class SyncQueue(
                 null
             } finally {
                 synchronized(lock) { running = null }
+                _working.value = null
             }
         }
         status?.let(post) // how it ended (also if the sync itself didn't say)
+        if (status == SyncStatus.Synced || status == SyncStatus.NoText) {
+            try {
+                source.clearRequest(pick.bookId, pick.audioChapter)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                log("Couldn't clear the request for audio chapter ${pick.audioChapter}: $e")
+            }
+            _finished.value++
+        }
         when (status) {
             // Not tried again this session (an unreadable chapter mustn't loop forever)
             is SyncStatus.Failed, SyncStatus.NoText -> synchronized(lock) { skip += pick.bookId to pick.audioChapter }

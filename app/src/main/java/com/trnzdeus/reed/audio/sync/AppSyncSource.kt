@@ -7,6 +7,7 @@ import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.PrepareSettings
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.SyncedChapter
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +24,10 @@ class AppSyncSource(
     private val store: SyncStore,
     /** Books being removed (hidden in the Library): never prepared. */
     private val hiddenBooks: () -> Set<String>,
+    /** The battery switches. */
+    private val settings: suspend () -> PrepareSettings,
+    /** The battery level (0–100, null = unknown) and whether it's charging. */
+    private val battery: () -> Pair<Int?, Boolean>,
 ) : SyncQueue.Source {
 
     override suspend fun books(): List<Book> {
@@ -34,15 +39,27 @@ class AppSyncSource(
 
     override suspend fun synced(bookId: String): List<SyncedChapter> = store.syncedChapters(bookId)
 
-    override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, post: (SyncStatus) -> Unit): SyncStatus =
+    override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus =
         if (waitedFor) {
-            syncer.syncOne(bookId, audioChapter, post = post)
+            syncer.syncOne(bookId, audioChapter, force = force, post = post)
         } else {
             syncer.syncOne(
-                bookId, audioChapter,
+                bookId, audioChapter, force = force,
                 dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS, post = post,
             )
         }
+
+    override suspend fun requests(bookId: String): Map<Int, Boolean> = store.requests(bookId)
+
+    override suspend fun clearRequest(bookId: String, audioChapter: Int) = store.clearRequest(bookId, audioChapter)
+
+    override suspend fun aheadAllowed(): Boolean {
+        val battery = battery()
+        val settings = settings()
+        val allowed = PrepareRules.aheadAllowed(settings, battery.first, battery.second)
+        if (!allowed) log("Preparing ahead waits for ${PrepareRules.waitingFor(settings, battery.first, battery.second)}")
+        return allowed
+    }
 
     companion object {
         /** Decoders at once on a chapter prepared ahead (a chapter you wait for gets all of them), leaving room for playback. */

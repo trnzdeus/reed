@@ -2,6 +2,7 @@ package com.trnzdeus.reed.audio.sync
 
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.PrepareMode
 import com.trnzdeus.reed.data.SyncedChapter
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import kotlinx.coroutines.CompletableDeferred
@@ -34,18 +35,29 @@ class SyncQueueTest {
         override suspend fun books() = books
         override suspend fun chapters(bookId: String) = chapters
         override suspend fun synced(bookId: String) = saved[bookId].orEmpty()
-        override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
+        val requested = mutableMapOf<String, MutableMap<Int, Boolean>>()
+        var allowed = true
+        val forced = mutableListOf<Int>()
+        override suspend fun requests(bookId: String) = requested[bookId].orEmpty().toMap()
+        override suspend fun clearRequest(bookId: String, audioChapter: Int) { requested[bookId]?.remove(audioChapter) }
+        override suspend fun aheadAllowed() = allowed
+
+        override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
             started += bookId to audioChapter
+            if (force) forced += audioChapter
+            post(SyncStatus.Syncing(0.5f))
             if (hangOn == bookId to audioChapter) awaitCancellation()
             delay(1_000) // a second per chapter
             val c = chapters[audioChapter]
+            saved.getOrPut(bookId) { mutableListOf() }.removeAll { it.audioChapter == audioChapter }
             saved.getOrPut(bookId) { mutableListOf() } += SyncedChapter(audioChapter, c.startMs, c.endMs, PauseRhythmAligner.ENGINE_VERSION, 0, 1, 0, 0)
             synced += Triple(bookId, audioChapter, waitedFor)
             return SyncStatus.Synced
         }
     }
 
-    private fun book(id: String, lastUsed: Long = 0) = Book(id, id, "", 0f, audioFileCount = 1, bookmarkAt = lastUsed)
+    private fun book(id: String, lastUsed: Long = 0, mode: PrepareMode = PrepareMode.AUTOMATIC) =
+        Book(id, id, "", 0f, audioFileCount = 1, bookmarkAt = lastUsed, prepareMode = mode)
 
     // The queue runs in the test itself (work in backgroundScope would be skipped by advanceUntilIdle)
     private fun TestScope.queue(library: FakeLibrary) = SyncQueue(library, this)
@@ -132,5 +144,60 @@ class SyncQueueTest {
         assertTrue(done.isCompleted)
         assertTrue(library.synced.none { it.first == "gone" })
         assertEquals(5, library.synced.count { it.first == "a" })
+    }
+
+    // ---- Step 31 ----
+
+    @Test
+    fun inIllPickModeTheBackgroundOnlyPreparesPickedChaptersAndClearsTheRequests() = runTest {
+        val library = FakeLibrary(listOf(book("a", mode = PrepareMode.PICK)))
+        library.requested["a"] = mutableMapOf(2 to false, 5 to false)
+        val queue = queue(library)
+        assertTrue(queue.prepareAhead())
+        assertEquals(listOf(2, 5), library.synced.map { it.second })
+        assertEquals(emptyMap<Int, Boolean>(), library.requested["a"])
+        assertEquals(2, queue.finished.value)
+    }
+
+    @Test
+    fun aResyncRedoesASyncedChapterWithoutThePillSayingPreparing() = runTest {
+        val library = FakeLibrary(listOf(book("a", mode = PrepareMode.PICK)))
+        val queue = queue(library)
+        queue.playing("a", 3)
+        advanceUntilIdle() // 3 (playing) and 4 (next) are synced
+        library.requested["a"] = mutableMapOf(3 to true)
+        val states = mutableListOf<SyncStatus>()
+        val watch = launch { queue.state.collect { it?.let { s -> states += s.status } } }
+        queue.prepareAhead()
+        watch.cancel()
+        assertEquals(listOf(3), library.forced)
+        assertTrue("never 'preparing' during the re-sync", states.none { it is SyncStatus.Syncing })
+        assertEquals(emptyMap<Int, Boolean>(), library.requested["a"])
+    }
+
+    @Test
+    fun whenTheBatterySwitchesSayWaitNothingAheadRunsButTheChapterPlayingDoes() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.allowed = false
+        val queue = queue(library)
+        queue.playing("a", 1)
+        assertEquals("the worker is told to try again later", false, queue.prepareAhead())
+        assertEquals(listOf(1, 2), library.synced.map { it.second }) // playing + next only
+        library.allowed = true
+        assertTrue(queue.prepareAhead())
+        assertEquals((1..5).toList(), library.synced.map { it.second })
+    }
+
+    @Test
+    fun theChapterBeingPreparedIsReportedForTheChaptersPanel() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.hangOn = "a" to 1
+        val queue = queue(library)
+        val work = launch { queue.prepareAhead() }
+        advanceUntilIdle()
+        assertEquals(SyncQueue.Working("a", 1, 0.5f), queue.working.value) // the fake reports half way
+        work.cancel()
+        advanceUntilIdle()
+        assertEquals(null, queue.working.value)
     }
 }

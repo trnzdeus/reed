@@ -1,6 +1,9 @@
 package com.trnzdeus.reed.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import com.trnzdeus.reed.ui.theme.PanelKey
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -33,7 +36,7 @@ import com.trnzdeus.reed.ui.theme.Manrope
 
 /**
  * One item of a long-press menu: a sentence's ("Play from here"; Milestone 7 adds "Narrator is here") or a book's in the
- * Library ("Remove"; Step 31 adds "Prepare for listening…").
+ * Library ("Remove"), the Chapters panel ("Re-sync this chapter").
  */
 data class MenuAction(val label: String, val onClick: () -> Unit)
 
@@ -42,7 +45,7 @@ data class MenuAction(val label: String, val onClick: () -> Unit)
  * finger (below it when there's no room above), kept on screen. Back or a tap outside closes it.
  */
 @Composable
-fun DarkMenu(at: Offset, actions: List<MenuAction>, onDismiss: () -> Unit) {
+fun DarkMenu(at: Offset, actions: List<MenuAction>, onDismiss: () -> Unit, overDarkPanel: Boolean = false) {
     val gapPx = with(LocalDensity.current) { 12.dp.roundToPx() }
     Popup(
         popupPositionProvider = AboveFinger(at, gapPx),
@@ -54,7 +57,9 @@ fun DarkMenu(at: Offset, actions: List<MenuAction>, onDismiss: () -> Unit) {
                 .testTag(DARK_MENU_TAG)
                 .widthIn(min = 160.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(DarkSurface)
+                // Over a dark panel (the Chapters panel) the menu needs to stand out: a little lighter, with a thin edge
+                .background(if (overDarkPanel) MenuOverPanel else DarkSurface)
+                .then(if (overDarkPanel) Modifier.border(1.dp, PanelKey.copy(alpha = 0.45f), RoundedCornerShape(14.dp)) else Modifier)
                 .padding(vertical = 4.dp),
         ) {
             actions.forEach { action ->
@@ -80,6 +85,9 @@ fun DarkMenu(at: Offset, actions: List<MenuAction>, onDismiss: () -> Unit) {
 }
 
 const val DARK_MENU_TAG = "dark-menu"
+
+/** The menu's surface when it opens over a dark panel. */
+private val MenuOverPanel = Color(0xFF3D2A2E)
 
 /**
  * Places the menu centred over the finger, [gapPx] above it (below it if there's no room above), and at least

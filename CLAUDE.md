@@ -167,11 +167,14 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    "Continue" deck of stacked cards, a "Shelf" grid, dark "+ Import" pill. Import flow as before.
    Long-press a book → menu → "Remove" (confirm panel, then 5 s Undo; files deleted only after it).
    Import step 2 has a small "?" → "Which files work" help (shown by itself on the first import).
+   The Reed glyph circle opens Settings ("Preparing books": Automatic / I'll pick, "Only while charging", "Pause below 20%").
 3. Book screen – ONE screen for reading AND listening. Opens at the cover for a new book,
    otherwise at the last position (shared sentence bookmark).
    - Minimal top bar (back, Aa, chapters). A tap anywhere on the page toggles it, scrolling up shows it; it hides by
      itself (after 4 s) only while following the narrator. Back always returns to the Library.
    - Long-press a sentence → a small dark menu: "Play from here" (Milestone 7 adds "Narrator is here").
+   - Chapters panel: a dot = not ready yet, a thin line = being prepared; the book's mode, "Prepare…" (choose chapters),
+     long-press a ready chapter → "Re-sync this chapter" (design.md "Preparing books").
    - Mini player bar at the bottom. Tap or swipe up → a bottom sheet covering ~25% of the
      screen with play/pause, ±15/30 s, scrubber, speed, sleep timer, current chapter.
      The book text stays visible above it at all times. Swipe down to shrink it again.

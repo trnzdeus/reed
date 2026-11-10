@@ -23,10 +23,13 @@ import androidx.room.TypeConverters
  *   9 = + sync_map and synced_chapters tables (the sentence sync)
  *  10 = + reader_settings.highlight_style
  *  11 = + audio_chapters.epub_end (where the audio stops covering the book), reader_settings.import_help_seen
+ *  12 = + books.prepare_mode, reader_settings.prepare_mode / prepare_asked / only_while_charging / pause_below_20,
+ *       + prepare_requests table (chapters picked to prepare or re-sync)
  */
 @Database(
-    entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class],
-    version = 11,
+    entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
+        PrepareRequestEntity::class],
+    version = 12,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

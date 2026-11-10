@@ -1,6 +1,9 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.data.db.PrepareRequestEntity
 import com.trnzdeus.reed.data.db.SyncDao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.trnzdeus.reed.data.db.SyncMapEntity
 import com.trnzdeus.reed.data.db.SyncedChapterEntity
 import com.trnzdeus.reed.epub.SentenceId
@@ -28,6 +31,20 @@ class SyncStore internal constructor(private val dao: SyncDao) {
 
     /** Every synced chapter of [bookId], in order (one query: what the background sync needs to plan). */
     suspend fun syncedChapters(bookId: String): List<SyncedChapter> = dao.syncedChapters(bookId).map(::toSynced)
+
+    /** The latest synced chapters of all books, newest first (to work out how fast this phone syncs). */
+    suspend fun latestSynced(limit: Int): List<SyncedChapter> = dao.latestSynced(limit).map(::toSynced)
+
+    /** Chapters asked for with "Prepare…" or "Re-sync" (audio chapter → re-sync?). */
+    suspend fun requests(bookId: String): Map<Int, Boolean> = dao.requests(bookId).associate { it.audioChapter to it.resync }
+
+    fun observeRequests(bookId: String): Flow<Map<Int, Boolean>> =
+        dao.observeRequests(bookId).map { rows -> rows.associate { it.audioChapter to it.resync } }
+
+    suspend fun request(bookId: String, audioChapters: Collection<Int>, resync: Boolean) =
+        dao.insertRequests(audioChapters.map { PrepareRequestEntity(bookId, it, resync) })
+
+    suspend fun clearRequest(bookId: String, audioChapter: Int) = dao.deleteRequest(bookId, audioChapter)
 
     private fun toSynced(it: SyncedChapterEntity) =
         SyncedChapter(it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs)

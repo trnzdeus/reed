@@ -55,4 +55,7 @@ interface LibraryRepository {
 
     /** Remembers this book's listening speed. */
     suspend fun saveSpeed(bookId: String, speed: Float)
+
+    /** Sets how this book's chapters are prepared (Automatic / I'll pick). */
+    suspend fun setPrepareMode(bookId: String, mode: PrepareMode)
 }

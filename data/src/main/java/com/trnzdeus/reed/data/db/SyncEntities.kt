@@ -48,6 +48,22 @@ data class SyncedChapterEntity(
     @ColumnInfo(name = "align_ms") val alignMs: Long,
 )
 
+/**
+ * A chapter you asked Reed to prepare ("Prepare…" in the Chapters panel) or to re-sync (Step 31). Deleted as soon as that
+ * chapter is saved. Table "prepare_requests", version 12.
+ */
+@Entity(
+    tableName = "prepare_requests",
+    primaryKeys = ["book_id", "audio_chapter"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class PrepareRequestEntity(
+    @ColumnInfo(name = "book_id") val bookId: String,
+    @ColumnInfo(name = "audio_chapter") val audioChapter: Int,
+    /** true = sync it again even though it's synced (the old sync is used until the new one is saved). */
+    val resync: Boolean,
+)
+
 @Dao
 interface SyncDao {
 
@@ -56,6 +72,22 @@ interface SyncDao {
 
     @Query("SELECT * FROM synced_chapters WHERE book_id = :bookId ORDER BY audio_chapter")
     suspend fun syncedChapters(bookId: String): List<SyncedChapterEntity>
+
+    /** The most recently synced chapters of all books (their timings show how fast this phone syncs). */
+    @Query("SELECT * FROM synced_chapters ORDER BY synced_at DESC LIMIT :limit")
+    suspend fun latestSynced(limit: Int): List<SyncedChapterEntity>
+
+    @Query("SELECT * FROM prepare_requests WHERE book_id = :bookId ORDER BY audio_chapter")
+    suspend fun requests(bookId: String): List<PrepareRequestEntity>
+
+    @Query("SELECT * FROM prepare_requests WHERE book_id = :bookId ORDER BY audio_chapter")
+    fun observeRequests(bookId: String): kotlinx.coroutines.flow.Flow<List<PrepareRequestEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRequests(requests: List<PrepareRequestEntity>)
+
+    @Query("DELETE FROM prepare_requests WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deleteRequest(bookId: String, audioChapter: Int)
 
     @Query(
         "SELECT * FROM sync_map WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter ORDER BY chapter, sentence",

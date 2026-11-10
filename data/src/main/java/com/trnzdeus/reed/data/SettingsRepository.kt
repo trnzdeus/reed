@@ -33,6 +33,16 @@ data class ReaderSettings(
     }
 }
 
+/**
+ * How Reed prepares books (Step 31): [defaultMode] for new books, and the two battery switches, which only hold back
+ * preparing in the background (never the chapter you're in or the next one).
+ */
+data class PrepareSettings(
+    val defaultMode: PrepareMode = PrepareMode.AUTOMATIC,
+    val onlyWhileCharging: Boolean = false,
+    val pauseBelow20: Boolean = true,
+)
+
 /** Where the app's settings are kept (the Room database). */
 class SettingsRepository internal constructor(private val dao: ReaderSettingsDao) {
 
@@ -46,10 +56,40 @@ class SettingsRepository internal constructor(private val dao: ReaderSettingsDao
     }
 
     suspend fun save(settings: ReaderSettings) {
-        // Copy the row so the other things kept in it (asked for notifications, import help seen) stay as they are
+        // Copy the row so the other things kept in it (asked for notifications, import help seen, preparing) stay as they are
         val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = settings.textSizeSp, theme = null)
         dao.save(row.copy(textSizeSp = settings.textSizeSp, theme = settings.theme?.name, highlightStyle = settings.highlight.name))
     }
+
+    /** How books are prepared (the defaults until saved). */
+    fun preparing(): Flow<PrepareSettings> = dao.observe().map { row -> row?.toPrepare() ?: PrepareSettings() }
+
+    suspend fun preparingNow(): PrepareSettings = dao.get()?.toPrepare() ?: PrepareSettings()
+
+    suspend fun savePreparing(settings: PrepareSettings) {
+        val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = ReaderSettings.DEFAULT_TEXT_SIZE, theme = null)
+        dao.save(
+            row.copy(
+                prepareMode = settings.defaultMode.name,
+                onlyWhileCharging = settings.onlyWhileCharging,
+                pauseBelow20 = settings.pauseBelow20,
+            ),
+        )
+    }
+
+    /** Has the "How should Reed prepare your books?" panel been answered? (It's asked once.) */
+    suspend fun prepareAsked(): Boolean = dao.get()?.prepareAsked ?: false
+
+    suspend fun markPrepareAsked() {
+        val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = ReaderSettings.DEFAULT_TEXT_SIZE, theme = null)
+        dao.save(row.copy(prepareAsked = true))
+    }
+
+    private fun ReaderSettingsEntity.toPrepare() = PrepareSettings(
+        defaultMode = PrepareMode.entries.firstOrNull { it.name == prepareMode } ?: PrepareMode.AUTOMATIC,
+        onlyWhileCharging = onlyWhileCharging,
+        pauseBelow20 = pauseBelow20,
+    )
 
     /** Has Reed already asked for the notification permission? (It asks only once.) */
     suspend fun askedForNotifications(): Boolean = dao.get()?.askedNotifications ?: false

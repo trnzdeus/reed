@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.1, 9 Nov 2026)
+# Reed – UI design spec (v4.2, 10 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -75,6 +75,39 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 - Dark panels sliding up from the bottom over a 38% scrim, 28 dp top corners.
 - Aa: text-size slider with "A" / "A" ends; theme swatches Paper / Sepia / Night as 46 dp circles; highlight segmented control Flow / Sentence / Off. Changes apply live; the current sentence stays in place.
 - Chapters: mono number, name, mono duration, thin per-chapter progress line; current chapter in cream. Tap to jump text and audio together.
+
+## Preparing books (v4.2, Step 31)
+"Preparing" = syncing a chapter's sentences to the audio. Two modes per book:
+- **Automatic** (default): Reed prepares the whole book in the background, starting where you are.
+- **I'll pick**: Reed prepares only the chapters you open or pick.
+- In both modes the chapter you're reading, and the next one while you're listening, are always prepared straight away
+  (never held back by the battery switches).
+
+Ask once: the first time a book is imported after this update, after the import's last step, a dark panel (the shared
+slide-up Panel) asks "How should Reed prepare your books?". Two large option rows (≥ 64 dp, Manrope title, muted caption,
+the chosen one with a cream ring/fill): "Automatically" — "Reed gets the whole book ready in the background, starting
+where you are"; "I'll pick chapters" — "Reed prepares only the chapters you open or pick". Below them the two battery
+switches, then a mono note "CHANGE THIS ANY TIME IN SETTINGS" and a cream "Done". The answer is the default for every
+later book (and the book just imported). Never asked again; Back or a tap outside count as Done.
+
+Battery switches (whole app; background preparing only): "Only while charging" (off by default), "Pause below 20%"
+(on by default). Switches: cream thumb on a dark track, 48 dp touch target, label in Manrope 14.5 sp.
+
+Settings: tap the Reed glyph circle in the Library → the same dark slide-up panel as Aa, titled "Settings". Section
+"Preparing books": the default mode as a segmented control (Automatic / I'll pick, same look as the Highlight control),
+a muted caption "For new books. Each book can change it in its Chapters panel.", and the two switches. Later settings
+(sync offset, earphones, dictionary credit) join this panel. The developer screen's hidden long-press stays as it is.
+
+Chapters panel:
+- Ready chapters look as before. A chapter not ready yet gets a small dot (5 dp) after its duration; a chapter being
+  prepared shows a thin progress line (1.5 dp) instead of the dot. Secondary colour (#A08B77), never a warning colour.
+- Bottom row: a mono label "PREPARING · AUTOMATIC" or "PREPARING · I'LL PICK", a small switch for this book's mode
+  (on = Automatic), and a "Prepare…" text button.
+- "Prepare…" turns the list into a selection: checkboxes on chapters not ready yet (ready ones dimmed), quick chips
+  "From here to the end" · "Next 3" · "All" (counted from the current chapter), a cream button
+  "Prepare 6 chapters · ~2 min" (the estimate from this phone's own measured syncing speed), and Cancel back to the list.
+- Long-press a ready chapter → the small dark menu: "Re-sync this chapter". The old sync is used until the new one is done.
+- Progress shows in the Chapters panel, and for the chapter playing as the pill's "PREPARING SYNC". No notification.
 
 ## Listening highlight ("eye flow")
 - Past sentences in full ink; the current sentence has a faint rounded tint behind its lines (tint at ~34% in light themes, ~55% in Night; fades 250 ms); inside it a continuous sweep moves letter by letter: spoken characters at full ink, characters ahead at 60% ink, joined by a soft edge ~4 characters wide. Upcoming sentences at 70% ink.

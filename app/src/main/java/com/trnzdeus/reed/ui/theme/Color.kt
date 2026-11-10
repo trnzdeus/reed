@@ -15,6 +15,13 @@ val CoverRed = Color(0xFF9C3D3F)
 /** Dark surfaces (player pill, sheets, Import pill, glyph circle): the same in every theme, with [Cream] text. */
 val DarkSurface = Color(0xFF2A1A1D)
 
+/** On dark panels: quieter text (captions) and the secondary colour of mono labels, dots and thin lines. */
+val PanelMuted = Color(0xFFB8A68E)
+val PanelKey = Color(0xFFA08B77)
+/** On dark panels: the darker track of a segmented choice or a switch, and a thin line's empty part. */
+val PanelTrack = Color(0xFF1C1214)
+val PanelLine = Color(0xFF4A3236)
+
 /** One reading theme's tokens: page, text (ink), quieter text (secondary), the one accent, and a soft tint. */
 data class ThemeTokens(
     val background: Color,

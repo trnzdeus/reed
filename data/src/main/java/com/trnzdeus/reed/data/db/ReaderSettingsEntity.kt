@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.Flow
  * @param askedNotifications true once Reed has asked for the notification permission (asked only once). Version 6.
  * @param highlightStyle the listening highlight: "FLOW", "SENTENCE" or "OFF". Version 10.
  * @param importHelpSeen true once the "Which files work" import help has been shown (it opens by itself once). Version 11.
+ * @param prepareMode the preparing mode for new books, "AUTOMATIC" or "PICK"; [prepareAsked] true once the ask-once panel
+ *   was answered; [onlyWhileCharging] / [pauseBelow20] the battery switches for background preparing. Version 12.
  */
 @Entity(tableName = "reader_settings")
 data class ReaderSettingsEntity(
@@ -24,6 +26,10 @@ data class ReaderSettingsEntity(
     @ColumnInfo(name = "asked_notifications", defaultValue = "0") val askedNotifications: Boolean = false,
     @ColumnInfo(name = "highlight_style", defaultValue = "FLOW") val highlightStyle: String = "FLOW",
     @ColumnInfo(name = "import_help_seen", defaultValue = "0") val importHelpSeen: Boolean = false,
+    @ColumnInfo(name = "prepare_mode", defaultValue = "AUTOMATIC") val prepareMode: String = "AUTOMATIC",
+    @ColumnInfo(name = "prepare_asked", defaultValue = "0") val prepareAsked: Boolean = false,
+    @ColumnInfo(name = "only_while_charging", defaultValue = "0") val onlyWhileCharging: Boolean = false,
+    @ColumnInfo(name = "pause_below_20", defaultValue = "1") val pauseBelow20: Boolean = true,
 ) {
     companion object {
         const val SINGLE_ROW = 1

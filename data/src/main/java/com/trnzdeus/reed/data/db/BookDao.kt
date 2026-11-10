@@ -64,6 +64,9 @@ interface BookDao {
     @Query("UPDATE books SET playback_speed = :speed WHERE id = :id")
     suspend fun saveSpeed(id: String, speed: Float)
 
+    @Query("UPDATE books SET prepare_mode = :mode WHERE id = :id")
+    suspend fun savePrepareMode(id: String, mode: String)
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)
@@ -82,6 +85,9 @@ interface BookDao {
     @Query("DELETE FROM audio_chapters WHERE book_id = :id")
     suspend fun deleteAudioChapters(id: String)
 
+    @Query("DELETE FROM prepare_requests WHERE book_id = :id")
+    suspend fun deletePrepareRequests(id: String)
+
     /** The book's own row: its title, files, bookmark, listening place and speed. */
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteBook(id: String)
@@ -91,6 +97,7 @@ interface BookDao {
     suspend fun removeEverything(id: String) {
         deleteSyncMap(id)
         deleteSyncedChapters(id)
+        deletePrepareRequests(id)
         deleteAudioChapters(id)
         deleteBook(id)
     }

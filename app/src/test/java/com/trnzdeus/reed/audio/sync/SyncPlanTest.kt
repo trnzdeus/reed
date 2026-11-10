@@ -4,6 +4,7 @@ import com.trnzdeus.reed.audio.sync.SyncPlan.BookState
 import com.trnzdeus.reed.audio.sync.SyncPlan.Kind
 import com.trnzdeus.reed.audio.sync.SyncPlan.Pick
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.PrepareMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -75,5 +76,33 @@ class SyncPlanTest {
         assertNull(SyncPlan.next(listOf(done, other), ahead = false))
         assertEquals(Pick("b", 1, Kind.AHEAD), SyncPlan.next(listOf(done, other), ahead = true))
         assertEquals(Pick("b", 2, Kind.AHEAD), SyncPlan.next(listOf(done, other), ahead = true, skip = setOf("b" to 1)))
+    }
+
+    // ---- Step 31: the two modes, picked chapters, re-sync ----
+
+    @Test
+    fun inIllPickModeOnlyWhatYouAreInAndWhatYouPickedIsPrepared() {
+        val pick = BookState("b", book, upToDate = emptySet(), playing = 2, mode = PrepareMode.PICK)
+        assertEquals(listOf(2 to Kind.NOW, 3 to Kind.NOW), order(pick))
+        assertEquals(
+            "picked ones from where you are, wrapping round",
+            listOf(2 to Kind.NOW, 3 to Kind.NOW, 5 to Kind.AHEAD, 1 to Kind.AHEAD),
+            order(pick.copy(requests = mapOf(1 to false, 5 to false))),
+        )
+        assertEquals(emptyList<Pair<Int, Kind>>(), order(BookState("b", book, emptySet(), mode = PrepareMode.PICK)))
+    }
+
+    @Test
+    fun inAutomaticModePickedChaptersComeBeforeTheRest() {
+        val state = BookState("b", book, upToDate = emptySet(), bookmark = 1, requests = mapOf(5 to false))
+        assertEquals(listOf(5, 1, 2, 3, 4, 6), order(state).map { it.first })
+    }
+
+    @Test
+    fun aResyncIsWantedEvenThoughTheChapterIsSynced() {
+        val state = BookState("b", book, upToDate = (1..6).toSet(), mode = PrepareMode.PICK, requests = mapOf(4 to true))
+        assertEquals(listOf(Pick("b", 4, Kind.AHEAD, resync = true)), SyncPlan.order(state))
+        // a picked chapter that is already ready needs nothing
+        assertEquals(emptyList<Pick>(), SyncPlan.order(state.copy(requests = mapOf(4 to false))))
     }
 }
