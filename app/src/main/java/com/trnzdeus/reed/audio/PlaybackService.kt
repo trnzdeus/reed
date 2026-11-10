@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -64,7 +65,7 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setCallback(LoadBookCallback())
             .setSessionActivity(openPlayerIntent())
-            // The notification's and lock screen's extra buttons: back 15 s and forward 30 s
+            // The notification's and lock screen's extra buttons: back 15 s, forward 30 s, and Bookmark (Step 32)
             .setMediaButtonPreferences(
                 listOf(
                     CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
@@ -76,6 +77,11 @@ class PlaybackService : MediaSessionService() {
                         .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
                         .setDisplayName(getString(R.string.player_forward_30))
                         .setSlots(CommandButton.SLOT_FORWARD)
+                        .build(),
+                    CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
+                        .setSessionCommand(SessionCommand(COMMAND_BOOKMARK, Bundle.EMPTY))
+                        .setDisplayName(getString(R.string.bookmark))
+                        .setSlots(CommandButton.SLOT_OVERFLOW)
                         .build(),
                 ),
             )
@@ -137,8 +143,16 @@ class PlaybackService : MediaSessionService() {
     private inner class LoadBookCallback : MediaSession.Callback {
         /** Reed's own screens may also set and cancel the sleep timer (other controllers, like the notification, may not). */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            // The notification (and the lock screen, which shows the same controls) may also bookmark
+            if (session.isMediaNotificationController(controller)) {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(SessionCommand(COMMAND_BOOKMARK, Bundle.EMPTY))
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+            }
             if (controller.packageName != packageName) return super.onConnect(session, controller)
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(SessionCommand(COMMAND_BOOKMARK, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_SET, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_CANCEL, Bundle.EMPTY))
                 .build()
@@ -161,6 +175,7 @@ class PlaybackService : MediaSessionService() {
                     },
                 )
                 COMMAND_SLEEP_CANCEL -> stopSleepTimer()
+                COMMAND_BOOKMARK -> bookmarkNarrator(session.player)
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -304,6 +319,24 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    /** The Bookmark button: bookmarks the sentence the narrator is reading (Reed's screens show the toast if open). */
+    private fun bookmarkNarrator(player: Player) {
+        val bookId = player.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf) ?: return
+        val position = AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
+        app.appScope.launch {
+            try {
+                val book = app.libraryRepository.bookForListening(bookId) ?: return@launch
+                val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+                val chapters = app.chapterLoader.chapters(bookId)
+                val sentence = NarratorSentence.at(app.syncStore, bookId, time.bookPosition(position), chapters) ?: return@launch
+                app.bookmarkStore.add(bookId, sentence)
+                Log.i(TAG, "Bookmarked $sentence from the notification or lock screen")
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't bookmark", e)
+            }
+        }
+    }
+
     private fun savePosition(player: Player) {
         val mediaId = player.currentMediaItem?.mediaId ?: return
         val position = AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
@@ -320,6 +353,9 @@ class PlaybackService : MediaSessionService() {
     companion object {
         private const val TAG = "PlaybackService"
         private const val EXTRA_SPEED = "reed.speed"
+
+        /** Bookmark the narrator's sentence (the notification's and lock screen's Bookmark button). */
+        const val COMMAND_BOOKMARK = "reed.BOOKMARK"
 
         // Sleep timer: commands from Reed's screens, and what the service tells them back
         const val COMMAND_SLEEP_SET = "reed.SLEEP_SET"

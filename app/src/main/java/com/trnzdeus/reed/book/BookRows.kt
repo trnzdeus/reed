@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -141,9 +140,6 @@ fun headingStyle(level: Int, textSizeSp: Int): TextStyle {
  */
 class DisplayedText(val layout: TextLayoutResult, val sentenceStarts: IntArray, val styleKey: Any)
 
-/** A long-pressed sentence: where it is (row, sentence in the row) and where the finger was in the window (px). */
-data class SentencePress(val row: Int, val sentence: Int, val at: Offset)
-
 /** How a row is drawn while listening: all of it already spoken, sentence k of it being spoken (k ≥ 0), or all of it
  * still to come (see also [NO_MARK]). */
 const val NOT_YET = -1
@@ -190,8 +186,10 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
  *
  * @param highlight the listening highlight; [row] is this row's index. Read only while PAINTING, so the narrator moving
  *   on repaints the row without rebuilding or re-measuring it
- * @param onTap a tap on the text (it toggles the top bar, as a tap anywhere on the page does)
- * @param onLongPress a long-press on sentence k, with where the finger was in the window (px): the sentence menu
+ * @param marks the reader's selection and bookmarks (read only while painting, like [highlight])
+ * @param onTap a tap on the text (it toggles the top bar, or closes a selection, as a tap anywhere on the page does)
+ * @param onLongPress a long-press at character [offset] of the text: it selects the word there
+ * @param onPlacedText where the text is on screen (for the selection's handles)
  */
 @Composable
 fun BookTextRow(
@@ -200,15 +198,17 @@ fun BookTextRow(
     styleKey: Any,
     highlight: Highlight,
     row: Int,
+    marks: PageMarks,
     onDisplayed: (DisplayedText) -> Unit,
     onTap: () -> Unit,
-    onLongPress: (k: Int, at: Offset) -> Unit,
+    onLongPress: (offset: Int) -> Unit,
+    onPlacedText: (LayoutCoordinates) -> Unit,
 ) {
     when (block) {
         is Block.Heading -> SpokenText(block.text, block.styles, block.sentences, headingStyle(block.level, textSizeSp),
-            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, onDisplayed, onTap, onLongPress)
+            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText)
         is Block.Paragraph -> SpokenText(block.text, block.styles, block.sentences, paragraphStyle(textSizeSp),
-            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, onDisplayed, onTap, onLongPress)
+            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText)
         is Block.Image -> Unit
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
@@ -223,7 +223,8 @@ fun BookTextRow(
 /**
  * A heading or paragraph. Its text never changes as the narrator moves on: the highlight ("eye flow") is only PAINTED
  * around it, in four layers, outside to inside:
- * 1. behind the text: the current sentence's rounded tint (and the previous one's, fading out);
+ * 1. behind the text: the current sentence's rounded tint (and the previous one's, fading out), the reader's selection,
+ *    and the bookmark ribbons in the right margin;
  * 2. the row's own layer: 70% for a row still to come; for the row being spoken, an offscreen layer so step 3 can lower
  *    the opacity of some of its letters;
  * 3. over the text: masks that keep the letters but lower their ink (upcoming sentences 70%, the sweep's 60% ahead);
@@ -241,14 +242,19 @@ private fun SpokenText(
     styleKey: Any,
     highlight: Highlight,
     row: Int,
+    marks: PageMarks,
     onDisplayed: (DisplayedText) -> Unit,
     onTap: () -> Unit,
-    onLongPress: (k: Int, at: Offset) -> Unit,
+    onLongPress: (offset: Int) -> Unit,
+    onPlacedText: (LayoutCoordinates) -> Unit,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val page = MaterialTheme.colorScheme.background
     val night = page.luminance() < 0.5f
     val tint = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (night) Highlight.TINT_NIGHT else Highlight.TINT_LIGHT)
+    val accent = MaterialTheme.colorScheme.primary
+    val selected = accent.copy(alpha = if (night) SELECTION_NIGHT else SELECTION_LIGHT)
+    val marked = remember { MarkShapes() }
     val shown = remember(text, styles) {
         buildAnnotatedString {
             append(text)
@@ -266,10 +272,10 @@ private fun SpokenText(
     val starts = remember(sentences) { IntArray(sentences.size) { sentences[it].start } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val shapes = remember { HighlightShapes() }
-    val placed = remember { object { var at: LayoutCoordinates? = null } } // where the text is (not state: read on touch only)
     val haptics = LocalHapticFeedback.current
     val tapped by rememberUpdatedState(onTap)
     val pressed by rememberUpdatedState(onLongPress)
+    val placedText by rememberUpdatedState(onPlacedText)
     Text(
         text = shown,
         style = style,
@@ -294,6 +300,12 @@ private fun SpokenText(
                 if (out >= 0 && out < sentences.size && out != m) {
                     drawPath(shapes.tint(l, sentences[out], out, radius, pad), tint, alpha = 1f - highlight.fade.value)
                 }
+                // The reader's own marks: the selection, and a ribbon beside each bookmarked sentence's first line
+                marks.selection?.rangeIn(row, text.length)?.let { r ->
+                    drawPath(marked.selection(l, r.first, r.last + 1, 3.dp.toPx()), selected)
+                }
+                val bookmarked = marks.bookmarked
+                if (bookmarked.isNotEmpty()) sentences.forEach { if (it.id in bookmarked) drawRibbon(l, it.start, accent) }
             }
             .graphicsLayer {
                 val m = highlight.mark(row)
@@ -310,26 +322,27 @@ private fun SpokenText(
                 // Only this row (the one being spoken) reads the sweep, so only it repaints every frame
                 if (highlight.style == HighlightStyle.FLOW) drawSweepMask(l, s, highlight.sweep.floatValue)
             }
-            .onPlaced { placed.at = it }
+            .onPlaced { placedText(it) }
             .pointerInput(sentences) {
-                // A tap toggles the top bar; a long-press opens the sentence menu. (A drag is the page's: once the finger
-                // moves past the touch slop the list takes the touch and both of these are cancelled.)
+                // A tap toggles the top bar; a long-press selects the word under the finger. (A drag is the page's: once
+                // the finger moves past the touch slop the list takes the touch and both of these are cancelled.)
                 detectTapGestures(
                     onTap = { tapped() },
                     onLongPress = { position ->
                         val l = layout ?: return@detectTapGestures
-                        val offset = l.getOffsetForPosition(position)
-                        val k = sentences.indexOfLast { it.start <= offset }
-                        if (k >= 0) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            pressed(k, placed.at?.takeIf { it.isAttached }?.localToWindow(position) ?: position)
-                        }
+                        if (sentences.isEmpty()) return@detectTapGestures
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress) // the light tick as the selection appears
+                        pressed(l.getOffsetForPosition(position))
                     },
                 )
             }
             .graphicsLayer(), // the letters in their own layer: drawn once, replayed while the marks above change
     )
 }
+
+/** The selection's tint: the accent at 20% on light pages, 26% in Night (design v4.3). */
+private const val SELECTION_LIGHT = 0.20f
+private const val SELECTION_NIGHT = 0.26f
 
 /** Multiplies the ink of what it covers by 70% (used with DstIn). */
 private val UPCOMING_MASK = Color.Black.copy(alpha = Highlight.UPCOMING_INK)

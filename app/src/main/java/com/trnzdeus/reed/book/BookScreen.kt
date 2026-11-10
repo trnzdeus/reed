@@ -1,7 +1,15 @@
 package com.trnzdeus.reed.book
 
-import com.trnzdeus.reed.ui.DarkMenu
-import com.trnzdeus.reed.ui.MenuAction
+import com.trnzdeus.reed.ui.SelectionMenu
+import com.trnzdeus.reed.ui.SelectionMenuItem
+import com.trnzdeus.reed.ui.ToastState
+import com.trnzdeus.reed.ui.UndoToast
+import com.trnzdeus.reed.data.BookmarkEvent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.CubicBezierEasing
@@ -132,6 +140,15 @@ import com.trnzdeus.reed.ui.theme.resolvedTheme
 
 private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
+/** The menu keeps below the top bar while it shows (the bar's height under the status bar, with a little room). */
+private val TOP_BAR_ROOM = 64.dp
+
+/** The menu's hidden slots: switched on by the steps that build them (Step 33 highlights and notes, Step 34 the
+ * dictionary, Milestone 7 "Narrator is here"). */
+private const val HIGHLIGHTS_READY = false
+private const val DEFINE_READY = false
+private const val NARRATOR_HERE_READY = false
+
 /** What the page needs to know about the audio: changes with the chapter, the sync or play/pause, not with the clock. */
 private data class BookAudio(
     /** The player has THIS book loaded. */
@@ -178,6 +195,7 @@ fun BookRoute(
     val chapterMap by viewModel.chapterMap.collectAsStateWithLifecycle()
     val audioChapters by viewModel.audioChapters.collectAsStateWithLifecycle()
     val readiness by viewModel.readiness.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
     // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
     val live = player.state.collectAsStateWithLifecycle()
@@ -216,6 +234,10 @@ fun BookRoute(
         onPrepareMode = { viewModel.setPrepareMode(bookId, it) },
         onPrepareChapters = { viewModel.prepareChapters(bookId, it) },
         onResync = { viewModel.resyncChapter(bookId, it) },
+        bookmarks = bookmarks,
+        bookmarkEvents = viewModel.bookmarkEvents,
+        onAddBookmark = { id, createdAt, announce -> viewModel.addBookmark(bookId, id, createdAt, announce) },
+        onRemoveBookmark = { id, announce -> viewModel.removeBookmark(bookId, id, announce) },
     )
 }
 
@@ -231,6 +253,12 @@ private class PositionKeeper {
     fun freeze() {
         if (frozenAt == null) frozenAt = last
     }
+}
+
+/** Back closes a selection (its own small composable, so selecting doesn't rebuild the whole screen). */
+@Composable
+private fun SelectionBackHandler(marks: PageMarks, enabled: Boolean) {
+    BackHandler(enabled = enabled && marks.selection != null) { marks.selection = null }
 }
 
 /** "Scroll to page [chapter]", or exactly to [sentence]; a new object each time, so the same chapter twice still works. */
@@ -260,6 +288,10 @@ private fun BookScreen(
     onPrepareMode: (PrepareMode) -> Unit = {},
     onPrepareChapters: (List<Int>) -> Unit = {},
     onResync: (Int) -> Unit = {},
+    bookmarks: List<BookmarkInfo> = emptyList(),
+    bookmarkEvents: Flow<Pair<BookmarkEvent, BookmarkInfo>> = emptyFlow(),
+    onAddBookmark: (id: SentenceId, createdAt: Long?, announce: Boolean) -> Unit = { _, _, _ -> },
+    onRemoveBookmark: (id: SentenceId, announce: Boolean) -> Unit = { _, _ -> },
 ) {
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
@@ -279,8 +311,31 @@ private fun BookScreen(
     // ---- The top bar: a tap anywhere toggles it, scrolling up shows it, scrolling down hides it; it hides by itself
     // (after 4 s) only while following the narrator, so while paused it stays where you can reach it
     val bar = rememberTopBarState(autoHide = audio.playing && following && panel == OpenPanel.NONE)
-    // ---- A long-pressed sentence: its menu
-    var pressed by remember { mutableStateOf<SentencePress?>(null) }
+    // ---- The reader's marks: the selection (long-press) and the bookmark ribbons; and where each text row is on screen
+    val marks = remember { PageMarks() }
+    val placedText = remember { HashMap<Int, LayoutCoordinates>() }
+    val bookmarkedIds = remember(bookmarks) { bookmarks.mapTo(HashSet()) { it.id } }
+    SideEffect { marks.bookmarked = bookmarkedIds }
+    var chaptersTab by rememberSaveable { mutableStateOf(ChaptersTab.CHAPTERS) }
+    // ---- The toast ("Bookmarked · Ch 7 · 1:24:05 · Undo"), for bookmarks made here, in the player or in the notification
+    val scope = rememberCoroutineScope()
+    val toast = remember { ToastState(scope) }
+    val bookmarkedWord = stringResource(R.string.toast_bookmarked)
+    val removedWord = stringResource(R.string.toast_bookmark_removed)
+    val context0 = LocalContext.current
+    val latestAdd by rememberUpdatedState(onAddBookmark)
+    val latestRemove by rememberUpdatedState(onRemoveBookmark)
+    LaunchedEffect(bookmarkEvents) {
+        bookmarkEvents.collect { (event, info) ->
+            when (event) {
+                is BookmarkEvent.Added -> toast.show(
+                    BookmarkText.join(bookmarkedWord, info.chapterNumber?.let { context0.getString(R.string.toast_chapter, it) },
+                        info.startMs?.let(BookmarkText::clock)),
+                ) { latestRemove(event.bookmark.id, false) }
+                is BookmarkEvent.Removed -> toast.show(removedWord) { latestAdd(event.bookmark.id, event.bookmark.createdAt, false) }
+            }
+        }
+    }
     // ---- Pages the audio doesn't cover (an omnibus's later books): they read normally, and the player says so
     // instead of pretending (Play there carries on from where the audio is)
     val noAudioHere by remember(rows, audioChapters) {
@@ -412,9 +467,26 @@ private fun BookScreen(
         ready?.toc.orEmpty().ifEmpty { TableOfContents.fromSpine(ready?.chapters.orEmpty()) { context.getString(R.string.reader_section, it) } }
     }
 
-    // Back: an open panel closes first; otherwise it goes back to the Library (MainActivity), with the player sheet
-    // open or not. (The sentence menu closes itself on Back.)
+    // Back: an open panel closes first, then a selection; otherwise it goes back to the Library (MainActivity), with
+    // the player sheet open or not
     BackHandler(enabled = panel != OpenPanel.NONE) { panel = OpenPanel.NONE }
+    SelectionBackHandler(marks, enabled = panel == OpenPanel.NONE)
+    // A tap on the page: closes a selection if there is one, else shows or hides the top bar
+    val onTapPage = { if (marks.selection != null) marks.selection = null else bar.toggle() }
+    // A long-press: selects the word there (and stops following, so "Back to narrator" shows while listening)
+    val onLongPressText = { row: Int, offset: Int ->
+        val text = (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.textOrNull
+        val selection = text?.let { SelectionMath.select(row, it, offset) }
+        if (selection != null) {
+            marks.selection = selection
+            following = false
+        }
+    }
+    /** The sentence a selection starts in (what Bookmark and Play from here use). */
+    fun sentenceOf(selection: TextSelection): SentenceId? {
+        val sentences = (rows.getOrNull(selection.start.row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty ?: return null
+        return sentences.lastOrNull { it.start <= selection.start.offset }?.id ?: sentences.firstOrNull()?.id
+    }
 
     val transition = LocalCoverTransition.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -450,8 +522,10 @@ private fun BookScreen(
                 highlight = highlight,
                 loadImage = loadImage,
                 onSavePosition = onSavePosition,
-                onTapPage = bar::toggle,
-                onLongPressSentence = { press -> pressed = press },
+                onTapPage = onTapPage,
+                onLongPressText = onLongPressText,
+                marks = marks,
+                placedText = placedText,
                 nestedScroll = bar.scrollWatcher,
             )
         }
@@ -483,8 +557,8 @@ private fun BookScreen(
             topInset = statusTop,
             label = label,
             onBack = onBack,
-            onAa = { panel = OpenPanel.AA },
-            onChapters = { panel = OpenPanel.CHAPTERS },
+            onAa = { marks.selection = null; panel = OpenPanel.AA },
+            onChapters = { marks.selection = null; panel = OpenPanel.CHAPTERS },
         )
 
         // Scrolled away while listening: a way back to the narrator, just above the player
@@ -498,6 +572,64 @@ private fun BookScreen(
                     .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
             )
         }
+
+        // The selection's handles, and the one long-press menu above (or below) it
+        if (ready != null) SelectionLayer(
+            marks = marks,
+            geometry = remember(rows, textSizeSp) {
+                PageGeometry(
+                    textOf = { r -> (currentRows.getOrNull(r) as? BookRow.TextBlock)?.block?.textOrNull },
+                    layoutOf = { r ->
+                        (currentRows.getOrNull(r) as? BookRow.TextBlock)?.let { displayed[it.key] }?.takeIf { it.styleKey == textSizeSp }?.layout
+                    },
+                    coordsOf = { r -> placedText[r] },
+                    rowsOnScreen = { listState.layoutInfo.visibleItemsInfo.map { it.index } },
+                )
+            },
+            accent = MaterialTheme.colorScheme.primary,
+            scrollTick = { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset },
+            scrolling = { listState.isScrollInProgress },
+            onScrollBy = { listState.dispatchRawDelta(it) },
+            topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
+            bottomLimitPx = { viewportPx - sheet.coveredDp(navDp) * density.density },
+            startDescription = stringResource(R.string.selection_start_handle),
+            endDescription = stringResource(R.string.selection_end_handle),
+        ) { anchor ->
+            val selection = marks.selection
+            val id = selection?.let(::sentenceOf)
+            if (anchor != null && selection != null && id != null) {
+                val marked = id in marks.bookmarked
+                val single = SelectionMath.isSingleWord(selection) { r -> (rows.getOrNull(r) as? BookRow.TextBlock)?.block?.textOrNull }
+                val hasAudio = ChapterSync.hasAudio(audioChapters, id.chapter)
+                SelectionMenu(
+                    anchor = anchor,
+                    topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
+                    belowGapPx = with(density) { 40.dp.toPx() }, // past the handles
+                    top = listOf(
+                        // Hidden slots until they work: Define (Step 34, one word only), Highlight and Note (Step 33)
+                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single) {},
+                        SelectionMenuItem(stringResource(R.string.menu_highlight), R.drawable.ic_highlight, visible = HIGHLIGHTS_READY) {},
+                        SelectionMenuItem(stringResource(R.string.menu_note), R.drawable.ic_note, visible = HIGHLIGHTS_READY) {},
+                        SelectionMenuItem(
+                            stringResource(if (marked) R.string.unmark else R.string.bookmark),
+                            if (marked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                        ) { if (marked) onRemoveBookmark(id, true) else onAddBookmark(id, null, true) },
+                    ),
+                    second = listOf(
+                        if (!hasAudio) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {} // says so, and just closes
+                        else SelectionMenuItem(stringResource(R.string.book_play_from_here), R.drawable.ic_play) {
+                            following = true
+                            val start = timeline?.startOf(id)
+                            if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
+                        },
+                        // Milestone 7: "Narrator is here"
+                        SelectionMenuItem(stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator, visible = NARRATOR_HERE_READY) {},
+                    ),
+                    onDone = { marks.selection = null },
+                )
+            }
+        }
+
         } // the page layer
 
         // The player pill: this book (playing, or its saved numbers)
@@ -507,7 +639,11 @@ private fun BookScreen(
                 live = live,
                 book = pillBook,
                 loaded = audio.thisBook,
-                actions = pillActions(player, onPlay = onPlay, onChapters = { panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness),
+                actions = pillActions(
+                    player, onPlay = onPlay, onChapters = { marks.selection = null; panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness,
+                    // The ribbon chip: bookmarks the sentence the narrator is reading
+                    onBookmark = { scope.launch { player.spokenSentence()?.let { onAddBookmark(it, null, true) } } },
+                ),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 noAudioHere = noAudioHere && !audio.playing, // while playing, the pill shows the narrator's real chapter
             )
@@ -515,24 +651,6 @@ private fun BookScreen(
 
         // Opening or closing the book: the flying cover, above the pill
         FlyingCover()
-
-        // The long-pressed sentence's menu
-        pressed?.let { press ->
-            val id = (rows.getOrNull(press.row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.getOrNull(press.sentence)?.id
-            if (id != null) {
-                // Milestone 7 adds "Narrator is here" here: one more MenuAction
-                val actions = if (!ChapterSync.hasAudio(audioChapters, id.chapter)) {
-                    listOf(MenuAction(stringResource(R.string.player_no_audio_here)) {}) // says so, and just closes
-                } else listOf(
-                    MenuAction(stringResource(R.string.book_play_from_here)) {
-                        following = true
-                        val start = timeline?.startOf(id)
-                        if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
-                    },
-                )
-                DarkMenu(press.at, actions, onDismiss = { pressed = null })
-            }
-        }
 
         // The panels, over everything
         Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }) {
@@ -569,16 +687,60 @@ private fun BookScreen(
                     onResync = onResync,
                 )
             }
-            ChaptersPanelContent(lines, prep) { line ->
-                panel = OpenPanel.NONE
-                // Text and audio move together: the text to the chapter's page, the audio (if this book is loaded) to its start
-                line.page?.let { jumpRequests.value = JumpRequest(it) }
-                if (line.startMs != null && audio.thisBook) {
-                    following = true
-                    player.seekToBookPosition(line.startMs)
+            val bookmarkLines = remember(bookmarks, rows, where) {
+                bookmarks.map { b ->
+                    val text = where[b.id]?.let { (r, k) ->
+                        val block = (rows.getOrNull(r) as? BookRow.TextBlock)?.block
+                        val sentence = block?.sentencesOrEmpty?.getOrNull(k)
+                        val all = block?.textOrNull
+                        if (sentence != null && all != null) all.substring(sentence.start, sentence.end.coerceAtMost(all.length)).trim() else null
+                    }.orEmpty()
+                    BookmarkLine(
+                        b.id, text,
+                        BookmarkText.join(b.chapterNumber?.let { context.getString(R.string.bookmark_row_chapter, it) }, b.startMs?.let(BookmarkText::clock)),
+                        b.startMs,
+                    )
+                }
+            }
+            ChaptersTabsContent(
+                tab = chaptersTab,
+                onTab = { chaptersTab = it },
+                bookmarks = bookmarkLines,
+                onOpenBookmark = { line ->
+                    panel = OpenPanel.NONE
+                    // Page and audio together: the page to the sentence, the audio (if this book is loaded) to its start
+                    jumpRequests.value = JumpRequest(line.id.chapter, line.id)
+                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.id.chapter)?.let { audioChapters[it].startMs }
+                    if (start != null && audio.thisBook) {
+                        following = true
+                        player.seekToBookPosition(start)
+                    }
+                },
+                onRemoveBookmark = { line -> onRemoveBookmark(line.id, true) },
+            ) {
+                ChaptersPanelContent(lines, prep) { line ->
+                    panel = OpenPanel.NONE
+                    // Text and audio move together: the text to the chapter's page, the audio (if this book is loaded) to its start
+                    line.page?.let { jumpRequests.value = JumpRequest(it) }
+                    if (line.startMs != null && audio.thisBook) {
+                        following = true
+                        player.seekToBookPosition(line.startMs)
+                    }
                 }
             }
         }
+
+        // The toast, over everything (also over a panel: removing a bookmark there): just above the player, or above the
+        // sheet when it's open, like "Back to narrator"
+        UndoToast(
+            text = toast.current?.text,
+            undoLabel = stringResource(R.string.toast_undo),
+            onUndo = toast.current?.onUndo?.let { { toast.undo() } },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
+                .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
+        )
     }
 }
 
@@ -603,7 +765,9 @@ private fun BookPage(
     loadImage: suspend (path: String) -> java.io.File?,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onTapPage: () -> Unit,
-    onLongPressSentence: (SentencePress) -> Unit,
+    onLongPressText: (row: Int, offset: Int) -> Unit,
+    marks: PageMarks,
+    placedText: MutableMap<Int, LayoutCoordinates>,
     nestedScroll: NestedScrollConnection,
 ) {
     val density = LocalDensity.current
@@ -746,11 +910,13 @@ private fun BookPage(
                                 styleKey = styleKey,
                                 highlight = highlight,
                                 row = index,
+                                marks = marks,
                                 onDisplayed = { displayed[row.key] = it },
                                 onTap = onTapPage,
-                                onLongPress = { k, at -> onLongPressSentence(SentencePress(index, k, at)) },
+                                onLongPress = { offset -> onLongPressText(index, offset) },
+                                onPlacedText = { placedText[index] = it },
                             )
-                            DisposableEffect(row.key) { onDispose { displayed.remove(row.key) } }
+                            DisposableEffect(row.key) { onDispose { displayed.remove(row.key); placedText.remove(index) } }
                         }
                     }
                 }

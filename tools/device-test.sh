@@ -53,6 +53,9 @@ fi
 # "No compose hierarchies found". Wake it and lift the swipe lock (a no-op if it's already awake).
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard 2>/dev/null || true
+# Leave Reed's screen before installing (a precaution): twice, an update installed while Reed was on screen left
+# Android's splash window covering it afterwards, a blank cream screen (docs/decisions.md, Step 32)
+adb shell input keyevent KEYCODE_HOME
 
 LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
 trap 'rm -f "$LOG"' EXIT

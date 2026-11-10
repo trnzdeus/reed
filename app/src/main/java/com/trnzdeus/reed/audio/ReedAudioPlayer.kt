@@ -200,9 +200,7 @@ class ReedAudioPlayer(
     suspend fun spokenSentence(): SentenceId? {
         val s = _state.value
         val bookId = s.bookId ?: return null
-        val pages = s.currentChapterIndex?.let { ChapterSync.spineRangeFor(s.chapters, it) }
-        val timeline = pages?.let { SyncTimeline(syncStore.sentenceStarts(bookId, it)) }
-        return SentencePlace.sentenceFor(s.positionMs, s.chapters, timeline)
+        return NarratorSentence.at(syncStore, bookId, s.positionMs, s.chapters)
     }
 
     /**

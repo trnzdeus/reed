@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.trnzdeus.reed.ui.UndoToast
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -103,45 +104,15 @@ fun BoxScope.RemovePanel(ask: RemoveAsk?, onRemove: () -> Unit, onCancel: () -> 
 /** "Removed <title> · Undo", just above the player pill, while the removal waits (5 s). */
 @Composable
 fun BoxScope.UndoRemoveBar(pending: BookRemoval.Pending?, onUndo: () -> Unit) {
-    var last by remember { mutableStateOf<BookRemoval.Pending?>(null) }
-    if (pending != null) last = pending
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    AnimatedVisibility(
-        visible = pending != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+    UndoToast(
+        text = pending?.let { stringResource(R.string.removed_title, it.title) },
+        undoLabel = stringResource(R.string.removed_undo),
+        onUndo = onUndo,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(start = 16.dp, end = 16.dp, bottom = nav + 104.dp),
-    ) {
-        val shown = last ?: return@AnimatedVisibility
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(DarkSurface, RoundedCornerShape(16.dp))
-                .padding(start = 18.dp, end = 6.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.removed_title, shown.title),
-                color = Cream,
-                fontFamily = Manrope,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false), // the dot and Undo follow the title
-            )
-            Text(" · ", color = PanelSecondary, fontFamily = Manrope, fontSize = 14.sp)
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClick = onUndo)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.removed_undo), color = Cream, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-        }
-    }
+        shape = RoundedCornerShape(16.dp),
+        contentModifier = Modifier.fillMaxWidth(),
+    )
 }

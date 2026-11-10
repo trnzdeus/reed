@@ -25,11 +25,12 @@ import androidx.room.TypeConverters
  *  11 = + audio_chapters.epub_end (where the audio stops covering the book), reader_settings.import_help_seen
  *  12 = + books.prepare_mode, reader_settings.prepare_mode / prepare_asked / only_while_charging / pause_below_20,
  *       + prepare_requests table (chapters picked to prepare or re-sync)
+ *  13 = + bookmarks table
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
-        PrepareRequestEntity::class],
-    version = 12,
+        PrepareRequestEntity::class, BookmarkEntity::class],
+    version = 13,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -42,6 +43,8 @@ abstract class ReedDatabase : RoomDatabase() {
     abstract fun audioChapterDao(): AudioChapterDao
 
     abstract fun syncDao(): SyncDao
+
+    abstract fun bookmarkDao(): BookmarkDao
 
     companion object {
         const val FILE_NAME = "reed.db"

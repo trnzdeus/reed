@@ -1,7 +1,12 @@
 package com.trnzdeus.reed.book
 
-import com.trnzdeus.reed.ui.DarkMenu
-import com.trnzdeus.reed.ui.MenuAction
+import com.trnzdeus.reed.R
+import com.trnzdeus.reed.ui.SELECTION_MENU_TAG
+import com.trnzdeus.reed.ui.SelectionMenu
+import com.trnzdeus.reed.ui.SelectionMenuItem
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -45,8 +50,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Touching the Book page (Step 27): a tap toggles the top bar, scrolling up shows it, a long-press opens the sentence
- * menu. On the phone, with a made-up page of made-up paragraphs (Reed's real books and player aren't touched).
+ * Touching the Book page (Step 27; Step 32: the long-press selects a word and opens the one menu): a tap toggles the
+ * top bar (or closes a selection), scrolling up shows it. With a made-up page of made-up paragraphs (Reed's real books
+ * and player aren't touched).
  */
 @RunWith(AndroidJUnit4::class)
 class BookGesturesTest {
@@ -55,7 +61,8 @@ class BookGesturesTest {
 
     private lateinit var bar: TopBarState
     private var autoHide by mutableStateOf(false)
-    private var pressed by mutableStateOf<SentencePress?>(null)
+    private val marks = PageMarks()
+    private var bookmarked = 0
     private var pageTaps = 0
     private var played = 0
     private var firstLayout: DisplayedText? = null
@@ -77,22 +84,37 @@ class BookGesturesTest {
                             .fillMaxSize()
                             .testTag("page")
                             .nestedScroll(bar.scrollWatcher)
-                            .pointerInput(Unit) { detectTapGestures { pageTaps++; bar.toggle() } },
+                            .pointerInput(Unit) { detectTapGestures { if (marks.selection != null) marks.selection = null else { pageTaps++; bar.toggle() } } },
                     ) {
                         items((0 until 30).toList()) { n ->
                             Box(Modifier.fillMaxWidth().testTag("row$n")) {
                                 BookTextRow(
                                     block = paragraph(n), textSizeSp = 18, styleKey = 18, highlight = Highlight(), row = n,
+                                    marks = marks,
                                     onDisplayed = { if (n == 0) firstLayout = it },
-                                    onTap = { pageTaps++; bar.toggle() },
-                                    onLongPress = { k, at -> pressed = SentencePress(n, k, at) },
+                                    onTap = { if (marks.selection != null) marks.selection = null else { pageTaps++; bar.toggle() } },
+                                    onLongPress = { offset -> marks.selection = SelectionMath.select(n, paragraph(n).text, offset) },
+                                    onPlacedText = {},
                                 )
                             }
                             Spacer(Modifier.fillMaxWidth().height(40.dp).testTag("gap$n"))
                         }
                     }
-                    pressed?.let { press ->
-                        DarkMenu(press.at, listOf(MenuAction("Play from here") { played++ }), onDismiss = { pressed = null })
+                    if (marks.selection != null) {
+                        SelectionMenu(
+                            anchor = Rect(100f, 600f, 300f, 650f), topLimitPx = 0f, belowGapPx = 40f,
+                            top = listOf(
+                                SelectionMenuItem("Define", R.drawable.ic_define, visible = false) {},
+                                SelectionMenuItem("Highlight", R.drawable.ic_highlight, visible = false) {},
+                                SelectionMenuItem("Note", R.drawable.ic_note, visible = false) {},
+                                SelectionMenuItem("Bookmark", R.drawable.ic_bookmark) { bookmarked++ },
+                            ),
+                            second = listOf(
+                                SelectionMenuItem("Play from here", R.drawable.ic_play) { played++ },
+                                SelectionMenuItem("Narrator is here", R.drawable.ic_narrator, visible = false) {},
+                            ),
+                            onDone = { marks.selection = null },
+                        )
                     }
                 }
             }
@@ -112,7 +134,7 @@ class BookGesturesTest {
         compose.waitForIdle()
         assertTrue("and the next tap shows it again", bar.shown)
         assertEquals("each tap counted once", 2, pageTaps)
-        assertNull("a tap is not a long-press", pressed)
+        assertNull("a tap is not a long-press", marks.selection)
     }
 
     @Test
@@ -137,21 +159,41 @@ class BookGesturesTest {
     }
 
     @Test
-    fun aLongPressOnASentenceOpensItsMenu() {
+    fun aLongPressSelectsTheWordAndOpensTheMenu() {
         show()
         val layout = laidOut().layout
-        // A point inside the second sentence ("Nobody came…")
+        // A point inside "Nobody" (the second sentence)
         val text = layout.layoutInput.text.text
-        val box = layout.getBoundingBox(text.indexOf("Nobody") + 2)
+        val at = text.indexOf("Nobody")
+        val box = layout.getBoundingBox(at + 2)
         compose.onNodeWithTag("row0").performTouchInput { longClick(box.center) }
         compose.waitForIdle()
-        assertEquals("the second sentence of the first paragraph", SentencePress(0, 1, pressed!!.at), pressed)
+        assertEquals("the whole word", TextSelection(TextPoint(0, at), TextPoint(0, at + "Nobody".length)), marks.selection)
         assertTrue("a long-press doesn't toggle the bar", bar.shown)
         assertEquals(0, pageTaps)
+        compose.onNodeWithTag(SELECTION_MENU_TAG).assertExists()
+        // The slots that aren't ready yet stay hidden
+        listOf("Define", "Highlight", "Note", "Narrator is here").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        compose.onNodeWithText("Bookmark").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("Play from here").assertHeightIsAtLeast(48.dp).performClick()
         compose.waitForIdle()
         assertEquals(1, played)
-        assertNull("the menu closes after choosing", pressed)
+        assertNull("the menu and the selection close after choosing", marks.selection)
+    }
+
+    @Test
+    fun aTapElsewhereClosesTheSelectionWithoutTogglingTheBar() {
+        show()
+        val layout = laidOut().layout
+        compose.onNodeWithTag("row0").performTouchInput { longClick(layout.getBoundingBox(2).center) }
+        compose.waitForIdle()
+        assertNotNull(marks.selection)
+        compose.onNodeWithTag("gap3").performClick()
+        compose.waitForIdle()
+        assertNull("the tap closed it", marks.selection)
+        assertTrue("and left the bar alone", bar.shown)
+        compose.onNodeWithTag(SELECTION_MENU_TAG).assertDoesNotExist()
+        assertEquals(0, bookmarked)
     }
 
     @Test

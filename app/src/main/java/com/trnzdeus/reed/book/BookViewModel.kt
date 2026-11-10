@@ -14,6 +14,13 @@ import com.trnzdeus.reed.audio.sync.Readiness
 import com.trnzdeus.reed.data.PrepareMode
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import com.trnzdeus.reed.data.Bookmark
+import com.trnzdeus.reed.data.BookmarkEvent
+import com.trnzdeus.reed.data.BookmarkStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -68,6 +75,9 @@ sealed interface BookUiState {
     ) : BookUiState
 }
 
+/** A bookmark as the Book screen shows it: its sentence, when it was made, its chapter number and audio time if known. */
+data class BookmarkInfo(val id: SentenceId, val createdAt: Long, val chapterNumber: Int?, val startMs: Long?)
+
 /** The sync map of the audio chapter playing, for highlighting and following ([timeline] empty while it isn't synced). */
 class ChapterMap(val bookId: String, val audioChapter: Int, val timeline: SyncTimeline)
 
@@ -93,7 +103,47 @@ class BookViewModel(
     private val prepareSync: (bookId: String, audioChapter: Int?) -> Unit = { _, _ -> },
     /** The Chapters panel's preparing (Step 31); null in tests without it. */
     private val preparing: BookPreparing? = null,
+    /** Bookmarks (Step 32); null in tests without them. */
+    private val bookmarkStore: BookmarkStore? = null,
 ) : ViewModel() {
+
+    /** The open book's bookmarks in reading order, each with its chapter number and audio time where known. */
+    val bookmarks: StateFlow<List<BookmarkInfo>> by lazy { // lazy: [openId] is declared further down
+        openId
+            .flatMapLatest { id ->
+                if (id == null || bookmarkStore == null) flowOf(emptyList())
+                else combine(bookmarkStore.observe(id), audioChapters) { list, chapters -> Triple(id, list, chapters) }
+                    .mapLatest { (bookId, list, chapters) -> list.map { describe(bookId, it, chapters) } }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    /** Bookmarks added or removed in the open book, from anywhere (the menu, the player, the notification): for the toast. */
+    val bookmarkEvents: Flow<Pair<BookmarkEvent, BookmarkInfo>> by lazy {
+        (bookmarkStore?.events ?: emptyFlow())
+            .filter { it.bookId == openId.value }
+            .map { it to describe(it.bookId, it.bookmark, audioChapters.value.ifEmpty { loadChapters(it.bookId) }) }
+    }
+
+    /** Bookmarks [id] ([createdAt] and [announce] = false when Undo puts one back). */
+    fun addBookmark(bookId: String, id: SentenceId, createdAt: Long? = null, announce: Boolean = true) {
+        val store = bookmarkStore ?: return
+        appScope.launch { if (createdAt != null) store.add(bookId, id, createdAt, announce) else store.add(bookId, id, announce = announce) }
+    }
+
+    fun removeBookmark(bookId: String, id: SentenceId, announce: Boolean = true) {
+        val store = bookmarkStore ?: return
+        appScope.launch { store.remove(bookId, id, announce) }
+    }
+
+    /** A bookmark's chapter number (as the player pill numbers them) and exact audio time (null where not synced). */
+    private suspend fun describe(bookId: String, bookmark: Bookmark, chapters: List<BookChapter>): BookmarkInfo {
+        val id = bookmark.id
+        val start = runCatching { syncStore.sentenceStarts(bookId, id.chapter..id.chapter).firstOrNull { it.id == id }?.startMs }.getOrNull()
+        // Numbered as the player pill numbers them ("Ch 2" for "Chapter 2", even after opening credits and a prologue)
+        val number = ChapterSync.audioChapterFor(chapters, id.chapter)?.let { PillText.number(chapters, it) }
+        return BookmarkInfo(id, bookmark.createdAt, number, start)
+    }
 
     /** Which chapters of the open book are ready, which one is being prepared, its mode and this phone's speed. */
     val readiness: StateFlow<Readiness?> by lazy { // lazy: [openId] is declared further down
@@ -279,6 +329,7 @@ class BookViewModel(
                         PrepareSyncWorker.schedule(app)
                     },
                     preparing = app.bookPreparing,
+                    bookmarkStore = app.bookmarkStore,
                 )
             }
         }

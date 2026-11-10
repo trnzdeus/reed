@@ -32,6 +32,8 @@ class ReedData(context: Context) {
 
     val syncStore: SyncStore by lazy { SyncStore(database.syncDao()) }
 
+    val bookmarkStore: BookmarkStore by lazy { BookmarkStore(database.bookmarkDao()) }
+
     /** Removes books for good (database rows and Reed's copies of the files). */
     val bookStorage: BookStorage by lazy { BookStorage(database.bookDao(), appContext.filesDir, appContext.cacheDir) }
 

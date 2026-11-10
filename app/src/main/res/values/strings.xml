@@ -45,7 +45,7 @@
     <string name="panel_size">Size</string>
     <string name="panel_size_value">Text size %1$d</string>
     <string name="panel_theme">Theme</string>
-    <string name="panel_highlight">Highlight</string>
+    <string name="panel_highlight">Narrator</string>
     <string name="highlight_flow">Flow</string>
     <string name="highlight_sentence">Sentence</string>
     <string name="highlight_off">Off</string>
@@ -173,4 +173,25 @@
     </plurals>
     <string name="chapters_choose_some">Choose chapters to prepare</string>
     <string name="chapters_resync">Re-sync this chapter</string>
+
+    <!-- Step 32: selection, the long-press menu, bookmarks -->
+    <string name="menu_define">Define</string>
+    <string name="menu_highlight">Highlight</string>
+    <string name="menu_note">Note</string>
+    <string name="bookmark">Bookmark</string>
+    <string name="unmark">Unmark</string>
+    <string name="menu_narrator_here">Narrator is here</string>
+    <string name="selection_start_handle">Start of selection</string>
+    <string name="selection_end_handle">End of selection</string>
+    <string name="toast_bookmarked">Bookmarked</string>
+    <string name="toast_bookmark_removed">Bookmark removed</string>
+    <string name="toast_undo">Undo</string>
+    <string name="toast_chapter">Ch %1$d</string>
+    <string name="tab_chapters">Chapters</string>
+    <string name="tab_bookmarks">Bookmarks</string>
+    <string name="tab_highlights">Highlights</string>
+    <string name="bookmarks_empty">Long-press a sentence and choose Bookmark, or tap the ribbon in the player.</string>
+    <string name="highlights_empty">Long-press a passage and choose Highlight to keep it here.</string>
+    <string name="bookmark_remove">Remove bookmark</string>
+    <string name="bookmark_row_chapter">Ch %1$02d</string>
 </resources>

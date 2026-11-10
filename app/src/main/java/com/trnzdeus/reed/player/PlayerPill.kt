@@ -186,6 +186,8 @@ class PillActions(
     val onTapIdle: (() -> Unit)? = null,
     /** Test builds: long-press the chapter title for the hidden loudness developer screen. */
     val onDevLoudness: (() -> Unit)? = null,
+    /** The ribbon chip: bookmark the narrator's sentence (the Book screen; null = no chip). */
+    val onBookmark: (() -> Unit)? = null,
 )
 
 /**
@@ -639,6 +641,11 @@ private fun OptionRows(
                     description = stringResource(R.string.sleep_timer)) { onRow(OptionRow.SLEEP) }
                 PChip(stringResource(R.string.chapters), on = false, icon = R.drawable.ic_toc, enabled = enabled && row == OptionRow.MAIN,
                     onClick = actions.onChapters)
+                // At the end: an icon-only ribbon that bookmarks the sentence the narrator is reading
+                actions.onBookmark?.let { bookmark ->
+                    PChip("", on = false, icon = R.drawable.ic_bookmark, enabled = enabled && loaded && row == OptionRow.MAIN,
+                        description = stringResource(R.string.bookmark), onClick = bookmark)
+                }
             }
         }
         Layer(OptionRow.SPEED) {
@@ -702,7 +709,7 @@ private fun PChip(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         icon?.let { Icon(painterResource(it), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp)) }
-        Text(
+        if (text.isNotEmpty()) Text(
             text,
             color = fg,
             style = if (mono || small) ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.em, fontWeight = FontWeight.Medium)
@@ -719,6 +726,7 @@ fun pillActions(
     onChapters: () -> Unit,
     onTapIdle: (() -> Unit)? = null,
     onDevLoudness: (() -> Unit)? = null,
+    onBookmark: (() -> Unit)? = null,
 ) = PillActions(
     onPlay = onPlay,
     onSkip = player::skipBy,
@@ -731,4 +739,5 @@ fun pillActions(
     onChapters = onChapters,
     onTapIdle = onTapIdle,
     onDevLoudness = onDevLoudness,
+    onBookmark = onBookmark,
 )

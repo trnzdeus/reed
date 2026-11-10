@@ -2,9 +2,6 @@ package com.trnzdeus.reed
 
 import com.trnzdeus.reed.audio.AudioFiles
 import com.trnzdeus.reed.audio.AudioOutputMonitor
-import com.trnzdeus.reed.audio.ChapterSync
-import com.trnzdeus.reed.audio.sync.SentencePlace
-import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.library.AudioFacts
 import com.trnzdeus.reed.library.AudioFactsLoader
 import android.app.Application
@@ -17,6 +14,8 @@ import com.trnzdeus.reed.audio.sync.ChapterSyncer
 import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
 import com.trnzdeus.reed.audio.sync.SyncQueue
 import com.trnzdeus.reed.data.SyncStore
+import com.trnzdeus.reed.data.BookmarkStore
+import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
 import com.trnzdeus.reed.data.BookStorage
@@ -76,6 +75,9 @@ class ReedApplication : Application() {
     /** The sync map: where every sentence starts in the audio. */
     val syncStore: SyncStore get() = data.syncStore
 
+    /** The reader's bookmarks (Step 32). */
+    val bookmarkStore: BookmarkStore get() = data.bookmarkStore
+
     /** Audio lengths, chapters and bookmark places for the Library and the player pill (the same numbers in both). */
     val audioFacts: AudioFactsLoader by lazy {
         AudioFactsLoader(
@@ -83,13 +85,8 @@ class ReedApplication : Application() {
                 val files = libraryRepository.bookForListening(bookId)?.audioFiles.orEmpty()
                 if (files.isEmpty()) null else AudioFacts(files.map(AudioFiles::durationOf), chapterLoader.chapters(bookId))
             },
-            audioPlaceOf = { bookId, sentence, chapters ->
-                // The sync map of the bookmark's audio chapter (empty if it isn't synced yet: then its chapter start)
-                val audioChapter = ChapterSync.audioChapterFor(chapters, sentence.chapter)
-                val pages = audioChapter?.let { ChapterSync.spineRangeFor(chapters, it) }
-                val timeline = pages?.let { SyncTimeline(syncStore.sentenceStarts(bookId, it)) }
-                SentencePlace.audioFor(sentence, chapters, timeline)
-            },
+            // The sync map of the bookmark's audio chapter (empty if it isn't synced yet: then its chapter start)
+            audioPlaceOf = { bookId, sentence, chapters -> NarratorSentence.audioFor(syncStore, bookId, sentence, chapters) },
         )
     }
 

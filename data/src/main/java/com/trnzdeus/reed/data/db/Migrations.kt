@@ -124,7 +124,21 @@ internal val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** Version 13 (Step 32): a new, empty bookmarks table. Nothing else changes, so every book, sync and setting is kept. */
+internal val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, " +
+                "`chapter` INTEGER NOT NULL, `sentence` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_bookmarks_book_id_chapter_sentence` ON `bookmarks` (`book_id`, `chapter`, `sentence`)",
+        )
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
+    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
 )

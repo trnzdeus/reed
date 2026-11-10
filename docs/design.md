@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.2, 10 Nov 2026)
+# Reed – UI design spec (v4.3, 10 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -108,6 +108,44 @@ Chapters panel:
   "Prepare 6 chapters · ~2 min" (the estimate from this phone's own measured syncing speed), and Cancel back to the list.
 - Long-press a ready chapter → the small dark menu: "Re-sync this chapter". The old sync is used until the new one is done.
 - Progress shows in the Chapters panel, and for the chapter playing as the pill's "PREPARING SYNC". No notification.
+
+## Bookmarks, notes, highlights and dictionary (v4.3)
+Built in steps: Step 32 = selection, the one long-press menu, bookmarks, the toast, the Chapters panel tabs (Highlights
+tab empty for now), the Aa rename. Step 33 = highlights and notes. Step 34 = the dictionary. Until then Define, Highlight
+and Note are hidden slots in the menu; "Narrator is here" stays hidden until Milestone 7.
+
+- One long-press for everything. Long-press a word → it is selected (tint: accent ~20% in light themes, ~26% in Night)
+  with two teardrop handles in the accent colour (48 dp touch targets; drag to extend, snapping to whole words), and a
+  dark menu (#2A1A1D, 18 dp corners, soft shadow) appears above the selection, or below it when there is no room under
+  the top bar. Top row, icon over label: Define (single word only) · Highlight · Note · Bookmark ("Unmark" if that
+  sentence is already bookmarked). Second row: ▶ Play from here · Narrator is here (Milestone 7; hidden until it works).
+  Tap anywhere else to close. Light haptic tick when the selection appears. While audio plays, selecting pauses
+  following and shows "Back to narrator".
+- Tap a highlight → the same menu style: Define (single word) · Note / Edit note · Remove · Play from here.
+- Bookmarks: a small accent ribbon (10×17 dp, notched bottom) in the right margin beside the first line of the
+  bookmarked sentence. Add one from the long-press menu, from an icon-only ribbon chip at the end of the player sheet's
+  chip row (bookmarks the narrator's current sentence), and from a Bookmark button in the media notification / lock screen.
+- Toast: a dark pill above the player ("Bookmarked · Ch 7 · 1:24:05", "Highlighted", "Note saved", "Highlight removed")
+  with Undo, ~2.8 s. It sits above the sheet when the sheet is open.
+- Highlights: look chosen by the owner from the prototype (Underline / Marker / Margin). Underline = accent at ~62%,
+  2 dp thick, 5 dp below the baseline. A highlight with a note gets a small accent dot after its last letter.
+  Highlights that touch merge into one.
+- Note panel: dark bottom panel "Note"; the highlighted text as an italic quote (max 3 lines); a text box "Add a note…";
+  "Remove highlight" (text button) and a cream "Save" pill. Saving an empty note keeps just the highlight.
+- Chapters panel: three tabs at the top (segmented): Chapters · Bookmarks · Highlights. Bookmark row: small cream
+  ribbon, the sentence (Literata, max 3 lines), mono "CH 07 · 1:24:05", × to remove. Highlight row: thin cream bar, the
+  passage, its note (mono "NOTE ·" prefix), mono label, ×. Tap a row → page and audio jump there together. Empty
+  states: one plain sentence saying how to add one.
+- Word card (Define): dark bottom panel. Headword in Fraunces 34 sp (the base form, with mono "FROM “WARPED”" when it
+  differs); pronunciation spelling in mono under it; a "Narrator" chip on the right that plays the narrator saying the
+  word (small moving bars while it plays); senses as a mono part of speech + Literata definition; "IN THIS BOOK · N":
+  mentions with mono chapter number and a snippet with the word in bold, the first tagged "FIRST MENTION", tap → jump;
+  mono credit "DEFINITIONS: OPEN ENGLISH WORDNET". A word the dictionary doesn't know: one sentence "Not in the
+  dictionary…", no pronunciation, mentions and Narrator still shown.
+- Aa panel: the "Highlight: Flow / Sentence / Off" row is renamed "Narrator", so it isn't confused with the reader's own
+  highlights.
+- While audio is paused, the page never pulls itself back to the narrator; it only moves after a jump (seek, chapter,
+  bookmark, mention) or to keep the current sentence in place when the text size changes.
 
 ## Listening highlight ("eye flow")
 - Past sentences in full ink; the current sentence has a faint rounded tint behind its lines (tint at ~34% in light themes, ~55% in Night; fades 250 ms); inside it a continuous sweep moves letter by letter: spoken characters at full ink, characters ahead at 60% ink, joined by a soft edge ~4 characters wide. Upcoming sentences at 70% ink.

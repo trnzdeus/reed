@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
@@ -116,11 +117,18 @@ fun DarkChip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier
 
 /** A segmented choice (as the Aa panel's Highlight): a dark track; the chosen option is a cream pill with dark text. */
 @Composable
-fun <T> DarkSegmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> DarkSegmented(
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    textSize: TextUnit = 15.sp,
+) {
     Row(
         modifier
-            .height(52.dp)
-            .background(PanelTrack, RoundedCornerShape(26.dp))
+            .height(56.dp) // each option 48 dp to touch
+            .background(PanelTrack, RoundedCornerShape(28.dp))
             .padding(4.dp)
             .selectableGroup(),
     ) {
@@ -130,12 +138,13 @@ fun <T> DarkSegmented(options: List<T>, selected: T, label: @Composable (T) -> S
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(if (on) Cream else Color.Transparent)
                     .selectable(selected = on, role = Role.RadioButton) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label(option), color = if (on) DarkSurface else Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(label(option), color = if (on) DarkSurface else Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = textSize,
+                    maxLines = 1)
             }
         }
     }

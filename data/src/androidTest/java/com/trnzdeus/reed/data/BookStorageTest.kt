@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trnzdeus.reed.data.db.AudioChapterEntity
 import com.trnzdeus.reed.data.db.BookEntity
+import com.trnzdeus.reed.data.db.BookmarkEntity
 import com.trnzdeus.reed.data.db.ReaderSettingsEntity
 import com.trnzdeus.reed.data.db.ReedDatabase
 import com.trnzdeus.reed.data.db.SyncMapEntity
@@ -35,7 +36,7 @@ class BookStorageTest {
     private lateinit var cacheDir: File
     private lateinit var storage: BookStorage
 
-    private val tables = listOf("books" to "id", "audio_chapters" to "book_id", "sync_map" to "book_id", "synced_chapters" to "book_id")
+    private val tables = listOf("books" to "id", "audio_chapters" to "book_id", "sync_map" to "book_id", "synced_chapters" to "book_id", "bookmarks" to "book_id")
 
     @Before
     fun setUp() = runTest {
@@ -70,6 +71,7 @@ class BookStorageTest {
             SyncedChapterEntity(id, 0, 0, 1_000, 4, 9, 2, 10, 5), 2, 2,
             listOf(SyncMapEntity(id, 2, 0, 100), SyncMapEntity(id, 2, 1, 600)),
         )
+        db.bookmarkDao().insert(BookmarkEntity(bookId = id, chapter = 2, sentence = 1, createdAt = 9L))
         File(filesDir, "books/$id").mkdirs()
         File(filesDir, "books/$id/book.epub").writeBytes(ByteArray(1_000))
         File(filesDir, "books/$id/audio-001.m4b").writeBytes(ByteArray(5_000))
@@ -89,7 +91,7 @@ class BookStorageTest {
 
     @Test
     fun removingABookDeletesAllItsRowsAndFiles() = runTest {
-        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1), rows("gone"))
+        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1, "bookmarks" to 1), rows("gone"))
         storage.remove("gone")
         assertEquals("nothing of it left in the database", noRows(), rows("gone"))
         assertFalse("its folder is gone", File(filesDir, "books/gone").exists())
@@ -99,7 +101,7 @@ class BookStorageTest {
     @Test
     fun theOtherBookAndTheSettingsAreUntouched() = runTest {
         storage.remove("gone")
-        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1), rows("kept"))
+        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1, "bookmarks" to 1), rows("kept"))
         val kept = db.bookDao().getById("kept")!!
         assertEquals(2, kept.bookmarkChapter)
         assertEquals(1.5f, kept.playbackSpeed)

@@ -283,4 +283,47 @@ class MigrationTest {
         }
         db.query("SELECT COUNT(*) FROM prepare_requests").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version12To13KeepsEverythingAndAddsAnEmptyBookmarksTable() {
+        val name = "migration-test-13.db"
+        helper.createDatabase(name, 12).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 9, 75, 1.75, 4, 'PICK')""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 9, 75, 2153696)")
+            execSQL(
+                """INSERT INTO synced_chapters (book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count,
+                   loudness_ms, align_ms) VALUES ('b1', 5, 0, 1000, 4, 77, 1, 10, 2)""",
+            )
+            execSQL("INSERT INTO prepare_requests (book_id, audio_chapter, resync) VALUES ('b1', 6, 1)")
+            execSQL(
+                """INSERT INTO reader_settings (id, text_size_sp, theme, asked_notifications, highlight_style, import_help_seen,
+                   prepare_mode, prepare_asked, only_while_charging, pause_below_20) VALUES (1, 20, 'SEPIA', 1, 'SENTENCE', 1, 'PICK', 1, 1, 0)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 13, true, MIGRATION_12_13)
+        db.query("SELECT bookmark_chapter, bookmark_sentence, playback_speed, prepare_mode FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(9, c.getInt(0))
+            assertEquals(75, c.getInt(1))
+            assertEquals(1.75f, c.getFloat(2))
+            assertEquals("PICK", c.getString(3))
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(2153696, c.getInt(0)) }
+        db.query("SELECT synced_at FROM synced_chapters").use { c -> c.moveToFirst(); assertEquals(77, c.getInt(0)) }
+        db.query("SELECT resync FROM prepare_requests").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT text_size_sp, prepare_mode, prepare_asked, only_while_charging, pause_below_20 FROM reader_settings").use { c ->
+            c.moveToFirst()
+            assertEquals(20, c.getInt(0))
+            assertEquals("PICK", c.getString(1))
+            assertEquals(1, c.getInt(2))
+            assertEquals(1, c.getInt(3))
+            assertEquals(0, c.getInt(4))
+        }
+        db.query("SELECT COUNT(*) FROM bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

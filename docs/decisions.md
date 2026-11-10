@@ -798,3 +798,42 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - Open: once, right after installing an update while a book was open, the Library came back drawn blank (the screen
   tree was there). Not reproduced in five tries (process killed with a book / panel open, update with a book open).
 
+
+## 10 Nov 2026 – Step 32: selection, the one long-press menu, bookmarks (design v4.3)
+- Decision: one long-press for everything. It selects the word under the finger (our own renderer draws the tint, accent
+  20% / 26% in Night) with two teardrop handles (48 dp to touch; dragging moves that end word by word, across
+  paragraphs, scrolling slowly near the edges; the ends never cross) and one dark menu above the selection (below it
+  when the top bar is in the way). It replaces Step 27's long-press "Play from here" menu. A tap elsewhere closes it
+  (without toggling the top bar); Back closes it; while listening it stops following ("Back to narrator").
+- The menu's Define / Highlight / Note (Steps 33–34) and "Narrator is here" (Milestone 7) are in the code as hidden slots
+  (constants in BookScreen.kt), switched on by the steps that build them.
+- Bookmarks: database v13 = a new table `bookmarks` (book, spine page, sentence, created time; one per sentence; the
+  migration only adds it, so every book, sync and setting is kept). Removing a book removes its bookmarks (in the same
+  all-or-nothing delete as its other rows). The ribbon (10×17 dp, notched) sits in the right margin by the sentence's
+  first line. Added from the menu, from an icon-only ribbon chip at the end of the player sheet's chips (the Book screen;
+  bookmarks the narrator's sentence) and from a Bookmark button in the media notification and lock screen (a Media3
+  custom command, allowed for the notification's controller; the sleep commands stay Reed-only).
+- One helper (audio/NarratorSentence.kt) turns an audio place into the sentence spoken there and back; the player, the
+  Library's numbers and the service all use it.
+- The toast ("Bookmarked · Ch 2 · 42:34 · Undo", "Bookmark removed · Undo") shows 2.8 s above the player, or above the
+  sheet when it's open, and over panels. The store announces every add and remove, so a bookmark made in the
+  notification also shows the toast when the book is open. Undo is quiet (no second toast) and keeps the original time.
+  Chapter numbers in the toast and the Bookmarks tab are the pill's ("Ch 2" for "Chapter 2"), not the audio file's
+  place in the list (which counted the opening credits: "Ch 6").
+- Chapters panel: tabs Chapters · Bookmarks · Highlights (Highlights empty until Step 33). A bookmark row jumps the page
+  to the sentence and, if this book is in the player, the audio to its start. The segmented controls are now 56 dp tall
+  so each option is 48 dp to touch (they were 44).
+- The Aa panel's "Highlight" row is now "Narrator". Checked: while paused nothing pulls the page back to the narrator
+  (both follow effects need playing; 30 s paused after scrolling away: identical screenshots; a text-size change kept
+  the top sentence, not the narrator's).
+- Found: the blank screen (Step 31's open issue) is Android's splash window left on top of Reed's screen (seen in the
+  window list: "Splash Screen com.trnzdeus.reed" above MainActivity), after an update installed while Reed was on screen.
+  Reed was drawn underneath; restarting Reed cleared it. Not reproduced on demand afterwards. As a precaution,
+  tools/device-test.sh now goes to the home screen before installing. If it ever happens on the phone: note what came
+  just before, and `adb shell dumpsys window windows | grep Splash`.
+- Checked on the emulator, in Dawnshard (bookmarks only, removed afterwards): selection and handle dragging, Bookmark /
+  Unmark / Undo, the ribbon, the sheet chip, the notification and lock-screen buttons (each saved the narrator's
+  sentence), the Bookmarks tab (jump, ×, empty state). Sync rows, reading place 9|75 and speed identical; the listening
+  place, moved by playing, was put back through the app to 35:53.36 (it was 35:53.70).
+- Still to look at: a bookmark jump puts the sentence's first line at the very top, under the top bar (the same place
+  opening a book uses, which the saved position depends on).

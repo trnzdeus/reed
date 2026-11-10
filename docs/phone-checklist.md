@@ -102,3 +102,20 @@ Each item: **do** this → **pass** if that.
 - [ ] **The estimate. Do:** "Prepare…" → All on Dawnshard-sized chapters (or the test book), note the "~N min", then time
   it. **Pass:** the real time is within about a factor of two of the estimate (it uses this phone's own measured speed).
 
+
+## Step 32 – selection, the long-press menu, bookmarks
+- [ ] **Long-press on a real touchscreen. Do:** in a book, long-press a word, then a word at a line end, then a word
+  next to punctuation. **Pass:** the whole word is selected each time, the light haptic tick comes as it appears, and
+  the menu (Bookmark, Play from here) opens above it, or below it near the top of the page, never under the top bar.
+- [ ] **Dragging the handles. Do:** drag the end handle along a line, onto the next paragraph, and down to the bottom of
+  the page; drag the start handle back. **Pass:** it moves word by word with small ticks, never selects half a word,
+  the ends never cross, the page scrolls slowly at the edge, the handles are easy to grab (not too small, not hidden by
+  the finger).
+- [ ] **Bookmark button in the notification. Do:** play, pull down the shade. **Pass:** a Bookmark button sits with
+  back 15 / forward 30 (MIUI may show it only in the expanded controls: note where); tapping it adds the narrator's
+  sentence (Chapters → Bookmarks) and, with Reed open on the book, shows the toast.
+- [ ] **Bookmark button on the Redmi's lock screen. Do:** play, lock the phone, wake it. **Pass:** the lock-screen
+  player shows Bookmark and it works without unlocking (note if MIUI hides custom buttons there).
+- [ ] **Ribbon and toast at real size. Do:** bookmark a sentence that starts mid-line, then one at a paragraph start.
+  **Pass:** the ribbon sits in the right margin beside the sentence's first line, clear of the text; the toast is easy
+  to read and Undo easy to hit within its ~3 s, above the pill and above the open sheet.
