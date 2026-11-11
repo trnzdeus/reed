@@ -32,6 +32,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,6 +130,8 @@ fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, conte
             .background(DarkSurface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { } // touches stay in the panel
             .semantics { paneTitle = title }
+            // Above the keyboard when one is open (the Note panel's text box); the navigation bar is already counted
+            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 30.dp + nav),
     ) {
         Text(title, color = Cream, fontFamily = FrauncesTitle, fontWeight = FontWeight.Medium, fontSize = 22.sp,

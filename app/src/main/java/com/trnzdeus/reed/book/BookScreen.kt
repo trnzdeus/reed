@@ -5,6 +5,8 @@ import com.trnzdeus.reed.ui.SelectionMenuItem
 import com.trnzdeus.reed.ui.ToastState
 import com.trnzdeus.reed.ui.UndoToast
 import com.trnzdeus.reed.data.BookmarkEvent
+import com.trnzdeus.reed.data.Highlight as SavedHighlight
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import kotlinx.coroutines.flow.Flow
@@ -145,7 +147,7 @@ private val TOP_BAR_ROOM = 64.dp
 
 /** The menu's hidden slots: switched on by the steps that build them (Step 33 highlights and notes, Step 34 the
  * dictionary, Milestone 7 "Narrator is here"). */
-private const val HIGHLIGHTS_READY = false
+private const val HIGHLIGHTS_READY = true
 private const val DEFINE_READY = false
 private const val NARRATOR_HERE_READY = false
 
@@ -169,7 +171,7 @@ private data class BookAudio(
 }
 
 /** Which panel is open over the book. */
-private enum class OpenPanel { NONE, AA, CHAPTERS }
+private enum class OpenPanel { NONE, AA, CHAPTERS, NOTE }
 
 /**
  * The Book screen: reading and listening on one screen (design: "Book screen"). Connects it to its ViewModel and the
@@ -196,6 +198,7 @@ fun BookRoute(
     val audioChapters by viewModel.audioChapters.collectAsStateWithLifecycle()
     val readiness by viewModel.readiness.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val highlights by viewModel.highlights.collectAsStateWithLifecycle()
     // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
     // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
     val live = player.state.collectAsStateWithLifecycle()
@@ -238,6 +241,10 @@ fun BookRoute(
         bookmarkEvents = viewModel.bookmarkEvents,
         onAddBookmark = { id, createdAt, announce -> viewModel.addBookmark(bookId, id, createdAt, announce) },
         onRemoveBookmark = { id, announce -> viewModel.removeBookmark(bookId, id, announce) },
+        highlights = highlights,
+        onReplaceHighlights = { remove, add -> viewModel.replaceHighlights(bookId, remove, add) },
+        onSetNote = { id, note -> viewModel.setNote(bookId, id, note) },
+        now = viewModel::now,
     )
 }
 
@@ -258,7 +265,7 @@ private class PositionKeeper {
 /** Back closes a selection (its own small composable, so selecting doesn't rebuild the whole screen). */
 @Composable
 private fun SelectionBackHandler(marks: PageMarks, enabled: Boolean) {
-    BackHandler(enabled = enabled && marks.selection != null) { marks.selection = null }
+    BackHandler(enabled = enabled && marks.selection != null) { marks.clear() }
 }
 
 /** "Scroll to page [chapter]", or exactly to [sentence]; a new object each time, so the same chapter twice still works. */
@@ -292,6 +299,10 @@ private fun BookScreen(
     bookmarkEvents: Flow<Pair<BookmarkEvent, BookmarkInfo>> = emptyFlow(),
     onAddBookmark: (id: SentenceId, createdAt: Long?, announce: Boolean) -> Unit = { _, _, _ -> },
     onRemoveBookmark: (id: SentenceId, announce: Boolean) -> Unit = { _, _ -> },
+    highlights: List<HighlightInfo> = emptyList(),
+    onReplaceHighlights: suspend (removeIds: List<Long>, add: List<SavedHighlight>) -> List<SavedHighlight> = { _, _ -> emptyList() },
+    onSetNote: (id: Long, note: String?) -> Unit = { _, _ -> },
+    now: () -> Long = System::currentTimeMillis,
 ) {
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
@@ -472,15 +483,73 @@ private fun BookScreen(
     BackHandler(enabled = panel != OpenPanel.NONE) { panel = OpenPanel.NONE }
     SelectionBackHandler(marks, enabled = panel == OpenPanel.NONE)
     // A tap on the page: closes a selection if there is one, else shows or hides the top bar
-    val onTapPage = { if (marks.selection != null) marks.selection = null else bar.toggle() }
+    val onTapPage = { if (marks.selection != null) marks.clear() else bar.toggle() }
     // A long-press: selects the word there (and stops following, so "Back to narrator" shows while listening)
     val onLongPressText = { row: Int, offset: Int ->
         val text = (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.textOrNull
         val selection = text?.let { SelectionMath.select(row, it, offset) }
         if (selection != null) {
+            marks.menuFor = null
             marks.selection = selection
             following = false
         }
+    }
+
+    // ---- Highlights (Step 33): kept as text places; turned into places in the rows only to draw them
+    val page = remember(rows, where) {
+        object : PageText {
+            override fun place(id: SentenceId) = where[id]
+            override fun sentences(row: Int) = (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty
+            override fun text(row: Int) = (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.textOrNull
+        }
+    }
+    val savedHighlights = remember(highlights) { highlights.map { it.highlight } }
+    val rowMarks = remember(savedHighlights, page) { HighlightMath.rowMarks(savedHighlights, page) }
+    SideEffect { marks.highlights = rowMarks }
+    /** The words of [selection] (paragraphs joined with a space), for the Note panel's quote and the Highlights tab. */
+    fun wordsOf(selection: TextSelection): String = (selection.start.row..selection.end.row).mapNotNull { r ->
+        val text = page.text(r) ?: return@mapNotNull null
+        selection.rangeIn(r, text.length)?.let { text.substring(it.first, it.last + 1).trim() }
+    }.joinToString(" ")
+    val highlightedWord = stringResource(R.string.toast_highlighted)
+    val highlightRemovedWord = stringResource(R.string.toast_highlight_removed)
+    val noteSavedWord = stringResource(R.string.toast_note_saved)
+    var noteFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** Highlights [selection] (swallowing the highlights it touches); then the toast, or the Note panel ([withNote]). */
+    fun highlight(selection: TextSelection, withNote: Boolean) {
+        val merged = HighlightMath.merge(selection, savedHighlights, page)
+        val start = HighlightMath.startAnchor(merged.selection.start, page) ?: return
+        val end = HighlightMath.endAnchor(merged.selection.end, page) ?: return
+        val time = now()
+        val created = merged.replaces.minOfOrNull { it.createdAt } ?: time
+        val new = SavedHighlight(0, start, end, merged.note, created, time)
+        scope.launch {
+            val saved = onReplaceHighlights(merged.replaces.map { it.id }, listOf(new)).firstOrNull() ?: return@launch
+            if (withNote) {
+                noteFor = saved.id
+                panel = OpenPanel.NOTE
+            } else {
+                // Undo: this one goes, the ones it swallowed come back exactly as they were
+                toast.show(highlightedWord) { scope.launch { onReplaceHighlights(listOf(saved.id), merged.replaces) } }
+            }
+        }
+    }
+    fun removeHighlight(h: SavedHighlight) {
+        scope.launch {
+            onReplaceHighlights(listOf(h.id), emptyList())
+            toast.show(highlightRemovedWord) { scope.launch { onReplaceHighlights(emptyList(), listOf(h)) } }
+        }
+    }
+    // A tap on a highlight opens its menu (instead of showing or hiding the top bar)
+    val onTapText = { row: Int, offset: Int ->
+        val id = if (marks.selection == null) HighlightMath.hit(rowMarks, row, offset) else null
+        val h = id?.let { savedHighlights.firstOrNull { it.id == id } }
+        val selection = h?.let { HighlightMath.selectionOf(it, page) }
+        if (selection != null) {
+            marks.selection = selection
+            marks.menuFor = id
+            true
+        } else false
     }
     /** The sentence a selection starts in (what Bookmark and Play from here use). */
     fun sentenceOf(selection: TextSelection): SentenceId? {
@@ -524,6 +593,7 @@ private fun BookScreen(
                 onSavePosition = onSavePosition,
                 onTapPage = onTapPage,
                 onLongPressText = onLongPressText,
+                onTapText = onTapText,
                 marks = marks,
                 placedText = placedText,
                 nestedScroll = bar.scrollWatcher,
@@ -557,8 +627,8 @@ private fun BookScreen(
             topInset = statusTop,
             label = label,
             onBack = onBack,
-            onAa = { marks.selection = null; panel = OpenPanel.AA },
-            onChapters = { marks.selection = null; panel = OpenPanel.CHAPTERS },
+            onAa = { marks.clear(); panel = OpenPanel.AA },
+            onChapters = { marks.clear(); panel = OpenPanel.CHAPTERS },
         )
 
         // Scrolled away while listening: a way back to the narrator, just above the player
@@ -597,7 +667,36 @@ private fun BookScreen(
         ) { anchor ->
             val selection = marks.selection
             val id = selection?.let(::sentenceOf)
-            if (anchor != null && selection != null && id != null) {
+            val tapped = marks.menuFor?.let { m -> savedHighlights.firstOrNull { it.id == m } }
+            if (anchor != null && selection != null && tapped != null) {
+                // A tapped highlight's menu: Note / Edit note · Remove · Play from here
+                val single = SelectionMath.isSingleWord(selection) { r -> page.text(r) }
+                val first = tapped.start.sentence
+                SelectionMenu(
+                    anchor = anchor,
+                    topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
+                    belowGapPx = with(density) { 12.dp.toPx() },
+                    top = listOf(
+                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single) {},
+                        SelectionMenuItem(
+                            stringResource(if (tapped.note.isNullOrBlank()) R.string.menu_note else R.string.menu_edit_note), R.drawable.ic_note,
+                        ) {
+                            noteFor = tapped.id
+                            panel = OpenPanel.NOTE
+                        },
+                        SelectionMenuItem(stringResource(R.string.menu_remove), R.drawable.ic_close) { removeHighlight(tapped) },
+                    ),
+                    second = listOf(
+                        if (!ChapterSync.hasAudio(audioChapters, first.chapter)) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {}
+                        else SelectionMenuItem(stringResource(R.string.book_play_from_here), R.drawable.ic_play) {
+                            following = true
+                            val start = timeline?.startOf(first)
+                            if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, first)
+                        },
+                    ),
+                    onDone = { marks.clear() },
+                )
+            } else if (anchor != null && selection != null && id != null && marks.menuFor == null) {
                 val marked = id in marks.bookmarked
                 val single = SelectionMath.isSingleWord(selection) { r -> (rows.getOrNull(r) as? BookRow.TextBlock)?.block?.textOrNull }
                 val hasAudio = ChapterSync.hasAudio(audioChapters, id.chapter)
@@ -608,8 +707,12 @@ private fun BookScreen(
                     top = listOf(
                         // Hidden slots until they work: Define (Step 34, one word only), Highlight and Note (Step 33)
                         SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single) {},
-                        SelectionMenuItem(stringResource(R.string.menu_highlight), R.drawable.ic_highlight, visible = HIGHLIGHTS_READY) {},
-                        SelectionMenuItem(stringResource(R.string.menu_note), R.drawable.ic_note, visible = HIGHLIGHTS_READY) {},
+                        SelectionMenuItem(stringResource(R.string.menu_highlight), R.drawable.ic_highlight, visible = HIGHLIGHTS_READY) {
+                            highlight(selection, withNote = false)
+                        },
+                        SelectionMenuItem(stringResource(R.string.menu_note), R.drawable.ic_note, visible = HIGHLIGHTS_READY) {
+                            highlight(selection, withNote = true)
+                        },
                         SelectionMenuItem(
                             stringResource(if (marked) R.string.unmark else R.string.bookmark),
                             if (marked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
@@ -625,7 +728,7 @@ private fun BookScreen(
                         // Milestone 7: "Narrator is here"
                         SelectionMenuItem(stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator, visible = NARRATOR_HERE_READY) {},
                     ),
-                    onDone = { marks.selection = null },
+                    onDone = { marks.clear() },
                 )
             }
         }
@@ -640,7 +743,7 @@ private fun BookScreen(
                 book = pillBook,
                 loaded = audio.thisBook,
                 actions = pillActions(
-                    player, onPlay = onPlay, onChapters = { marks.selection = null; panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness,
+                    player, onPlay = onPlay, onChapters = { marks.clear(); panel = OpenPanel.CHAPTERS }, onDevLoudness = onDevLoudness,
                     // The ribbon chip: bookmarks the sentence the narrator is reading
                     onBookmark = { scope.launch { player.spokenSentence()?.let { onAddBookmark(it, null, true) } } },
                 ),
@@ -663,6 +766,29 @@ private fun BookScreen(
                 },
                 onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
                 onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
+            )
+        }
+        // The Note panel: rises above the keyboard; closing it without Save leaves the note as it was
+        val noted = noteFor?.let { n -> savedHighlights.firstOrNull { it.id == n } }
+        val keyboard = LocalSoftwareKeyboardController.current
+        Panel(panel == OpenPanel.NOTE && noted != null, stringResource(R.string.note_title), onDismiss = { keyboard?.hide(); panel = OpenPanel.NONE }) {
+            val h = noted ?: return@Panel
+            NotePanelContent(
+                key = h.id,
+                quote = HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(),
+                note = h.note,
+                onSave = { text ->
+                    keyboard?.hide()
+                    panel = OpenPanel.NONE
+                    val before = h.note
+                    onSetNote(h.id, text) // an empty note keeps just the highlight
+                    if (text.trim() != before.orEmpty()) toast.show(noteSavedWord) { onSetNote(h.id, before) }
+                },
+                onRemove = {
+                    keyboard?.hide()
+                    panel = OpenPanel.NONE
+                    removeHighlight(h)
+                },
             )
         }
         Panel(panel == OpenPanel.CHAPTERS, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }) {
@@ -702,6 +828,16 @@ private fun BookScreen(
                     )
                 }
             }
+            val highlightLines = remember(highlights, page) {
+                highlights.map { info ->
+                    val h = info.highlight
+                    HighlightLine(
+                        h.id, HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(), h.note?.takeIf(String::isNotBlank),
+                        BookmarkText.join(info.chapterNumber?.let { context.getString(R.string.bookmark_row_chapter, it) }, info.startMs?.let(BookmarkText::clock)),
+                        h.start.sentence, info.startMs,
+                    )
+                }
+            }
             ChaptersTabsContent(
                 tab = chaptersTab,
                 onTab = { chaptersTab = it },
@@ -717,6 +853,18 @@ private fun BookScreen(
                     }
                 },
                 onRemoveBookmark = { line -> onRemoveBookmark(line.id, true) },
+                highlights = highlightLines,
+                onOpenHighlight = { line ->
+                    panel = OpenPanel.NONE
+                    // Page and audio together, as for a bookmark: to the highlight's first sentence
+                    jumpRequests.value = JumpRequest(line.start.chapter, line.start)
+                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.start.chapter)?.let { audioChapters[it].startMs }
+                    if (start != null && audio.thisBook) {
+                        following = true
+                        player.seekToBookPosition(start)
+                    }
+                },
+                onRemoveHighlight = { line -> savedHighlights.firstOrNull { it.id == line.id }?.let(::removeHighlight) },
             ) {
                 ChaptersPanelContent(lines, prep) { line ->
                     panel = OpenPanel.NONE
@@ -766,6 +914,7 @@ private fun BookPage(
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onTapPage: () -> Unit,
     onLongPressText: (row: Int, offset: Int) -> Unit,
+    onTapText: (row: Int, offset: Int) -> Boolean,
     marks: PageMarks,
     placedText: MutableMap<Int, LayoutCoordinates>,
     nestedScroll: NestedScrollConnection,
@@ -914,6 +1063,7 @@ private fun BookPage(
                                 onDisplayed = { displayed[row.key] = it },
                                 onTap = onTapPage,
                                 onLongPress = { offset -> onLongPressText(index, offset) },
+                                onTapText = { offset -> onTapText(index, offset) },
                                 onPlacedText = { placedText[index] = it },
                             )
                             DisposableEffect(row.key) { onDispose { displayed.remove(row.key); placedText.remove(index) } }

@@ -188,6 +188,7 @@ fun ChapterTitleText(title: String, textSizeSp: Int) {
  *   on repaints the row without rebuilding or re-measuring it
  * @param marks the reader's selection and bookmarks (read only while painting, like [highlight])
  * @param onTap a tap on the text (it toggles the top bar, or closes a selection, as a tap anywhere on the page does)
+ * @param onTapText a tap at character offset k: true if it was taken (a highlight's menu), else [onTap] runs
  * @param onLongPress a long-press at character [offset] of the text: it selects the word there
  * @param onPlacedText where the text is on screen (for the selection's handles)
  */
@@ -203,12 +204,14 @@ fun BookTextRow(
     onTap: () -> Unit,
     onLongPress: (offset: Int) -> Unit,
     onPlacedText: (LayoutCoordinates) -> Unit,
+    onTapText: ((offset: Int) -> Boolean)? = null,
 ) {
     when (block) {
         is Block.Heading -> SpokenText(block.text, block.styles, block.sentences, headingStyle(block.level, textSizeSp),
-            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText)
+            TextAlign.Center, bottom = 18.dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText, onTapText)
         is Block.Paragraph -> SpokenText(block.text, block.styles, block.sentences, paragraphStyle(textSizeSp),
-            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText)
+            TextAlign.Start, bottom = (textSizeSp * 0.8f).dp, styleKey, highlight, row, marks, onDisplayed, onTap, onLongPress, onPlacedText,
+            onTapText)
         is Block.Image -> Unit
         Block.SceneBreak -> Text(
             text = stringResource(R.string.reader_scene_break),
@@ -223,8 +226,9 @@ fun BookTextRow(
 /**
  * A heading or paragraph. Its text never changes as the narrator moves on: the highlight ("eye flow") is only PAINTED
  * around it, in four layers, outside to inside:
- * 1. behind the text: the current sentence's rounded tint (and the previous one's, fading out), the reader's selection,
- *    and the bookmark ribbons in the right margin;
+ * 1. behind the text: the current sentence's rounded tint (and the previous one's, fading out), then the reader's
+ *    highlights (the marker wash, and a dot after a highlight with a note), the selection, and the bookmark ribbons in
+ *    the right margin;
  * 2. the row's own layer: 70% for a row still to come; for the row being spoken, an offscreen layer so step 3 can lower
  *    the opacity of some of its letters;
  * 3. over the text: masks that keep the letters but lower their ink (upcoming sentences 70%, the sweep's 60% ahead);
@@ -247,6 +251,7 @@ private fun SpokenText(
     onTap: () -> Unit,
     onLongPress: (offset: Int) -> Unit,
     onPlacedText: (LayoutCoordinates) -> Unit,
+    onTapText: ((offset: Int) -> Boolean)?,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val page = MaterialTheme.colorScheme.background
@@ -255,6 +260,8 @@ private fun SpokenText(
     val accent = MaterialTheme.colorScheme.primary
     val selected = accent.copy(alpha = if (night) SELECTION_NIGHT else SELECTION_LIGHT)
     val marked = remember { MarkShapes() }
+    val marker = remember { MarkerShapes() }
+    val wash = accent.copy(alpha = if (night) MARKER_NIGHT else MARKER_LIGHT)
     val shown = remember(text, styles) {
         buildAnnotatedString {
             append(text)
@@ -276,6 +283,7 @@ private fun SpokenText(
     val tapped by rememberUpdatedState(onTap)
     val pressed by rememberUpdatedState(onLongPress)
     val placedText by rememberUpdatedState(onPlacedText)
+    val tappedText by rememberUpdatedState(onTapText)
     Text(
         text = shown,
         style = style,
@@ -300,7 +308,12 @@ private fun SpokenText(
                 if (out >= 0 && out < sentences.size && out != m) {
                     drawPath(shapes.tint(l, sentences[out], out, radius, pad), tint, alpha = 1f - highlight.fade.value)
                 }
-                // The reader's own marks: the selection, and a ribbon beside each bookmarked sentence's first line
+                // The reader's own marks: highlights (the marker wash, above the narrator's tint, under the letters),
+                // the selection, and a ribbon beside each bookmarked sentence's first line
+                marks.highlights[row]?.let { rowMarks ->
+                    drawPath(marker.wash(l, rowMarks), wash)
+                    rowMarks.forEach { if (it.dot) drawNoteDot(l, it.end, accent) }
+                }
                 marks.selection?.rangeIn(row, text.length)?.let { r ->
                     drawPath(marked.selection(l, r.first, r.last + 1, 3.dp.toPx()), selected)
                 }
@@ -327,7 +340,11 @@ private fun SpokenText(
                 // A tap toggles the top bar; a long-press selects the word under the finger. (A drag is the page's: once
                 // the finger moves past the touch slop the list takes the touch and both of these are cancelled.)
                 detectTapGestures(
-                    onTap = { tapped() },
+                    onTap = { position ->
+                        val l = layout
+                        val taken = l != null && tappedText?.invoke(l.getOffsetForPosition(position)) == true
+                        if (!taken) tapped()
+                    },
                     onLongPress = { position ->
                         val l = layout ?: return@detectTapGestures
                         if (sentences.isEmpty()) return@detectTapGestures
@@ -343,6 +360,10 @@ private fun SpokenText(
 /** The selection's tint: the accent at 20% on light pages, 26% in Night (design v4.3). */
 private const val SELECTION_LIGHT = 0.20f
 private const val SELECTION_NIGHT = 0.26f
+
+/** The marker wash: the accent at 16% on light pages, 22% in Night (design v4.3.1). */
+private const val MARKER_LIGHT = 0.16f
+private const val MARKER_NIGHT = 0.22f
 
 /** Multiplies the ink of what it covers by 70% (used with DstIn). */
 private val UPCOMING_MASK = Color.Black.copy(alpha = Highlight.UPCOMING_INK)

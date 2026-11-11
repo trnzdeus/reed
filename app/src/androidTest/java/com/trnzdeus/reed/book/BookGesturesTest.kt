@@ -63,6 +63,7 @@ class BookGesturesTest {
     private var autoHide by mutableStateOf(false)
     private val marks = PageMarks()
     private var bookmarked = 0
+    private var tappedHighlight: Long? = null
     private var pageTaps = 0
     private var played = 0
     private var firstLayout: DisplayedText? = null
@@ -95,6 +96,7 @@ class BookGesturesTest {
                                     onTap = { if (marks.selection != null) marks.selection = null else { pageTaps++; bar.toggle() } },
                                     onLongPress = { offset -> marks.selection = SelectionMath.select(n, paragraph(n).text, offset) },
                                     onPlacedText = {},
+                                    onTapText = { offset -> HighlightMath.hit(marks.highlights, n, offset)?.let { tappedHighlight = it; true } ?: false },
                                 )
                             }
                             Spacer(Modifier.fillMaxWidth().height(40.dp).testTag("gap$n"))
@@ -194,6 +196,25 @@ class BookGesturesTest {
         assertTrue("and left the bar alone", bar.shown)
         compose.onNodeWithTag(SELECTION_MENU_TAG).assertDoesNotExist()
         assertEquals(0, bookmarked)
+    }
+
+    @Test
+    fun aTapOnAHighlightOpensItsMenuInsteadOfTogglingTheBar() {
+        show()
+        val layout = laidOut().layout
+        val text = layout.layoutInput.text.text
+        val at = text.indexOf("Nobody")
+        compose.runOnIdle { marks.highlights = mapOf(0 to listOf(RowMark(42, at, at + "Nobody came".length, dot = true))) }
+        compose.onNodeWithTag("row0").performTouchInput { click(layout.getBoundingBox(at + 3).center) }
+        compose.waitForIdle()
+        assertEquals(42L, tappedHighlight)
+        assertTrue("the bar stays", bar.shown)
+        assertEquals(0, pageTaps)
+        // Elsewhere on the same paragraph a tap still toggles the bar
+        compose.onNodeWithTag("row0").performTouchInput { click(layout.getBoundingBox(2).center) }
+        compose.waitForIdle()
+        assertFalse(bar.shown)
+        assertEquals(1, pageTaps)
     }
 
     @Test

@@ -49,6 +49,16 @@ import kotlin.math.roundToInt
 class PageMarks {
     var selection by mutableStateOf<TextSelection?>(null)
     var bookmarked by mutableStateOf<Set<SentenceId>>(emptySet())
+    /** The reader's highlights, per row: the part each covers (Step 33). */
+    var highlights by mutableStateOf<Map<Int, List<RowMark>>>(emptyMap())
+    /** A tapped highlight whose menu is open (the selection then shows its words, without handles). */
+    var menuFor by mutableStateOf<Long?>(null)
+
+    /** Closes the selection, and a highlight's menu. */
+    fun clear() {
+        selection = null
+        menuFor = null
+    }
 }
 
 /** The selection's tint and the bookmark ribbon, drawn behind a paragraph's text. */
@@ -70,6 +80,52 @@ class MarkShapes {
         }
         return path
     }
+}
+
+/**
+ * The "Marker" wash of one row's highlights (design v4.3.1): behind the lower part of each line, from 55% to 94% of the
+ * line's height, continuous across words, spaces and line breaks. Cached per layout and marks, so a frame of the
+ * narrator's sweep costs one cached path.
+ */
+class MarkerShapes {
+    private var key: Pair<TextLayoutResult, List<RowMark>>? = null
+    private var path = Path()
+
+    fun wash(l: TextLayoutResult, marks: List<RowMark>): Path {
+        val k = l to marks
+        if (k == key) return path
+        key = k
+        path = Path()
+        val length = l.layoutInput.text.length
+        for (m in marks) {
+            val a = m.start.coerceIn(0, length)
+            val b = m.end.coerceIn(0, length)
+            if (b <= a) continue
+            val first = l.getLineForOffset(a)
+            val last = l.getLineForOffset(b - 1)
+            for (line in first..last) {
+                val top = l.getLineTop(line)
+                val h = l.getLineBottom(line) - top
+                val left = if (line == first) l.getBoundingBox(a).left else l.getLineLeft(line)
+                val right = if (line == last) l.getBoundingBox(b - 1).right else maxOf(l.getLineRight(line), left)
+                path.addRect(Rect(minOf(left, right), top + 0.55f * h, maxOf(left, right), top + 0.94f * h))
+            }
+        }
+        return path
+    }
+}
+
+/** A highlight's note: a small accent dot just after its last letter, at the height of the small letters. */
+fun DrawScope.drawNoteDot(l: TextLayoutResult, end: Int, color: Color) {
+    val length = l.layoutInput.text.length
+    if (end <= 0 || length == 0) return
+    var last = (end - 1).coerceIn(0, length - 1)
+    val text = l.layoutInput.text
+    while (last > 0 && text[last].isWhitespace()) last--
+    val line = l.getLineForOffset(last)
+    val em = with(l.layoutInput.density) { l.layoutInput.style.fontSize.toPx() }
+    // Small and close, so it stays inside the space before the next word
+    drawCircle(color, 2.dp.toPx(), Offset(l.getBoundingBox(last).right + 2.8.dp.toPx(), l.getLineBaseline(line) - 0.32f * em))
 }
 
 /** The accent ribbon (10×17 dp, notched bottom) in the right margin beside the line where [offset] is. */
@@ -206,7 +262,8 @@ fun SelectionLayer(
     }
 
     Box(Modifier.fillMaxSize().onPlaced { rootCoords = it }) {
-        for (end in SelectionEnd.entries) {
+        // A tapped highlight's menu shows its words without handles (it's changed with Note and Remove, not dragged)
+        if (marks.menuFor == null) for (end in SelectionEnd.entries) {
             val placed = remember { object { var topLeft = Offset.Zero } }
             Box(
                 Modifier

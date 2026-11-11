@@ -15,6 +15,7 @@ import com.trnzdeus.reed.audio.sync.PrepareSyncWorker
 import com.trnzdeus.reed.audio.sync.SyncQueue
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.BookmarkStore
+import com.trnzdeus.reed.data.HighlightStore
 import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
@@ -77,6 +78,9 @@ class ReedApplication : Application() {
 
     /** The reader's bookmarks (Step 32). */
     val bookmarkStore: BookmarkStore get() = data.bookmarkStore
+
+    /** The reader's highlights and notes (Step 33). */
+    val highlightStore: HighlightStore get() = data.highlightStore
 
     /** Audio lengths, chapters and bookmark places for the Library and the player pill (the same numbers in both). */
     val audioFacts: AudioFactsLoader by lazy {

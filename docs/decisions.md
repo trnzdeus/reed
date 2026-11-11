@@ -837,3 +837,29 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   place, moved by playing, was put back through the app to 35:53.36 (it was 35:53.70).
 - Still to look at: a bookmark jump puts the sentence's first line at the very top, under the top bar (the same place
   opening a book uses, which the saved position depends on).
+
+## 11 Nov 2026 – Step 33: highlights and notes (design v4.3.1, the "Marker" look)
+- Decision: highlights are saved as TEXT places, never screen places: each end is a sentence ID plus a character offset
+  inside that sentence (the end not included). Database v14 = a new table `highlights` (both ends, the note, created and
+  changed times); the migration only adds it, so books, sync, settings and bookmarks are kept. Removing a book removes
+  its highlights (in the same all-or-nothing delete).
+- Drawing: our renderer turns a highlight into "row, offset" only while drawing (HighlightMath), then the marker wash
+  covers 55–94% of each line's height from the first to the last character on that line, spaces included, at the
+  accent's 16% (Paper, Sepia) / 22% (Night). It's painted behind the text, above the narrator's tint, outside the row's
+  ink layers, and cached per layout, so the sweep's frames don't rebuild it. A note adds a small accent dot after the
+  last letter.
+- Merging: a new highlight swallows every highlight it overlaps or touches (only spaces or a paragraph break between;
+  a picture or other words between keep them apart); their notes are kept, joined with a blank line. All changes go
+  through one call that removes and adds in one transaction, which also makes Undo exact (same ids, times, notes).
+- Taps: a single tap on a highlight opens its menu (Note / Edit note · Remove · Play from here) instead of showing or
+  hiding the top bar; elsewhere a tap works as before. The menu shows the highlight's words without handles.
+- Note panel: rises above the keyboard (the panel pads by the keyboard's height; MainActivity uses adjustResize); the
+  text box takes the keyboard at once. Save with an empty note keeps just the highlight; Back or a tap outside closes
+  without saving the edit. Toasts with Undo: "Highlighted", "Note saved", "Highlight removed".
+- Checked on the emulator in Dawnshard (test highlights only, all removed): a highlight across two paragraphs; two
+  touching highlights became one; the empty-note Save; tap → Remove → Undo (the same row back); a highlight over the
+  sentence being read (the tint and sweep show through); text size 18 → bigger: the highlights stayed on the same
+  words, re-wrapped. Smoothness at 3× while following, 20 s each: through highlighted text 1,105 frames, 6.5% janky;
+  plain text 1,124 frames, 5.0% (the same within the emulator's noise). Sync rows, bookmarks (0), reading place 10|226,
+  speed 1.75, text size and theme as before; the listening place, moved by playing, put back through the app to
+  1:00:28.998 (it was 1:00:29.542).

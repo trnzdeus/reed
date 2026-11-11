@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.3, 10 Nov 2026)
+# Reed – UI design spec (v4.3.1, 11 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -109,7 +109,7 @@ Chapters panel:
 - Long-press a ready chapter → the small dark menu: "Re-sync this chapter". The old sync is used until the new one is done.
 - Progress shows in the Chapters panel, and for the chapter playing as the pill's "PREPARING SYNC". No notification.
 
-## Bookmarks, notes, highlights and dictionary (v4.3)
+## Bookmarks, notes, highlights and dictionary (v4.3; highlights v4.3.1)
 Built in steps: Step 32 = selection, the one long-press menu, bookmarks, the toast, the Chapters panel tabs (Highlights
 tab empty for now), the Aa rename. Step 33 = highlights and notes. Step 34 = the dictionary. Until then Define, Highlight
 and Note are hidden slots in the menu; "Narrator is here" stays hidden until Milestone 7.
@@ -127,9 +127,11 @@ and Note are hidden slots in the menu; "Narrator is here" stays hidden until Mil
   chip row (bookmarks the narrator's current sentence), and from a Bookmark button in the media notification / lock screen.
 - Toast: a dark pill above the player ("Bookmarked · Ch 7 · 1:24:05", "Highlighted", "Note saved", "Highlight removed")
   with Undo, ~2.8 s. It sits above the sheet when the sheet is open.
-- Highlights: look chosen by the owner from the prototype (Underline / Marker / Margin). Underline = accent at ~62%,
-  2 dp thick, 5 dp below the baseline. A highlight with a note gets a small accent dot after its last letter.
-  Highlights that touch merge into one.
+- Highlights: "Marker" look (owner's choice, 11 Nov; Underline and Margin were the other options). A highlighter-pen
+  wash behind the lower part of each line, from ~55% to ~94% of the line height, continuous across words, spaces and
+  line breaks. Colour: accent at ~16% in Paper/Sepia, ~22% in Night. Drawn by our text renderer in the draw phase, under
+  the text and above the narrator's sentence tint. A highlight with a note gets a small accent dot after its last
+  letter. Highlights that touch merge into one.
 - Note panel: dark bottom panel "Note"; the highlighted text as an italic quote (max 3 lines); a text box "Add a note…";
   "Remove highlight" (text button) and a cream "Save" pill. Saving an empty note keeps just the highlight.
 - Chapters panel: three tabs at the top (segmented): Chapters · Bookmarks · Highlights. Bookmark row: small cream

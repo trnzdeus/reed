@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import com.trnzdeus.reed.data.Bookmark
 import com.trnzdeus.reed.data.BookmarkEvent
 import com.trnzdeus.reed.data.BookmarkStore
+import com.trnzdeus.reed.data.Highlight
+import com.trnzdeus.reed.data.HighlightStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -75,6 +77,9 @@ sealed interface BookUiState {
     ) : BookUiState
 }
 
+/** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
+data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?)
+
 /** A bookmark as the Book screen shows it: its sentence, when it was made, its chapter number and audio time if known. */
 data class BookmarkInfo(val id: SentenceId, val createdAt: Long, val chapterNumber: Int?, val startMs: Long?)
 
@@ -105,7 +110,39 @@ class BookViewModel(
     private val preparing: BookPreparing? = null,
     /** Bookmarks (Step 32); null in tests without them. */
     private val bookmarkStore: BookmarkStore? = null,
+    /** Highlights and notes (Step 33); null in tests without them. */
+    private val highlightStore: HighlightStore? = null,
 ) : ViewModel() {
+
+    /** The open book's highlights in reading order, each with its chapter number and audio time where known. */
+    val highlights: StateFlow<List<HighlightInfo>> by lazy {
+        openId
+            .flatMapLatest { id ->
+                if (id == null || highlightStore == null) flowOf(emptyList())
+                else combine(highlightStore.observe(id), audioChapters) { list, chapters -> Triple(id, list, chapters) }
+                    .mapLatest { (bookId, list, chapters) ->
+                        list.map { h ->
+                            val place = describe(bookId, Bookmark(h.start.sentence, h.createdAt), chapters)
+                            HighlightInfo(h, place.chapterNumber, place.startMs)
+                        }
+                    }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    /** The time now (a new highlight's created and changed times). */
+    fun now(): Long = highlightStore?.time() ?: System.currentTimeMillis()
+
+    /** Removes highlights [removeIds] and saves [add], in one go (adding with merging, removing, Undo). */
+    suspend fun replaceHighlights(bookId: String, removeIds: List<Long>, add: List<Highlight>): List<Highlight> {
+        val store = highlightStore ?: return emptyList()
+        return withContext(appScope.coroutineContext) { store.replace(bookId, removeIds, add) } // finishes even when leaving
+    }
+
+    fun setNote(bookId: String, id: Long, note: String?) {
+        val store = highlightStore ?: return
+        appScope.launch { store.setNote(bookId, id, note) }
+    }
 
     /** The open book's bookmarks in reading order, each with its chapter number and audio time where known. */
     val bookmarks: StateFlow<List<BookmarkInfo>> by lazy { // lazy: [openId] is declared further down
@@ -330,6 +367,7 @@ class BookViewModel(
                     },
                     preparing = app.bookPreparing,
                     bookmarkStore = app.bookmarkStore,
+                    highlightStore = app.highlightStore,
                 )
             }
         }

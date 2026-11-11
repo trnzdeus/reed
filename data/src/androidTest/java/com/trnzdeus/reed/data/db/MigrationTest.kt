@@ -326,4 +326,49 @@ class MigrationTest {
         }
         db.query("SELECT COUNT(*) FROM bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version13To14KeepsEverythingIncludingBookmarksAndAddsAnEmptyHighlightsTable() {
+        val name = "migration-test-14.db"
+        helper.createDatabase(name, 13).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 9, 75, 0, 2153696, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 9, 75, 2507535)")
+            execSQL(
+                """INSERT INTO synced_chapters (book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count,
+                   loudness_ms, align_ms) VALUES ('b1', 5, 0, 1000, 4, 77, 1, 10, 2)""",
+            )
+            execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at) VALUES ('b1', 9, 87, 1234)")
+            execSQL(
+                """INSERT INTO reader_settings (id, text_size_sp, theme, asked_notifications, highlight_style, import_help_seen,
+                   prepare_mode, prepare_asked, only_while_charging, pause_below_20) VALUES (1, 18, 'NIGHT', 1, 'FLOW', 1, 'AUTOMATIC', 1, 0, 1)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 14, true, MIGRATION_13_14)
+        db.query("SELECT bookmark_chapter, bookmark_sentence, audio_position_ms, playback_speed FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(9, c.getInt(0))
+            assertEquals(75, c.getInt(1))
+            assertEquals(2153696, c.getInt(2))
+            assertEquals(1.75f, c.getFloat(3))
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(2507535, c.getInt(0)) }
+        db.query("SELECT synced_at FROM synced_chapters").use { c -> c.moveToFirst(); assertEquals(77, c.getInt(0)) }
+        db.query("SELECT chapter, sentence, created_at FROM bookmarks").use { c ->
+            c.moveToFirst()
+            assertEquals(9, c.getInt(0))
+            assertEquals(87, c.getInt(1))
+            assertEquals(1234, c.getInt(2))
+        }
+        db.query("SELECT text_size_sp, theme FROM reader_settings").use { c ->
+            c.moveToFirst()
+            assertEquals(18, c.getInt(0))
+            assertEquals("NIGHT", c.getString(1))
+        }
+        db.query("SELECT COUNT(*) FROM highlights").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

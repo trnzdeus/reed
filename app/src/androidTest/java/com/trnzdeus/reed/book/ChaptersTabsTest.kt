@@ -39,6 +39,12 @@ class ChaptersTabsTest {
         ),
     )
     private val opened = mutableListOf<SentenceId>()
+    private var highlights by mutableStateOf(
+        listOf(
+            HighlightLine(1, "Lift ate the pancake.", "Hungry again", "Ch 02 · 42:06", SentenceId(9, 2), 2_526_000),
+            HighlightLine(2, "The storm laughed.", null, "Ch 03", SentenceId(12, 0), null),
+        ),
+    )
 
     private fun show() {
         compose.setContent {
@@ -50,6 +56,9 @@ class ChaptersTabsTest {
                         bookmarks = bookmarks,
                         onOpenBookmark = { opened += it.id },
                         onRemoveBookmark = { line -> bookmarks = bookmarks - line },
+                        highlights = highlights,
+                        onOpenHighlight = { opened += it.start },
+                        onRemoveHighlight = { line -> highlights = highlights - line },
                     ) { Text("the chapter list") }
                 }
             }
@@ -83,8 +92,24 @@ class ChaptersTabsTest {
     }
 
     @Test
+    fun highlightRowsShowThePassageTheirNoteAndJumpOrGo() {
+        tab = ChaptersTab.HIGHLIGHTS
+        show()
+        compose.onAllNodesWithTag(HIGHLIGHT_ROW_TAG).assertCountEquals(2)
+        compose.onNodeWithText("NOTE · Hungry again").assertExists() // the mono prefix, then the note
+        compose.onNodeWithText("CH 02 · 42:06").assertExists()
+        compose.onNodeWithText("The storm laughed.").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SentenceId(12, 0)), opened)
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Remove highlight"))[0].assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(HIGHLIGHT_ROW_TAG).assertCountEquals(1)
+    }
+
+    @Test
     fun emptyTabsSayHowToAddOne() {
         bookmarks = emptyList()
+        highlights = emptyList()
         tab = ChaptersTab.BOOKMARKS
         show()
         compose.onNodeWithText("Long-press a sentence and choose Bookmark, or tap the ribbon in the player.").assertExists()

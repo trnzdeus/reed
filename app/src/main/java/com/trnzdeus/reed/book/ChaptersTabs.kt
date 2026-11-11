@@ -1,7 +1,18 @@
 package com.trnzdeus.reed.book
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
+import com.trnzdeus.reed.ui.theme.PanelKey
+import com.trnzdeus.reed.ui.theme.ReedText
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +51,9 @@ import com.trnzdeus.reed.ui.theme.PanelMuted
 /** The Chapters panel's three tabs (design v4.3). Highlights arrive in Step 33. */
 enum class ChaptersTab { CHAPTERS, BOOKMARKS, HIGHLIGHTS }
 
+/** One row of the Highlights tab: the passage, its note, its label, where it starts (page and audio). */
+data class HighlightLine(val id: Long, val text: String, val note: String?, val label: String, val start: SentenceId, val startMs: Long?)
+
 /** One row of the Bookmarks tab: the sentence, its mono label ("CH 07 · 1:24:05") and where its audio starts. */
 data class BookmarkLine(val id: SentenceId, val text: String, val label: String, val startMs: Long?)
 
@@ -54,6 +68,9 @@ fun ChaptersTabsContent(
     bookmarks: List<BookmarkLine>,
     onOpenBookmark: (BookmarkLine) -> Unit,
     onRemoveBookmark: (BookmarkLine) -> Unit,
+    highlights: List<HighlightLine> = emptyList(),
+    onOpenHighlight: (HighlightLine) -> Unit = {},
+    onRemoveHighlight: (HighlightLine) -> Unit = {},
     chapters: @Composable () -> Unit,
 ) {
     Column {
@@ -82,7 +99,13 @@ fun ChaptersTabsContent(
                         BookmarkRow(line, onOpen = { onOpenBookmark(line) }, onRemove = { onRemoveBookmark(line) })
                     }
                 }
-            ChaptersTab.HIGHLIGHTS -> EmptyTab(stringResource(R.string.highlights_empty))
+            ChaptersTab.HIGHLIGHTS ->
+                if (highlights.isEmpty()) EmptyTab(stringResource(R.string.highlights_empty))
+                else LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(highlights, key = { it.id }) { line ->
+                        HighlightRow(line, onOpen = { onOpenHighlight(line) }, onRemove = { onRemoveHighlight(line) })
+                    }
+                }
         }
     }
 }
@@ -136,6 +159,50 @@ private fun BookmarkRow(line: BookmarkLine, onOpen: () -> Unit, onRemove: () -> 
     }
 }
 
+@Composable
+private fun HighlightRow(line: HighlightLine, onOpen: () -> Unit, onRemove: () -> Unit) {
+    val remove = stringResource(R.string.highlight_remove)
+    val prefix = stringResource(R.string.highlight_note_prefix).uppercase() + " " // (a resource loses its last space)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(vertical = 10.dp)
+            .testTag(HIGHLIGHT_ROW_TAG),
+        verticalAlignment = Alignment.Top,
+    ) {
+        // A thin cream bar, the row's height
+        Box(Modifier.padding(top = 2.dp, bottom = 2.dp, start = 3.dp, end = 15.dp).width(3.dp).fillMaxHeight().background(Cream, RoundedCornerShape(2.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(line.text, color = Cream, fontFamily = Literata, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            line.note?.let { note ->
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontFamily = ReedText.mono.fontFamily, fontSize = 10.5.sp, letterSpacing = 0.14.em, color = PanelKey)) { append(prefix) }
+                        append(note)
+                    },
+                    color = PanelMuted, fontFamily = Manrope, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            MonoLabel(line.label, Modifier.padding(top = 6.dp))
+        }
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(role = Role.Button, onClick = onRemove)
+                .semantics { contentDescription = remove },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = null, tint = PanelMuted, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+const val HIGHLIGHT_ROW_TAG = "highlight-row"
 const val BOOKMARK_ROW_TAG = "bookmark-row"
 const val EMPTY_TAB_TAG = "empty-tab"
 

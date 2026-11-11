@@ -119,3 +119,14 @@ Each item: **do** this → **pass** if that.
 - [ ] **Ribbon and toast at real size. Do:** bookmark a sentence that starts mid-line, then one at a paragraph start.
   **Pass:** the ribbon sits in the right margin beside the sentence's first line, clear of the text; the toast is easy
   to read and Undo easy to hit within its ~3 s, above the pill and above the open sheet.
+
+## Step 33 – highlights and notes
+- [ ] **The marker colour on the real screen. Do:** highlight a few phrases, then look at them in Paper, Sepia and
+  Night (Aa → Theme), in daylight and in a dim room. **Pass:** in every theme the wash is clearly visible at a glance,
+  yet the words read through it easily (it never looks like a heavy block); the note dot is visible but small.
+- [ ] **Typing a note with the phone's keyboard. Do:** long-press → Note, type two sentences with the Redmi's keyboard
+  (also try voice typing and the emoji key), then Save; reopen with a tap on the highlight → Edit note. **Pass:** the
+  panel stays above the keyboard (the quote, the text box and Save all visible), the text box scrolls if long, Save and
+  Remove highlight are easy to hit, the keyboard goes away after Save.
+- [ ] **Tapping a highlight. Do:** tap a highlighted word, then a plain word. **Pass:** the highlight opens its menu
+  (Note · Remove · Play from here) without the top bar flickering; a plain word still shows/hides the top bar.

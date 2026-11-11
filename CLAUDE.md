@@ -156,7 +156,7 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   sparingly (current-sentence highlight, play button, progress) so reading stays comfortable.
 
 ## Design
-All UI work follows docs/design.md (v4.3) and the interactive prototype it references. Fonts are
+All UI work follows docs/design.md (v4.3.1) and the interactive prototype it references. Fonts are
 bundled: Fraunces (display), Literata (reading), Manrope (UI), IBM Plex Mono (labels), Doto
 (dot-matrix numerals). Library and Book share one theme (Paper / Sepia / Night).
 
@@ -172,8 +172,10 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    otherwise at the last position (shared sentence bookmark).
    - Minimal top bar (back, Aa, chapters). A tap anywhere on the page toggles it, scrolling up shows it; it hides by
      itself (after 4 s) only while following the narrator. Back always returns to the Library.
-   - Long-press a word → it's selected (handles to extend) with one dark menu: Bookmark / Unmark, ▶ Play from here
-     (Define, Highlight, Note come in Steps 33–34; "Narrator is here" in Milestone 7; design.md v4.3).
+   - Long-press a word → it's selected (handles to extend) with one dark menu: Highlight · Note · Bookmark / Unmark,
+     ▶ Play from here (Define comes in Step 34; "Narrator is here" in Milestone 7; design.md v4.3.1).
+   - Highlights (Step 33, "Marker" wash) and notes: Highlight / Note in the menu; tap a highlight → its menu (Note or Edit
+     note · Remove · Play from here); the Note panel rises above the keyboard. Saved as sentence + offset (never pixels).
    - Bookmarks: a ribbon in the right margin; added from the menu, the player sheet's ribbon chip, or the notification /
      lock screen's Bookmark button; a toast with Undo.
    - Chapters panel: tabs Chapters · Bookmarks · Highlights; a dot = not ready yet, a thin line = being prepared; the book's mode, "Prepare…" (choose chapters),

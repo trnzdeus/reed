@@ -194,4 +194,16 @@
     <string name="highlights_empty">Long-press a passage and choose Highlight to keep it here.</string>
     <string name="bookmark_remove">Remove bookmark</string>
     <string name="bookmark_row_chapter">Ch %1$02d</string>
+
+    <!-- Step 33: highlights and notes -->
+    <string name="toast_highlighted">Highlighted</string>
+    <string name="toast_highlight_removed">Highlight removed</string>
+    <string name="toast_note_saved">Note saved</string>
+    <string name="menu_edit_note">Edit note</string>
+    <string name="note_title">Note</string>
+    <string name="note_placeholder">Add a note…</string>
+    <string name="note_remove_highlight">Remove highlight</string>
+    <string name="note_save">Save</string>
+    <string name="highlight_remove">Remove highlight</string>
+    <string name="highlight_note_prefix">Note ·</string>
 </resources>
