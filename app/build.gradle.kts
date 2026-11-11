@@ -17,6 +17,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // on-phone tests
     }
 
+    buildTypes {
+        // "benchmark" (Step 34b): built like a release (shrunk and optimised by R8, not debuggable) so speed can be
+        // measured as a real user would feel it, but installed as a SEPARATE app, "Reed Bench"
+        // (com.trnzdeus.reed.bench), with its own data, so the real Reed and its books are never touched.
+        // Signed with the debug key only so it can be installed on the emulator; it's never published.
+        create("benchmark") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".bench"
+            matchingFallbacks += listOf("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

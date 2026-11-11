@@ -132,6 +132,15 @@ Each item: **do** this → **pass** if that.
   (Note · Remove · Play from here) without the top bar flickering; a plain word still shows/hides the top bar.
 
 ## Step 34 – the dictionary
+- [ ] **Re-time with the benchmark build (Step 34b). Do:** install the benchmark build on the Redmi as the separate app
+  "Reed Bench" (`./gradlew :app:assembleBenchmark`, then `adb -s c427823c install app/build/outputs/apk/benchmark/app-benchmark.apk`;
+  package com.trnzdeus.reed.bench, so the real Reed isn't touched), import Dawnshard into it, choose "I'll pick", and
+  time "he", "beards" and "Urithiru" (Chapter 3's first page) 11 times each; `adb -s c427823c logcat -s WordCard`
+  ("Panel moving", "Card on screen", "Mention list on screen"). Uninstall only com.trnzdeus.reed.bench afterwards.
+  **Compare with the emulator (11 Nov, cold boot, Mac short of memory: 7 GB in swap):** with the answer prefetched,
+  the card and its mentions arrive together on the panel's first frame: median 288–312 ms (fastest 156, slowest 386).
+  The Step 34 code took median 326 ms (card) and 362 ms (mentions) for "he". The time is the first frame of opening a
+  panel (the Aa panel too: 95–316 ms), not the dictionary (1–80 ms) or the mention query.
 - [ ] **Card and mention speed on the Redmi. Do:** in Dawnshard, Define a common word ("he", ~1,200 mentions), a plural
   ("secrets") and "spren", five times each; `adb -s c427823c logcat -s WordCard`. **Pass:** "Card on screen" mostly
   under ~600 ms and "Mention list on screen" under ~1.2 s (the phone is ~4× slower than the emulator's 150 / 300 ms

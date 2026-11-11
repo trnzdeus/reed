@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The benchmark build (Step 34b) is a separate app: its own name, so it's never mistaken for the real Reed -->
+<resources>
+    <string name="app_name">Reed Bench</string>
+</resources>

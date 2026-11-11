@@ -911,3 +911,26 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   -r, with Terry's yes) brought everything back: same first install, every row and book file identical. Since then
   tools/device-test.sh keeps its newest three database backups in ~/.reed-backups (it used to delete its backup after
   a good run).
+
+## 11 Nov 2026 – Step 34b: re-timing the word card; prefetch and an immediate panel
+- A "benchmark" build type: built like a release (R8 shrinks and optimises it; not debuggable; 10.6 MB instead of the
+  debug build's 26.5 MB) and installed as a separate app, "Reed Bench" (package com.trnzdeus.reed.bench, own data),
+  so speed can be measured as a user would feel it without touching the real Reed. Signed with the debug key; never
+  published. Uninstalled after timing (only after checking the name ends in .bench). No R8 keep rules were needed.
+- Prefetch: as soon as one word is selected (and the handles have been still for 120 ms) the word is looked up and its
+  mentions fetched in the background (~50–160 ms), so Define finds them ready. A new selection cancels the old one;
+  the answer is only used for the same word at the same place. Found while testing: the background watcher held on to
+  the page as it was when the book opened (before the text had loaded), so it never prefetched; the page is now passed
+  in as a value.
+- The panel now opens on the very next frame after Define; if the words aren't ready, it shows the word itself and
+  fades the card in (it keeps a minimum height so the sliding panel doesn't change size).
+- Measured (emulator cold-booted, Gradle daemons stopped; the Mac had 7 GB in swap, the emulator 1.6–1.9 GB free):
+  Step 34 code in the benchmark build, "he": card median 326 ms, mentions 362 ms. Step 34b, "he" / "beards" /
+  "Urithiru", 10 timed runs each: everything arrives on the panel's first frame, median 312 / 304 / 288 ms (fastest
+  156, slowest 386). Mentions now meet the 300 ms target in typical runs except "he" (312 ms); the card's 150 ms target
+  isn't met.
+- Where the time goes (Android's per-frame breakdown): the dictionary answers in 1–80 ms; the slow part is the frame
+  that first draws a panel. Opening the Aa panel (no dictionary at all) costs 95–316 ms of the app's own work in that
+  frame too; once, the emulator's graphics took 242 ms more. Options (not done, Terry to choose): a Baseline Profile
+  (Android compiles the open-a-panel code ahead of time), composing the card once out of sight when a book opens, or a
+  lighter first frame; re-timing on the Redmi decides whether any are needed.

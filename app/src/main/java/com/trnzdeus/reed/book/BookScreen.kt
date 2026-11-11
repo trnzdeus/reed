@@ -102,6 +102,8 @@ import com.trnzdeus.reed.audio.sync.SyncPlan
 import com.trnzdeus.reed.data.PrepareMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
@@ -278,7 +280,43 @@ private class PositionKeeper {
 private class WordCardState {
     var lookup by mutableStateOf<WordLookup?>(null)
     var open by mutableStateOf(false)
+    /** The last selected single word, already looked up in the background (not state: only Define reads it). */
+    var prefetched: WordLookup? = null
 }
+
+/**
+ * Looks up the selected word in the background as soon as one word is selected (after the handles have been still for a
+ * moment), with its mentions, so Define usually finds the answer ready. A new selection cancels the one before.
+ */
+@Composable
+private fun WordPrefetcher(
+    marks: PageMarks,
+    card: WordCardState,
+    page: PageText,
+    onLookUp: suspend (String) -> DictionaryEntry?,
+    onMentions: suspend (String) -> List<Mention>,
+) {
+    // The page as it is now (it grows while the book's chapters load), passed in as a value so it's never a stale one
+    val latestPage by rememberUpdatedState(page)
+    LaunchedEffect(marks, card) {
+        snapshotFlow { marks.selection }
+            .distinctUntilChanged()
+            .collectLatest { selection ->
+                if (selection == null || !SelectionMath.isSingleWord(selection) { r -> latestPage.text(r) }) return@collectLatest
+                delay(PREFETCH_SETTLE_MS) // the handle may still be moving
+                val began = SystemClock.elapsedRealtime()
+                val lookup = wordLookupOf(selection, latestPage, began) ?: return@collectLatest
+                if (card.prefetched?.sameWordAs(lookup) == true) return@collectLatest
+                val entry = onLookUp(lookup.word) ?: return@collectLatest
+                card.prefetched = lookup.copy(entry = entry)
+                val mentions = onMentions(entry.headword)
+                card.prefetched = lookup.copy(entry = entry, mentions = mentions)
+                Log.i(WORD_TAG, "Prefetched \"${lookup.word}\" → ${entry.headword} and ${mentions.size} mentions in ${SystemClock.elapsedRealtime() - began} ms")
+            }
+    }
+}
+
+private const val PREFETCH_SETTLE_MS = 120L
 
 /** The word card as a panel: its Narrator chip, its mentions, and how long it took to show (logged, tag WordCard). */
 @Composable
@@ -296,9 +334,26 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
     val context = LocalContext.current
     val looked = card.lookup
     BackHandler(enabled = card.open) { card.open = false }
-    Panel(card.open && looked?.entry != null, stringResource(R.string.menu_define), onDismiss = { card.open = false }, showTitle = false) {
+    Panel(card.open && looked != null, stringResource(R.string.menu_define), onDismiss = { card.open = false }, showTitle = false) {
         val w = looked ?: return@Panel
-        val entry = w.entry ?: return@Panel
+        // How long it took: from the tap on Define to the panel's first frame, its words on screen, and the mentions
+        LaunchedEffect(w.openedAt) {
+            withFrameNanos { }
+            Log.i(WORD_TAG, "Panel moving ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define")
+        }
+        val entry = w.entry
+        // The words fade in if they weren't ready when the panel started to move (if they were, they're simply there)
+        val shown by androidx.compose.animation.core.animateFloatAsState(
+            if (entry != null) 1f else 0f, androidx.compose.animation.core.tween(150), label = "word card",
+        )
+        if (entry == null) {
+            // Until the dictionary answers (a few ms): the word itself, and room for the rest, so the panel keeps its size
+            Box(Modifier.fillMaxWidth().heightIn(min = WORD_CARD_MIN_HEIGHT)) {
+                Text(w.word, color = Cream, fontFamily = com.trnzdeus.reed.ui.theme.FrauncesDisplay, fontSize = 34.sp, lineHeight = 38.sp,
+                    modifier = Modifier.alpha(0.5f))
+            }
+            return@Panel
+        }
         // The Narrator chip: ready once the word's chapter is synced (it's put first in the queue until then)
         var clip by remember(w.openedAt) { mutableStateOf<BookViewModel.ClipAnswer?>(null) }
         LaunchedEffect(w.openedAt, readyChapters) {
@@ -333,6 +388,7 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().heightIn(min = WORD_CARD_MIN_HEIGHT).alpha(shown)) {
         WordCardContent(
             WordCardView(
                 headword = entry.headword,
@@ -346,7 +402,7 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
             onNarrator = { (clip as? BookViewModel.ClipAnswer.Ready)?.let { onNarrate(it.clip) } },
             onMention = onMention,
         )
-        // How long it took: from the tap on Define to the card's first frame on screen (and the mentions')
+        }
         LaunchedEffect(w.openedAt) {
             withFrameNanos { }
             Log.i(WORD_TAG, "Card on screen ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define")
@@ -359,6 +415,19 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
     }
 }
 
+/** The word [selection] covers on [page], its sentence and place in it (nothing looked up yet). */
+private fun wordLookupOf(selection: TextSelection, page: PageText, at: Long): WordLookup? {
+    val row = selection.start.row
+    val text = page.text(row) ?: return null
+    val s = page.sentences(row)?.lastOrNull { it.start <= selection.start.offset } ?: return null
+    return WordLookup(
+        word = text.substring(selection.start.offset, selection.end.offset.coerceAtMost(text.length)),
+        sentence = s.id, sentenceText = text.substring(s.start, s.end.coerceAtMost(text.length)),
+        wordStart = selection.start.offset - s.start, wordEnd = selection.end.offset - s.start,
+        openedAt = at,
+    )
+}
+
 /** A word being looked up: the word as in the book, its sentence and place in it, and what's been found so far. */
 private data class WordLookup(
     val word: String,
@@ -369,9 +438,15 @@ private data class WordLookup(
     val openedAt: Long,
     val entry: DictionaryEntry? = null,
     val mentions: List<Mention>? = null,
-)
+) {
+    /** The same word at the same place (a prefetched answer is for this lookup). */
+    fun sameWordAs(other: WordLookup) = sentence == other.sentence && wordStart == other.wordStart && wordEnd == other.wordEnd
+}
 
 private const val WORD_TAG = "WordCard"
+
+/** The word card's height while its words arrive (so the sliding panel doesn't change size). */
+private val WORD_CARD_MIN_HEIGHT = 320.dp
 
 /** Back closes a selection (its own small composable, so selecting doesn't rebuild the whole screen). */
 @Composable
@@ -659,26 +734,29 @@ private fun BookScreen(
     // ---- The word card (Step 34): Define on a one-word selection. Its state lives in [wordCard], which only the card
     // reads, so opening it rebuilds the card, not the whole screen
     val wordCard = remember { WordCardState() }
+    fun lookupOf(selection: TextSelection, at: Long): WordLookup? = wordLookupOf(selection, page, at)
+    // Step 34b: as soon as one word is selected, it's looked up (and its mentions fetched) in the background, so the
+    // answer is usually ready before Define is tapped. Watched without rebuilding the screen.
+    WordPrefetcher(marks, wordCard, page, onLookUp, onMentions)
     fun define(selection: TextSelection) {
-        val row = selection.start.row
-        val text = page.text(row) ?: return
-        val s = page.sentences(row)?.lastOrNull { it.start <= selection.start.offset } ?: return
-        val sentenceText = text.substring(s.start, s.end.coerceAtMost(text.length))
-        val lookup = WordLookup(
-            word = text.substring(selection.start.offset, selection.end.offset.coerceAtMost(text.length)),
-            sentence = s.id, sentenceText = sentenceText,
-            wordStart = selection.start.offset - s.start, wordEnd = selection.end.offset - s.start,
-            openedAt = SystemClock.elapsedRealtime(),
-        )
+        val lookup = lookupOf(selection, SystemClock.elapsedRealtime()) ?: return
+        val ready = wordCard.prefetched?.takeIf { it.sameWordAs(lookup) && it.entry != null }
+        // The panel starts moving on the very next frame; its words fade in if they aren't ready yet
+        wordCard.lookup = ready?.copy(openedAt = lookup.openedAt) ?: lookup
+        wordCard.open = true
+        Log.i(WORD_TAG, "Define \"${lookup.word}\": ${if (ready != null) "prefetched" + (if (ready.mentions != null) " with mentions" else "") else "looked up now"}")
         scope.launch {
-            val entry = onLookUp(lookup.word) ?: return@launch
-            Log.i(WORD_TAG, "Looked up \"${lookup.word}\" → ${entry.headword} in ${SystemClock.elapsedRealtime() - lookup.openedAt} ms")
-            wordCard.lookup = lookup.copy(entry = entry)
-            wordCard.open = true
             // The menu (parked off the screen) closes once the card has had its first frames
-            launch {
-                delay(400)
-                if (marks.parked) marks.clear()
+            delay(400)
+            if (marks.parked) marks.clear()
+        }
+        if (ready?.mentions != null) return
+        scope.launch {
+            val entry = ready?.entry ?: onLookUp(lookup.word) ?: return@launch
+            if (wordCard.lookup?.openedAt != lookup.openedAt) return@launch
+            if (ready == null) {
+                Log.i(WORD_TAG, "Looked up \"${lookup.word}\" → ${entry.headword} in ${SystemClock.elapsedRealtime() - lookup.openedAt} ms")
+                wordCard.lookup = wordCard.lookup?.copy(entry = entry)
             }
             val mentions = onMentions(entry.headword)
             if (wordCard.lookup?.openedAt != lookup.openedAt) return@launch
