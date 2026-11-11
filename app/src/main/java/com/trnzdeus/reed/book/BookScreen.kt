@@ -5,6 +5,11 @@ import com.trnzdeus.reed.ui.SelectionMenuItem
 import com.trnzdeus.reed.ui.ToastState
 import com.trnzdeus.reed.ui.UndoToast
 import com.trnzdeus.reed.data.BookmarkEvent
+import com.trnzdeus.reed.data.DictionaryEntry
+import com.trnzdeus.reed.data.Mention
+import com.trnzdeus.reed.epub.words.PronunciationSpelling
+import android.os.SystemClock
+import android.util.Log
 import com.trnzdeus.reed.data.Highlight as SavedHighlight
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.rememberCoroutineScope
@@ -148,7 +153,7 @@ private val TOP_BAR_ROOM = 64.dp
 /** The menu's hidden slots: switched on by the steps that build them (Step 33 highlights and notes, Step 34 the
  * dictionary, Milestone 7 "Narrator is here"). */
 private const val HIGHLIGHTS_READY = true
-private const val DEFINE_READY = false
+private const val DEFINE_READY = true
 private const val NARRATOR_HERE_READY = false
 
 /** What the page needs to know about the audio: changes with the chapter, the sync or play/pause, not with the clock. */
@@ -164,7 +169,8 @@ private data class BookAudio(
         fun of(s: PlayerState, bookId: String): BookAudio {
             val mine = s.bookId == bookId && s.isLoaded
             val index = if (mine) s.currentChapterIndex else null
-            return BookAudio(mine, mine && s.isPlaying, index, mine && s.sync is SyncStatus.Synced,
+            // (A single word played for the word card isn't "playing": nothing follows it or saves it)
+            return BookAudio(mine, mine && s.isPlaying && !s.wordClip, index, mine && s.sync is SyncStatus.Synced,
                 index?.let { s.chapters.getOrNull(it)?.epubChapter })
         }
     }
@@ -245,6 +251,11 @@ fun BookRoute(
         onReplaceHighlights = { remove, add -> viewModel.replaceHighlights(bookId, remove, add) },
         onSetNote = { id, note -> viewModel.setNote(bookId, id, note) },
         now = viewModel::now,
+        onLookUp = viewModel::lookUp,
+        onMentions = { base -> viewModel.mentions(bookId, base) },
+        onAudioStartOf = { id -> viewModel.audioStartOf(bookId, id) },
+        onWordClip = { id, text, a, b, speed -> viewModel.wordClip(bookId, id, text, a, b, speed) },
+        onPrepareFirst = { chapter -> viewModel.prepareFirst(bookId, chapter) },
     )
 }
 
@@ -261,6 +272,106 @@ private class PositionKeeper {
         if (frozenAt == null) frozenAt = last
     }
 }
+
+/** The word card's own state (read only by [WordCardPanel]): the word looked up, and whether the card is open. */
+@androidx.compose.runtime.Stable
+private class WordCardState {
+    var lookup by mutableStateOf<WordLookup?>(null)
+    var open by mutableStateOf(false)
+}
+
+/** The word card as a panel: its Narrator chip, its mentions, and how long it took to show (logged, tag WordCard). */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
+    card: WordCardState,
+    page: PageText,
+    audioChapters: List<BookChapter>,
+    readyChapters: Set<Int>?,
+    live: State<PlayerState>,
+    onWordClip: suspend (SentenceId, String, Int, Int, Float) -> BookViewModel.ClipAnswer,
+    onPrepareFirst: (Int) -> Unit,
+    onNarrate: (WordClip) -> Unit,
+    onMention: (MentionLine) -> Unit,
+) {
+    val context = LocalContext.current
+    val looked = card.lookup
+    BackHandler(enabled = card.open) { card.open = false }
+    Panel(card.open && looked?.entry != null, stringResource(R.string.menu_define), onDismiss = { card.open = false }, showTitle = false) {
+        val w = looked ?: return@Panel
+        val entry = w.entry ?: return@Panel
+        // The Narrator chip: ready once the word's chapter is synced (it's put first in the queue until then)
+        var clip by remember(w.openedAt) { mutableStateOf<BookViewModel.ClipAnswer?>(null) }
+        LaunchedEffect(w.openedAt, readyChapters) {
+            val answer = onWordClip(w.sentence, w.sentenceText, w.wordStart, w.wordEnd, live.value.speed)
+            if (answer is BookViewModel.ClipAnswer.NotPrepared && clip !is BookViewModel.ClipAnswer.NotPrepared) {
+                Log.i(WORD_TAG, "Narrator: chapter ${answer.audioChapter} isn't prepared yet; it goes first in the queue")
+                onPrepareFirst(answer.audioChapter)
+            }
+            if (answer is BookViewModel.ClipAnswer.Ready && clip is BookViewModel.ClipAnswer.NotPrepared) Log.i(WORD_TAG, "Narrator: ready now")
+            clip = answer
+        }
+        val chip = when {
+            live.value.wordClip -> NarratorChip.PLAYING
+            clip is BookViewModel.ClipAnswer.Ready -> NarratorChip.READY
+            clip is BookViewModel.ClipAnswer.NotPrepared -> NarratorChip.PREPARING
+            else -> NarratorChip.NONE
+        }
+        val mentionLines = remember(w.mentions, page, audioChapters) {
+            w.mentions?.map { m ->
+                val audioIndex = ChapterSync.audioChapterFor(audioChapters, m.sentence.chapter)
+                MentionLine(
+                    m.sentence,
+                    audioIndex?.let { com.trnzdeus.reed.player.PillText.chapterLabel(audioChapters, it) { n -> context.getString(R.string.bookmark_row_chapter, n) } }.orEmpty(),
+                    m.start, m.length,
+                ) {
+                    // The sentence's text, only when its row is shown (a common word can be in the book thousands of times)
+                    page.place(m.sentence)?.let { (r, k) ->
+                        val s = page.sentences(r)?.getOrNull(k)
+                        val all = page.text(r)
+                        if (s != null && all != null) all.substring(s.start, s.end.coerceAtMost(all.length)) else null
+                    }.orEmpty()
+                }
+            }
+        }
+        WordCardContent(
+            WordCardView(
+                headword = entry.headword,
+                from = entry.from,
+                known = entry.known,
+                pronunciation = entry.phonemes?.let(PronunciationSpelling::of),
+                senses = entry.senses.map { it.partOfSpeech to it.definition },
+                mentions = mentionLines,
+                narrator = chip,
+            ),
+            onNarrator = { (clip as? BookViewModel.ClipAnswer.Ready)?.let { onNarrate(it.clip) } },
+            onMention = onMention,
+        )
+        // How long it took: from the tap on Define to the card's first frame on screen (and the mentions')
+        LaunchedEffect(w.openedAt) {
+            withFrameNanos { }
+            Log.i(WORD_TAG, "Card on screen ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define")
+        }
+        LaunchedEffect(w.openedAt, mentionLines != null) {
+            if (mentionLines == null) return@LaunchedEffect
+            withFrameNanos { }
+            Log.i(WORD_TAG, "Mention list on screen ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define (${mentionLines.size})")
+        }
+    }
+}
+
+/** A word being looked up: the word as in the book, its sentence and place in it, and what's been found so far. */
+private data class WordLookup(
+    val word: String,
+    val sentence: SentenceId,
+    val sentenceText: String,
+    val wordStart: Int,
+    val wordEnd: Int,
+    val openedAt: Long,
+    val entry: DictionaryEntry? = null,
+    val mentions: List<Mention>? = null,
+)
+
+private const val WORD_TAG = "WordCard"
 
 /** Back closes a selection (its own small composable, so selecting doesn't rebuild the whole screen). */
 @Composable
@@ -303,6 +414,11 @@ private fun BookScreen(
     onReplaceHighlights: suspend (removeIds: List<Long>, add: List<SavedHighlight>) -> List<SavedHighlight> = { _, _ -> emptyList() },
     onSetNote: (id: Long, note: String?) -> Unit = { _, _ -> },
     now: () -> Long = System::currentTimeMillis,
+    onLookUp: suspend (word: String) -> DictionaryEntry? = { null },
+    onMentions: suspend (base: String) -> List<Mention> = { emptyList() },
+    onAudioStartOf: suspend (SentenceId) -> Long? = { null },
+    onWordClip: suspend (SentenceId, String, Int, Int, Float) -> BookViewModel.ClipAnswer = { _, _, _, _, _ -> BookViewModel.ClipAnswer.Unavailable },
+    onPrepareFirst: (audioChapter: Int) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
@@ -540,6 +656,37 @@ private fun BookScreen(
             toast.show(highlightRemovedWord) { scope.launch { onReplaceHighlights(emptyList(), listOf(h)) } }
         }
     }
+    // ---- The word card (Step 34): Define on a one-word selection. Its state lives in [wordCard], which only the card
+    // reads, so opening it rebuilds the card, not the whole screen
+    val wordCard = remember { WordCardState() }
+    fun define(selection: TextSelection) {
+        val row = selection.start.row
+        val text = page.text(row) ?: return
+        val s = page.sentences(row)?.lastOrNull { it.start <= selection.start.offset } ?: return
+        val sentenceText = text.substring(s.start, s.end.coerceAtMost(text.length))
+        val lookup = WordLookup(
+            word = text.substring(selection.start.offset, selection.end.offset.coerceAtMost(text.length)),
+            sentence = s.id, sentenceText = sentenceText,
+            wordStart = selection.start.offset - s.start, wordEnd = selection.end.offset - s.start,
+            openedAt = SystemClock.elapsedRealtime(),
+        )
+        scope.launch {
+            val entry = onLookUp(lookup.word) ?: return@launch
+            Log.i(WORD_TAG, "Looked up \"${lookup.word}\" → ${entry.headword} in ${SystemClock.elapsedRealtime() - lookup.openedAt} ms")
+            wordCard.lookup = lookup.copy(entry = entry)
+            wordCard.open = true
+            // The menu (parked off the screen) closes once the card has had its first frames
+            launch {
+                delay(400)
+                if (marks.parked) marks.clear()
+            }
+            val mentions = onMentions(entry.headword)
+            if (wordCard.lookup?.openedAt != lookup.openedAt) return@launch
+            wordCard.lookup = wordCard.lookup?.copy(mentions = mentions)
+            Log.i(WORD_TAG, "${mentions.size} mentions ready after ${SystemClock.elapsedRealtime() - lookup.openedAt} ms")
+        }
+    }
+
     // A tap on a highlight opens its menu (instead of showing or hiding the top bar)
     val onTapText = { row: Int, offset: Int ->
         val id = if (marks.selection == null) HighlightMath.hit(rowMarks, row, offset) else null
@@ -677,7 +824,10 @@ private fun BookScreen(
                     topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
                     belowGapPx = with(density) { 12.dp.toPx() },
                     top = listOf(
-                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single) {},
+                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single, closes = false) {
+                            marks.parked = true // off the screen now; closed once the card is open
+                            define(selection)
+                        },
                         SelectionMenuItem(
                             stringResource(if (tapped.note.isNullOrBlank()) R.string.menu_note else R.string.menu_edit_note), R.drawable.ic_note,
                         ) {
@@ -695,6 +845,7 @@ private fun BookScreen(
                         },
                     ),
                     onDone = { marks.clear() },
+                    parked = marks.parked,
                 )
             } else if (anchor != null && selection != null && id != null && marks.menuFor == null) {
                 val marked = id in marks.bookmarked
@@ -706,7 +857,10 @@ private fun BookScreen(
                     belowGapPx = with(density) { 40.dp.toPx() }, // past the handles
                     top = listOf(
                         // Hidden slots until they work: Define (Step 34, one word only), Highlight and Note (Step 33)
-                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single) {},
+                        SelectionMenuItem(stringResource(R.string.menu_define), R.drawable.ic_define, visible = DEFINE_READY && single, closes = false) {
+                            marks.parked = true // off the screen now; closed once the card is open
+                            define(selection)
+                        },
                         SelectionMenuItem(stringResource(R.string.menu_highlight), R.drawable.ic_highlight, visible = HIGHLIGHTS_READY) {
                             highlight(selection, withNote = false)
                         },
@@ -729,6 +883,7 @@ private fun BookScreen(
                         SelectionMenuItem(stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator, visible = NARRATOR_HERE_READY) {},
                     ),
                     onDone = { marks.clear() },
+                    parked = marks.parked,
                 )
             }
         }
@@ -768,6 +923,29 @@ private fun BookScreen(
                 onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
             )
         }
+        // The word card: opens once the dictionary has answered (a few ms), the mentions follow
+        WordCardPanel(
+            card = wordCard,
+            page = page,
+            audioChapters = audioChapters,
+            readyChapters = readiness?.ready,
+            live = live,
+            onWordClip = onWordClip,
+            onPrepareFirst = onPrepareFirst,
+            onNarrate = { clip -> player.playWordClip(bookId, clip.fromMs, clip.toMs) },
+            onMention = { m ->
+                wordCard.open = false
+                // Page and audio together, as for a bookmark
+                jumpRequests.value = JumpRequest(m.sentence.chapter, m.sentence)
+                if (audio.thisBook) scope.launch {
+                    onAudioStartOf(m.sentence)?.let { start ->
+                        following = true
+                        player.seekToBookPosition(start)
+                    }
+                }
+            },
+        )
+
         // The Note panel: rises above the keyboard; closing it without Save leaves the note as it was
         val noted = noteFor?.let { n -> savedHighlights.firstOrNull { it.id == n } }
         val keyboard = LocalSoftwareKeyboardController.current

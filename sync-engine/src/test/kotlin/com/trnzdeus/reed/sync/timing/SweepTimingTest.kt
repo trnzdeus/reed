@@ -59,4 +59,17 @@ class SweepTimingTest {
         assertEquals(text.length.toFloat(), timing.position(100, 0), 0.001f)
         assertEquals(0f, SweepTiming.of("").position(100, 1_000), 0.001f)
     }
+
+    @Test
+    fun aWordsTimesAreTheSweepsOwnTheOtherWayRound() {
+        val t = SweepTiming.of("The storm laughed at them.")
+        val span = 4_000L
+        val start = t.startMsOf(4, span) // "storm"
+        val end = t.endMsOf(9, span)
+        assertTrue(start in 1..end)
+        // Where the sweep is at those times: the start and the end of "storm"
+        assertEquals(4f, t.position(start, span), 0.01f)
+        assertEquals(9f, t.position(end, span), 0.01f)
+        assertEquals(0L, t.startMsOf(0, span))
+    }
 }

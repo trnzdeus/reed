@@ -371,4 +371,40 @@ class MigrationTest {
         }
         db.query("SELECT COUNT(*) FROM highlights").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version14To15KeepsBookmarksHighlightsAndEverythingElse() {
+        val name = "migration-test-15.db"
+        helper.createDatabase(name, 14).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 10, 226, 0, 3629542, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 10, 226, 4535007)")
+            execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at) VALUES ('b1', 9, 87, 1234)")
+            execSQL(
+                """INSERT INTO highlights (book_id, start_chapter, start_sentence, start_offset, end_chapter, end_sentence, end_offset,
+                   note, created_at, updated_at) VALUES ('b1', 10, 232, 7, 10, 232, 46, 'Lopen', 5, 6)""",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 15, true, MIGRATION_14_15)
+        db.query("SELECT bookmark_chapter, bookmark_sentence, audio_position_ms FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(10, c.getInt(0))
+            assertEquals(226, c.getInt(1))
+            assertEquals(3629542, c.getInt(2))
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(4535007, c.getInt(0)) }
+        db.query("SELECT sentence FROM bookmarks").use { c -> c.moveToFirst(); assertEquals(87, c.getInt(0)) }
+        db.query("SELECT start_offset, end_offset, note FROM highlights").use { c ->
+            c.moveToFirst()
+            assertEquals(7, c.getInt(0))
+            assertEquals(46, c.getInt(1))
+            assertEquals("Lopen", c.getString(2))
+        }
+        db.query("SELECT COUNT(*) FROM word_index").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM word_index_done").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

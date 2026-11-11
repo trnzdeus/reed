@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trnzdeus.reed.R
@@ -91,8 +93,18 @@ fun BoxScope.SettingsPanel(visible: Boolean, settings: PrepareSettings, onChange
         BatterySwitches(settings, onChange)
         Text(stringResource(R.string.settings_battery_caption), color = PanelMuted, fontFamily = Manrope, fontSize = 12.5.sp,
             modifier = Modifier.padding(top = 4.dp))
+        // The built-in dictionary's sources (Step 34): their licences ask for this credit
+        MonoLabel(stringResource(R.string.settings_dictionary), Modifier.padding(top = 22.dp, bottom = 6.dp))
+        Text(
+            stringResource(R.string.dictionary_credit).uppercase(),
+            color = PanelKey,
+            style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
+            modifier = Modifier.testTag(DICTIONARY_CREDIT_TAG),
+        )
     }
 }
+
+const val DICTIONARY_CREDIT_TAG = "dictionary-credit"
 
 /** "Only while charging" and "Pause below 20%": the whole app, for preparing in the background only. */
 @Composable

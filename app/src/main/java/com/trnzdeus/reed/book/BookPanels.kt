@@ -108,7 +108,7 @@ private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
  * closes it. Stays composed while sliding out, then disappears.
  */
 @Composable
-fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, showTitle: Boolean = true, content: @Composable () -> Unit) {
     val shown by animateFloatAsState(if (visible) 1f else 0f, tween(500, easing = Ease), label = "panel")
     if (!visible && shown == 0f) return
     // The scrim: tap to close (and it catches touches meant for the page behind)
@@ -134,7 +134,8 @@ fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, conte
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 30.dp + nav),
     ) {
-        Text(title, color = Cream, fontFamily = FrauncesTitle, fontWeight = FontWeight.Medium, fontSize = 22.sp,
+        // (The word card shows its headword large instead; [title] still names the panel for TalkBack)
+        if (showTitle) Text(title, color = Cream, fontFamily = FrauncesTitle, fontWeight = FontWeight.Medium, fontSize = 22.sp,
             modifier = Modifier.padding(bottom = 18.dp))
         content()
     }

@@ -863,3 +863,51 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   plain text 1,124 frames, 5.0% (the same within the emulator's noise). Sync rows, bookmarks (0), reading place 10|226,
   speed 1.75, text size and theme as before; the listening place, moved by playing, put back through the app to
   1:00:28.998 (it was 1:00:29.542).
+
+## 11 Nov 2026 – Step 34: the built-in dictionary (word card)
+- Decision: an offline dictionary built on the Mac and shipped inside the app; Reed never downloads anything for it.
+  Sources and licences:
+  - Open English WordNet, 2025 edition (github.com/globalwordnet/english-wordnet), licence CC BY 4.0
+    (creativecommons.org/licenses/by/4.0): single-word headwords, their irregular forms, part of speech, up to three
+    short definitions per word.
+  - The CMU Pronouncing Dictionary (github.com/cmusphinx/cmudict), BSD-style licence (Carnegie Mellon University):
+    ARPAbet phonemes, the first pronunciation per word, kept for Milestone 8's phoneme estimates too.
+  Credit, as both licences ask: in the word card and the Settings panel; licence texts in app/src/main/assets/licenses.
+- tools/build-dictionary.py downloads both (the latest OEWN release via GitHub's releases API; raw files in
+  tools/dictionary-src/, git-ignored) and builds data/src/main/assets/dictionary/dictionary.db (+ version.txt, its
+  fingerprint): 74,025 headwords, 72,924 definitions (each stored once), 4,447 irregular forms, 125,923
+  pronunciations. 12.8 MB; 5.6 MB inside the APK (zipped), so the download grows by ~5.6 MB; on the phone ~18.4 MB in
+  all (the APK's copy + the database copied out once per version into no-backup storage, because SQLite can't read it
+  inside the APK).
+- Sense order (WordNet has no word frequencies): ordinary meanings before capitalised ones ("light" before the Quakers'
+  "Light"); one sense of each part of speech first, nouns first unless another part of speech has 5× the senses ("see":
+  verb first).
+- Base forms (WordNet's own "morphy" method, :epub BaseForm): tidy the word; a headword stays itself, unless it's only
+  an adjective made from another word ("warped" → warp, "older" → old); else WordNet's irregular forms ("mice" →
+  mouse); else endings come off by rules (nouns, verbs, adjectives; doubled letters undone) until a real headword is
+  left. A word none of that finds (e.g. "spren") keeps its own form and is "not in the dictionary".
+- Pronunciation spelling (:epub PronunciationSpelling): CMUdict's sounds → syllables (each vowel a syllable; the
+  consonants between go to the next syllable as far as English lets a syllable start) → letters from a fixed table →
+  the main-stress syllable in capitals ("secret" → SEE-krut).
+- Word index: database v15 (word_index + word_index_done; the migration only adds them; removing a book removes them).
+  Every word of a book by base form, built on the phone after an import and once for books already there (Dawnshard:
+  56,182 words in ~0.6–1 s, at background priority). "In this book" is one indexed query.
+- Narrator chip: the word's time inside its sentence uses the eye-flow's own estimate (SweepTiming, now also the other
+  way: character → time); the clip runs 0.25 s before to 0.25 s after the word plus Android's reported output latency,
+  in audio time at the current speed. The service plays it and puts the player back exactly (same file and position,
+  playing or paused; another book reloaded at its place; or empty), and saves nothing meanwhile; the screens neither
+  follow nor save while it plays. Checked: the Dawnshard clip of "secrets" was heard as "secrets." by the Whisper ear
+  check; reading and listening places unchanged; while the test book played, it went back to the same ms and played on.
+  A chapter not synced yet: the chip says "Preparing…" and that chapter goes first in the queue (test book: ready 1.3 s
+  later).
+- Speed (emulator, debug build): the dictionary lookup takes 1–40 ms. The card's time is mostly the screen's: two
+  changes helped (the card has its own small piece of state, so opening it doesn't rebuild the whole Book screen; for
+  Define the menu is moved off the screen and removed after the card opens, because removing its window took a frame
+  of ~100 ms). Before the emulator crash below: card on screen 122–191 ms, mentions 130–244 ms (target 150 / 300 ms;
+  the card's target was met in some runs, not all). After the restart the emulator was short of memory (≈1 GB in swap)
+  and much slower: card 200–480 ms, mentions 210–485 ms. Phone check added; to be re-timed on a fresh emulator.
+- Incident: the emulator crashed during timing; on restart Android found Reed's newly installed app file damaged and
+  deleted it ("Deleting invalid package"), keeping Reed's data. Reinstalling the same build as an update (adb install
+  -r, with Terry's yes) brought everything back: same first install, every row and book file identical. Since then
+  tools/device-test.sh keeps its newest three database backups in ~/.reed-backups (it used to delete its backup after
+  a good run).

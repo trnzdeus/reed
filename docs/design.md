@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.3.1, 11 Nov 2026)
+# Reed – UI design spec (v4.3.2, 11 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -144,6 +144,10 @@ and Note are hidden slots in the menu; "Narrator is here" stays hidden until Mil
   mentions with mono chapter number and a snippet with the word in bold, the first tagged "FIRST MENTION", tap → jump;
   mono credit "DEFINITIONS: OPEN ENGLISH WORDNET". A word the dictionary doesn't know: one sentence "Not in the
   dictionary…", no pronunciation, mentions and Narrator still shown.
+  Built (Step 34, v4.3.2): the credit reads "Definitions: Open English WordNet (CC BY 4.0) · Pronunciations: CMU
+  Pronouncing Dictionary" and is also in the Settings panel ("About the dictionary"). The Narrator chip says
+  "Preparing…" while the word's chapter isn't synced yet (that chapter goes first in the queue); a chapter without a
+  number is labelled with its name ("PROLOGUE") in the mentions.
 - Aa panel: the "Highlight: Flow / Sentence / Off" row is renamed "Narrator", so it isn't confused with the reader's own
   highlights.
 - While audio is paused, the page never pulls itself back to the narrator; it only moves after a jump (seek, chapter,

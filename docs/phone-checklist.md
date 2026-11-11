@@ -130,3 +130,18 @@ Each item: **do** this → **pass** if that.
   Remove highlight are easy to hit, the keyboard goes away after Save.
 - [ ] **Tapping a highlight. Do:** tap a highlighted word, then a plain word. **Pass:** the highlight opens its menu
   (Note · Remove · Play from here) without the top bar flickering; a plain word still shows/hides the top bar.
+
+## Step 34 – the dictionary
+- [ ] **Card and mention speed on the Redmi. Do:** in Dawnshard, Define a common word ("he", ~1,200 mentions), a plural
+  ("secrets") and "spren", five times each; `adb -s c427823c logcat -s WordCard`. **Pass:** "Card on screen" mostly
+  under ~600 ms and "Mention list on screen" under ~1.2 s (the phone is ~4× slower than the emulator's 150 / 300 ms
+  targets); note the numbers either way. The emulator after its restart measured 200–480 ms and 210–485 ms.
+- [ ] **The Narrator chip with Bluetooth earphones. Do:** connect earphones, Define a word in a synced chapter, tap
+  Narrator; try a word at the end of a sentence too. **Pass:** you hear the whole word (the end isn't cut off) and a
+  little before and after; the player is back where it was (playing or paused), the Library's place unchanged. Note
+  the reported latency (`adb -s c427823c logcat -s AudioOutput`).
+- [ ] **Smoothness at 3× through highlighted text. Do:** highlight a few paragraphs ahead, play at 3× while following.
+  **Pass:** no visible stutter; `adb -s c427823c shell dumpsys gfxinfo com.trnzdeus.reed` late frames close to plain
+  text (the emulator: 6.5% with highlights vs 5.0% without).
+- [ ] **The card at real size. Do:** look at the card for a word with three senses and one with "FROM". **Pass:** the
+  headword, pronunciation and mono credit are readable; the mention list scrolls; tapping a mention jumps there.

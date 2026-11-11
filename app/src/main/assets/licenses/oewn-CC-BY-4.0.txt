@@ -1,0 +1,12 @@
+Open English WordNet, 2025 edition
+https://github.com/globalwordnet/english-wordnet
+
+Licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Reed uses a shortened copy: single-word headwords, their irregular forms, part of speech and up to three short
+definitions per word (long definitions cut at a "; "). Changes were made: unused entries, examples and relations
+were left out.
+
+Open English WordNet is derived from Princeton WordNet 3.0 (WordNet 3.0 Copyright 2006 by Princeton University,
+used under the WordNet License).

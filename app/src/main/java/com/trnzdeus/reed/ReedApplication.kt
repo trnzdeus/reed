@@ -16,6 +16,8 @@ import com.trnzdeus.reed.audio.sync.SyncQueue
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.BookmarkStore
 import com.trnzdeus.reed.data.HighlightStore
+import com.trnzdeus.reed.data.Dictionary
+import com.trnzdeus.reed.data.WordIndex
 import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReedData
@@ -24,6 +26,10 @@ import com.trnzdeus.reed.library.BookRemoval
 import com.trnzdeus.reed.data.SettingsRepository
 import com.trnzdeus.reed.data.importing.BookImporter
 import kotlinx.coroutines.CoroutineScope
+import android.util.Log
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
@@ -39,6 +45,14 @@ class ReedApplication : Application() {
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
         audioOutput // starts watching the audio output, so every change is logged
+        // The dictionary is copied out of the app once (so the first word card opens at once), then every book gets its
+        // word index: books already here once, each new import when it arrives (Step 34)
+        appScope.launch {
+            runCatching { dictionary.database() }.onFailure { Log.w("WordIndex", "Couldn't open the dictionary", it) }
+            libraryRepository.books().map { books -> books.map { it.id }.toSet() }.distinctUntilChanged().collect { ids ->
+                ids.forEach { wordIndex.buildIfNeeded(it) }
+            }
+        }
     }
 
     private val data: ReedData by lazy { ReedData(this) }
@@ -81,6 +95,10 @@ class ReedApplication : Application() {
 
     /** The reader's highlights and notes (Step 33). */
     val highlightStore: HighlightStore get() = data.highlightStore
+
+    /** The built-in dictionary and every book's word index (Step 34). */
+    val dictionary: Dictionary get() = data.dictionary
+    val wordIndex: WordIndex get() = data.wordIndex
 
     /** Audio lengths, chapters and bookmark places for the Library and the player pill (the same numbers in both). */
     val audioFacts: AudioFactsLoader by lazy {

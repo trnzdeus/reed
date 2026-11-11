@@ -6,7 +6,7 @@
 #   tools/device-test.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true ...
 #
 # Before: refuses to run unless Gradle is set to leave the app installed; notes when Reed was first installed;
-#         backs up Reed's database (to a temporary folder outside the project).
+#         backs up Reed's database (to ~/.reed-backups, outside the project; the newest three are kept).
 # During: if installing would need an uninstall (signature mismatch, version downgrade), it stops and asks you.
 #         This script never uninstalls Reed or clears its data.
 # After:  checks Reed is still the same install with its database and books; if not, says so and how to restore.
@@ -42,7 +42,12 @@ books_kb() { adb shell run-as "$APP" du -sk files/books 2>/dev/null | tr -d '\r'
 BACKUP=""
 if installed; then
   BEFORE_INSTALL=$(first_install); BEFORE_DB=$(db_size); BEFORE_BOOKS=$(books_kb)
-  BACKUP=$(mktemp -d "${TMPDIR:-/tmp}/reed-backup.XXXXXX")
+  # Kept in a fixed place (the newest three are kept, also after a run that went well): on 11 Nov the emulator crashed
+  # and Android deleted Reed's damaged app file on restart; a recent copy of the database is the safety net
+  BACKUPS="$HOME/.reed-backups"
+  mkdir -p "$BACKUPS"
+  BACKUP="$BACKUPS/$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$BACKUP"
   adb exec-out run-as "$APP" tar c databases > "$BACKUP/reed-data.tar"
   echo "Reed: installed $BEFORE_INSTALL, database ${BEFORE_DB:-?} bytes, books ${BEFORE_BOOKS:-?} KB; backup in $BACKUP"
 else
@@ -84,7 +89,7 @@ if [ -n "$BACKUP" ]; then
     echo "To put it back (Reed installed, not running): adb exec-in run-as $APP tar x < $BACKUP/reed-data.tar" >&2
     exit 4
   fi
-  rm -rf "$BACKUP"
-  echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact."
+  ls -dt "$BACKUPS"/*/ 2>/dev/null | tail -n +4 | xargs rm -rf # keep the newest three
+  echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact. Backup: $BACKUP"
 fi
 exit "$STATUS"

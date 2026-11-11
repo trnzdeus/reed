@@ -54,10 +54,14 @@ class PageMarks {
     /** A tapped highlight whose menu is open (the selection then shows its words, without handles). */
     var menuFor by mutableStateOf<Long?>(null)
 
+    /** The menu has been moved off the screen and is about to close (Define: the card opens first). */
+    var parked by mutableStateOf(false)
+
     /** Closes the selection, and a highlight's menu. */
     fun clear() {
         selection = null
         menuFor = null
+        parked = false
     }
 }
 

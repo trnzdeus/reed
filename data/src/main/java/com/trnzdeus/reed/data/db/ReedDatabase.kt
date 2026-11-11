@@ -27,11 +27,13 @@ import androidx.room.TypeConverters
  *       + prepare_requests table (chapters picked to prepare or re-sync)
  *  13 = + bookmarks table
  *  14 = + highlights table (highlights and their notes)
+ *  15 = + word_index and word_index_done tables (the word card's "In this book")
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
-        PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class],
-    version = 14,
+        PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
+        WordIndexEntity::class, WordIndexDoneEntity::class],
+    version = 15,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -48,6 +50,8 @@ abstract class ReedDatabase : RoomDatabase() {
     abstract fun bookmarkDao(): BookmarkDao
 
     abstract fun highlightDao(): HighlightDao
+
+    abstract fun wordIndexDao(): WordIndexDao
 
     companion object {
         const val FILE_NAME = "reed.db"

@@ -52,6 +52,8 @@ data class SelectionMenuItem(
     val label: String,
     @DrawableRes val icon: Int?,
     val visible: Boolean = true,
+    /** false: the item closes the menu itself, later (Define: removing the menu's window is slow, so not in the same frame). */
+    val closes: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -62,12 +64,21 @@ data class SelectionMenuItem(
  * It doesn't take the focus, so the page underneath still gets taps (they close it) and the handles still drag.
  */
 @Composable
-fun SelectionMenu(anchor: Rect, topLimitPx: Float, belowGapPx: Float, top: List<SelectionMenuItem>, second: List<SelectionMenuItem>, onDone: () -> Unit) {
+fun SelectionMenu(
+    anchor: Rect,
+    topLimitPx: Float,
+    belowGapPx: Float,
+    top: List<SelectionMenuItem>,
+    second: List<SelectionMenuItem>,
+    onDone: () -> Unit,
+    parked: Boolean = false,
+) {
     val shownTop = top.filter { it.visible }
     val shownSecond = second.filter { it.visible }
     if (shownTop.isEmpty() && shownSecond.isEmpty()) return
     Popup(
-        popupPositionProvider = AroundSelection(anchor, topLimitPx, belowGapPx, with(LocalDensity.current) { SHADOW_ROOM.toPx() }),
+        // Parked: moved off the screen (cheap) until it's closed (removing its window takes a frame of its own)
+        popupPositionProvider = if (parked) OffScreen else AroundSelection(anchor, topLimitPx, belowGapPx, with(LocalDensity.current) { SHADOW_ROOM.toPx() }),
         properties = PopupProperties(focusable = false, clippingEnabled = false),
     ) {
         Column(
@@ -87,7 +98,7 @@ fun SelectionMenu(anchor: Rect, topLimitPx: Float, belowGapPx: Float, top: List<
                         Column(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { onDone(); item.onClick() }
+                                .clickable(role = Role.Button) { if (item.closes) onDone(); item.onClick() }
                                 .widthIn(min = 64.dp)
                                 .heightIn(min = 56.dp)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -109,7 +120,7 @@ fun SelectionMenu(anchor: Rect, topLimitPx: Float, belowGapPx: Float, top: List<
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = Role.Button) { onDone(); item.onClick() }
+                        .clickable(role = Role.Button) { if (item.closes) onDone(); item.onClick() }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -128,6 +139,12 @@ fun SelectionMenu(anchor: Rect, topLimitPx: Float, belowGapPx: Float, top: List<
 const val SELECTION_MENU_TAG = "selection-menu"
 
 private val SHADOW_ROOM = 10.dp
+
+/** Far off the screen: where a parked menu waits to be closed. */
+private object OffScreen : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+        IntOffset(-100_000, -100_000)
+}
 
 /** Above the selection, or below it (past the handles, [belowGapPx]) when the top bar is in the way; kept on screen. */
 private class AroundSelection(

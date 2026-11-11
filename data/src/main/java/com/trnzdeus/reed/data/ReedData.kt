@@ -36,6 +36,14 @@ class ReedData(context: Context) {
 
     val highlightStore: HighlightStore by lazy { HighlightStore(database.highlightDao()) }
 
+    /** The built-in dictionary (Step 34): shipped inside the app, never downloaded. */
+    val dictionary: Dictionary by lazy { Dictionary(appContext) }
+
+    /** Every word of every book, by base form (the word card's "In this book"). */
+    val wordIndex: WordIndex by lazy {
+        WordIndex(database.wordIndexDao(), dictionary) { bookId -> libraryRepository.bookForReading(bookId)?.epubFile?.takeIf { it.exists() } }
+    }
+
     /** Removes books for good (database rows and Reed's copies of the files). */
     val bookStorage: BookStorage by lazy { BookStorage(database.bookDao(), appContext.filesDir, appContext.cacheDir) }
 

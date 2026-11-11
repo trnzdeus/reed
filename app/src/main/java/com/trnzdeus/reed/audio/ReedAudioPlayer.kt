@@ -60,6 +60,8 @@ data class PlayerState(
     val chapters: List<BookChapter> = emptyList(),
     /** How the sync of the chapter playing stands (null = not known yet). */
     val sync: SyncStatus? = null,
+    /** A single word is being played for the word card (Step 34): screens neither follow nor save meanwhile. */
+    val wordClip: Boolean = false,
 ) {
     /** The chapter playing now, as a position in [chapters]. */
     val currentChapterIndex: Int? get() = BookChapters.indexAt(chapters, positionMs)
@@ -264,6 +266,16 @@ class ReedAudioPlayer(
         )
     }
 
+    /** Plays book [bookId] from [fromMs] to [toMs] (one word, for the word card), then puts the player back as it was. */
+    fun playWordClip(bookId: String, fromMs: Long, toMs: Long) = sendSleepCommand(
+        PlaybackService.COMMAND_WORD_CLIP,
+        Bundle().apply {
+            putString(PlaybackService.ARG_BOOK_ID, bookId)
+            putLong(PlaybackService.ARG_FROM_MS, fromMs)
+            putLong(PlaybackService.ARG_TO_MS, toMs)
+        },
+    )
+
     fun cancelSleepTimer() = sendSleepCommand(PlaybackService.COMMAND_SLEEP_CANCEL, Bundle.EMPTY)
 
     // ---- inside ----
@@ -344,8 +356,9 @@ class ReedAudioPlayer(
             sleep = sleep,
             sleepRemainingMs = sleepRemaining(player, sleep),
             chapters = if (bookId != null) chapters else emptyList(),
+            wordClip = (player as? MediaController)?.sessionExtras?.getBoolean(PlaybackService.EXTRA_WORD_CLIP) == true,
         ).let { it.copy(sync = syncStatusFor(it)) }
-        requestSync(_state.value)
+        if (!_state.value.wordClip) requestSync(_state.value)
         // Tick while playing, or while a timer counts down (so its countdown moves)
         if (player.isPlaying || sleep != null) startTicker(player) else ticker?.cancel()
     }

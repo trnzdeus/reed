@@ -14,3 +14,6 @@ local.properties
 captures/
 *.keystore
 *.jks
+
+# Raw dictionary downloads (tools/build-dictionary.py); only the built database is committed
+tools/dictionary-src/

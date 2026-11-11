@@ -55,6 +55,8 @@ class PlaybackService : MediaSessionService() {
     private var saver: Job? = null
     private var sleep: SleepTimer? = null
     private var sleepJob: Job? = null
+    /** A word is being played for the word card (Step 34): nothing is saved while it is. */
+    private var clipping = false
 
     override fun onCreate() {
         super.onCreate()
@@ -153,6 +155,7 @@ class PlaybackService : MediaSessionService() {
             if (controller.packageName != packageName) return super.onConnect(session, controller)
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_BOOKMARK, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_WORD_CLIP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_SET, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_CANCEL, Bundle.EMPTY))
                 .build()
@@ -176,6 +179,9 @@ class PlaybackService : MediaSessionService() {
                 )
                 COMMAND_SLEEP_CANCEL -> stopSleepTimer()
                 COMMAND_BOOKMARK -> bookmarkNarrator(session.player)
+                COMMAND_WORD_CLIP -> playWordClip(
+                    session.player, args.getString(ARG_BOOK_ID).orEmpty(), args.getLong(ARG_FROM_MS), args.getLong(ARG_TO_MS),
+                )
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -186,8 +192,12 @@ class PlaybackService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
             startIndex: Int,
             startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            val bookId = mediaItems.first().mediaId
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future { itemsFor(mediaItems.first().mediaId) }
+    }
+
+    /** A book's audio files as the player's items, with its title, author and cover, from where listening stopped. */
+    private suspend fun itemsFor(bookId: String): MediaSession.MediaItemsWithStartPosition {
+        run {
             val book = app.libraryRepository.bookForListening(bookId)
             val queue = book?.let { PlaybackQueue.from(it.copy(audioFiles = it.audioFiles.filter(File::exists))) }
                 ?: throw IllegalArgumentException("Book $bookId has no audio to play")
@@ -207,7 +217,7 @@ class PlaybackService : MediaSessionService() {
                     .setMediaMetadata(metadata)
                     .build()
             }
-            MediaSession.MediaItemsWithStartPosition(items, queue.start.fileIndex, queue.start.positionMs)
+            return MediaSession.MediaItemsWithStartPosition(items, queue.start.fileIndex, queue.start.positionMs)
         }
     }
 
@@ -241,6 +251,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (clipping) return
             val bookId = player.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf) ?: return
             app.appScope.launch {
                 try {
@@ -302,10 +313,11 @@ class PlaybackService : MediaSessionService() {
         publishSleepTimer(null)
     }
 
-    /** Tells Reed's screens about the timer (they show the countdown). */
+    /** Tells Reed's screens about the timer (they show the countdown), and whether a word is being played. */
     private fun publishSleepTimer(timer: SleepTimer?) {
         session?.setSessionExtras(
             Bundle().apply {
+                if (clipping) putBoolean(EXTRA_WORD_CLIP, true)
                 when (timer) {
                     is SleepTimer.Minutes -> putLong(EXTRA_SLEEP_ENDS_AT, timer.endsAtMs)
                     SleepTimer.EndOfTrack -> putBoolean(EXTRA_SLEEP_END_OF_TRACK, true)
@@ -317,6 +329,69 @@ class PlaybackService : MediaSessionService() {
                 }
             },
         )
+    }
+
+    /**
+     * The word card's Narrator chip: plays book [bookId] from [fromMs] to [toMs] (whole-book audio time), then puts the
+     * player back exactly as it was (the same book at the same place, playing or paused; another book reloaded where it
+     * was; or empty). Nothing is saved meanwhile, so no reading or listening place moves.
+     */
+    private fun playWordClip(player: Player, bookId: String, fromMs: Long, toMs: Long) {
+        if (clipping || bookId.isEmpty() || toMs <= fromMs) return
+        val loaded = player.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf)
+        val wasPlaying = player.playWhenReady
+        val index = player.currentMediaItemIndex
+        val position = player.currentPosition.coerceAtLeast(0L)
+        if (loaded != null) savePosition(player) // where it really is, before anything moves
+        clipping = true
+        publishSleepTimer(sleep)
+        scope.launch {
+            try {
+                val book = app.libraryRepository.bookForListening(bookId) ?: return@launch
+                val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+                if (loaded != bookId) {
+                    if (wasPlaying) player.pause()
+                    val items = itemsFor(bookId)
+                    player.setMediaItems(items.mediaItems, items.startIndex, items.startPositionMs)
+                    player.prepare()
+                }
+                val start = time.filePosition(fromMs)
+                player.seekTo(start.fileIndex, start.positionMs)
+                player.play()
+                val began = SystemClock.elapsedRealtime()
+                val limit = ((toMs - fromMs) / player.playbackParameters.speed).toLong() + 3_000
+                while (SystemClock.elapsedRealtime() - began < limit) {
+                    delay(15)
+                    val now = time.bookPosition(AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L)))
+                    if (player.isPlaying && now >= toMs) break
+                }
+                player.pause()
+                Log.i(TAG, "Word clip ${fromMs}–$toMs ms of $bookId played; back to " +
+                    (if (loaded == null) "an empty player" else "$loaded file $index at $position ms, ${if (wasPlaying) "playing" else "paused"}"))
+                when {
+                    loaded == bookId -> {
+                        player.seekTo(index, position)
+                        if (wasPlaying) player.play()
+                    }
+                    loaded != null -> {
+                        val items = itemsFor(loaded) // from its saved place: saved just before the clip
+                        player.setMediaItems(items.mediaItems, items.startIndex, items.startPositionMs)
+                        player.prepare()
+                        if (wasPlaying) player.play()
+                    }
+                    else -> {
+                        player.stop()
+                        player.clearMediaItems()
+                    }
+                }
+                delay(150) // let the seek back settle before saving is allowed again
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't play the word", e)
+            } finally {
+                clipping = false
+                publishSleepTimer(sleep)
+            }
+        }
     }
 
     /** The Bookmark button: bookmarks the sentence the narrator is reading (Reed's screens show the toast if open). */
@@ -338,6 +413,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun savePosition(player: Player) {
+        if (clipping) return // playing one word for the word card: no place moves
         val mediaId = player.currentMediaItem?.mediaId ?: return
         val position = AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
         val bookId = PlaybackQueue.bookIdOf(mediaId)
@@ -353,6 +429,14 @@ class PlaybackService : MediaSessionService() {
     companion object {
         private const val TAG = "PlaybackService"
         private const val EXTRA_SPEED = "reed.speed"
+
+        /** Play one word (the word card's Narrator chip): [ARG_BOOK_ID], [ARG_FROM_MS], [ARG_TO_MS] (whole-book audio ms). */
+        const val COMMAND_WORD_CLIP = "reed.WORD_CLIP"
+        const val ARG_BOOK_ID = "book_id"
+        const val ARG_FROM_MS = "from_ms"
+        const val ARG_TO_MS = "to_ms"
+        /** In the session extras while a word is being played. */
+        const val EXTRA_WORD_CLIP = "reed.word_clip"
 
         /** Bookmark the narrator's sentence (the notification's and lock screen's Bookmark button). */
         const val COMMAND_BOOKMARK = "reed.BOOKMARK"

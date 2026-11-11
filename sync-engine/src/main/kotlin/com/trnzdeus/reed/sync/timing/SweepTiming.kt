@@ -48,6 +48,17 @@ class SweepTiming private constructor(private val cumulative: FloatArray) {
         return lo + into
     }
 
+    /**
+     * The other way round from [position]: when (ms after the sentence's start) the voice reaches the START of character
+     * [index], with the same weights and the same pause at the end. Used to play one word (the word card's Narrator).
+     */
+    fun startMsOf(index: Int, spanMs: Long): Long = msAt(if (index <= 0 || cumulative.isEmpty()) 0f else cumulative[(index - 1).coerceAtMost(cumulative.size - 1)], spanMs)
+
+    /** When the voice has finished the characters before [endExclusive] (ms after the sentence's start). */
+    fun endMsOf(endExclusive: Int, spanMs: Long): Long = msAt(if (endExclusive <= 0 || cumulative.isEmpty()) 0f else cumulative[(endExclusive - 1).coerceAtMost(cumulative.size - 1)], spanMs)
+
+    private fun msAt(said: Float, spanMs: Long): Long = if (spanMs <= 0) 0 else (said / (total + END_PAUSE) * spanMs).toLong()
+
     companion object {
         const val SPACE = 0.15f
         const val BREATH = 1.1f

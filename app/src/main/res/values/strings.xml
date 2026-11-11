@@ -206,4 +206,14 @@
     <string name="note_save">Save</string>
     <string name="highlight_remove">Remove highlight</string>
     <string name="highlight_note_prefix">Note ·</string>
+
+    <!-- Step 34: the dictionary -->
+    <string name="word_from">From “%1$s”</string>
+    <string name="word_unknown">Not in the dictionary… It may be a name or a word made up for this book.</string>
+    <string name="word_in_this_book">In this book · %1$s</string>
+    <string name="word_first_mention">First mention</string>
+    <string name="word_narrator">Narrator</string>
+    <string name="word_narrator_preparing">Preparing…</string>
+    <string name="dictionary_credit">Definitions: Open English WordNet (CC BY 4.0) · Pronunciations: CMU Pronouncing Dictionary</string>
+    <string name="settings_dictionary">About the dictionary</string>
 </resources>

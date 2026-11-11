@@ -23,6 +23,11 @@ import com.trnzdeus.reed.data.BookmarkEvent
 import com.trnzdeus.reed.data.BookmarkStore
 import com.trnzdeus.reed.data.Highlight
 import com.trnzdeus.reed.data.HighlightStore
+import com.trnzdeus.reed.data.Dictionary
+import com.trnzdeus.reed.data.DictionaryEntry
+import com.trnzdeus.reed.data.Mention
+import com.trnzdeus.reed.data.WordIndex
+import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -112,7 +117,44 @@ class BookViewModel(
     private val bookmarkStore: BookmarkStore? = null,
     /** Highlights and notes (Step 33); null in tests without them. */
     private val highlightStore: HighlightStore? = null,
+    /** The built-in dictionary and the word index (Step 34); null in tests without them. */
+    private val dictionary: Dictionary? = null,
+    private val wordIndex: WordIndex? = null,
+    /** The delay Android reports for the sound output now (ms), for the Narrator chip's clip. */
+    private val outputLatencyMs: () -> Int = { 0 },
 ) : ViewModel() {
+
+    /** What the dictionary says about [word] (null without a dictionary). */
+    suspend fun lookUp(word: String): DictionaryEntry? = dictionary?.lookup(word)
+
+    /** Every place a word with base form [base] appears in the book, in reading order. */
+    suspend fun mentions(bookId: String, base: String): List<Mention> = wordIndex?.mentions(bookId, base).orEmpty()
+
+    /** Where sentence [id] starts in the audio (its chapter's start where it isn't synced yet). */
+    suspend fun audioStartOf(bookId: String, id: SentenceId): Long? =
+        NarratorSentence.audioFor(syncStore, bookId, id, audioChapters.value.ifEmpty { loadChapters(bookId) })
+
+    /** The Narrator chip's audio for one word: ready, waiting for its chapter to be prepared, or not possible here. */
+    sealed interface ClipAnswer {
+        data class Ready(val clip: WordClip) : ClipAnswer
+        data class NotPrepared(val audioChapter: Int) : ClipAnswer
+        data object Unavailable : ClipAnswer
+    }
+
+    suspend fun wordClip(bookId: String, sentence: SentenceId, sentenceText: String, wordStart: Int, wordEnd: Int, speed: Float): ClipAnswer {
+        val chapters = audioChapters.value.ifEmpty { loadChapters(bookId) }
+        val audioChapter = ChapterSync.audioChapterFor(chapters, sentence.chapter) ?: return ClipAnswer.Unavailable
+        if (syncStore.syncedChapter(bookId, audioChapter) == null) return ClipAnswer.NotPrepared(audioChapter)
+        val pages = ChapterSync.spineRangeFor(chapters, audioChapter) ?: return ClipAnswer.Unavailable
+        val starts = syncStore.sentenceStarts(bookId, pages).sortedBy { it.startMs }
+        val i = starts.indexOfFirst { it.id == sentence }
+        if (i < 0) return ClipAnswer.Unavailable // text the narrator doesn't read (a heading, a caption)
+        val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
+        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, outputLatencyMs(), speed))
+    }
+
+    /** Puts audio chapter [audioChapter] at the front of the preparing queue (the chip said "Preparing…"). */
+    fun prepareFirst(bookId: String, audioChapter: Int) = prepareSync(bookId, audioChapter)
 
     /** The open book's highlights in reading order, each with its chapter number and audio time where known. */
     val highlights: StateFlow<List<HighlightInfo>> by lazy {
@@ -368,6 +410,9 @@ class BookViewModel(
                     preparing = app.bookPreparing,
                     bookmarkStore = app.bookmarkStore,
                     highlightStore = app.highlightStore,
+                    dictionary = app.dictionary,
+                    wordIndex = app.wordIndex,
+                    outputLatencyMs = { app.audioOutput.output.value.reportedLatencyMs ?: 0 },
                 )
             }
         }

@@ -20,6 +20,16 @@ object PillText {
     /** "CHAPTER 18 OF 26" (the eyebrow over the chapter's name in the open sheet). */
     fun eyebrow(chapters: List<BookChapter>, index: Int): String = "CHAPTER ${number(chapters, index)} OF ${chapters.size}"
 
+    /**
+     * A short label for a place in the book ("Ch 03"): the chapter's number when its name has one; else its name
+     * ("Prologue", "Epilogue"), so a chapter without a number isn't labelled with its place in the list.
+     */
+    fun chapterLabel(chapters: List<BookChapter>, index: Int, numbered: (Int) -> String): String {
+        val c = chapters[index]
+        val number = listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() }
+        return if (number != null) numbered(number) else (c.epubTitle ?: c.audioTitle)?.trim()?.takeIf { it.isNotEmpty() } ?: numbered(index + 1)
+    }
+
     /** A chapter's number as the pill shows it: the number in its name ("Chapter 18" → 18), else its place in the list. */
     fun number(chapters: List<BookChapter>, index: Int): Int {
         val c = chapters[index]

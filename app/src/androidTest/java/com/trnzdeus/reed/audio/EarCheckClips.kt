@@ -88,6 +88,25 @@ class EarCheckClips {
     }
 
     /**
+     * The word card's Narrator chip, checked by ear (`-e wordclips "from-to,from-to"`, whole-book ms): cuts exactly the
+     * stretches the chip played (see the service's "Word clip … played" log), so Whisper can say which word is in each.
+     */
+    @Test
+    fun cutWordClips() = runBlocking {
+        val ranges = InstrumentationRegistry.getArguments().getString("wordclips")
+        assumeTrue("Run with -e wordclips from-to,…", !ranges.isNullOrBlank())
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
+        val book = app.libraryRepository.books().first().first()
+        val listenable = app.libraryRepository.bookForListening(book.id)!!
+        val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
+        val out = File(app.getExternalFilesDir(null), "earcheck").apply { deleteRecursively(); mkdirs() }
+        ranges!!.split(',').forEach { range ->
+            val (from, to) = range.split('-').map { it.trim().toLong() }
+            cutClip(listenable.audioFiles, durations, from, to, File(out, "word_${from}_$to.wav"))
+        }
+    }
+
+    /**
      * For tuning the aligner on the Mac (`-e aligndata true`): numbers only, no words and no sound. For each synced
      * chapter: its loudness per 10 ms (`c<N>.f32`) and, per sentence, what the aligner is given (`c<N>.tsv`: ID, syllable
      * units, paragraph end) plus the chapter's start and start window (`chapters.tsv`).
