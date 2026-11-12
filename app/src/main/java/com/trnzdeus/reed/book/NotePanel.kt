@@ -50,10 +50,11 @@ import com.trnzdeus.reed.ui.theme.PanelTrack
  * Saving an empty note keeps just the highlight. [key] = which highlight, so its own note is shown when it changes.
  */
 @Composable
-fun NotePanelContent(key: Long, quote: String, note: String?, onSave: (String) -> Unit, onRemove: () -> Unit) {
+fun NotePanelContent(key: Long, quote: String, note: String?, onSave: (String) -> Unit, onRemove: () -> Unit, active: Boolean = true) {
     var text by rememberSaveable(key) { mutableStateOf(note.orEmpty()) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(key) { runCatching { focus.requestFocus() } }
+    // The keyboard only comes up when the panel opens (it's kept built, hidden, the rest of the time)
+    LaunchedEffect(key, active) { if (active) runCatching { focus.requestFocus() } }
     Column {
         Text(
             "“$quote”",
@@ -81,6 +82,7 @@ fun NotePanelContent(key: Long, quote: String, note: String?, onSave: (String) -
                 textStyle = TextStyle(color = Cream, fontFamily = Manrope, fontSize = 15.sp, lineHeight = 21.sp),
                 cursorBrush = SolidColor(Cream),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                enabled = active,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(NOTE_FIELD_TAG),
             )
         }

@@ -311,6 +311,8 @@ private fun WordPrefetcher(
                 card.prefetched = lookup.copy(entry = entry)
                 val mentions = onMentions(entry.headword)
                 card.prefetched = lookup.copy(entry = entry, mentions = mentions)
+                // The hidden card is built for this word now, so Define only has to show it
+                if (!card.open) card.lookup = card.prefetched
                 Log.i(WORD_TAG, "Prefetched \"${lookup.word}\" → ${entry.headword} and ${mentions.size} mentions in ${SystemClock.elapsedRealtime() - began} ms")
             }
     }
@@ -334,10 +336,13 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
     val context = LocalContext.current
     val looked = card.lookup
     BackHandler(enabled = card.open) { card.open = false }
-    Panel(card.open && looked != null, stringResource(R.string.menu_define), onDismiss = { card.open = false }, showTitle = false) {
-        val w = looked ?: return@Panel
+    val open = card.open && looked != null
+    Panel(open, stringResource(R.string.menu_define), onDismiss = { card.open = false }, showTitle = false, keepBuilt = true) {
+        // Before any word is chosen, an empty card is built (its fonts, layout and lists), so the first Define is quick too
+        val w = looked ?: EMPTY_LOOKUP
         // How long it took: from the tap on Define to the panel's first frame, its words on screen, and the mentions
-        LaunchedEffect(w.openedAt) {
+        LaunchedEffect(w.openedAt, open) {
+            if (!open) return@LaunchedEffect
             withFrameNanos { }
             Log.i(WORD_TAG, "Panel moving ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define")
         }
@@ -356,7 +361,8 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
         }
         // The Narrator chip: ready once the word's chapter is synced (it's put first in the queue until then)
         var clip by remember(w.openedAt) { mutableStateOf<BookViewModel.ClipAnswer?>(null) }
-        LaunchedEffect(w.openedAt, readyChapters) {
+        LaunchedEffect(w.openedAt, readyChapters, open) {
+            if (!open) return@LaunchedEffect // (only for a card that's showing: a hidden one never puts a chapter first)
             val answer = onWordClip(w.sentence, w.sentenceText, w.wordStart, w.wordEnd, live.value.speed)
             if (answer is BookViewModel.ClipAnswer.NotPrepared && clip !is BookViewModel.ClipAnswer.NotPrepared) {
                 Log.i(WORD_TAG, "Narrator: chapter ${answer.audioChapter} isn't prepared yet; it goes first in the queue")
@@ -366,7 +372,7 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
             clip = answer
         }
         val chip = when {
-            live.value.wordClip -> NarratorChip.PLAYING
+            open && live.value.wordClip -> NarratorChip.PLAYING // (read only while showing: it changes 10× a second)
             clip is BookViewModel.ClipAnswer.Ready -> NarratorChip.READY
             clip is BookViewModel.ClipAnswer.NotPrepared -> NarratorChip.PREPARING
             else -> NarratorChip.NONE
@@ -403,12 +409,13 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
             onMention = onMention,
         )
         }
-        LaunchedEffect(w.openedAt) {
+        LaunchedEffect(w.openedAt, open) {
+            if (!open) return@LaunchedEffect
             withFrameNanos { }
             Log.i(WORD_TAG, "Card on screen ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define")
         }
-        LaunchedEffect(w.openedAt, mentionLines != null) {
-            if (mentionLines == null) return@LaunchedEffect
+        LaunchedEffect(w.openedAt, mentionLines != null, open) {
+            if (mentionLines == null || !open) return@LaunchedEffect
             withFrameNanos { }
             Log.i(WORD_TAG, "Mention list on screen ${SystemClock.elapsedRealtime() - w.openedAt} ms after Define (${mentionLines.size})")
         }
@@ -444,6 +451,13 @@ private data class WordLookup(
 }
 
 private const val WORD_TAG = "WordCard"
+
+/** What the word card is built with before any word is chosen (hidden: never shown). */
+private val EMPTY_LOOKUP = WordLookup("", SentenceId(-1, -1), "", 0, 0, 0L, DictionaryEntry("", null, true, null, emptyList()), emptyList())
+
+/** What the Note panel is built with before any highlight is noted (hidden: never shown). */
+private val NO_HIGHLIGHT = SavedHighlight(-1, com.trnzdeus.reed.data.TextAnchor(SentenceId(-1, -1), 0),
+    com.trnzdeus.reed.data.TextAnchor(SentenceId(-1, -1), 0), null, 0, 0)
 
 /** The word card's height while its words arrive (so the sliding panel doesn't change size). */
 private val WORD_CARD_MIN_HEIGHT = 320.dp
@@ -718,6 +732,7 @@ private fun BookScreen(
             val saved = onReplaceHighlights(merged.replaces.map { it.id }, listOf(new)).firstOrNull() ?: return@launch
             if (withNote) {
                 noteFor = saved.id
+                PanelTiming.markOpen()
                 panel = OpenPanel.NOTE
             } else {
                 // Undo: this one goes, the ones it swallowed come back exactly as they were
@@ -743,6 +758,7 @@ private fun BookScreen(
         val ready = wordCard.prefetched?.takeIf { it.sameWordAs(lookup) && it.entry != null }
         // The panel starts moving on the very next frame; its words fade in if they aren't ready yet
         wordCard.lookup = ready?.copy(openedAt = lookup.openedAt) ?: lookup
+        PanelTiming.markOpen()
         wordCard.open = true
         Log.i(WORD_TAG, "Define \"${lookup.word}\": ${if (ready != null) "prefetched" + (if (ready.mentions != null) " with mentions" else "") else "looked up now"}")
         scope.launch {
@@ -852,8 +868,8 @@ private fun BookScreen(
             topInset = statusTop,
             label = label,
             onBack = onBack,
-            onAa = { marks.clear(); panel = OpenPanel.AA },
-            onChapters = { marks.clear(); panel = OpenPanel.CHAPTERS },
+            onAa = { marks.clear(); PanelTiming.markOpen(); panel = OpenPanel.AA },
+            onChapters = { marks.clear(); PanelTiming.markOpen(); panel = OpenPanel.CHAPTERS },
         )
 
         // Scrolled away while listening: a way back to the narrator, just above the player
@@ -910,6 +926,7 @@ private fun BookScreen(
                             stringResource(if (tapped.note.isNullOrBlank()) R.string.menu_note else R.string.menu_edit_note), R.drawable.ic_note,
                         ) {
                             noteFor = tapped.id
+                            PanelTiming.markOpen()
                             panel = OpenPanel.NOTE
                         },
                         SelectionMenuItem(stringResource(R.string.menu_remove), R.drawable.ic_close) { removeHighlight(tapped) },
@@ -989,7 +1006,8 @@ private fun BookScreen(
         FlyingCover()
 
         // The panels, over everything
-        Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }) {
+        // The panels, kept built while hidden (Step 34c), so opening one only has to show it
+        Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }, keepBuilt = true) {
             AaPanelContent(
                 settings = settings ?: ReaderSettings(),
                 theme = theme,
@@ -1027,12 +1045,15 @@ private fun BookScreen(
         // The Note panel: rises above the keyboard; closing it without Save leaves the note as it was
         val noted = noteFor?.let { n -> savedHighlights.firstOrNull { it.id == n } }
         val keyboard = LocalSoftwareKeyboardController.current
-        Panel(panel == OpenPanel.NOTE && noted != null, stringResource(R.string.note_title), onDismiss = { keyboard?.hide(); panel = OpenPanel.NONE }) {
-            val h = noted ?: return@Panel
+        val noteOpen = panel == OpenPanel.NOTE && noted != null
+        Panel(noteOpen, stringResource(R.string.note_title), onDismiss = { keyboard?.hide(); panel = OpenPanel.NONE }, keepBuilt = true) {
+            // Before any highlight is noted it's built with an empty quote; the text box only takes the keyboard when open
+            val h = noted ?: NO_HIGHLIGHT
             NotePanelContent(
                 key = h.id,
-                quote = HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(),
+                quote = if (noted == null) "" else HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(),
                 note = h.note,
+                active = noteOpen,
                 onSave = { text ->
                     keyboard?.hide()
                     panel = OpenPanel.NONE
@@ -1047,10 +1068,16 @@ private fun BookScreen(
                 },
             )
         }
-        Panel(panel == OpenPanel.CHAPTERS, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }) {
-            val lines = remember(audioChapters, toc, panel, readiness) {
+        // While the Chapters panel is closed, the preparing progress it shows stays as it was (it changes while syncing)
+        val chaptersOpen = panel == OpenPanel.CHAPTERS
+        val chaptersReadiness = remember(chaptersOpen, if (chaptersOpen) readiness else Unit) { readiness }
+        Panel(chaptersOpen, stringResource(R.string.chapters), onDismiss = { panel = OpenPanel.NONE }, keepBuilt = true) {
+            val readiness = chaptersReadiness
+            val lines = remember(audioChapters, toc, chaptersOpen, readiness) {
                 if (audioChapters.isNotEmpty()) {
-                    val position = live.value.takeIf { audio.thisBook }?.positionMs
+                    // Read once when the list is made (it isn't kept up to date 10× a second, so a hidden panel never redraws)
+                    val position = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { live.value }
+                        .takeIf { audio.thisBook }?.positionMs
                     chapterLines(audioChapters, position) { i -> BookChapters.name(audioChapters[i], i, numbered) }
                         .map { line -> line.withReadiness(audioChapters, readiness) }
                 } else {

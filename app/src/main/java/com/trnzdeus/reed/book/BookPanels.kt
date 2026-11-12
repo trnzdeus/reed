@@ -67,6 +67,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -105,14 +108,26 @@ private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
  * A dark panel sliding up from the bottom over a 38% scrim (design: "Aa panel and Chapters panel"). Tapping the scrim
- * closes it. Stays composed while sliding out, then disappears.
+ * closes it.
+ *
+ * [keepBuilt] (Step 34c, the Book screen's panels): a closed panel isn't thrown away but kept built and laid out, hidden
+ * (not drawn, below the screen, untouchable, invisible to TalkBack), so opening it only has to show it. Without it, a
+ * closed panel stays composed only while sliding out, then disappears.
  */
 @Composable
-fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, showTitle: Boolean = true, content: @Composable () -> Unit) {
+fun BoxScope.Panel(
+    visible: Boolean,
+    title: String,
+    onDismiss: () -> Unit,
+    showTitle: Boolean = true,
+    keepBuilt: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val shown by animateFloatAsState(if (visible) 1f else 0f, tween(500, easing = Ease), label = "panel")
-    if (!visible && shown == 0f) return
-    // The scrim: tap to close (and it catches touches meant for the page behind)
-    Box(
+    val hidden = !visible && shown == 0f
+    if (hidden && !keepBuilt) return
+    // The scrim: tap to close (and it catches touches meant for the page behind). Not there at all while hidden.
+    if (!hidden) Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = shown }
@@ -125,11 +140,13 @@ fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, showT
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .graphicsLayer {
+                // Hidden: below the screen and not drawn (alpha 0), so it costs nothing per frame and catches no touch
                 translationY = (1f - shown) * size.height * 1.05f
+                alpha = if (hidden) 0f else 1f
             }
+            .then(if (hidden) Modifier.clearAndSetSemantics { } else Modifier.semantics { paneTitle = title }) // TalkBack skips it
             .background(DarkSurface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { } // touches stay in the panel
-            .semantics { paneTitle = title }
+            .then(if (hidden) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }) // touches stay in the panel
             // Above the keyboard when one is open (the Note panel's text box); the navigation bar is already counted
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 30.dp + nav),
@@ -138,6 +155,32 @@ fun BoxScope.Panel(visible: Boolean, title: String, onDismiss: () -> Unit, showT
         if (showTitle) Text(title, color = Cream, fontFamily = FrauncesTitle, fontWeight = FontWeight.Medium, fontSize = 22.sp,
             modifier = Modifier.padding(bottom = 18.dp))
         content()
+    }
+    // How long opening took (tag PanelTiming): from the tap that asked for it to its first frame on screen
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
+        withFrameNanos { }
+        PanelTiming.shown(title)
+    }
+}
+
+/**
+ * Times opening a panel (Step 34c): [markOpen] when a tap asks for one, [shown] on its first frame on screen; logged
+ * as "‹title› on screen X ms after opening (first time / again)".
+ */
+object PanelTiming {
+    private var askedAt = 0L
+    private val opened = HashSet<String>()
+
+    fun markOpen() {
+        askedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    fun shown(title: String) {
+        if (askedAt == 0L) return
+        val ms = android.os.SystemClock.elapsedRealtime() - askedAt
+        askedAt = 0L
+        android.util.Log.i("PanelTiming", "$title on screen $ms ms after opening (${if (opened.add(title)) "first time" else "again"})")
     }
 }
 

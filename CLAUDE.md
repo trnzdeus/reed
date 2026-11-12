@@ -221,8 +221,9 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    first; see docs/decisions.md); shared bookmark between reading/listening;
    Bluetooth latency compensation + sync offset slider + per-earphone profiles with optional
    tap calibration; "Narrator is here" correction.
-8. Polish; then word-level highlighting (just-in-time alignment), phoneme estimates,
-   narrator learning, landmarks, OCR, image moments.
+8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
+   the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
+   highlighting (just-in-time alignment), phoneme estimates, narrator learning, landmarks, OCR, image moments.
 9. Phone round (last): install on the Redmi without wiping its data (`adb -s c427823c install -r`, never uninstall;
    check firstInstallTime is unchanged), then work through docs/phone-checklist.md item by item.
 

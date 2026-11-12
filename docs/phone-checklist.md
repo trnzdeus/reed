@@ -141,6 +141,13 @@ Each item: **do** this → **pass** if that.
   the card and its mentions arrive together on the panel's first frame: median 288–312 ms (fastest 156, slowest 386).
   The Step 34 code took median 326 ms (card) and 362 ms (mentions) for "he". The time is the first frame of opening a
   panel (the Aa panel too: 95–316 ms), not the dictionary (1–80 ms) or the mention query.
+- [ ] **Opening panels on the Redmi (Step 34c: panels are kept built, hidden). Do:** in Reed Bench (as above), open Aa,
+  Chapters, the Note panel (tap a highlight → Note) and the word card 11 times each; `adb -s c427823c logcat -s PanelTiming
+  WordCard`. **Judge the feel** (does it start moving at once?), then compare with the emulator (12 Nov, cold boot, Mac
+  swapping 5–6 GB; first open / median of the rest / slowest): Aa 194 / 163 / 284 ms; Chapters – / 182 / 328 ms; Note
+  (keyboard included) 255 / 291 / 340 ms; word card, prefetched: "he" 243 / 222 / 366 ms, "beards" 344 / 290 / 345 ms,
+  "Urithiru" 272 / 263 / 298 ms (card and mentions arrive together). Following at 3× with all four panels hidden:
+  0 rebuilds of a hidden panel in 2 minutes, 1.9% late frames.
 - [ ] **Card and mention speed on the Redmi. Do:** in Dawnshard, Define a common word ("he", ~1,200 mentions), a plural
   ("secrets") and "spren", five times each; `adb -s c427823c logcat -s WordCard`. **Pass:** "Card on screen" mostly
   under ~600 ms and "Mention list on screen" under ~1.2 s (the phone is ~4× slower than the emulator's 150 / 300 ms

@@ -934,3 +934,19 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   frame too; once, the emulator's graphics took 242 ms more. Options (not done, Terry to choose): a Baseline Profile
   (Android compiles the open-a-panel code ahead of time), composing the card once out of sight when a book opens, or a
   lighter first frame; re-timing on the Redmi decides whether any are needed.
+
+## 12 Nov 2026 – Step 34c: the Book screen's panels kept built
+- Decision: the word card, Aa, Chapters and Note panels stay built (composed and laid out) while a book is open, hidden
+  instead of thrown away (`Panel(keepBuilt = true)`): not drawn (alpha 0, below the screen), no scrim, untouchable,
+  invisible to TalkBack (`clearAndSetSemantics`). Opening one only shows it. The word card is built with an empty card
+  before any word is chosen, and with the real card as soon as the background lookup (Step 34b) has the word.
+- So hidden panels do no work: what changes while playing is read only while the panel is open (Chapters: the
+  listening position, read once without being watched; the preparing progress, frozen while closed; word card: the
+  Narrator clip state and its "put this chapter first" effect; Note: the keyboard focus, and its text box is disabled
+  while hidden). Checked in the benchmark build: 2 minutes of following at 3× with all four hidden: 0 rebuilds of a
+  hidden panel (a temporary counter, now removed), 1.9% late frames.
+- Measured (Reed Bench, cold-booted emulator, Mac swapping 5–6 GB, Terry chose to time anyway): see the phone
+  checklist. Aa now opens in 113–284 ms (Step 34b: 95–316 ms of work in its first frame); the word card "he" median
+  222 ms (34b: 312 ms). The rest is showing a panel on this emulator (the scrim, the slide's first frame).
+- Not done: a Baseline Profile; it's in Milestone 8 (best made once the screens are final).
+- Each opening is logged (tag PanelTiming): "‹panel› on screen X ms after opening (first time / again)".
