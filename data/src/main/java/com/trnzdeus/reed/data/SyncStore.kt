@@ -26,6 +26,19 @@ data class SentenceStart(val id: SentenceId, val startMs: Long)
 /** Saves and loads the sync map (and which chapters are synced). */
 class SyncStore internal constructor(private val dao: SyncDao) {
 
+    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    /**
+     * Goes up whenever the sync map changes here (a chapter saved, "Narrator is here" re-aligned a stretch, an Undo), so a
+     * screen showing a chapter's timings can read them again (Step 38).
+     */
+    val version: kotlinx.coroutines.flow.StateFlow<Long> = _version
+
+    /** Tells screens the sync map changed (also used by [LandmarkStore]). */
+    internal fun changed() {
+        _version.value++
+    }
+
     suspend fun syncedChapter(bookId: String, audioChapter: Int): SyncedChapter? =
         dao.syncedChapter(bookId, audioChapter)?.let(::toSynced)
 
@@ -54,7 +67,10 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         dao.sentenceStarts(bookId, pages.first, pages.last).map { SentenceStart(SentenceId(it.chapter, it.sentence), it.startMs) }
 
     /** Saves the sync of one audio chapter covering [pages], replacing any older sync of those pages. */
-    suspend fun save(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>) = dao.saveChapter(
+    suspend fun save(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>) = saveChapter(bookId, chapter, pages, starts)
+        .also { changed() }
+
+    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>) = dao.saveChapter(
         SyncedChapterEntity(
             bookId, chapter.audioChapter, chapter.startMs, chapter.endMs, chapter.engineVersion, chapter.syncedAt,
             chapter.sentenceCount, chapter.loudnessMs, chapter.alignMs,

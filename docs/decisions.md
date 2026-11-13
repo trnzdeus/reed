@@ -1012,3 +1012,40 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - The click is made in the app (ClickTrack): 60 s of 44.1 kHz mono WAV in the cache, one 20 ms 1.4 kHz tone with a soft
   envelope (about −16 dBFS) every 800 ms; 75 whole beats, so looping keeps the beat. The dot is brightest exactly on the
   click (a 60 ms swell before, a soft fade after); with "Remove animations" it simply turns on and off.
+
+## 13 Nov 2026 – Step 38: "Narrator is here" (corrections as anchors)
+- Decision: a long-press menu item saves a permanent correction ("landmark": the narrator was inside this sentence at
+  this audio time) and re-aligns only the stretch around it. Table `landmarks` (database v18): book, chapter (spine
+  page), sentence, audio_ms, source ("user"; Milestone 8's automatic landmarks will be "auto" in the same table),
+  created_at, plus what Undo needs: the rows it changed as they were, older corrections it replaced, and the chapter's
+  sync time (if the chapter is re-synced since, Undo only removes the correction).
+- The moment: what was being heard when the finger went down (the long-press fires a fixed time later, so that time is
+  taken back off the predicted position), with Timing applied and without the eye lead. Not the menu tap.
+- The engine (:sync-engine, `PauseRhythmAligner.align(..., anchors, preferences)`): an anchor's sentence must contain
+  its moment, with 1 s of slack as a hard limit; inside the slack, straying costs 8 per second (about a clearly wrong
+  pause), so "contains the moment" wins unless the pauses clearly disagree. Anchored starts can't be hidden in a block
+  said in one breath. With no anchors nothing changes: engine version stays 4, Experiment 1's test is unchanged.
+- The stretch: between the nearest other corrections or the chapter's edges, at most 3 min each way; only that audio is
+  decoded (3–4 s on the emulator for 3–5 min). "Least change": every other sentence of the stretch except the corrected
+  one's neighbours prefers its old start (2 per second beyond 150 ms), and past where old and new agree again the old
+  starts stay. Without that, one correction moved a slip further along the chapter (measured: 3 right sentences
+  became 3 s early).
+- Newest wins: a correction that contradicts an older one's order removes it (Undo brings it back). Re-syncing a chapter
+  (and an engine-version redo, and "Sync again") keeps every correction as an anchor (dry run on Dawnshard's audio
+  chapter 6: "Correction in 10:289 … (kept)").
+- Too far: more than 3 min of audio from the sentence → nothing changes, "That's far from the narrator · use Play from
+  here".
+- Measured on Dawnshard (tools/earcheck, `SENTENCES=` stretches, RESYNC=false, ~50 sentences around each of 3 misses
+  > 0.5 s, corrections placed as a listener would: during the sentence actually heard):
+  | | before | after |
+  |---|---|---|
+  | correct / recognised | 89 / 100 | 93 / 101 |
+  | misses > 0.5 s | 11 | 8 |
+  | 9:269 | 1,340 ms early | 80 ms |
+  | 15:196 | 2,890 ms early | moved +2,900 ms (= the measured true start ±10 ms; not recognised by Whisper after) |
+  | 22:329 | 1,919 ms early | 11 ms |
+  No sentence that was correct got worse; only 6 sync rows changed in the whole book. All 3 then undone ("Clear my
+  corrections"): the sync map is byte-identical to before (fingerprint checked).
+- A correction fixes where it's made; a run of several wrong sentences may need one correction per wrong spot. Note
+  for the ear check: when Reed's start is early, the listener hears the previous sentence while the highlight is
+  already on the next, so the correction goes on the sentence they hear, not the highlighted one.

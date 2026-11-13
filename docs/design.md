@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.6, 13 Nov 2026)
+# Reed – UI design spec (v4.7, 13 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -132,6 +132,17 @@ Chapters panel:
   explaining: "Reed uses your earphones' name to remember their timing. Nothing leaves your phone." Buttons: "Continue"
   (then Android's own prompt) and "Not now". Without the permission, all Bluetooth devices share one "Bluetooth" profile.
 
+## Narrator is here (v4.7, Step 38)
+- In the long-press menu's second row, "Narrator is here" appears when the chapter is prepared and the player is in this
+  chapter (playing or paused).
+- It means: "the voice I'm hearing right now is in this sentence". Reed saves that as a permanent correction for the
+  book, re-aligns the nearby sentences, and the highlight glides to the chosen sentence (no jump, no pause in playback).
+- Toast: "Narrator is here · re-aligned 14 sentences" with Undo (Undo restores the previous timings exactly).
+- If the chosen sentence is far from where the narrator is (more than ~3 minutes of audio away), nothing changes; the
+  toast says "That's far from the narrator · use Play from here".
+- The moment used is when the long-press began (what was being heard then, Timing applied), not the tap on the menu;
+  about a second of slack either way.
+
 ## Match the pulse (v4.6, Step 37)
 A quick timing check for an audio output (instead of tapping along).
 - Opened from a small "Check timing…" text button in the Aa panel's Timing row and from each Bluetooth row in Settings →
@@ -159,7 +170,7 @@ and Note are hidden slots in the menu; "Narrator is here" stays hidden until Mil
   with two teardrop handles in the accent colour (48 dp touch targets; drag to extend, snapping to whole words), and a
   dark menu (#2A1A1D, 18 dp corners, soft shadow) appears above the selection, or below it when there is no room under
   the top bar. Top row, icon over label: Define (single word only) · Highlight · Note · Bookmark ("Unmark" if that
-  sentence is already bookmarked). Second row: ▶ Play from here · Narrator is here (Milestone 7; hidden until it works).
+  sentence is already bookmarked). Second row: ▶ Play from here · Narrator is here (v4.7, Step 38: see "Narrator is here").
   Tap anywhere else to close. Light haptic tick when the selection appears. While audio plays, selecting pauses
   following and shows "Back to narrator".
 - Tap a highlight → the same menu style: Define (single word) · Note / Edit note · Remove · Play from here.

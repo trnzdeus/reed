@@ -31,6 +31,7 @@ class ReedData(context: Context) {
     val chapterStore: ChapterStore by lazy { ChapterStore(database.audioChapterDao()) }
 
     val syncStore: SyncStore by lazy { SyncStore(database.syncDao()) }
+    val landmarkStore: LandmarkStore by lazy { LandmarkStore(database.landmarkDao(), syncStore) }
 
     val bookmarkStore: BookmarkStore by lazy { BookmarkStore(database.bookmarkDao()) }
 

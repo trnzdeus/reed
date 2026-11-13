@@ -128,8 +128,10 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    M4B/M4A have exact sample tables and are not affected.
 7. Smooth highlight timing (Milestone 6): read player position every frame (~60 fps) and
    interpolate/predict between position updates, accounting for playback speed.
-8. User correction (Milestone 7): long-press a sentence → "Narrator is here". Saved as a
-   permanent landmark for that book and used to re-align nearby sentences.
+8. User correction (Milestone 7, DONE in Step 38): long-press a sentence → "Narrator is here". Saved as a
+   permanent landmark for that book (table `landmarks`, source "user"; Milestone 8's automatic landmarks use the same
+   table with source "auto") and used as an anchor to re-align the nearby stretch only; Undo is exact; re-syncing a
+   chapter keeps the corrections.
 
 ### Images with spoken text (later phase)
 - Use EPUB alt text and figcaption first. Later: on-device OCR (Google ML Kit) for text inside
@@ -223,7 +225,7 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    Bluetooth latency compensation (Media3 already allows for Android's reported latency: never add it again) + sync
    offset slider (DONE in Step 35: "Timing" in Aa) + per-earphone profiles (DONE in Step 36: one value per output, each
    Bluetooth device by address; "Nearby devices" asked only when Android hides it; debug "Sim Buds") with an optional
-   quick check ("Match the pulse", Step 37, instead of tap-along); "Narrator is here" correction.
+   quick check ("Match the pulse", Step 37, instead of tap-along); "Narrator is here" correction (DONE in Step 38).
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
    the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
    highlighting (just-in-time alignment), phoneme estimates, narrator learning, landmarks, OCR, image moments.

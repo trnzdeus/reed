@@ -51,6 +51,8 @@ class ChapterSyncer(
     private val chapterLoader: ChapterLoader,
     private val store: SyncStore,
     private val scope: CoroutineScope,
+    /** The book's landmarks ("Narrator is here", Step 38): a re-sync keeps them as anchors. Null in tests without them. */
+    private val landmarks: com.trnzdeus.reed.data.LandmarkStore? = null,
 ) {
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
@@ -185,16 +187,30 @@ class ChapterSyncer(
                 post(SyncStatus.Syncing(percent / 100f))
             }
         }
-        // 2. Sentences ↔ pauses
+        // 2. Sentences ↔ pauses, keeping the listener's corrections (and later automatic landmarks) as anchors
         val alignStart = SystemClock.elapsedRealtime()
+        val indexOf = text.sentences.withIndex().associate { it.value.id to it.index }
+        val anchors = landmarks?.forPages(bookId, text.pages).orEmpty()
+            .filter { it.sentence in indexOf && it.audioMs in chapter.startMs..chapter.endMs }
+            .map { com.trnzdeus.reed.sync.align.Anchor(indexOf.getValue(it.sentence), it.audioMs - chapter.startMs, NarratorHereRules.SLACK_MS) }
+        if (anchors.isNotEmpty()) Log.i(TAG, "Audio chapter $audioChapter: keeping ${anchors.size} correction(s) as anchors")
         val aligned = withContext(dispatcher) {
             PauseRhythmAligner.align(
                 loudness.frames,
                 ChapterText.forAligner(text.sentences),
                 firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter),
+                anchors = anchors,
             )
         }
         val alignMs = SystemClock.elapsedRealtime() - alignStart
+        // Each correction kept: does its sentence still contain its moment? (logged, for checking re-syncs)
+        for (a in anchors) {
+            val from = aligned[a.sentenceIndex].startMs
+            val to = aligned.getOrNull(a.sentenceIndex + 1)?.startMs ?: (chapter.endMs - chapter.startMs)
+            val holds = from <= a.atMs + a.slackMs && to >= a.atMs - a.slackMs
+            Log.i(TAG, "Correction in ${text.sentences[a.sentenceIndex].id} at ${chapter.startMs + a.atMs} ms: the sentence now runs " +
+                "${chapter.startMs + from}–${chapter.startMs + to} ms ${if (holds) "(kept)" else "(NOT kept)"}")
+        }
         // 3. Audio time of the whole book = the chapter's start + where the aligner placed the sentence
         val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
         return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs))

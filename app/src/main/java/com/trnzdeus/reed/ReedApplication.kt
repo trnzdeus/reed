@@ -118,7 +118,15 @@ class ReedApplication : Application() {
     }
 
     /** Syncs one chapter (used by [syncQueue]; the developer screen also uses it directly). */
-    val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope) }
+    val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore) }
+
+    /** The "Narrator is here" corrections (Step 38). */
+    val landmarkStore get() = data.landmarkStore
+
+    /** "Narrator is here" (Step 38). */
+    val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere by lazy {
+        com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore)
+    }
 
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
     val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this, appScope) }

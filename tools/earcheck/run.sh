@@ -3,6 +3,8 @@
 #   tools/earcheck/run.sh [sentences per chapter, default 80]
 #   OFFSET=0.5 …  a fresh sample (the sentences halfway between the usual ones)
 #   RESYNC=false … check the saved times as they are (don't first redo chapters synced by an older engine)
+#   SENTENCES="10:220-10:240,12:5-12:30" … only those sentences (spine page:sentence ranges; Step 38's corrected stretches)
+#   TRUTH=file … also write each sentence's Reed time and heard time to that file
 set -u
 cd "$(dirname "$0")/../.."
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
@@ -14,8 +16,9 @@ tools/device-test.sh :app:connectedDebugAndroidTest -q \
   -Pandroid.testInstrumentationRunnerArguments.perChapter="${1:-80}" \
   -Pandroid.testInstrumentationRunnerArguments.offset="${OFFSET:-0}" \
   -Pandroid.testInstrumentationRunnerArguments.resync="${RESYNC:-true}" \
+  ${SENTENCES:+-Pandroid.testInstrumentationRunnerArguments.sentences="$SENTENCES"} \
   -Pandroid.testInstrumentationRunnerArguments.class=com.trnzdeus.reed.audio.EarCheckClips > "$TMP/gradle.log" 2>&1 \
   || { tail -30 "$TMP/gradle.log"; exit 1; }
 grep -E "Reed's data|Reed:" "$TMP/gradle.log"
 adb pull /sdcard/Android/data/com.trnzdeus.reed/files/earcheck "$TMP/clips" > /dev/null
-python3 -I tools/earcheck/earcheck.py "$TMP/clips"
+python3 -I tools/earcheck/earcheck.py "$TMP/clips" ${TRUTH:+--truth "$TRUTH"}

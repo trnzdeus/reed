@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -55,7 +56,24 @@ class DevLoudnessViewModel(
     val queueState: StateFlow<ChapterSyncState?> = MutableStateFlow(null),
     /** The audio output and its reported delay, for the live readout. */
     val audioOutput: StateFlow<AudioOutput?> = MutableStateFlow(null),
+    /** "Narrator is here" corrections (Step 38): counted, and cleared with the button. */
+    private val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere? = null,
+    private val landmarks: com.trnzdeus.reed.data.LandmarkStore? = null,
 ) : ViewModel() {
+
+    /** How many of my corrections [bookId] has. */
+    fun corrections(bookId: String): kotlinx.coroutines.flow.Flow<Int> =
+        landmarks?.observe(bookId)?.map { all -> all.count { it.source == com.trnzdeus.reed.data.Landmark.USER } }
+            ?: kotlinx.coroutines.flow.flowOf(0)
+
+    /** "Clear my corrections for this book": undoes them all (newest first), so the timings are as they were. */
+    fun clearCorrections(bookId: String, audioChapter: Int, chapter: BookChapter) {
+        val n = narratorHere ?: return
+        viewModelScope.launch {
+            n.clearAll(bookId)
+            loadSync(bookId, audioChapter, chapter)
+        }
+    }
 
     private val _state = MutableStateFlow(DevLoudnessState())
     val state: StateFlow<DevLoudnessState> = _state.asStateFlow()
@@ -123,7 +141,10 @@ class DevLoudnessViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
-                DevLoudnessViewModel(app.libraryRepository, app.chapterSyncer, app.syncStore, app.syncQueue.state, app.audioOutput.output)
+                DevLoudnessViewModel(
+                    app.libraryRepository, app.chapterSyncer, app.syncStore, app.syncQueue.state, app.audioOutput.output,
+                    app.narratorHere, app.landmarkStore,
+                )
             }
         }
     }

@@ -219,3 +219,14 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **The book comes back. Do:** open and close the check (Cancel, Back, swipe down), once while playing and once while
   paused. **Pass:** the book carries on from exactly where it was, at its own speed, playing or paused as before.
 - [ ] **The click. Pass:** soft, short, not harsh, clearly audible at normal volume; no gap or stumble in the beat.
+
+## Step 38 – Narrator is here (on the Redmi, with earphones)
+- [ ] **Fixing a sentence that feels off. Do:** listen with your earphones (Timing set for them). When the highlight
+  is clearly in the wrong sentence, long-press the sentence the voice is actually in → "Narrator is here".
+  **Pass:** the sound never stops; the toast says "Narrator is here · re-aligned N sentences"; the highlight moves to
+  that sentence and then stays right with the voice for the next minute. Note how long it took (`adb -s c427823c
+  logcat -s NarratorHere`, "Took … ms"; the emulator needed ~1–3 s, so up to ~10 s here is fine: it runs alongside).
+- [ ] **Undo. Do:** make a correction, tap Undo on the toast. **Pass:** the highlight goes back to how it was.
+- [ ] **Too far. Do:** while listening, long-press a sentence several pages away → "Narrator is here". **Pass:**
+  "That's far from the narrator · use Play from here"; nothing changes.
+- [ ] **It lasts. Do:** close and reopen the book after a correction. **Pass:** the corrected stretch is still right.

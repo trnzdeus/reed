@@ -156,7 +156,7 @@ private val TOP_BAR_ROOM = 64.dp
  * dictionary, Milestone 7 "Narrator is here"). */
 private const val HIGHLIGHTS_READY = true
 private const val DEFINE_READY = true
-private const val NARRATOR_HERE_READY = false
+private const val NARRATOR_HERE_READY = true
 
 /** What the page needs to know about the audio: changes with the chapter, the sync or play/pause, not with the clock. */
 private data class BookAudio(
@@ -219,9 +219,11 @@ fun BookRoute(
         onDispose { player.followClosely(false) }
     }
     // The audio chapter playing (this book): load its sync map, again when its sync finishes
-    LaunchedEffect(audio.thisBook, audio.audioChapter, audio.synced) {
+    // (and when the sync map changes: a "Narrator is here" correction, its Undo, a re-sync)
+    val syncVersion by viewModel.syncVersion.collectAsStateWithLifecycle()
+    LaunchedEffect(audio.thisBook, audio.audioChapter, audio.synced, syncVersion) {
         val chapter = audio.audioChapter
-        if (audio.thisBook && chapter != null) viewModel.showAudioChapter(bookId, chapter, live.value.chapters, audio.synced)
+        if (audio.thisBook && chapter != null) viewModel.showAudioChapter(bookId, chapter, live.value.chapters, audio.synced, syncVersion)
     }
 
     BookScreen(
@@ -263,6 +265,8 @@ fun BookRoute(
         onSaveOffset = viewModel::saveOffset,
         onTimingUsed = viewModel::markUsed,
         onCheckTiming = { (activity?.application as? com.trnzdeus.reed.ReedApplication)?.pulseCheck?.value = true },
+        onNarratorIsHere = { id, atMs -> audio.audioChapter?.let { viewModel.narratorIsHere(bookId, it, id, atMs) } },
+        onUndoNarratorIsHere = { landmarkId -> audio.audioChapter?.let { viewModel.undoNarratorIsHere(bookId, it, landmarkId) } },
     )
 }
 
@@ -518,6 +522,9 @@ private fun BookScreen(
     onTimingUsed: (TimingView) -> Unit = {},
     /** Opens "Match the pulse" (Step 37). */
     onCheckTiming: () -> Unit = {},
+    /** "Narrator is here" (Step 38): the narrator was inside this sentence at this audio time; and its Undo. */
+    onNarratorIsHere: suspend (SentenceId, Long) -> com.trnzdeus.reed.audio.sync.NarratorHere.Result? = { _, _ -> null },
+    onUndoNarratorIsHere: (landmarkId: Long) -> Unit = {},
 ) {
     // The earphone profile in use (Step 36); null until the profiles are read (then the phone speaker's default)
     val timingNow = timingView ?: TimingView.SPEAKER
@@ -636,6 +643,16 @@ private fun BookScreen(
         // the slider: quick (it follows the finger); a new output: a little slower, so the switch is a glide
         correction.animateTo(correctionTarget.toFloat(), androidx.compose.animation.core.tween(if (timingDrag != null) 150 else 250))
     }
+    val longPressNanos = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis * 1_000_000
+    // The moment the current selection's long-press began (null: not listening to this book)
+    var narratorMoment by remember { mutableStateOf<Long?>(null) }
+    // What the listener was hearing when the finger went down (whole-book audio ms, Timing applied, no eye lead)
+    fun heardAtFingerDown(): Long? {
+        val s = live.value
+        if (s.bookId != bookId || s.pulse) return null
+        val p = if (s.isPlaying) predictor.predict(System.nanoTime() - longPressNanos) else s.positionMs
+        return com.trnzdeus.reed.audio.Timing.displayAt(p, 0, correction.value)
+    }
     LaunchedEffect(timingView) {
         timingView?.let { Log.i("Timing", "Profile ${it.name} (${it.key}): offset ${it.offsetMs} ms${if (it.extraDelayMs != 0) ", pretend delay ${it.extraDelayMs} ms" else ""}") }
     }
@@ -751,12 +768,20 @@ private fun BookScreen(
     val onLongPressText = { row: Int, offset: Int ->
         val text = (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.textOrNull
         val selection = text?.let { SelectionMath.select(row, it, offset) }
+        // "Narrator is here" (Step 38) uses what was being heard when the finger went down (a long-press fires a fixed
+        // time after that), with Timing applied: not when the menu is tapped, as the voice moves on meanwhile
+        narratorMoment = heardAtFingerDown()
         if (selection != null) {
             marks.menuFor = null
             marks.selection = selection
             following = false
         }
     }
+
+    // ---- "Narrator is here" (Step 38)
+    val narratorWord = stringResource(R.string.narrator_here_toast)
+    val farWord = stringResource(R.string.narrator_here_far)
+    val resources = LocalContext.current.resources
 
     // ---- Highlights (Step 33): kept as text places; turned into places in the rows only to draw them
     val page = remember(rows, where) {
@@ -1032,8 +1057,24 @@ private fun BookScreen(
                             val start = timeline?.startOf(id)
                             if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
                         },
-                        // Milestone 7: "Narrator is here"
-                        SelectionMenuItem(stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator, visible = NARRATOR_HERE_READY) {},
+                        // "Narrator is here" (Step 38): this chapter is prepared and in the player (playing or paused)
+                        SelectionMenuItem(
+                            stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator,
+                            visible = NARRATOR_HERE_READY && audio.thisBook && timeline?.startOf(id) != null && narratorMoment != null,
+                        ) {
+                            val at = narratorMoment ?: return@SelectionMenuItem
+                            scope.launch {
+                                when (val r = onNarratorIsHere(id, at)) {
+                                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Applied -> {
+                                        following = true // the page follows the narrator again, from the corrected place
+                                        val count = resources.getQuantityString(R.plurals.narrator_here_realigned, r.changed, r.changed)
+                                        toast.show("$narratorWord · $count") { onUndoNarratorIsHere(r.landmarkId) }
+                                    }
+                                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.TooFar -> toast.show(farWord)
+                                    else -> Unit
+                                }
+                            }
+                        },
                     ),
                     onDone = { marks.clear() },
                     parked = marks.parked,

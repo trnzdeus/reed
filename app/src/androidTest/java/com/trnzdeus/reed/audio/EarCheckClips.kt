@@ -14,6 +14,7 @@ import com.trnzdeus.reed.sync.align.Syllables
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import com.trnzdeus.reed.epub.SentenceId
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +45,12 @@ class EarCheckClips {
         val offset = args.getString("offset")?.toDouble() ?: 0.0
         // false = check the saved times as they are, even if an older engine made them
         val resync = args.getString("resync") != "false"
+        // Step 38: only these sentences ("10:220-10:240,12:5-12:30", spine page:sentence ranges), e.g. corrected stretches
+        val only = args.getString("sentences")?.split(',')?.filter { it.isNotBlank() }?.map { range ->
+            val ends = range.split('-') // "10:220-10:240", or just "10:220"
+            fun id(t: String) = t.split(':').let { SentenceId(it[0].toInt(), it[1].toInt()) }
+            id(ends.first()) to id(ends.last())
+        }
 
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
         val book = app.libraryRepository.books().first().first()
@@ -74,7 +81,10 @@ class EarCheckClips {
             val previous = text.sentences.zipWithNext().associate { (a, b) -> b.id to a.text }
             // Evenly spread across the chapter (all of them if it's short)
             val step = maxOf(1.0, sentences.size.toDouble() / perChapter)
-            val chosen = generateSequence(step * offset) { it + step }.map { it.toInt() }.takeWhile { it < sentences.size }
+            val chosen = if (only != null) {
+                fun key(s: SentenceId) = s.chapter * 100_000L + s.sentence
+                sentences.filter { s -> only.any { (a, b) -> key(s.id) in key(a)..key(b) } }
+            } else generateSequence(step * offset) { it + step }.map { it.toInt() }.takeWhile { it < sentences.size }
                 .map { sentences[it] }.toList()
             for (sentence in chosen) {
                 val start = starts.getValue(sentence.id)

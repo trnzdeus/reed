@@ -29,8 +29,34 @@ data class AlignerSettings(
     val paragraphPauseFrames: Double = 90.0,
 )
 
+/**
+ * A gentle preference (Step 38): sentence [sentenceIndex] would rather start near [startMs]; moving it more than
+ * [freeMs] away costs [costPerSecond] per second. Used to keep the rest of a re-aligned stretch where it was, so a
+ * correction only changes what it has to ("least change").
+ */
+data class StartPreference(val sentenceIndex: Int, val startMs: Long, val costPerSecond: Double = 2.0, val freeMs: Long = 150)
+
 /** Where a sentence starts, in ms from the start of the chapter's audio (audio time, not clock time). */
 data class AlignedSentence<K>(val id: K, val startMs: Long)
+
+/**
+ * A fixed point (Step 38, "Narrator is here"; later also Milestone 8's landmarks): the narrator was inside sentence
+ * [sentenceIndex] (its place in the list given to the aligner) at [atMs] (ms in the same audio), give or take [slackMs].
+ * The aligner then only considers placements where that sentence starts no later than atMs + slack and the next one
+ * starts no earlier than atMs − slack; inside that slack, the further a boundary strays past the moment the more it
+ * costs, so "the sentence contains the moment" wins unless the pauses clearly say otherwise.
+ */
+data class Anchor(
+    val sentenceIndex: Int,
+    val atMs: Long,
+    val slackMs: Long = 1_000,
+    /**
+     * How much straying past the moment costs, per second. The default makes the edge of a 1 s slack cost about a clearly
+     * wrong pause. A small value with a wide slack is a gentle preference instead ("stay about here unless the pauses
+     * clearly say otherwise"), e.g. for keeping a stretch's other sentences where they were.
+     */
+    val costPerSecond: Double = PauseRhythmAligner.ANCHOR_COST_PER_SECOND,
+)
 
 /**
  * Places every sentence of one chapter in its audio by the rhythm of the pauses (CLAUDE.md, "Step 3", proven in
@@ -67,6 +93,8 @@ object PauseRhythmAligner {
      * aligner stretch sentences over a music break instead).
      */
     private const val GAP_COST = 1.0
+    /** An anchor's default: a boundary 1 s past its moment costs this much (about a clearly wrong pause): it rarely wins. */
+    const val ANCHOR_COST_PER_SECOND = 8.0
 
     private const val START = 0
     private const val NORMAL = 1
@@ -85,9 +113,16 @@ object PauseRhythmAligner {
         sentences: List<SentenceToAlign<K>>,
         firstStartWindowMs: Long = DEFAULT_FIRST_START_WINDOW_MS,
         settings: AlignerSettings = AlignerSettings(),
+        anchors: List<Anchor> = emptyList(),
+        preferences: List<StartPreference> = emptyList(),
     ): List<AlignedSentence<K>> {
         val window = (firstStartWindowMs / FRAME_MS).toInt()
         if (sentences.isEmpty()) return emptyList()
+        val limits = Limits.of(
+            anchors.filter { it.sentenceIndex in sentences.indices },
+            preferences.filter { it.sentenceIndex in sentences.indices },
+            sentences.size,
+        )
         val map = Pauses.detect(loudnessDb)
         val units = DoubleArray(sentences.size) { sentences[it].units ?: Syllables.units(sentences[it].text) }
         val wanted = DoubleArray(sentences.size) {
@@ -97,9 +132,9 @@ object PauseRhythmAligner {
 
         // Pass 1 with the pace of the whole chapter; pass 2 with the pace measured from where the text really starts
         // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is)
-        val first = search(settings, map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted, window)
-        val starts = first?.let { search(settings, map, expectedAt(framesPerUnit(map, units, it.first())), wanted, window) ?: it }
-            ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it) }
+        val first = search(settings, map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted, window, limits)
+        val starts = first?.let { search(settings, map, expectedAt(framesPerUnit(map, units, it.first())), wanted, window, limits) ?: it }
+            ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it, limits) }
         return sentences.mapIndexed { i, s -> AlignedSentence(s.id, starts[i] * FRAME_MS) }
     }
 
@@ -132,8 +167,76 @@ object PauseRhythmAligner {
 
     // ---- the search ----
 
+    /**
+     * What the anchors allow, per sentence (frames): [latestStart] = it must start by then; [earliestStart] = not before
+     * then. Index n is the end of the last sentence. Without anchors both are open and nothing is checked.
+     */
+    private class Limits(
+        val latestStart: IntArray,
+        val earliestStart: IntArray,
+        val moment: IntArray,
+        /** For sentence i: the moment of an anchor on sentence i − 1 (it must not start before it), or −1. */
+        val previousMoment: IntArray,
+        /** Per sentence: what straying past its anchor's moment costs per frame. */
+        val costPerFrame: DoubleArray,
+        /** Per sentence: the preferred start (frame, or −1), its free zone (frames) and its cost per frame beyond that. */
+        val preferred: IntArray,
+        val preferredFree: IntArray,
+        val preferredCost: DoubleArray,
+        val any: Boolean,
+    ) {
+        fun allows(i: Int, frame: Int) = !any || (frame <= latestStart[i] && frame >= earliestStart[i])
+
+        /** What starting sentence [i] at [frame] costs for straying into an anchor's slack (0 when it holds exactly). */
+        fun strayCost(i: Int, frame: Int): Double {
+            if (!any) return 0.0
+            var cost = 0.0
+            if (i < moment.size && moment[i] >= 0 && frame > moment[i]) cost += costPerFrame[i] * (frame - moment[i])
+            if (previousMoment[i] >= 0 && frame < previousMoment[i]) cost += costPerFrame[i - 1] * (previousMoment[i] - frame)
+            if (i < preferred.size && preferred[i] >= 0) cost += preferredCost[i] * maxOf(0, abs(frame - preferred[i]) - preferredFree[i])
+            return cost
+        }
+        /** True if sentence [i]'s start is fixed by an anchor (so it can't be hidden inside a merged block). */
+        fun constrained(i: Int) = any && (latestStart[i] != Int.MAX_VALUE || earliestStart[i] != Int.MIN_VALUE)
+
+        companion object {
+            fun of(anchors: List<Anchor>, preferences: List<StartPreference>, n: Int): Limits {
+                val latest = IntArray(n + 1) { Int.MAX_VALUE }
+                val earliest = IntArray(n + 1) { Int.MIN_VALUE }
+                val moment = IntArray(n) { -1 }
+                val previous = IntArray(n + 1) { -1 }
+                val perFrame = DoubleArray(n + 1)
+                // One anchor per sentence: the strongest (a listener's correction beats a gentle preference)
+                for (a in anchors.groupBy { it.sentenceIndex }.values.map { g -> g.maxBy { it.costPerSecond } }) {
+                    val k = a.sentenceIndex
+                    latest[k] = minOf(latest[k], ((a.atMs + a.slackMs) / FRAME_MS).toInt())
+                    earliest[k + 1] = maxOf(earliest[k + 1], ((a.atMs - a.slackMs) / FRAME_MS).toInt())
+                    moment[k] = (a.atMs / FRAME_MS).toInt()
+                    previous[k + 1] = moment[k]
+                    perFrame[k] = a.costPerSecond * FRAME_MS / 1000.0
+                }
+                val preferred = IntArray(n) { -1 }
+                val free = IntArray(n)
+                val prefCost = DoubleArray(n)
+                for (p in preferences) {
+                    preferred[p.sentenceIndex] = (p.startMs / FRAME_MS).toInt()
+                    free[p.sentenceIndex] = (p.freeMs / FRAME_MS).toInt()
+                    prefCost[p.sentenceIndex] = p.costPerSecond * FRAME_MS / 1000.0
+                }
+                return Limits(latest, earliest, moment, previous, perFrame, preferred, free, prefCost, anchors.isNotEmpty() || preferences.isNotEmpty())
+            }
+        }
+    }
+
     /** The best start frame for every sentence, or null if no path fits at all. */
-    private fun search(settings: AlignerSettings, map: PauseMap, expected: DoubleArray, wanted: DoubleArray, firstStartWindow: Int): IntArray? {
+    private fun search(
+        settings: AlignerSettings,
+        map: PauseMap,
+        expected: DoubleArray,
+        wanted: DoubleArray,
+        firstStartWindow: Int,
+        limits: Limits,
+    ): IntArray? {
         val c = map.candidates
         val n = expected.size
         val m = c.size
@@ -169,6 +272,15 @@ object PauseRhythmAligner {
                     offer(i, j, Node(from.cost + gapCost(speechEnd(j) - t[k]), SKIP, i, k))
                 }
             }
+            // Anchors: only starts they allow ("Narrator is here": the narrator was inside this sentence then)
+            if (limits.any) {
+                layer.entries.removeAll { !limits.allows(i, t[it.key]) }
+                for (e in layer.entries) {
+                    val extra = limits.strayCost(i, t[e.key])
+                    if (extra > 0) e.setValue(Node(e.value.cost + extra, e.value.kind, e.value.fromSentence, e.value.fromCandidate))
+                }
+            }
+            if (layer.isEmpty()) return null
             // Keep only the promising answers (the "beam")
             val best = layer.values.minOf { it.cost }
             layer.entries.removeAll { it.value.cost > best + BEAM }
@@ -183,6 +295,8 @@ object PauseRhythmAligner {
                 // Merge: sentences i … i+g−1 said in one breath (g = 2 or 3), then sentence i+g starts at j
                 for (g in 2..MAX_MERGED) {
                     if (i + g >= n) break
+                    // An anchored sentence's start can't be hidden inside a block said in one breath
+                    if (limits.any && (i + 1 until i + g).any(limits::constrained)) break
                     val together = (i until i + g).sumOf { expected[it] }
                     for (j in k + 1..minOf(m - 1, k + MERGE_LOOK_AHEAD)) {
                         val cost = lengthCost(settings, (speechEnd(j) - t[k]).toDouble(), together) +
@@ -198,6 +312,7 @@ object PauseRhythmAligner {
         var bestEnd: Triple<Double, Int, Int>? = null // cost, sentence, candidate
         var bestEndFrame = 0
         fun tryEnd(i: Int, k: Int, from: Node) {
+            if (limits.any && (i + 1 until n).any(limits::constrained)) return
             val exp = (i until n).sumOf { expected[it] }
             val merged = n - i > 1
             val ends = buildList {
@@ -206,8 +321,13 @@ object PauseRhythmAligner {
             }
             for (end in ends) {
                 if (end <= t[k]) continue
+                if (limits.any && end < limits.earliestStart[n]) continue // an anchor in the last sentence: it lasts until then
+                val strayEnd = if (limits.any && limits.previousMoment[n] >= 0 && end < limits.previousMoment[n]) {
+                    limits.costPerFrame[n - 1] * (limits.previousMoment[n] - end)
+                } else 0.0
                 var cost = from.cost + lengthCost(settings, (end - t[k]).toDouble(), exp) + settings.mergeCost * (n - i - 1)
                 if (end != map.lastSpeechEnd) cost += gapCost(map.lastSpeechEnd - end)
+                cost += strayEnd
                 if (bestEnd == null || cost < bestEnd!!.first) {
                     bestEnd = Triple(cost, i, k); bestEndFrame = end
                 }
@@ -252,11 +372,29 @@ object PauseRhythmAligner {
         }
     }
 
-    /** Fallback when no path fits (very unusual audio): spread the sentences by their expected lengths. */
-    private fun spreadEvenly(map: PauseMap, expected: DoubleArray): IntArray {
-        val span = (map.lastSpeechEnd - map.firstSpeech).coerceAtLeast(1)
-        val total = expected.sum()
-        var acc = 0.0
-        return IntArray(expected.size) { i -> (map.firstSpeech + span * acc / total).toInt().also { acc += expected[i] } }
+    /**
+     * Fallback when no path fits (very unusual audio): spread the sentences by their expected lengths. With anchors, each
+     * anchored sentence is centred on its moment and the others are spread between those fixed points, so the anchors
+     * still hold.
+     */
+    private fun spreadEvenly(map: PauseMap, expected: DoubleArray, limits: Limits): IntArray {
+        val n = expected.size
+        val fixed = sortedMapOf(0 to map.firstSpeech, n to map.lastSpeechEnd)
+        if (limits.any) for (k in 0 until n) {
+            if (limits.moment[k] < 0) continue
+            fixed[k] = (limits.moment[k] - (expected[k] / 2).toInt()).coerceAtLeast(fixed[0]!!)
+        }
+        val starts = IntArray(n)
+        val points = fixed.entries.toList()
+        for ((a, b) in points.zipWithNext()) {
+            val span = (b.value - a.value).coerceAtLeast(1)
+            val total = (a.key until b.key).sumOf { expected[it] }.coerceAtLeast(1.0)
+            var acc = 0.0
+            for (i in a.key until b.key) {
+                starts[i] = (a.value + span * acc / total).toInt()
+                acc += expected[i]
+            }
+        }
+        return starts
     }
 }

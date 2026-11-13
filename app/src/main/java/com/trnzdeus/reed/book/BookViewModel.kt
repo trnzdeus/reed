@@ -126,7 +126,25 @@ class BookViewModel(
     /** The earphone profiles (Step 36) and the audio output now; null in tests without them. */
     private val timingStore: TimingStore? = null,
     private val output: StateFlow<AudioOutput>? = null,
+    /** "Narrator is here" (Step 38); null in tests without it. */
+    private val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere? = null,
 ) : ViewModel() {
+
+    /** Goes up when the sync map changes (a correction, an Undo, a sync), so the chapter's timings are read again. */
+    val syncVersion: StateFlow<Long> get() = syncStore.version
+
+    /**
+     * "Narrator is here": the narrator was inside [sentence] (of audio chapter [audioChapter]) at [atMs]. Re-aligns the
+     * stretch around it; null without the feature.
+     */
+    suspend fun narratorIsHere(bookId: String, audioChapter: Int, sentence: SentenceId, atMs: Long) =
+        narratorHere?.apply(bookId, audioChapter, sentence, atMs)
+
+    /** Undo of a "Narrator is here" correction (the toast's Undo). */
+    fun undoNarratorIsHere(bookId: String, audioChapter: Int, landmarkId: Long) {
+        val n = narratorHere ?: return
+        appScope.launch { n.undo(bookId, audioChapter, landmarkId) }
+    }
 
     /**
      * The Timing row: the output now (real, or the developer's pretend earphones), its profile and saved value (0 if
@@ -284,7 +302,7 @@ class BookViewModel(
 
     private val _chapterMap = MutableStateFlow<ChapterMap?>(null)
     val chapterMap: StateFlow<ChapterMap?> = _chapterMap.asStateFlow()
-    private var mapKey: Triple<String, Int, Boolean>? = null
+    private var mapKey: List<Any>? = null
 
     private var openBookId: String? = null
     private var openEpubFile: File? = null
@@ -326,8 +344,8 @@ class BookViewModel(
      * The audio chapter playing is [audioChapter] of [bookId]: load its sync map (again when [synced] changes, i.e. its
      * sync has just finished). [chapters] = the audio's chapters.
      */
-    fun showAudioChapter(bookId: String, audioChapter: Int, chapters: List<BookChapter>, synced: Boolean) {
-        val key = Triple(bookId, audioChapter, synced)
+    fun showAudioChapter(bookId: String, audioChapter: Int, chapters: List<BookChapter>, synced: Boolean, version: Long = 0) {
+        val key = listOf(bookId, audioChapter, synced, version)
         if (key == mapKey) return
         mapKey = key
         viewModelScope.launch {
@@ -439,6 +457,7 @@ class BookViewModel(
                     dictionary = app.dictionary,
                     wordIndex = app.wordIndex,
                     timingStore = app.timingStore,
+                    narratorHere = app.narratorHere,
                     output = app.audioOutput.output,
                 )
             }

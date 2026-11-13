@@ -178,6 +178,16 @@ fun DevLoudnessScreen(
                         enabled = chapter?.epubChapter != null && status !is SyncStatus.Syncing,
                         onClick = { viewModel.syncAgain(player.bookId!!, index!!) },
                     ) { Text("Sync again") }
+                    // "Narrator is here" (Step 38): put every correction of this book back the way it was
+                    val bookId = player.bookId
+                    if (bookId != null && chapter != null && index != null) {
+                        val count by remember(bookId) { viewModel.corrections(bookId) }.collectAsState(0)
+                        OutlinedButton(
+                            enabled = count > 0,
+                            onClick = { viewModel.clearCorrections(bookId, index, chapter) },
+                            modifier = Modifier.testTag("dev-clear-corrections"),
+                        ) { Text("Clear my corrections for this book ($count)") }
+                    }
                 }
             }
 

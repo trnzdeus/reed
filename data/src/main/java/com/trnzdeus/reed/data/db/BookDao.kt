@@ -100,6 +100,9 @@ interface BookDao {
     @Query("DELETE FROM word_index_done WHERE book_id = :id")
     suspend fun deleteWordIndexDone(id: String)
 
+    @Query("DELETE FROM landmarks WHERE book_id = :id")
+    suspend fun deleteLandmarks(id: String)
+
     /** The book's own row: its title, files, bookmark, listening place and speed. */
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteBook(id: String)
@@ -114,6 +117,7 @@ interface BookDao {
         deleteHighlights(id)
         deleteWordIndex(id)
         deleteWordIndexDone(id)
+        deleteLandmarks(id)
         deleteAudioChapters(id)
         deleteBook(id)
     }

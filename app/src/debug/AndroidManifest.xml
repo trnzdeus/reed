@@ -10,5 +10,9 @@
         <receiver
             android:name=".dev.SimBudsReceiver"
             android:exported="true" />
+        <!-- Step 38: "Narrator is here" from the computer, for the ear-check measurement (see NarratorHereReceiver) -->
+        <receiver
+            android:name=".dev.NarratorHereReceiver"
+            android:exported="true" />
     </application>
 </manifest>

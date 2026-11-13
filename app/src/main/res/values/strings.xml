@@ -18,6 +18,10 @@
     <string name="library_filter_finished">Finished</string>
     <string name="library_filter_to_start">To start</string>
     <string name="library_continue">Continue</string>
+    <plurals name="narrator_here_realigned">
+        <item quantity="one">re-aligned %d sentence</item>
+        <item quantity="other">re-aligned %d sentences</item>
+    </plurals>
     <plurals name="library_in_progress">
         <item quantity="one">%d in progress</item>
         <item quantity="other">%d in progress</item>
@@ -222,6 +226,8 @@
     <string name="timing_earlier">Earlier</string>
     <string name="timing_later">Later</string>
     <string name="toast_sync_profile">Using sync profile</string>
+    <string name="narrator_here_toast">Narrator is here</string>
+    <string name="narrator_here_far">That\'s far from the narrator · use Play from here</string>
     <string name="pulse_check_timing">Check timing…</string>
     <string name="pulse_check_timing_action">Check timing</string>
     <string name="pulse_title">Match the pulse</string>
