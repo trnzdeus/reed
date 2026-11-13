@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Where the import is up to. The screen draws a dialog (or nothing) for each one. */
@@ -116,7 +117,20 @@ class LibraryViewModel(
     private val prepareSync: (replace: Boolean) -> Unit = {},
     /** How books are prepared (Step 31): the default mode and the battery switches, and the ask-once question. */
     private val prepare: PrepareChoices = PrepareChoices.None,
+    /** The earphone profiles (Step 36), for Settings → Earphones; null in tests without them. */
+    private val timingStore: com.trnzdeus.reed.data.TimingStore? = null,
 ) : ViewModel() {
+
+    /** Settings → Earphones: speaker and wired always, then the other profiles, most recently used first. */
+    val earphones: StateFlow<List<EarphoneRow>> = (timingStore?.profiles() ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .map(::earphoneRows)
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), earphoneRows(emptyList()))
+
+    /** × on a profile: forgotten, so that output starts from 0 next time (speaker and wired can't be removed). */
+    fun removeEarphones(key: String) {
+        val store = timingStore ?: return
+        viewModelScope.launch { store.remove(key) }
+    }
 
     /** The "How should Reed prepare your books?" panel, for the book just imported (null = not showing). */
     private val _askPrepare = MutableStateFlow<String?>(null)
@@ -375,6 +389,7 @@ class LibraryViewModel(
                     markImportHelpSeen = app.settingsRepository::markImportHelpSeen,
                     prepareSync = { replace -> PrepareSyncWorker.schedule(app, replace) },
                     prepare = PrepareChoices.of(app.settingsRepository, app.libraryRepository),
+                    timingStore = app.timingStore,
                 )
             }
         }

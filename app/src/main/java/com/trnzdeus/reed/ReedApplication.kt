@@ -121,7 +121,7 @@ class ReedApplication : Application() {
     val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope) }
 
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
-    val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this) }
+    val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this, appScope) }
 
     /** The Chapters panel's preparing: readiness, a book's mode, "Prepare…" and "Re-sync" (Step 31). */
     val bookPreparing: BookPreparing by lazy {

@@ -979,3 +979,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   emulator with a Fold8-like profile. Android 17 ignores orientation and resizability limits on screens 600 dp and wider
   (no opt-out), so every screen must work at any size and orientation.
 - Any native library added later (e.g. speech models) must support 16 KB memory pages.
+
+## 13 Nov 2026 – Step 36: earphone profiles
+- Decision: one Timing value per audio output ("profile"): the phone speaker, wired (USB counts as wired), and each
+  Bluetooth device. Applied the moment its output connects; the highlight glides to it (250 ms), playback untouched.
+  A new device starts at 0 on top of what Media3 already corrects (Step 35).
+- Identity: a Bluetooth device is recognised by its address (stays the same when it reconnects). LE Audio earbuds can
+  show either bud's address, so with no profile for an address, a single saved Bluetooth profile with the same name is
+  used. The current output is read with `getAudioDevicesForAttributes` (Android 13+: where media actually goes).
+- Least permission: only BLUETOOTH_CONNECT ("Nearby devices"), no scanning or location. Android hides Bluetooth
+  addresses from apps without it ("XX:XX:XX:XX:12:34"), so Reed asks only when the address it sees is hidden, after a
+  dark explainer panel, once. "Not now" or "Don't allow": all Bluetooth devices share one "Bluetooth" profile.
+- Database v17: `output_offsets` renamed to `output_profiles` (+ name, last_used_at), so Step 35's values stayed where
+  they were; + reader_settings.asked_bluetooth.
+- Toast "Using sync profile · NAME" when the output changes while a book is open, or playback starts on a different
+  output than last time. Settings → Earphones lists the profiles; × forgets one (speaker and wired stay).
+- Testing: pretend earphones in debug builds ("Sim Buds A" +200 ms, "Sim Buds B" +120 ms), from the developer screen
+  or `adb shell am broadcast -n com.trnzdeus.reed/.dev.SimBudsReceiver --es buds A|B|none` (switches without leaving
+  the book).

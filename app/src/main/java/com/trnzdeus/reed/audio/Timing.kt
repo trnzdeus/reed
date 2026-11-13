@@ -13,20 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object Timing {
 
-    /** Which saved offset an output uses: one per kind for now (Step 36 makes it per earphone). */
-    fun keyOf(kind: AudioOutput.Kind): String = when (kind) {
-        AudioOutput.Kind.SPEAKER -> "speaker"
-        AudioOutput.Kind.WIRED, AudioOutput.Kind.USB -> "wired"
-        AudioOutput.Kind.BLUETOOTH -> "bluetooth"
-    }
-
     /**
      * Where the highlight and the following are drawn (ms of audio): the predicted position, a little ahead (the eye
-     * flow's lead), moved by the offset. [simulatedDelayMs] (developer switch) pretends the sound reaches the ears that
-     * much later than Android thinks, which is what an offset "Later" corrects.
+     * flow's lead), moved by the correction: the offset, minus any pretend extra delay (developer earphones), which is
+     * what an offset "Later" corrects.
      */
-    fun displayAt(predictedMs: Long, leadMs: Long, offsetMs: Float, simulatedDelayMs: Int = 0): Long =
-        predictedMs + leadMs + simulatedDelayMs - offsetMs.toLong()
+    fun displayAt(predictedMs: Long, leadMs: Long, correctionMs: Float): Long = predictedMs + leadMs - correctionMs.toLong()
 
     /** "+40 MS", "0 MS", "−120 MS" (the value shown in the Aa panel, in mono capitals). */
     fun label(offsetMs: Int): String = when {
@@ -36,17 +28,62 @@ object Timing {
     }
 }
 
+/** Which earphone profile an output uses (Step 36): its key in the database and the name shown. */
+data class ProfileRef(val key: String, val name: String)
+
+/**
+ * Earphone profiles (Step 36): one Timing value per audio output. The speaker and wired earphones (USB counts as wired)
+ * have one each; every Bluetooth device has its own, found again by its address when it reconnects. When Android
+ * hides the address (no "Nearby devices" permission) all Bluetooth devices share one "Bluetooth" profile.
+ */
+object Profiles {
+    const val SPEAKER = "speaker"
+    const val WIRED = "wired"
+    const val BLUETOOTH = "bluetooth"
+    private const val BT_PREFIX = "bt:"
+
+    /** The speaker and wired profiles are always there and can't be removed. */
+    val FIXED = setOf(SPEAKER, WIRED)
+
+    /** True when Android hides (or doesn't give) a Bluetooth address, so earphones can't be told apart. */
+    fun hidden(address: String?): Boolean = address.isNullOrBlank() || address.startsWith("XX:")
+
+    /**
+     * The profile [output] uses, given the [saved] profiles (key → name). LE Audio earbuds may show either bud's
+     * address: with no profile for this address, a single Bluetooth profile with the same name is the same earphones.
+     */
+    fun refFor(output: AudioOutput, saved: Map<String, String?>): ProfileRef = when (output.kind) {
+        AudioOutput.Kind.SPEAKER -> ProfileRef(SPEAKER, "Phone speaker")
+        AudioOutput.Kind.WIRED, AudioOutput.Kind.USB -> ProfileRef(WIRED, "Wired")
+        AudioOutput.Kind.BLUETOOTH -> {
+            val address = output.address
+            if (hidden(address)) ProfileRef(BLUETOOTH, "Bluetooth")
+            else {
+                val name = output.name?.takeIf { it.isNotBlank() } ?: "Bluetooth device"
+                val key = BT_PREFIX + address!!.uppercase()
+                if (key in saved) ProfileRef(key, name)
+                else saved.entries.filter { it.key.startsWith(BT_PREFIX) && it.value.equals(name, ignoreCase = true) }
+                    .singleOrNull()?.let { ProfileRef(it.key, name) } ?: ProfileRef(key, name)
+            }
+        }
+    }
+}
+
 /** Developer switches (debug builds; in memory only, off after a restart). */
 object DevSettings {
-    private val _simulateBluetooth = MutableStateFlow(false)
-
-    /** Pretend the output is Bluetooth earphones whose sound reaches the ears [SIMULATED_DELAY_MS] late (Step 35). */
-    val simulateBluetooth: StateFlow<Boolean> = _simulateBluetooth.asStateFlow()
-
-    fun setSimulateBluetooth(on: Boolean) {
-        _simulateBluetooth.value = on
-        android.util.Log.i("Timing", "Simulated Bluetooth (sound ${SIMULATED_DELAY_MS} ms late): ${if (on) "on" else "off"}")
+    /** Pretend Bluetooth earphones (Step 36): their name, a made-up address, and how late their sound "arrives". */
+    enum class SimBuds(val label: String, val address: String, val extraDelayMs: Int) {
+        A("Sim Buds A", "5E:ED:00:00:00:0A", 200),
+        B("Sim Buds B", "5E:ED:00:00:00:0B", 120),
     }
 
-    const val SIMULATED_DELAY_MS = 200
+    private val _simBuds = MutableStateFlow<SimBuds?>(null)
+
+    /** The pretend earphones connected now (null: none). The audio output monitor treats them as the real output. */
+    val simBuds: StateFlow<SimBuds?> = _simBuds.asStateFlow()
+
+    fun connect(buds: SimBuds?) {
+        _simBuds.value = buds
+        android.util.Log.i("Timing", buds?.let { "Pretend earphones connected: ${it.label} (sound ${it.extraDelayMs} ms late)" } ?: "Pretend earphones disconnected")
+    }
 }

@@ -300,12 +300,13 @@ fun AaPanelContent(
     if (timing != null) TimingRow(timing, onTimingChange, onTimingDone)
 }
 
-/** The Timing row's state: the offset shown (ms, + = later), and the output it's for. */
-data class AaTiming(val offsetMs: Int, val output: com.trnzdeus.reed.audio.AudioOutput.Kind, val simulated: Boolean)
+/** The Timing row's state: the offset shown (ms, + = later), and the name of the output (earphone profile) it's for. */
+data class AaTiming(val offsetMs: Int, val outputName: String)
 
 /**
  * "Timing" (Step 35, design v4.4): a slider from −400 to +400 ms in 10 ms steps, "Earlier" on the left and "Later" on the
- * right, the value in mono ("+40 MS"; double-tap it to reset to 0) and the output it's for under it. While dragging,
+ * right, the value in mono ("+40 MS"; double-tap it to reset to 0) and the output's name under it (Step 36:
+ * "GALAXY BUDS3", "PHONE SPEAKER", "WIRED"). While dragging,
  * [onChange] moves the highlight live; [onDone] saves.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -318,14 +319,7 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
         ms < 0 -> stringResource(R.string.timing_described_earlier, -ms)
         else -> stringResource(R.string.timing_described_zero)
     }
-    val output = stringResource(
-        when {
-            timing.simulated -> R.string.timing_output_simulated
-            timing.output == com.trnzdeus.reed.audio.AudioOutput.Kind.BLUETOOTH -> R.string.timing_output_bluetooth
-            timing.output == com.trnzdeus.reed.audio.AudioOutput.Kind.SPEAKER -> R.string.timing_output_speaker
-            else -> R.string.timing_output_wired
-        },
-    )
+    val output = timing.outputName
     val reset = stringResource(R.string.timing_reset)
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
         Text(stringResource(R.string.panel_timing).uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Normal),
@@ -382,13 +376,15 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
                     Text(com.trnzdeus.reed.audio.Timing.label(ms), color = Cream, style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal))
                 }
                 Spacer(Modifier.weight(1f))
-                Text(output.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal), maxLines = 1)
+                Text(output.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).testTag(TIMING_OUTPUT_TAG))
             }
         }
     }
 }
 
 const val TIMING_SLIDER_TAG = "timing-slider"
+const val TIMING_OUTPUT_TAG = "timing-output"
 const val TIMING_VALUE_TAG = "timing-value"
 
 

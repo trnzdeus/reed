@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.4, 13 Nov 2026)
+# Reed – UI design spec (v4.5, 13 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -75,10 +75,10 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 - Dark panels sliding up from the bottom over a 38% scrim, 28 dp top corners.
 - Aa: text-size slider with "A" / "A" ends; theme swatches Paper / Sepia / Night as 46 dp circles; highlight segmented control Flow / Sentence / Off (labelled "Narrator"). Under it, "Timing" (v4.4): a thin cream slider
   from −400 to +400 ms in 10 ms steps, cream from the middle (0) to the value, "Earlier" on the left and "Later" on the
-  right; below it the value in mono ("+40 MS"; double-tap it to reset to 0) and the current audio output in mono
-  ("PHONE SPEAKER" / "WIRED" / "BLUETOOTH"). 48 dp touch targets. Changes apply live; the current sentence stays in place.
+  right; below it the value in mono ("+40 MS"; double-tap it to reset to 0) and the current output's name in mono
+  ("GALAXY BUDS3" / "PHONE SPEAKER" / "WIRED"; v4.5). 48 dp touch targets. Changes apply live; the current sentence stays in place.
   Timing moves only the highlight and the following (never the sync map, saved places, bookmarks, highlights or the
-  Narrator chip's clip) and is saved per kind of output. The player's position already allows for the output delay
+  Narrator chip's clip) and is saved per audio output (see "Earphone profiles"). The player's position already allows for the output delay
   Android reports, so Timing is only for what Android doesn't know (often Bluetooth earphones).
 - Chapters: mono number, name, mono duration, thin per-chapter progress line; current chapter in cream. Tap to jump text and audio together.
 
@@ -114,6 +114,22 @@ Chapters panel:
   "Prepare 6 chapters · ~2 min" (the estimate from this phone's own measured syncing speed), and Cancel back to the list.
 - Long-press a ready chapter → the small dark menu: "Re-sync this chapter". The old sync is used until the new one is done.
 - Progress shows in the Chapters panel, and for the chapter playing as the pill's "PREPARING SYNC". No notification.
+
+## Earphone profiles (v4.5, Step 36)
+- Reed remembers the Timing value for each audio output: the phone speaker, wired earphones, and each Bluetooth device
+  by name. When an output connects, its value is applied at once (the highlight glides there; playback never pauses).
+  A new device starts from 0.
+- When the output changes while a book is open (or playback starts on a different output than last time), the dark
+  toast says "Using sync profile · <NAME>" (mono name, no Undo, ~2.8 s).
+- The Aa panel's Timing row shows the current output's name in mono under the slider ("GALAXY BUDS3", "PHONE SPEAKER",
+  "WIRED").
+- Settings panel, section "Earphones": one row per saved profile: name, mono offset ("+180 MS"), mono
+  "LAST USED 12 NOV"; × removes a profile (it starts from 0 again next time). Speaker and Wired are always listed and
+  can't be removed. 48 dp rows and × targets.
+- Bluetooth names need Android's "Nearby devices" permission on Android 12 and newer. Ask only the first time a
+  Bluetooth output appears (and only if the phone hides the earphones' identity without it), after a dark panel
+  explaining: "Reed uses your earphones' name to remember their timing. Nothing leaves your phone." Buttons: "Continue"
+  (then Android's own prompt) and "Not now". Without the permission, all Bluetooth devices share one "Bluetooth" profile.
 
 ## Bookmarks, notes, highlights and dictionary (v4.3; highlights v4.3.1)
 Built in steps: Step 32 = selection, the one long-press menu, bookmarks, the toast, the Chapters panel tabs (Highlights

@@ -29,12 +29,14 @@ import androidx.room.TypeConverters
  *  14 = + highlights table (highlights and their notes)
  *  15 = + word_index and word_index_done tables (the word card's "In this book")
  *  16 = + output_offsets table (the Timing offset per kind of audio output)
+ *  17 = output_offsets → output_profiles (+ name, last_used_at: one profile per audio output),
+ *       + reader_settings.asked_bluetooth
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
-        WordIndexEntity::class, WordIndexDoneEntity::class, OutputOffsetEntity::class],
-    version = 16,
+        WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class],
+    version = 17,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -54,7 +56,7 @@ abstract class ReedDatabase : RoomDatabase() {
 
     abstract fun wordIndexDao(): WordIndexDao
 
-    abstract fun outputOffsetDao(): OutputOffsetDao
+    abstract fun outputProfileDao(): OutputProfileDao
 
     companion object {
         const val FILE_NAME = "reed.db"

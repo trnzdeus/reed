@@ -177,7 +177,24 @@ internal val MIGRATION_15_16 = object : Migration(15, 16) {
     }
 }
 
+/**
+ * 16 → 17: the Timing offsets per kind of output become earphone profiles (Step 36). The table is renamed, not copied,
+ * so Step 35's values stay exactly as they were; the existing rows get their names. Plus "asked for Nearby devices".
+ */
+internal val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `output_offsets` RENAME TO `output_profiles`")
+        db.execSQL("ALTER TABLE `output_profiles` ADD COLUMN `name` TEXT")
+        db.execSQL("ALTER TABLE `output_profiles` ADD COLUMN `last_used_at` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `output_profiles` SET `name` = 'Phone speaker' WHERE `key` = 'speaker'")
+        db.execSQL("UPDATE `output_profiles` SET `name` = 'Wired' WHERE `key` = 'wired'")
+        db.execSQL("UPDATE `output_profiles` SET `name` = 'Bluetooth' WHERE `key` = 'bluetooth'")
+        db.execSQL("ALTER TABLE `reader_settings` ADD COLUMN `asked_bluetooth` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+    MIGRATION_16_17,
 )

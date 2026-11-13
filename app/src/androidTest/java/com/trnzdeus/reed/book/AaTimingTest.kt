@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.trnzdeus.reed.audio.AudioOutput
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.ReadingTheme
 import com.trnzdeus.reed.ui.theme.DarkSurface
@@ -34,7 +33,7 @@ class AaTimingTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private var timing by mutableStateOf(AaTiming(40, AudioOutput.Kind.BLUETOOTH, false))
+    private var timing by mutableStateOf(AaTiming(40, "Galaxy Buds3"))
     private val live = mutableListOf<Int>()
     private val saved = mutableListOf<Int>()
 
@@ -56,10 +55,10 @@ class AaTimingTest {
         compose.onNodeWithText("Earlier").assertExists()
         compose.onNodeWithText("Later").assertExists()
         compose.onNodeWithText("+40 MS").assertExists()
-        compose.onNodeWithText("BLUETOOTH").assertExists()
+        compose.onNodeWithText("GALAXY BUDS3").assertExists()
         compose.onNodeWithTag(TIMING_SLIDER_TAG).assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag(TIMING_VALUE_TAG).assertHeightIsAtLeast(48.dp)
-        timing = AaTiming(-120, AudioOutput.Kind.SPEAKER, false)
+        timing = AaTiming(-120, "Phone speaker")
         compose.onNodeWithText("−120 MS").assertExists()
         compose.onNodeWithText("PHONE SPEAKER").assertExists()
     }

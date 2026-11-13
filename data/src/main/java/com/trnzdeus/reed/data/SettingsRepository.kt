@@ -94,6 +94,15 @@ class SettingsRepository internal constructor(private val dao: ReaderSettingsDao
     /** Has Reed already asked for the notification permission? (It asks only once.) */
     suspend fun askedForNotifications(): Boolean = dao.get()?.askedNotifications ?: false
 
+    /** True once Reed has asked for "Nearby devices" (Step 36), so it never asks again by itself. */
+    suspend fun askedForBluetooth(): Boolean = dao.get()?.askedBluetooth ?: false
+
+    /** [asked] false: the developer screen's "ask again". */
+    suspend fun markAskedForBluetooth(asked: Boolean = true) {
+        val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = ReaderSettings.DEFAULT_TEXT_SIZE, theme = null)
+        dao.save(row.copy(askedBluetooth = asked))
+    }
+
     suspend fun markAskedForNotifications() {
         val row = dao.get() ?: ReaderSettingsEntity(textSizeSp = ReaderSettings.DEFAULT_TEXT_SIZE, theme = null)
         dao.save(row.copy(askedNotifications = true))

@@ -70,6 +70,11 @@ import com.trnzdeus.reed.player.rememberChapterNumbering
 import com.trnzdeus.reed.player.rememberPlayerSheetState
 import com.trnzdeus.reed.ui.theme.ReedTheme
 import kotlinx.coroutines.launch
+import com.trnzdeus.reed.book.Panel
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 
 /** The one Android screen ("activity"). Inside it, Reed switches between the Library and a book's Book screen. */
 class MainActivity : ComponentActivity() {
@@ -197,6 +202,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        // Earphone names (Step 36): over every screen, the first time Bluetooth earphones appear
+                        BluetoothPermission(app)
                     }
                 }
             }
@@ -236,6 +243,45 @@ class MainActivity : ComponentActivity() {
                 onNotNow = {
                     scope.launch { app.settingsRepository.markAskedForNotifications() }
                     asking = false
+                },
+            )
+        }
+    }
+
+    /**
+     * Earphone names (Step 36): the first time Bluetooth earphones appear and Android hides which ones they are (Android
+     * 12+ without "Nearby devices"), a dark panel explains why Reed would like to know, then Android asks. "Not now":
+     * every Bluetooth device shares one profile. Asked only once; the output is read again after the answer.
+     */
+    @Composable
+    private fun androidx.compose.foundation.layout.BoxScope.BluetoothPermission(app: ReedApplication) {
+        val scope = rememberCoroutineScope()
+        val output by app.audioOutput.output.collectAsStateWithLifecycle()
+        var asking by rememberSaveable { mutableStateOf(false) }
+        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            android.util.Log.i("Timing", "Nearby devices ${if (granted) "allowed" else "not allowed"}")
+            app.audioOutput.refresh()
+        }
+        val needed = output.kind == com.trnzdeus.reed.audio.AudioOutput.Kind.BLUETOOTH &&
+            com.trnzdeus.reed.audio.Profiles.hidden(output.address) && Build.VERSION.SDK_INT >= 31 && !app.audioOutput.nearbyDevicesAllowed()
+        LaunchedEffect(needed) {
+            if (needed && !app.settingsRepository.askedForBluetooth()) asking = true
+        }
+        Panel(asking, stringResource(R.string.nearby_title), onDismiss = {
+            scope.launch { app.settingsRepository.markAskedForBluetooth() }
+            asking = false
+        }) {
+            NearbyDevicesQuestion(
+                onContinue = {
+                    asking = false
+                    scope.launch {
+                        app.settingsRepository.markAskedForBluetooth()
+                        if (Build.VERSION.SDK_INT >= 31) permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                },
+                onNotNow = {
+                    asking = false
+                    scope.launch { app.settingsRepository.markAskedForBluetooth() }
                 },
             )
         }
@@ -304,6 +350,31 @@ private fun BoxScope.LibraryPill(
 }
 
 /** Reed's own short explanation, shown once before Android's permission prompt. */
+/** The explainer before Android's "Nearby devices" prompt (design v4.5 "Earphone profiles"). */
+@Composable
+fun NearbyDevicesQuestion(onContinue: () -> Unit, onNotNow: () -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.testTag(NEARBY_PANEL_TAG)) {
+        Text(
+            stringResource(R.string.nearby_body),
+            color = com.trnzdeus.reed.ui.theme.Cream,
+            fontFamily = com.trnzdeus.reed.ui.theme.Literata,
+            fontSize = 16.sp,
+            lineHeight = 23.sp,
+            modifier = Modifier.padding(bottom = 20.dp),
+        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        ) {
+            com.trnzdeus.reed.ui.PanelTextButton(stringResource(R.string.nearby_not_now), onNotNow)
+            com.trnzdeus.reed.ui.CreamButton(stringResource(R.string.nearby_continue), onContinue)
+        }
+    }
+}
+
+const val NEARBY_PANEL_TAG = "nearby-panel"
+
 @Composable
 private fun NotificationQuestion(onContinue: () -> Unit, onNotNow: () -> Unit) {
     AlertDialog(

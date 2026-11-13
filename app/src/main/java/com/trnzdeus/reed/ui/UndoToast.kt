@@ -47,17 +47,20 @@ import kotlinx.coroutines.launch
 @Stable
 class ToastState(private val scope: CoroutineScope, private val showMs: Long = SHOW_MS) {
 
-    /** What the toast says, and what Undo does (null: no Undo). [id] makes the same text twice a new message. */
-    data class Message(val text: String, val onUndo: (() -> Unit)?, val id: Long)
+    /**
+     * What the toast says, and what Undo does (null: no Undo). [mono]: words after the text in mono capitals ("Using
+     * sync profile · GALAXY BUDS3"). [id] makes the same text twice a new message.
+     */
+    data class Message(val text: String, val onUndo: (() -> Unit)?, val id: Long, val mono: String? = null)
 
     var current by mutableStateOf<Message?>(null)
         private set
     private var hide: Job? = null
     private var count = 0L
 
-    fun show(text: String, onUndo: (() -> Unit)? = null) {
+    fun show(text: String, mono: String? = null, onUndo: (() -> Unit)? = null) {
         hide?.cancel()
-        current = Message(text, onUndo, ++count)
+        current = Message(text, onUndo, ++count, mono)
         hide = scope.launch {
             delay(showMs)
             current = null
@@ -77,7 +80,7 @@ class ToastState(private val scope: CoroutineScope, private val showMs: Long = S
 }
 
 /**
- * A dark toast: "[text] · Undo". It slides and fades in and out; while it leaves it keeps showing its last words.
+ * A dark toast: "[text] · Undo", or "[text] · [mono]" (the mono words in IBM Plex Mono capitals). It slides and fades in and out; while it leaves it keeps showing its last words.
  * The Book screen's is a pill sized to its words; the Library's (removing a book) spans the width.
  */
 @Composable
@@ -88,9 +91,11 @@ fun UndoToast(
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     contentModifier: Modifier = Modifier,
+    mono: String? = null,
 ) {
     var last by remember { mutableStateOf<String?>(null) }
-    if (text != null) last = text
+    var lastMono by remember { mutableStateOf<String?>(null) }
+    if (text != null) { last = text; lastMono = mono }
     AnimatedVisibility(
         visible = text != null,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -116,6 +121,11 @@ fun UndoToast(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false), // the dot and Undo follow the words
             )
+            lastMono?.let {
+                Text(" · ", color = PanelMuted, fontFamily = Manrope, fontSize = 14.sp)
+                Text(it.uppercase(), color = Cream, style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(TOAST_MONO_TAG))
+            }
             if (onUndo != null) {
                 Text(" · ", color = PanelMuted, fontFamily = Manrope, fontSize = 14.sp)
                 Box(
@@ -133,3 +143,4 @@ fun UndoToast(
 }
 
 const val UNDO_TOAST_TAG = "undo-toast"
+const val TOAST_MONO_TAG = "toast-mono"

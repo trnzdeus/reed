@@ -261,6 +261,7 @@ fun BookRoute(
         onPrepareFirst = { chapter -> viewModel.prepareFirst(bookId, chapter) },
         timingView = timing,
         onSaveOffset = viewModel::saveOffset,
+        onTimingUsed = viewModel::markUsed,
     )
 }
 
@@ -511,12 +512,15 @@ private fun BookScreen(
     onAudioStartOf: suspend (SentenceId) -> Long? = { null },
     onWordClip: suspend (SentenceId, String, Int, Int, Float) -> BookViewModel.ClipAnswer = { _, _, _, _, _ -> BookViewModel.ClipAnswer.Unavailable },
     onPrepareFirst: (audioChapter: Int) -> Unit = {},
-    timingView: TimingView = TimingView("speaker", com.trnzdeus.reed.audio.AudioOutput.Kind.SPEAKER, false, 0),
-    onSaveOffset: (key: String, ms: Int) -> Unit = { _, _ -> },
+    timingView: TimingView? = null,
+    onSaveOffset: (TimingView, ms: Int) -> Unit = { _, _ -> },
+    onTimingUsed: (TimingView) -> Unit = {},
 ) {
+    // The earphone profile in use (Step 36); null until the profiles are read (then the phone speaker's default)
+    val timingNow = timingView ?: TimingView.SPEAKER
     // While the Timing slider is being dragged: its value (the highlight follows it live; saved when let go)
     var timingDrag by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(timingView.offsetMs, timingView.key) { if (timingDrag == timingView.offsetMs) timingDrag = null }
+    LaunchedEffect(timingNow.offsetMs, timingNow.key) { if (timingDrag == timingNow.offsetMs) timingDrag = null }
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
     val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
@@ -620,21 +624,45 @@ private fun BookScreen(
     var spoken by remember(timeline) { mutableIntStateOf(-1) } // index in the timeline, −1 = none
     // The sentence at the player's own position (no Timing offset): the one saved as the shared bookmark
     var heard by remember(timeline) { mutableIntStateOf(-1) }
-    // ---- Timing (Step 35): the offset for the output in use, gliding to a new value (~150 ms) so the highlight never
-    // jumps; read every frame by the loop below without rebuilding the screen. Only the highlight and following use it.
-    val offsetNow = remember { androidx.compose.animation.core.Animatable(timingView.offsetMs.toFloat()) }
-    val offsetTarget = timingDrag ?: timingView.offsetMs
-    LaunchedEffect(offsetTarget) { offsetNow.animateTo(offsetTarget.toFloat(), androidx.compose.animation.core.tween(150)) }
-    val simulatedDelay = if (timingView.simulated) com.trnzdeus.reed.audio.DevSettings.SIMULATED_DELAY_MS else 0
-    val latestSimulatedDelay by rememberUpdatedState(simulatedDelay)
-    LaunchedEffect(timingView) { Log.i("Timing", "Output ${timingView.kind}${if (timingView.simulated) " (simulated)" else ""}: offset ${timingView.offsetMs} ms") }
+    // ---- Timing (Steps 35–36): the correction for the output in use (its profile's offset, minus a pretend earphones'
+    // extra delay), gliding to a new value so the highlight never jumps, also when another output connects; read every
+    // frame by the loop below without rebuilding the screen. Only the highlight and following use it.
+    val correction = remember { androidx.compose.animation.core.Animatable(timingNow.correctionMs.toFloat()) }
+    val correctionTarget = (timingDrag ?: timingNow.offsetMs) - timingNow.extraDelayMs
+    LaunchedEffect(correctionTarget) {
+        // the slider: quick (it follows the finger); a new output: a little slower, so the switch is a glide
+        correction.animateTo(correctionTarget.toFloat(), androidx.compose.animation.core.tween(if (timingDrag != null) 150 else 250))
+    }
+    LaunchedEffect(timingView) {
+        timingView?.let { Log.i("Timing", "Profile ${it.name} (${it.key}): offset ${it.offsetMs} ms${if (it.extraDelayMs != 0) ", pretend delay ${it.extraDelayMs} ms" else ""}") }
+    }
+    // ---- "Using sync profile · NAME" (Step 36): when the output changes while the book is open, or playback starts on a
+    // different output than last time. Announcing it, or playing, marks the profile as used, so it's said only once.
+    val profileWord = stringResource(R.string.toast_sync_profile)
+    var knownKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(timingView?.key) {
+        val view = timingView ?: return@LaunchedEffect
+        val before = knownKey
+        knownKey = view.key
+        if (before != null && before != view.key) {
+            toast.show(profileWord, mono = view.name)
+            onTimingUsed(view)
+        }
+    }
+    val latestTiming by rememberUpdatedState(timingView)
+    LaunchedEffect(audio.playing, timingView != null) {
+        val view = latestTiming ?: return@LaunchedEffect
+        if (!audio.playing || view.lastUsedKey == view.key) return@LaunchedEffect
+        if (view.lastUsedKey != null) toast.show(profileWord, mono = view.name) // playing on a different output than last time
+        onTimingUsed(view)
+    }
     LaunchedEffect(timeline, audio.playing) {
         if (timeline == null || timeline.isEmpty) return@LaunchedEffect
         fun update(nowNanos: Long) {
             val s = live.value
             predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
             val predicted = predictor.predict(nowNanos)
-            val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, offsetNow.value, latestSimulatedDelay)
+            val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, correction.value)
             val i = timeline.indexAt(at)
             if (i != spoken) spoken = i // only a CHANGE recomposes (and only the marks are repainted)
             val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
@@ -1040,11 +1068,11 @@ private fun BookScreen(
                 },
                 onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
                 onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
-                timing = AaTiming(timingDrag ?: timingView.offsetMs, timingView.kind, timingView.simulated),
+                timing = AaTiming(timingDrag ?: timingNow.offsetMs, timingNow.name),
                 onTimingChange = { timingDrag = it },
                 onTimingDone = { ms ->
                     timingDrag = ms
-                    onSaveOffset(timingView.key, ms)
+                    onSaveOffset(timingNow, ms)
                 },
             )
         }
@@ -1196,6 +1224,7 @@ private fun BookScreen(
             text = toast.current?.text,
             undoLabel = stringResource(R.string.toast_undo),
             onUndo = toast.current?.onUndo?.let { { toast.undo() } },
+            mono = toast.current?.mono,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp)

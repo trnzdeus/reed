@@ -220,7 +220,8 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 7. Background syncing of remaining chapters (DONE in Step 30: WorkManager queue, the chapter playing and the next one
    first; see docs/decisions.md); shared bookmark between reading/listening;
    Bluetooth latency compensation (Media3 already allows for Android's reported latency: never add it again) + sync
-   offset slider (DONE in Step 35: "Timing" in Aa, saved per kind of output) + per-earphone profiles (Step 36) with optional
+   offset slider (DONE in Step 35: "Timing" in Aa) + per-earphone profiles (DONE in Step 36: one value per output, each
+   Bluetooth device by address; "Nearby devices" asked only when Android hides it; debug "Sim Buds") with optional
    tap calibration; "Narrator is here" correction.
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
    the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level

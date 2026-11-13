@@ -105,6 +105,7 @@ fun LibraryRoute(
     val pendingRemoval by viewModel.pendingRemoval.collectAsStateWithLifecycle()
     val askPrepare by viewModel.askPrepare.collectAsStateWithLifecycle()
     val preparing by viewModel.preparing.collectAsStateWithLifecycle()
+    val earphones by viewModel.earphones.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -156,6 +157,8 @@ fun LibraryRoute(
         preparing = preparing,
         onPrepareAnswered = viewModel::onPrepareAnswered,
         onPreparingChanged = viewModel::onPreparingChanged,
+        earphones = earphones,
+        onRemoveEarphones = viewModel::removeEarphones,
         overlay = { overlay(loaded) },
     )
 }
@@ -192,6 +195,9 @@ fun LibraryScreen(
     preparing: PrepareSettings = PrepareSettings(),
     onPrepareAnswered: (PrepareSettings) -> Unit = {},
     onPreparingChanged: (PrepareSettings) -> Unit = {},
+    /** Settings → Earphones (Step 36): the earphone profiles, and × on one. */
+    earphones: List<EarphoneRow> = emptyList(),
+    onRemoveEarphones: (key: String) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -291,7 +297,8 @@ fun LibraryScreen(
     )
     // After an import's last step, asked once; and Settings (the glyph circle)
     AskPreparePanel(askPrepare, preparing, onDone = onPrepareAnswered)
-    SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false })
+    SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false },
+        earphones = earphones, onRemoveEarphones = onRemoveEarphones)
     }
 
     when (importState) {

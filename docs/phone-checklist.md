@@ -194,3 +194,17 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   (try autocorrect and a word suggestion). **Pass:** the Note panel stays above the keyboard; the text is saved as typed.
 - [ ] **Timing with your earphones on this phone. Do:** as in Step 35: play a passage, set Timing until the highlight
   matches the voice. **Pass:** a value makes it match; note it (it may differ from the Redmi's for the same earphones).
+
+## Step 36 – earphone profiles (on BOTH the Redmi and the Fold8)
+- [ ] **Your earphones keep their value. Do:** connect your Bluetooth earphones, play Dawnshard, set Timing in Aa until
+  the highlight matches the voice; disconnect them (the phone speaker's own value comes back), then reconnect.
+  **Pass:** "Using sync profile · <EARPHONES' NAME>" shows; Aa shows their name and the value you set; no pause in
+  the sound, no jump in the highlight. Note the value on each phone (it may differ for the same earphones).
+- [ ] **The Nearby devices question on the Fold8 (Android 17). Do:** the first time the earphones connect. **Pass:** the
+  dark "Earphone names" panel, then Android's own prompt after Continue (Android's wording is broad: "find, connect to,
+  and determine the relative position of nearby devices"; Reed only reads the earphones' identity).
+- [ ] **Does the Redmi ask at all? Do:** the same on the Redmi. **Note:** whether the panel appears. Reed only asks when
+  Android hides the earphones' address, so an older Android version may never ask and still tell earphones apart.
+  `adb -s c427823c logcat -s AudioOutput` shows the address (hidden = "XX:XX:XX:XX:…").
+- [ ] **Settings → Earphones. Do:** open Settings. **Pass:** your earphones are listed with their value and
+  "LAST USED <today>"; × removes them, and next time they start from 0.

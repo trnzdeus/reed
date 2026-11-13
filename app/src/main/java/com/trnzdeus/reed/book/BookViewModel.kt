@@ -29,8 +29,8 @@ import com.trnzdeus.reed.data.Mention
 import com.trnzdeus.reed.data.WordIndex
 import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.audio.AudioOutput
-import com.trnzdeus.reed.audio.DevSettings
-import com.trnzdeus.reed.audio.Timing
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.trnzdeus.reed.audio.Profiles
 import com.trnzdeus.reed.data.TimingStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
@@ -86,8 +86,19 @@ sealed interface BookUiState {
     ) : BookUiState
 }
 
-/** The Timing row's state: which saved offset is in use ([key]), for which output, and its value (ms; + = later). */
-data class TimingView(val key: String, val kind: AudioOutput.Kind, val simulated: Boolean, val offsetMs: Int)
+/**
+ * The Timing row's state (Step 36): the earphone profile in use ([key], [name]) and its value (ms; + = later).
+ * [extraDelayMs]: the developer's pretend earphones' extra delay (0 for real outputs). [lastUsedKey]: the profile used
+ * last (before now), to tell when playback starts on a different output.
+ */
+data class TimingView(val key: String, val name: String, val offsetMs: Int, val extraDelayMs: Int = 0, val lastUsedKey: String? = null) {
+    /** What moves the highlight: the offset, minus the pretend extra delay it has to make up for. */
+    val correctionMs: Int get() = offsetMs - extraDelayMs
+
+    companion object {
+        val SPEAKER = TimingView(com.trnzdeus.reed.audio.Profiles.SPEAKER, "Phone speaker", 0)
+    }
+}
 
 /** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
 data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?)
@@ -127,28 +138,36 @@ class BookViewModel(
     /** The built-in dictionary and the word index (Step 34); null in tests without them. */
     private val dictionary: Dictionary? = null,
     private val wordIndex: WordIndex? = null,
-    /** The Timing offsets (Step 35) and the audio output now; null in tests without them. */
+    /** The earphone profiles (Step 36) and the audio output now; null in tests without them. */
     private val timingStore: TimingStore? = null,
     private val output: StateFlow<AudioOutput>? = null,
 ) : ViewModel() {
 
-    /** The Timing row: the output now (or the developer's simulated Bluetooth), its saved offset (0 if never set). */
-    val timing: StateFlow<TimingView> by lazy {
+    /**
+     * The Timing row: the output now (real, or the developer's pretend earphones), its profile and saved value (0 if
+     * never set). Null until the profiles are read, so the first real value is never mistaken for a change.
+     */
+    val timing: StateFlow<TimingView?> by lazy {
         combine(
             output ?: flowOf(AudioOutput(AudioOutput.Kind.SPEAKER, null, null)),
-            DevSettings.simulateBluetooth,
-            timingStore?.offsets() ?: flowOf(emptyMap()),
-        ) { out, simulated, offsets ->
-            val kind = if (simulated) AudioOutput.Kind.BLUETOOTH else out.kind
-            val key = Timing.keyOf(kind)
-            TimingView(key, kind, simulated, offsets[key] ?: 0)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, TimingView("speaker", AudioOutput.Kind.SPEAKER, false, 0))
+            timingStore?.profiles() ?: flowOf(emptyList()),
+        ) { out, profiles ->
+            val ref = Profiles.refFor(out, profiles.associate { it.key to it.name })
+            val lastUsed = profiles.filter { it.lastUsedAt > 0 }.maxByOrNull { it.lastUsedAt }?.key
+            TimingView(ref.key, ref.name, profiles.firstOrNull { it.key == ref.key }?.offsetMs ?: 0, out.extraDelayMs, lastUsed)
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     }
 
-    /** Saves the Timing offset for the output in use now. */
-    fun saveOffset(key: String, ms: Int) {
+    /** Saves the Timing value for the profile in use now. */
+    fun saveOffset(view: TimingView, ms: Int) {
         val store = timingStore ?: return
-        appScope.launch { store.save(key, ms) }
+        appScope.launch { store.save(view.key, view.name, ms) }
+    }
+
+    /** Notes that the profile [view] is in use now (playing, or announced by the toast). */
+    fun markUsed(view: TimingView) {
+        val store = timingStore ?: return
+        appScope.launch { store.markUsed(view.key, view.name) }
     }
 
 

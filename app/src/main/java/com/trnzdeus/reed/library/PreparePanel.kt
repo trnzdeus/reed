@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -73,13 +74,23 @@ fun BoxScope.AskPreparePanel(bookId: String?, current: PrepareSettings, onDone: 
 }
 
 /**
- * Settings (tap the Reed glyph circle in the Library): the same dark slide-up panel as Aa. For now one section,
- * "Preparing books"; later settings (sync offset, earphones, dictionary credit) join it.
+ * Settings (tap the Reed glyph circle in the Library): the same dark slide-up panel as Aa. Sections "Preparing books",
+ * "Earphones" (Step 36: the Timing value of each audio output) and the dictionary's credit. It scrolls when it's long.
  */
 @Composable
-fun BoxScope.SettingsPanel(visible: Boolean, settings: PrepareSettings, onChange: (PrepareSettings) -> Unit, onDismiss: () -> Unit) {
+fun BoxScope.SettingsPanel(
+    visible: Boolean,
+    settings: PrepareSettings,
+    onChange: (PrepareSettings) -> Unit,
+    onDismiss: () -> Unit,
+    earphones: List<EarphoneRow> = emptyList(),
+    onRemoveEarphones: (key: String) -> Unit = {},
+) {
     BackHandler(enabled = visible, onBack = onDismiss)
     Panel(visible, stringResource(R.string.settings), onDismiss = onDismiss) {
+      androidx.compose.foundation.layout.Column(
+          Modifier.heightIn(max = 560.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+      ) {
         MonoLabel(stringResource(R.string.settings_preparing), Modifier.padding(bottom = 10.dp))
         DarkSegmented(
             options = PrepareMode.entries,
@@ -93,6 +104,9 @@ fun BoxScope.SettingsPanel(visible: Boolean, settings: PrepareSettings, onChange
         BatterySwitches(settings, onChange)
         Text(stringResource(R.string.settings_battery_caption), color = PanelMuted, fontFamily = Manrope, fontSize = 12.5.sp,
             modifier = Modifier.padding(top = 4.dp))
+        // Earphone profiles (Step 36)
+        MonoLabel(stringResource(R.string.settings_earphones), Modifier.padding(top = 22.dp, bottom = 2.dp))
+        EarphonesSection(earphones, onRemoveEarphones)
         // The built-in dictionary's sources (Step 34): their licences ask for this credit
         MonoLabel(stringResource(R.string.settings_dictionary), Modifier.padding(top = 22.dp, bottom = 6.dp))
         Text(
@@ -101,6 +115,7 @@ fun BoxScope.SettingsPanel(visible: Boolean, settings: PrepareSettings, onChange
             style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
             modifier = Modifier.testTag(DICTIONARY_CREDIT_TAG),
         )
+      }
     }
 }
 

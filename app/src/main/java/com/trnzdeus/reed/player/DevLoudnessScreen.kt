@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.player
 
+import kotlinx.coroutines.launch
 import com.trnzdeus.reed.ui.theme.PlexMono
 import androidx.activity.compose.LocalActivity
 import android.icu.text.DateFormat
@@ -118,20 +119,36 @@ fun DevLoudnessScreen(
             // ---- Live (Step 30: the lag check) ----
             item { LiveReadout(player, sync?.sentences.orEmpty(), output) }
 
-            // ---- Timing (Step 35): pretend the sound reaches the ears 200 ms late, as uncorrected Bluetooth can ----
+            // ---- Earphone profiles (Step 36): pretend Bluetooth earphones whose sound reaches the ears late ----
             item {
-                val simulated by com.trnzdeus.reed.audio.DevSettings.simulateBluetooth.collectAsState()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Simulate Bluetooth", style = MaterialTheme.typography.titleSmall)
-                        Text("Sound 200 ms late: the highlight runs early until Aa → Timing is set to +200 (\"Later\").",
-                            style = MaterialTheme.typography.bodySmall)
+                val buds by com.trnzdeus.reed.audio.DevSettings.simBuds.collectAsState()
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.trnzdeus.reed.ReedApplication
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Pretend earphones", style = MaterialTheme.typography.titleSmall)
+                    Text("Connect one as if it were Bluetooth earphones. Their sound \"arrives\" late (A +200 ms, B +120 ms): " +
+                        "the highlight runs early until Aa → Timing is set to that much \"Later\".",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.trnzdeus.reed.audio.DevSettings.SimBuds.entries.forEach { b ->
+                            androidx.compose.material3.FilterChip(
+                                selected = buds == b,
+                                onClick = { com.trnzdeus.reed.audio.DevSettings.connect(if (buds == b) null else b) },
+                                label = { Text(b.label) },
+                                modifier = Modifier.testTag("dev-sim-buds-${b.name}"),
+                            )
+                        }
+                        androidx.compose.material3.FilterChip(
+                            selected = buds == null,
+                            onClick = { com.trnzdeus.reed.audio.DevSettings.connect(null) },
+                            label = { Text("None") },
+                            modifier = Modifier.testTag("dev-sim-buds-none"),
+                        )
                     }
-                    androidx.compose.material3.Switch(
-                        checked = simulated,
-                        onCheckedChange = com.trnzdeus.reed.audio.DevSettings::setSimulateBluetooth,
-                        modifier = Modifier.testTag("dev-simulate-bluetooth"),
-                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { scope.launch { app.settingsRepository.markAskedForBluetooth(false) } },
+                        modifier = Modifier.testTag("dev-ask-nearby-again"),
+                    ) { Text("Ask about Nearby devices again") }
                 }
             }
 

@@ -6,5 +6,9 @@
         <receiver
             android:name=".dev.TimeSyncReceiver"
             android:exported="true" />
+        <!-- Step 36: connect / disconnect the pretend earphones from the computer (see SimBudsReceiver) -->
+        <receiver
+            android:name=".dev.SimBudsReceiver"
+            android:exported="true" />
     </application>
 </manifest>
