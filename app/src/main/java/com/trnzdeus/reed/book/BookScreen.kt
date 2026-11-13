@@ -207,6 +207,7 @@ fun BookRoute(
     val readiness by viewModel.readiness.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val highlights by viewModel.highlights.collectAsStateWithLifecycle()
+    val timing by viewModel.timing.collectAsStateWithLifecycle()
     // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
     // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
     val live = player.state.collectAsStateWithLifecycle()
@@ -258,6 +259,8 @@ fun BookRoute(
         onAudioStartOf = { id -> viewModel.audioStartOf(bookId, id) },
         onWordClip = { id, text, a, b, speed -> viewModel.wordClip(bookId, id, text, a, b, speed) },
         onPrepareFirst = { chapter -> viewModel.prepareFirst(bookId, chapter) },
+        timingView = timing,
+        onSaveOffset = viewModel::saveOffset,
     )
 }
 
@@ -508,7 +511,12 @@ private fun BookScreen(
     onAudioStartOf: suspend (SentenceId) -> Long? = { null },
     onWordClip: suspend (SentenceId, String, Int, Int, Float) -> BookViewModel.ClipAnswer = { _, _, _, _, _ -> BookViewModel.ClipAnswer.Unavailable },
     onPrepareFirst: (audioChapter: Int) -> Unit = {},
+    timingView: TimingView = TimingView("speaker", com.trnzdeus.reed.audio.AudioOutput.Kind.SPEAKER, false, 0),
+    onSaveOffset: (key: String, ms: Int) -> Unit = { _, _ -> },
 ) {
+    // While the Timing slider is being dragged: its value (the highlight follows it live; saved when let go)
+    var timingDrag by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(timingView.offsetMs, timingView.key) { if (timingDrag == timingView.offsetMs) timingDrag = null }
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
     val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
@@ -610,14 +618,27 @@ private fun BookScreen(
     // a little ahead of the voice (the lead), as eyes are
     val predictor = remember { PositionPredictor() }
     var spoken by remember(timeline) { mutableIntStateOf(-1) } // index in the timeline, −1 = none
+    // The sentence at the player's own position (no Timing offset): the one saved as the shared bookmark
+    var heard by remember(timeline) { mutableIntStateOf(-1) }
+    // ---- Timing (Step 35): the offset for the output in use, gliding to a new value (~150 ms) so the highlight never
+    // jumps; read every frame by the loop below without rebuilding the screen. Only the highlight and following use it.
+    val offsetNow = remember { androidx.compose.animation.core.Animatable(timingView.offsetMs.toFloat()) }
+    val offsetTarget = timingDrag ?: timingView.offsetMs
+    LaunchedEffect(offsetTarget) { offsetNow.animateTo(offsetTarget.toFloat(), androidx.compose.animation.core.tween(150)) }
+    val simulatedDelay = if (timingView.simulated) com.trnzdeus.reed.audio.DevSettings.SIMULATED_DELAY_MS else 0
+    val latestSimulatedDelay by rememberUpdatedState(simulatedDelay)
+    LaunchedEffect(timingView) { Log.i("Timing", "Output ${timingView.kind}${if (timingView.simulated) " (simulated)" else ""}: offset ${timingView.offsetMs} ms") }
     LaunchedEffect(timeline, audio.playing) {
         if (timeline == null || timeline.isEmpty) return@LaunchedEffect
         fun update(nowNanos: Long) {
             val s = live.value
             predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
-            val at = predictor.predict(nowNanos) + Highlight.LEAD_MS
+            val predicted = predictor.predict(nowNanos)
+            val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, offsetNow.value, latestSimulatedDelay)
             val i = timeline.indexAt(at)
             if (i != spoken) spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+            val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
+            if (h != heard) heard = h
             // The sweep: written every frame, read only while drawing the row being spoken
             if (highlight.style == HighlightStyle.FLOW && i >= 0) {
                 val timing = sweepTimingFor(i)
@@ -636,8 +657,10 @@ private fun BookScreen(
             snapshotFlow { live.value.positionMs }.collect { update(System.nanoTime()) }
         }
     }
-    val spokenId = if (spoken >= 0 && timeline != null && spoken < timeline.size) timeline.idAt(spoken) else null
-    val place = spokenId?.let(where::get)
+    val shownId = if (spoken >= 0 && timeline != null && spoken < timeline.size) timeline.idAt(spoken) else null
+    // Saved (bookmark while playing): the player's own position, never moved by the Timing offset
+    val spokenId = if (heard >= 0 && timeline != null && heard < timeline.size) timeline.idAt(heard) else null
+    val place = shownId?.let(where::get)
     val placeState = rememberUpdatedState(place)
     LaunchedEffect(place) { highlight.moveTo(place) } // the tint fades from the old sentence to the new one
 
@@ -1017,6 +1040,12 @@ private fun BookScreen(
                 },
                 onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
                 onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
+                timing = AaTiming(timingDrag ?: timingView.offsetMs, timingView.kind, timingView.simulated),
+                onTimingChange = { timingDrag = it },
+                onTimingDone = { ms ->
+                    timingDrag = ms
+                    onSaveOffset(timingView.key, ms)
+                },
             )
         }
         // The word card: opens once the dictionary has answered (a few ms), the mentions follow

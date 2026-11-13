@@ -407,4 +407,37 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM word_index").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM word_index_done").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version15To16KeepsEverythingAndAddsAnEmptyOffsetsTable() {
+        val name = "migration-test-16.db"
+        helper.createDatabase(name, 15).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 10, 279, 0, 3628998, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 10, 226, 4535007)")
+            execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at) VALUES ('b1', 9, 87, 1234)")
+            execSQL(
+                """INSERT INTO highlights (book_id, start_chapter, start_sentence, start_offset, end_chapter, end_sentence, end_offset,
+                   note, created_at, updated_at) VALUES ('b1', 10, 232, 7, 10, 232, 46, 'Lopen', 5, 6)""",
+            )
+            execSQL("INSERT INTO word_index (book_id, word, chapter, sentence, start, length) VALUES ('b1', 'lopen', 10, 232, 0, 5)")
+            execSQL("INSERT INTO word_index_done (book_id, version, words, took_ms) VALUES ('b1', 2, 1, 5)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 16, true, MIGRATION_15_16)
+        db.query("SELECT bookmark_chapter, bookmark_sentence, audio_position_ms FROM books").use { c ->
+            c.moveToFirst()
+            assertEquals(10, c.getInt(0))
+            assertEquals(279, c.getInt(1))
+            assertEquals(3628998, c.getInt(2))
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(4535007, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM bookmarks").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT note FROM highlights").use { c -> c.moveToFirst(); assertEquals("Lopen", c.getString(0)) }
+        db.query("SELECT word FROM word_index").use { c -> c.moveToFirst(); assertEquals("lopen", c.getString(0)) }
+        db.query("SELECT COUNT(*) FROM output_offsets").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
 }

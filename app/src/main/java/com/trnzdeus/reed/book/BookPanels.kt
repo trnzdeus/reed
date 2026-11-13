@@ -67,6 +67,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.trnzdeus.reed.ui.theme.PanelMuted
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -208,6 +214,9 @@ fun AaPanelContent(
     onTextSize: (Int) -> Unit,
     onTheme: (ReadingTheme) -> Unit,
     onHighlight: (HighlightStyle) -> Unit,
+    timing: AaTiming? = null,
+    onTimingChange: (Int) -> Unit = {},
+    onTimingDone: (Int) -> Unit = {},
 ) {
     val sizes = ReaderSettings.TEXT_SIZES
     val index = sizes.indexOf(settings.textSizeSp).coerceAtLeast(0)
@@ -288,7 +297,99 @@ fun AaPanelContent(
             modifier = Modifier.weight(1f),
         )
     }
+    if (timing != null) TimingRow(timing, onTimingChange, onTimingDone)
 }
+
+/** The Timing row's state: the offset shown (ms, + = later), and the output it's for. */
+data class AaTiming(val offsetMs: Int, val output: com.trnzdeus.reed.audio.AudioOutput.Kind, val simulated: Boolean)
+
+/**
+ * "Timing" (Step 35, design v4.4): a slider from −400 to +400 ms in 10 ms steps, "Earlier" on the left and "Later" on the
+ * right, the value in mono ("+40 MS"; double-tap it to reset to 0) and the output it's for under it. While dragging,
+ * [onChange] moves the highlight live; [onDone] saves.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -> Unit) {
+    var value by remember(timing.offsetMs) { mutableFloatStateOf(timing.offsetMs.toFloat()) }
+    val ms = (value / 10f).roundToInt() * 10
+    val description = when {
+        ms > 0 -> stringResource(R.string.timing_described_later, ms)
+        ms < 0 -> stringResource(R.string.timing_described_earlier, -ms)
+        else -> stringResource(R.string.timing_described_zero)
+    }
+    val output = stringResource(
+        when {
+            timing.simulated -> R.string.timing_output_simulated
+            timing.output == com.trnzdeus.reed.audio.AudioOutput.Kind.BLUETOOTH -> R.string.timing_output_bluetooth
+            timing.output == com.trnzdeus.reed.audio.AudioOutput.Kind.SPEAKER -> R.string.timing_output_speaker
+            else -> R.string.timing_output_wired
+        },
+    )
+    val reset = stringResource(R.string.timing_reset)
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Text(stringResource(R.string.panel_timing).uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Normal),
+            maxLines = 1, softWrap = false, modifier = Modifier.width(82.dp).padding(top = 16.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.timing_earlier), color = PanelMuted, fontFamily = Manrope, fontSize = 12.sp)
+                // The Slider sizes itself to its 20 dp thumb, so a 48 dp box around it gives the touch target
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(48.dp).testTag(TIMING_SLIDER_TAG), contentAlignment = Alignment.Center) {
+                Slider(
+                    value = value,
+                    onValueChange = { v ->
+                        value = v
+                        onChange((v / 10f).roundToInt() * 10)
+                    },
+                    onValueChangeFinished = { onDone((value / 10f).roundToInt() * 10) },
+                    valueRange = -400f..400f,
+                    steps = 79, // 10 ms steps
+                    thumb = { Box(Modifier.size(20.dp).background(Cream, CircleShape)) },
+                    track = { state ->
+                        // A thin track; cream from the middle (0) to the value, so "earlier" and "later" read at a glance
+                        val f = (state.value + 400f) / 800f
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Track)
+                                .drawBehind {
+                                    val mid = size.width / 2
+                                    val x = size.width * f
+                                    drawRect(Cream, topLeft = androidx.compose.ui.geometry.Offset(minOf(mid, x), 0f), size = Size(kotlin.math.abs(x - mid), size.height))
+                                    drawRect(Cream, topLeft = androidx.compose.ui.geometry.Offset(mid - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height))
+                                },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
+                )
+                }
+                Text(stringResource(R.string.timing_later), color = PanelMuted, fontFamily = Manrope, fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The value: double-tap to put it back to 0
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 72.dp)
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { value = 0f; onDone(0) }) }
+                        .semantics { contentDescription = "$description. $reset"; onClick(label = reset) { value = 0f; onDone(0); true } }
+                        .testTag(TIMING_VALUE_TAG),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(com.trnzdeus.reed.audio.Timing.label(ms), color = Cream, style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal))
+                }
+                Spacer(Modifier.weight(1f))
+                Text(output.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal), maxLines = 1)
+            }
+        }
+    }
+}
+
+const val TIMING_SLIDER_TAG = "timing-slider"
+const val TIMING_VALUE_TAG = "timing-value"
 
 
 /**

@@ -216,4 +216,17 @@
     <string name="word_narrator_preparing">Preparing…</string>
     <string name="dictionary_credit">Definitions: Open English WordNet (CC BY 4.0) · Pronunciations: CMU Pronouncing Dictionary</string>
     <string name="settings_dictionary">About the dictionary</string>
+
+    <!-- Step 35: Timing (the sync offset) -->
+    <string name="panel_timing">Timing</string>
+    <string name="timing_earlier">Earlier</string>
+    <string name="timing_later">Later</string>
+    <string name="timing_output_speaker">Phone speaker</string>
+    <string name="timing_output_wired">Wired</string>
+    <string name="timing_output_bluetooth">Bluetooth</string>
+    <string name="timing_output_simulated">Bluetooth (simulated)</string>
+    <string name="timing_described_later">Timing, %1$d milliseconds later</string>
+    <string name="timing_described_earlier">Timing, %1$d milliseconds earlier</string>
+    <string name="timing_described_zero">Timing, no offset</string>
+    <string name="timing_reset">Reset timing to 0</string>
 </resources>

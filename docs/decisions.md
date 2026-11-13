@@ -950,3 +950,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   222 ms (34b: 312 ms). The rest is showing a panel on this emulator (the scrim, the slide's first frame).
 - Not done: a Baseline Profile; it's in Milestone 8 (best made once the screens are final).
 - Each opening is logged (tag PanelTiming): "‹panel› on screen X ms after opening (first time / again)".
+
+## 13 Nov 2026 – Step 35: the sync offset ("Timing")
+- Finding: Media3 (1.11.1) already allows for the audio output delay Android reports. `player.currentPosition` comes
+  from `AudioTrack.getTimestamp()` (which sample is coming out of the speaker, and when); before timestamps arrive it
+  uses the playback head minus `AudioTrack.getLatency()`. On the emulator the position started moving only when the
+  sound came out (logged, tag Timing: "Sound started coming out 472 ms after play … Android reports 91 ms output
+  latency"). Decision: never add the reported latency again.
+- So the Narrator chip's clip (Step 34) no longer adds the reported latency to the end of the word (it counted it
+  twice); it keeps its 0.25 s margins. Adding latency twice is the likely cause of the highlight drifting once with
+  Bluetooth.
+- Timing: an offset the user sets in Aa (−400…+400 ms, 10 ms steps). The highlight is drawn at
+  position + lead − offset, so "Later" (+) shows it later. It's animated (150 ms) so moving it never jumps, and it
+  doesn't touch playback, the sync map, saved places, bookmarks, highlights or the Narrator clip. The saved reading
+  place still comes from the un-offset position.
+- Saved per kind of output ("speaker", "wired" (also USB), "bluetooth") in a new table `output_offsets` (database v16,
+  nothing else changed). A missing kind is 0. Step 36 will add per-earphone keys to the same table.
+- Developer screen: "Simulate Bluetooth" (debug builds, memory only) pretends the sound reaches the ears 200 ms late
+  and switches the output to Bluetooth; Timing +200 corrects it (checked on the emulator).

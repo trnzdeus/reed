@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.3.2, 11 Nov 2026)
+# Reed – UI design spec (v4.4, 13 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -73,7 +73,13 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 
 ## Aa panel and Chapters panel
 - Dark panels sliding up from the bottom over a 38% scrim, 28 dp top corners.
-- Aa: text-size slider with "A" / "A" ends; theme swatches Paper / Sepia / Night as 46 dp circles; highlight segmented control Flow / Sentence / Off. Changes apply live; the current sentence stays in place.
+- Aa: text-size slider with "A" / "A" ends; theme swatches Paper / Sepia / Night as 46 dp circles; highlight segmented control Flow / Sentence / Off (labelled "Narrator"). Under it, "Timing" (v4.4): a thin cream slider
+  from −400 to +400 ms in 10 ms steps, cream from the middle (0) to the value, "Earlier" on the left and "Later" on the
+  right; below it the value in mono ("+40 MS"; double-tap it to reset to 0) and the current audio output in mono
+  ("PHONE SPEAKER" / "WIRED" / "BLUETOOTH"). 48 dp touch targets. Changes apply live; the current sentence stays in place.
+  Timing moves only the highlight and the following (never the sync map, saved places, bookmarks, highlights or the
+  Narrator chip's clip) and is saved per kind of output. The player's position already allows for the output delay
+  Android reports, so Timing is only for what Android doesn't know (often Bluetooth earphones).
 - Chapters: mono number, name, mono duration, thin per-chapter progress line; current chapter in cream. Tap to jump text and audio together.
 
 ## Preparing books (v4.2, Step 31)

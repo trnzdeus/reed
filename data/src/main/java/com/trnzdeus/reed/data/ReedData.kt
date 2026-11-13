@@ -36,6 +36,9 @@ class ReedData(context: Context) {
 
     val highlightStore: HighlightStore by lazy { HighlightStore(database.highlightDao()) }
 
+    /** The Timing offsets per kind of audio output (Step 35). */
+    val timingStore: TimingStore by lazy { TimingStore(database.outputOffsetDao()) }
+
     /** The built-in dictionary (Step 34): shipped inside the app, never downloaded. */
     val dictionary: Dictionary by lazy { Dictionary(appContext) }
 

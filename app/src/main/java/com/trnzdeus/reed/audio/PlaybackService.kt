@@ -263,6 +263,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) PlaybackSmoothness.playPressedAt = System.currentTimeMillis()
             // You pressed play (or pause) while the sound was fading: the timer is over, full volume again
             if (sleep != null && player.volume < 1f && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) stopSleepTimer()
         }
@@ -463,6 +464,25 @@ class PlaybackService : MediaSessionService() {
 object PlaybackSmoothness : androidx.media3.exoplayer.analytics.AnalyticsListener {
     @Volatile var underruns = 0
         private set
+
+    /** When play was last pressed (wall clock ms), for the Step 35 check below. */
+    @Volatile var playPressedAt = 0L
+
+    /** The output latency Android reports now (set by the app; logged next to Media3's measurement). */
+    @Volatile var reportedLatencyMs: Int? = null
+
+    /**
+     * Step 35 check (debug builds): Media3 tells us when the sound actually started coming out of the output (from
+     * AudioTrack timestamps). Its position only moves from then on, so it already means "what's being heard".
+     */
+    override fun onAudioPositionAdvancing(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+        if (!com.trnzdeus.reed.BuildConfig.DEBUG || playPressedAt == 0L) return
+        android.util.Log.i(
+            "Timing",
+            "Sound started coming out ${playoutStartSystemTimeMs - playPressedAt} ms after play; the position moves from then " +
+                "(Android reports ${reportedLatencyMs?.let { "$it ms" } ?: "no"} output latency)",
+        )
+    }
 
     override fun onAudioUnderrun(
         eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,

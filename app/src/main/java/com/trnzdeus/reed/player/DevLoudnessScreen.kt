@@ -17,6 +17,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,6 +117,23 @@ fun DevLoudnessScreen(
 
             // ---- Live (Step 30: the lag check) ----
             item { LiveReadout(player, sync?.sentences.orEmpty(), output) }
+
+            // ---- Timing (Step 35): pretend the sound reaches the ears 200 ms late, as uncorrected Bluetooth can ----
+            item {
+                val simulated by com.trnzdeus.reed.audio.DevSettings.simulateBluetooth.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Simulate Bluetooth", style = MaterialTheme.typography.titleSmall)
+                        Text("Sound 200 ms late: the highlight runs early until Aa → Timing is set to +200 (\"Later\").",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = simulated,
+                        onCheckedChange = com.trnzdeus.reed.audio.DevSettings::setSimulateBluetooth,
+                        modifier = Modifier.testTag("dev-simulate-bluetooth"),
+                    )
+                }
+            }
 
             // ---- Sync ----
             item {

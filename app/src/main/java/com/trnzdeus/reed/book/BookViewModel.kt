@@ -28,6 +28,10 @@ import com.trnzdeus.reed.data.DictionaryEntry
 import com.trnzdeus.reed.data.Mention
 import com.trnzdeus.reed.data.WordIndex
 import com.trnzdeus.reed.audio.NarratorSentence
+import com.trnzdeus.reed.audio.AudioOutput
+import com.trnzdeus.reed.audio.DevSettings
+import com.trnzdeus.reed.audio.Timing
+import com.trnzdeus.reed.data.TimingStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -82,6 +86,9 @@ sealed interface BookUiState {
     ) : BookUiState
 }
 
+/** The Timing row's state: which saved offset is in use ([key]), for which output, and its value (ms; + = later). */
+data class TimingView(val key: String, val kind: AudioOutput.Kind, val simulated: Boolean, val offsetMs: Int)
+
 /** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
 data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?)
 
@@ -120,9 +127,30 @@ class BookViewModel(
     /** The built-in dictionary and the word index (Step 34); null in tests without them. */
     private val dictionary: Dictionary? = null,
     private val wordIndex: WordIndex? = null,
-    /** The delay Android reports for the sound output now (ms), for the Narrator chip's clip. */
-    private val outputLatencyMs: () -> Int = { 0 },
+    /** The Timing offsets (Step 35) and the audio output now; null in tests without them. */
+    private val timingStore: TimingStore? = null,
+    private val output: StateFlow<AudioOutput>? = null,
 ) : ViewModel() {
+
+    /** The Timing row: the output now (or the developer's simulated Bluetooth), its saved offset (0 if never set). */
+    val timing: StateFlow<TimingView> by lazy {
+        combine(
+            output ?: flowOf(AudioOutput(AudioOutput.Kind.SPEAKER, null, null)),
+            DevSettings.simulateBluetooth,
+            timingStore?.offsets() ?: flowOf(emptyMap()),
+        ) { out, simulated, offsets ->
+            val kind = if (simulated) AudioOutput.Kind.BLUETOOTH else out.kind
+            val key = Timing.keyOf(kind)
+            TimingView(key, kind, simulated, offsets[key] ?: 0)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, TimingView("speaker", AudioOutput.Kind.SPEAKER, false, 0))
+    }
+
+    /** Saves the Timing offset for the output in use now. */
+    fun saveOffset(key: String, ms: Int) {
+        val store = timingStore ?: return
+        appScope.launch { store.save(key, ms) }
+    }
+
 
     /** What the dictionary says about [word] (null without a dictionary). */
     suspend fun lookUp(word: String): DictionaryEntry? = dictionary?.lookup(word)
@@ -150,7 +178,7 @@ class BookViewModel(
         val i = starts.indexOfFirst { it.id == sentence }
         if (i < 0) return ClipAnswer.Unavailable // text the narrator doesn't read (a heading, a caption)
         val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
-        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, outputLatencyMs(), speed))
+        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed))
     }
 
     /** Puts audio chapter [audioChapter] at the front of the preparing queue (the chip said "Preparing…"). */
@@ -412,7 +440,8 @@ class BookViewModel(
                     highlightStore = app.highlightStore,
                     dictionary = app.dictionary,
                     wordIndex = app.wordIndex,
-                    outputLatencyMs = { app.audioOutput.output.value.reportedLatencyMs ?: 0 },
+                    timingStore = app.timingStore,
+                    output = app.audioOutput.output,
                 )
             }
         }

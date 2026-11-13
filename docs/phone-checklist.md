@@ -161,3 +161,14 @@ Each item: **do** this → **pass** if that.
   text (the emulator: 6.5% with highlights vs 5.0% without).
 - [ ] **The card at real size. Do:** look at the card for a word with three senses and one with "FROM". **Pass:** the
   headword, pronunciation and mono credit are readable; the mention list scrolls; tapping a mention jumps there.
+
+## Step 35 – Timing (sync offset)
+- [ ] **Timing with Bluetooth earphones. Do:** connect your earphones, play a passage of Dawnshard, open Aa and move
+  Timing until the highlight sweeps exactly with the voice (try a few spots). **Pass:** the output says "BLUETOOTH"; a
+  value makes it match; note the value, and the reported latency (`adb -s c427823c logcat -s AudioOutput Timing`).
+  Reconnect the earphones later: the same value comes back.
+- [ ] **Timing on the phone speaker. Do:** disconnect the earphones, play the same passage. **Pass:** the output says
+  "PHONE SPEAKER" with its own value (0 at first) and the highlight already matches, or needs only a few tens of ms.
+  Note the value.
+- [ ] **Moving it while playing. Do:** drag Timing while the narrator reads. **Pass:** the highlight glides, no jump,
+  the sound never stops or stutters.

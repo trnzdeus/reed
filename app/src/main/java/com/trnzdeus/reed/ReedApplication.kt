@@ -45,6 +45,8 @@ class ReedApplication : Application() {
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
         audioOutput // starts watching the audio output, so every change is logged
+        // (for the Step 35 check: logged next to Media3's own measurement of when the sound comes out)
+        appScope.launch { audioOutput.output.collect { com.trnzdeus.reed.audio.PlaybackSmoothness.reportedLatencyMs = it.reportedLatencyMs } }
         // The dictionary is copied out of the app once (so the first word card opens at once), then every book gets its
         // word index: books already here once, each new import when it arrives (Step 34)
         appScope.launch {
@@ -95,6 +97,9 @@ class ReedApplication : Application() {
 
     /** The reader's highlights and notes (Step 33). */
     val highlightStore: HighlightStore get() = data.highlightStore
+
+    /** The Timing offsets per kind of audio output (Step 35). */
+    val timingStore: com.trnzdeus.reed.data.TimingStore get() = data.timingStore
 
     /** The built-in dictionary and every book's word index (Step 34). */
     val dictionary: Dictionary get() = data.dictionary
