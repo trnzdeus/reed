@@ -55,8 +55,15 @@ class PlaybackService : MediaSessionService() {
     private var saver: Job? = null
     private var sleep: SleepTimer? = null
     private var sleepJob: Job? = null
-    /** A word is being played for the word card (Step 34): nothing is saved while it is. */
+    /**
+     * The player is lent out: a word for the word card (Step 34) or the click track of "Match the pulse" (Step 37).
+     * Nothing is saved while it is (no place, no speed).
+     */
     private var clipping = false
+    /** While "Match the pulse" plays its clicks: how to put the book's player back exactly as it was. */
+    private var pulseRestore: PulseRestore? = null
+
+    private data class PulseRestore(val bookId: String?, val index: Int, val positionMs: Long, val wasPlaying: Boolean, val pauseAtEnd: Boolean)
 
     override fun onCreate() {
         super.onCreate()
@@ -156,6 +163,8 @@ class PlaybackService : MediaSessionService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_BOOKMARK, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_WORD_CLIP, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_PULSE_START, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_PULSE_STOP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_SET, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_SLEEP_CANCEL, Bundle.EMPTY))
                 .build()
@@ -182,6 +191,8 @@ class PlaybackService : MediaSessionService() {
                 COMMAND_WORD_CLIP -> playWordClip(
                     session.player, args.getString(ARG_BOOK_ID).orEmpty(), args.getLong(ARG_FROM_MS), args.getLong(ARG_TO_MS),
                 )
+                COMMAND_PULSE_START -> startPulse(session.player)
+                COMMAND_PULSE_STOP -> stopPulse(session.player)
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -319,6 +330,7 @@ class PlaybackService : MediaSessionService() {
         session?.setSessionExtras(
             Bundle().apply {
                 if (clipping) putBoolean(EXTRA_WORD_CLIP, true)
+                if (pulseRestore != null) putBoolean(EXTRA_PULSE, true)
                 when (timer) {
                     is SleepTimer.Minutes -> putLong(EXTRA_SLEEP_ENDS_AT, timer.endsAtMs)
                     SleepTimer.EndOfTrack -> putBoolean(EXTRA_SLEEP_END_OF_TRACK, true)
@@ -395,6 +407,74 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * "Match the pulse" (Step 37): lends the player to the click track (one soft click every 0.8 s, looping, at 1×), so
+     * the clicks come out through the same player, output and clock as the book. The book is paused and nothing is saved;
+     * [stopPulse] puts it back exactly: the same file and position, playing or paused, its own speed.
+     */
+    private fun startPulse(player: Player) {
+        if (clipping || pulseRestore != null) return
+        val loaded = player.currentMediaItem?.mediaId?.takeIf { it != PULSE_MEDIA_ID }?.let(PlaybackQueue::bookIdOf)
+        val exo = player as? ExoPlayer
+        pulseRestore = PulseRestore(loaded, player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L), player.playWhenReady,
+            exo?.pauseAtEndOfMediaItems == true)
+        clipping = true
+        publishSleepTimer(sleep)
+        player.pause()
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) { ClickTrack.file(cacheDir) }
+                if (pulseRestore == null) return@launch // closed meanwhile
+                exo?.pauseAtEndOfMediaItems = false
+                player.setMediaItem(
+                    MediaItem.Builder()
+                        .setMediaId(PULSE_MEDIA_ID)
+                        .setUri(Uri.fromFile(file))
+                        .setMediaMetadata(MediaMetadata.Builder().setTitle("Timing check").setArtist("Reed").build())
+                        .build(),
+                )
+                player.repeatMode = Player.REPEAT_MODE_ONE
+                player.setPlaybackSpeed(1f)
+                player.prepare()
+                player.play()
+                Log.i(TAG, "Match the pulse: clicks playing; the book (${loaded ?: "none"}) waits at file ${pulseRestore?.index} " +
+                    "${pulseRestore?.positionMs} ms, ${if (pulseRestore?.wasPlaying == true) "playing" else "paused"}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't start the clicks", e)
+            }
+        }
+    }
+
+    private fun stopPulse(player: Player) {
+        val r = pulseRestore ?: return
+        player.pause()
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        scope.launch {
+            try {
+                if (r.bookId != null) {
+                    val items = itemsFor(r.bookId)
+                    // Exactly where it was (not the saved place): the book's own speed comes back with its items
+                    player.setMediaItems(items.mediaItems, r.index, r.positionMs)
+                    player.prepare()
+                    if (r.wasPlaying) player.play()
+                } else {
+                    player.stop()
+                    player.clearMediaItems()
+                }
+                (player as? ExoPlayer)?.pauseAtEndOfMediaItems = r.pauseAtEnd
+                Log.i(TAG, "Match the pulse closed: back to ${r.bookId ?: "an empty player"} file ${r.index} at ${r.positionMs} ms, " +
+                    if (r.wasPlaying) "playing" else "paused")
+                delay(150) // let it settle before saving is allowed again
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't put the book back after the clicks", e)
+            } finally {
+                pulseRestore = null
+                clipping = false
+                publishSleepTimer(sleep)
+            }
+        }
+    }
+
     /** The Bookmark button: bookmarks the sentence the narrator is reading (Reed's screens show the toast if open). */
     private fun bookmarkNarrator(player: Player) {
         val bookId = player.currentMediaItem?.mediaId?.let(PlaybackQueue::bookIdOf) ?: return
@@ -436,8 +516,14 @@ class PlaybackService : MediaSessionService() {
         const val ARG_BOOK_ID = "book_id"
         const val ARG_FROM_MS = "from_ms"
         const val ARG_TO_MS = "to_ms"
-        /** In the session extras while a word is being played. */
+        /** In the session extras while a word is being played (also while the pulse check has the player). */
         const val EXTRA_WORD_CLIP = "reed.word_clip"
+        /** "Match the pulse" (Step 37): start / stop the click track; in the session extras while it plays. */
+        const val COMMAND_PULSE_START = "reed.PULSE_START"
+        const val COMMAND_PULSE_STOP = "reed.PULSE_STOP"
+        const val EXTRA_PULSE = "reed.pulse"
+        /** The click track's item (never a book). */
+        const val PULSE_MEDIA_ID = "reed:timing-check"
 
         /** Bookmark the narrator's sentence (the notification's and lock screen's Bookmark button). */
         const val COMMAND_BOOKMARK = "reed.BOOKMARK"

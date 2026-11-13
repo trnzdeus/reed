@@ -262,6 +262,7 @@ fun BookRoute(
         timingView = timing,
         onSaveOffset = viewModel::saveOffset,
         onTimingUsed = viewModel::markUsed,
+        onCheckTiming = { (activity?.application as? com.trnzdeus.reed.ReedApplication)?.pulseCheck?.value = true },
     )
 }
 
@@ -515,6 +516,8 @@ private fun BookScreen(
     timingView: TimingView? = null,
     onSaveOffset: (TimingView, ms: Int) -> Unit = { _, _ -> },
     onTimingUsed: (TimingView) -> Unit = {},
+    /** Opens "Match the pulse" (Step 37). */
+    onCheckTiming: () -> Unit = {},
 ) {
     // The earphone profile in use (Step 36); null until the profiles are read (then the phone speaker's default)
     val timingNow = timingView ?: TimingView.SPEAKER
@@ -639,13 +642,17 @@ private fun BookScreen(
     // ---- "Using sync profile · NAME" (Step 36): when the output changes while the book is open, or playback starts on a
     // different output than last time. Announcing it, or playing, marks the profile as used, so it's said only once.
     val profileWord = stringResource(R.string.toast_sync_profile)
+    val checkTimingWord = stringResource(R.string.pulse_check_timing_action)
+    val latestCheckTiming by rememberUpdatedState(onCheckTiming)
     var knownKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(timingView?.key) {
         val view = timingView ?: return@LaunchedEffect
         val before = knownKey
         knownKey = view.key
         if (before != null && before != view.key) {
-            toast.show(profileWord, mono = view.name)
+            // A Bluetooth device seen for the first time: the toast offers the quick timing check instead of Undo
+            if (view.bluetooth && !view.saved) toast.show(profileWord, mono = view.name, actionLabel = checkTimingWord) { latestCheckTiming() }
+            else toast.show(profileWord, mono = view.name)
             onTimingUsed(view)
         }
     }
@@ -1074,6 +1081,10 @@ private fun BookScreen(
                     timingDrag = ms
                     onSaveOffset(timingNow, ms)
                 },
+                onCheckTiming = {
+                    panel = OpenPanel.NONE
+                    onCheckTiming()
+                },
             )
         }
         // The word card: opens once the dictionary has answered (a few ms), the mentions follow
@@ -1222,7 +1233,7 @@ private fun BookScreen(
         // sheet when it's open, like "Back to narrator"
         UndoToast(
             text = toast.current?.text,
-            undoLabel = stringResource(R.string.toast_undo),
+            undoLabel = toast.current?.actionLabel ?: stringResource(R.string.toast_undo),
             onUndo = toast.current?.onUndo?.let { { toast.undo() } },
             mono = toast.current?.mono,
             modifier = Modifier

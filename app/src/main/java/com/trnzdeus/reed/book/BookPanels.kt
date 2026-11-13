@@ -51,6 +51,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -127,6 +129,8 @@ fun BoxScope.Panel(
     onDismiss: () -> Unit,
     showTitle: Boolean = true,
     keepBuilt: Boolean = false,
+    /** Swiping the panel down (past ~80 dp) closes it too (Step 37: "Match the pulse"); null: no swipe. */
+    onSwipeDown: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val shown by animateFloatAsState(if (visible) 1f else 0f, tween(500, easing = Ease), label = "panel")
@@ -153,6 +157,16 @@ fun BoxScope.Panel(
             .then(if (hidden) Modifier.clearAndSetSemantics { } else Modifier.semantics { paneTitle = title }) // TalkBack skips it
             .background(DarkSurface, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .then(if (hidden) Modifier else Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }) // touches stay in the panel
+            .then(
+                if (onSwipeDown == null || hidden) Modifier
+                else Modifier.pointerInput(onSwipeDown) {
+                    var dragged = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = { if (dragged > 80.dp.toPx()) onSwipeDown() },
+                    ) { _, dy -> dragged += dy }
+                },
+            )
             // Above the keyboard when one is open (the Note panel's text box); the navigation bar is already counted
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 30.dp + nav),
@@ -217,6 +231,8 @@ fun AaPanelContent(
     timing: AaTiming? = null,
     onTimingChange: (Int) -> Unit = {},
     onTimingDone: (Int) -> Unit = {},
+    /** "Check timing…" (Step 37): opens "Match the pulse"; null hides the button. */
+    onCheckTiming: (() -> Unit)? = null,
 ) {
     val sizes = ReaderSettings.TEXT_SIZES
     val index = sizes.indexOf(settings.textSizeSp).coerceAtLeast(0)
@@ -297,7 +313,7 @@ fun AaPanelContent(
             modifier = Modifier.weight(1f),
         )
     }
-    if (timing != null) TimingRow(timing, onTimingChange, onTimingDone)
+    if (timing != null) TimingRow(timing, onTimingChange, onTimingDone, onCheckTiming)
 }
 
 /** The Timing row's state: the offset shown (ms, + = later), and the name of the output (earphone profile) it's for. */
@@ -311,7 +327,7 @@ data class AaTiming(val offsetMs: Int, val outputName: String)
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -> Unit) {
+private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -> Unit, onCheckTiming: (() -> Unit)?) {
     var value by remember(timing.offsetMs) { mutableFloatStateOf(timing.offsetMs.toFloat()) }
     val ms = (value / 10f).roundToInt() * 10
     val description = when {
@@ -326,6 +342,44 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
             maxLines = 1, softWrap = false, modifier = Modifier.width(82.dp).padding(top = 16.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
+            TimingSlider(value, description, onChange = { v -> value = v.toFloat(); onChange(v) }, onDone = onDone)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The value: double-tap to put it back to 0
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 72.dp)
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { value = 0f; onDone(0) }) }
+                        .semantics { contentDescription = "$description. $reset"; onClick(label = reset) { value = 0f; onDone(0); true } }
+                        .testTag(TIMING_VALUE_TAG),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(com.trnzdeus.reed.audio.Timing.label(ms), color = Cream, style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal))
+                }
+                Spacer(Modifier.weight(1f))
+                Text(output.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal),
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).testTag(TIMING_OUTPUT_TAG))
+            }
+            // "Match the pulse" (Step 37): a quick check of this output's timing
+            if (onCheckTiming != null) {
+                com.trnzdeus.reed.ui.PanelTextButton(stringResource(R.string.pulse_check_timing), onCheckTiming,
+                    Modifier.offset(x = (-14).dp).testTag(CHECK_TIMING_TAG))
+            }
+        }
+    }
+}
+
+/**
+ * The Timing slider (Steps 35–37; the Aa panel and "Match the pulse" share it): −400…+400 ms in 10 ms steps, "Earlier"
+ * on the left and "Later" on the right, a thin track that's cream from the middle (0) to the value. [onChange] while
+ * dragging (whole 10 ms steps), [onDone] when let go. [description]: what TalkBack says.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun TimingSlider(value: Float, description: String, onChange: (Int) -> Unit, onDone: (Int) -> Unit, modifier: Modifier = Modifier) {
+    var latest by remember { mutableFloatStateOf(value) }
+    latest = value
+    Box(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.timing_earlier), color = PanelMuted, fontFamily = Manrope, fontSize = 12.sp)
                 // The Slider sizes itself to its 20 dp thumb, so a 48 dp box around it gives the touch target
@@ -333,10 +387,10 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
                 Slider(
                     value = value,
                     onValueChange = { v ->
-                        value = v
+                        latest = v
                         onChange((v / 10f).roundToInt() * 10)
                     },
-                    onValueChangeFinished = { onDone((value / 10f).roundToInt() * 10) },
+                    onValueChangeFinished = { onDone((latest / 10f).roundToInt() * 10) },
                     valueRange = -400f..400f,
                     steps = 79, // 10 ms steps
                     thumb = { Box(Modifier.size(20.dp).background(Cream, CircleShape)) },
@@ -362,29 +416,12 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
                 }
                 Text(stringResource(R.string.timing_later), color = PanelMuted, fontFamily = Manrope, fontSize = 12.sp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The value: double-tap to put it back to 0
-                Box(
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = 72.dp)
-                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { value = 0f; onDone(0) }) }
-                        .semantics { contentDescription = "$description. $reset"; onClick(label = reset) { value = 0f; onDone(0); true } }
-                        .testTag(TIMING_VALUE_TAG),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(com.trnzdeus.reed.audio.Timing.label(ms), color = Cream, style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal))
-                }
-                Spacer(Modifier.weight(1f))
-                Text(output.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.14.em, fontWeight = FontWeight.Normal),
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).testTag(TIMING_OUTPUT_TAG))
-            }
-        }
     }
 }
 
 const val TIMING_SLIDER_TAG = "timing-slider"
 const val TIMING_OUTPUT_TAG = "timing-output"
+const val CHECK_TIMING_TAG = "check-timing"
 const val TIMING_VALUE_TAG = "timing-value"
 
 

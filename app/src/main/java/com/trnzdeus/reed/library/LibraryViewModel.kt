@@ -119,12 +119,21 @@ class LibraryViewModel(
     private val prepare: PrepareChoices = PrepareChoices.None,
     /** The earphone profiles (Step 36), for Settings → Earphones; null in tests without them. */
     private val timingStore: com.trnzdeus.reed.data.TimingStore? = null,
+    /** The audio output now (Step 37: which Bluetooth row can check its timing); null in tests. */
+    private val output: kotlinx.coroutines.flow.Flow<com.trnzdeus.reed.audio.AudioOutput>? = null,
+    /** Opens "Match the pulse" (Step 37). */
+    private val openPulseCheck: () -> Unit = {},
 ) : ViewModel() {
 
     /** Settings → Earphones: speaker and wired always, then the other profiles, most recently used first. */
-    val earphones: StateFlow<List<EarphoneRow>> = (timingStore?.profiles() ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-        .map(::earphoneRows)
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), earphoneRows(emptyList()))
+    val earphones: StateFlow<List<EarphoneRow>> = run {
+        val profiles = timingStore?.profiles() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        val current = output?.let { com.trnzdeus.reed.book.timingViews(it, profiles).map { v -> v.key } } ?: kotlinx.coroutines.flow.flowOf(null)
+        kotlinx.coroutines.flow.combine(profiles, current) { p, key -> earphoneRows(p, key) }
+    }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), earphoneRows(emptyList()))
+
+    /** "Check timing…" on the connected Bluetooth row. */
+    fun checkTiming() = openPulseCheck()
 
     /** × on a profile: forgotten, so that output starts from 0 next time (speaker and wired can't be removed). */
     fun removeEarphones(key: String) {
@@ -390,6 +399,8 @@ class LibraryViewModel(
                     prepareSync = { replace -> PrepareSyncWorker.schedule(app, replace) },
                     prepare = PrepareChoices.of(app.settingsRepository, app.libraryRepository),
                     timingStore = app.timingStore,
+                    output = app.audioOutput.output,
+                    openPulseCheck = { app.pulseCheck.value = true },
                 )
             }
         }

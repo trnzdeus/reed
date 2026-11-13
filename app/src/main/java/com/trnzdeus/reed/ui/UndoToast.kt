@@ -51,16 +51,17 @@ class ToastState(private val scope: CoroutineScope, private val showMs: Long = S
      * What the toast says, and what Undo does (null: no Undo). [mono]: words after the text in mono capitals ("Using
      * sync profile · GALAXY BUDS3"). [id] makes the same text twice a new message.
      */
-    data class Message(val text: String, val onUndo: (() -> Unit)?, val id: Long, val mono: String? = null)
+    data class Message(val text: String, val onUndo: (() -> Unit)?, val id: Long, val mono: String? = null, val actionLabel: String? = null)
 
     var current by mutableStateOf<Message?>(null)
         private set
     private var hide: Job? = null
     private var count = 0L
 
-    fun show(text: String, mono: String? = null, onUndo: (() -> Unit)? = null) {
+    /** [actionLabel]: the button's word instead of "Undo" (Step 37: "Check timing"); [onUndo] is what it does. */
+    fun show(text: String, mono: String? = null, actionLabel: String? = null, onUndo: (() -> Unit)? = null) {
         hide?.cancel()
-        current = Message(text, onUndo, ++count, mono)
+        current = Message(text, onUndo, ++count, mono, actionLabel)
         hide = scope.launch {
             delay(showMs)
             current = null

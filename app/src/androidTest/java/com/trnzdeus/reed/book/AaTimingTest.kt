@@ -12,6 +12,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
@@ -36,12 +37,14 @@ class AaTimingTest {
     private var timing by mutableStateOf(AaTiming(40, "Galaxy Buds3"))
     private val live = mutableListOf<Int>()
     private val saved = mutableListOf<Int>()
+    private var checks = 0
 
     private fun show() {
         compose.setContent {
             ReedTheme(ReadingTheme.NIGHT) {
                 Column(Modifier.background(DarkSurface)) {
-                    AaPanelContent(ReaderSettings(), ReadingTheme.NIGHT, {}, {}, {}, timing, onTimingChange = { live += it }, onTimingDone = { saved += it })
+                    AaPanelContent(ReaderSettings(), ReadingTheme.NIGHT, {}, {}, {}, timing, onTimingChange = { live += it }, onTimingDone = { saved += it },
+                        onCheckTiming = { checks++ })
                 }
             }
         }
@@ -82,5 +85,13 @@ class AaTimingTest {
         assertEquals(listOf(0), saved)
         compose.onNodeWithTag(TIMING_VALUE_TAG).performSemanticsAction(SemanticsActions.OnClick) // TalkBack's way
         assertEquals(listOf(0, 0), saved)
+    }
+
+    @Test
+    fun checkTimingOpensMatchThePulse() {
+        show()
+        compose.onNodeWithTag(CHECK_TIMING_TAG).assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Check timing…").performClick()
+        assertEquals(1, checks)
     }
 }

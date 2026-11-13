@@ -123,6 +123,9 @@ class ReedApplication : Application() {
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
     val audioOutput: AudioOutputMonitor by lazy { AudioOutputMonitor(this, appScope) }
 
+    /** "Match the pulse" (Step 37) is open: set from Aa, Settings or the toast; the panel itself lives over every screen. */
+    val pulseCheck = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     /** The Chapters panel's preparing: readiness, a book's mode, "Prepare…" and "Re-sync" (Step 31). */
     val bookPreparing: BookPreparing by lazy {
         BookPreparing(syncQueue, data.syncStore, libraryRepository, chapterLoader, schedule = { PrepareSyncWorker.schedule(this) })

@@ -119,8 +119,9 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
      Wired and speaker profiles default to ~0 ms.
    - Do NOT rely on a brand/model latency list: latency varies by phone, codec (SBC/AAC/aptX/LDAC),
      modes (gaming/ANC) and firmware. Start from Android's reported latency, then measure + remember.
-   - Optional 10-second calibration for a new device: play clicks, user taps along, offset =
-     average gap between click and tap.
+   - Optional quick check for a device: "Match the pulse" (Step 37; replaces the tap-along calibration): a dot pulses
+     with a soft click played through the output, timed from the player's own position of the click track (the
+     highlight's clock) and shifted by Timing exactly like the highlight; drag until they happen together, Save.
    - Show a small note when it switches: "Using sync profile: <device name>".
 6. Seeking in VBR MP3s (Milestone 6): seeking can land seconds off. Analysis and playback must
    share the same time base; enable Media3 index seeking (FLAG_ENABLE_INDEX_SEEKING) for MP3.
@@ -221,8 +222,8 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    first; see docs/decisions.md); shared bookmark between reading/listening;
    Bluetooth latency compensation (Media3 already allows for Android's reported latency: never add it again) + sync
    offset slider (DONE in Step 35: "Timing" in Aa) + per-earphone profiles (DONE in Step 36: one value per output, each
-   Bluetooth device by address; "Nearby devices" asked only when Android hides it; debug "Sim Buds") with optional
-   tap calibration; "Narrator is here" correction.
+   Bluetooth device by address; "Nearby devices" asked only when Android hides it; debug "Sim Buds") with an optional
+   quick check ("Match the pulse", Step 37, instead of tap-along); "Narrator is here" correction.
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
    the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
    highlighting (just-in-time alignment), phoneme estimates, narrator learning, landmarks, OCR, image moments.

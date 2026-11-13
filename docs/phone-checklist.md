@@ -208,3 +208,14 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   `adb -s c427823c logcat -s AudioOutput` shows the address (hidden = "XX:XX:XX:XX:…").
 - [ ] **Settings → Earphones. Do:** open Settings. **Pass:** your earphones are listed with their value and
   "LAST USED <today>"; × removes them, and next time they start from 0.
+
+## Step 37 – Match the pulse (on BOTH the Redmi and the Fold8)
+- [ ] **The check with your earphones. Do:** connect your real Bluetooth earphones, open a book, play, Aa → "Check
+  timing…". **Pass:** the book pauses; you hear a soft click every 0.8 s and the dot pulses; dragging Timing moves the
+  pulse; you can find a value where dot and click happen together. Save → "Timing saved · <NAME> · +… MS". Note the
+  value on each phone.
+- [ ] **The saved value works for reading. Do:** after saving, play a passage. **Pass:** the highlight matches the
+  narrator's voice with that value (no further nudging needed, or only ~10–20 ms).
+- [ ] **The book comes back. Do:** open and close the check (Cancel, Back, swipe down), once while playing and once while
+  paused. **Pass:** the book carries on from exactly where it was, at its own speed, playing or paused as before.
+- [ ] **The click. Pass:** soft, short, not harsh, clearly audible at normal volume; no gap or stumble in the beat.

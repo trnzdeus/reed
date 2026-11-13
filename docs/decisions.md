@@ -997,3 +997,18 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - Testing: pretend earphones in debug builds ("Sim Buds A" +200 ms, "Sim Buds B" +120 ms), from the developer screen
   or `adb shell am broadcast -n com.trnzdeus.reed/.dev.SimBudsReceiver --es buds A|B|none` (switches without leaving
   the book).
+
+## 13 Nov 2026 – Step 37: "Match the pulse" instead of tapping along
+- Decision: the quick timing check for an output shows a cream dot pulsing every 0.8 s while a soft click plays through
+  that output; you drag Timing until they happen together, and Save stores it in the output's profile. It replaces the
+  planned tap-along calibration.
+- Why: it compares the eye and the ear directly, the same comparison as highlight vs voice. Tapping along adds your own
+  finger's reaction and the touchscreen's delay (both vary tap to tap) and still has to be turned into a highlight offset.
+- Same clock, same shift: the clicks play through the book's own player (it's lent to the click track, the book paused,
+  nothing saved, and put back exactly: file, position, speed, playing or paused). The dot is timed from the player's
+  position of the click track and shifted by Timing exactly like the highlight (`Timing.displayAt`), without the eye-flow
+  lead. So the value that matches pulse and click matches highlight and voice. Measured on the emulator with Sim Buds A
+  (+200 ms): at 0 the dot peaked 200 ms before the click; at +200, on it (logged, tag Timing, "Pulse: …").
+- The click is made in the app (ClickTrack): 60 s of 44.1 kHz mono WAV in the cache, one 20 ms 1.4 kHz tone with a soft
+  envelope (about −16 dBFS) every 800 ms; 75 whole beats, so looping keeps the beat. The dot is brightest exactly on the
+  click (a 60 ms swell before, a soft fade after); with "Remove animations" it simply turns on and off.

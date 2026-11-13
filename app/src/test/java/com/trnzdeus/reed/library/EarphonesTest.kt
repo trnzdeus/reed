@@ -40,4 +40,15 @@ class EarphonesTest {
         assertEquals("12 NOV", lastUsedDay(1_762_905_600_000, Locale.ENGLISH, utc)) // 12 Nov 2025
         assertNull(lastUsedDay(0))
     }
+
+    @Test
+    fun onlyTheConnectedBluetoothRowCanCheckItsTiming() {
+        val rows = earphoneRows(
+            listOf(OutputProfile("bt:A", "Sim Buds A", 200, 2), OutputProfile("bt:B", "Sim Buds B", 120, 1), OutputProfile("bluetooth", "Bluetooth", 0, 0)),
+            currentKey = "bt:A",
+        )
+        assertEquals(listOf(false, false, true, true, true), rows.map { it.bluetooth })
+        assertEquals(listOf("bt:A"), rows.filter { it.connected }.map { it.key })
+        assertEquals(listOf("speaker"), earphoneRows(emptyList(), "speaker").filter { it.connected }.map { it.key })
+    }
 }

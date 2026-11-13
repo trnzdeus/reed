@@ -59,6 +59,8 @@ import com.trnzdeus.reed.audio.ReedAudioPlayer
 import com.trnzdeus.reed.book.BookRoute
 import com.trnzdeus.reed.book.ChaptersPanelContent
 import com.trnzdeus.reed.book.Panel
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.trnzdeus.reed.book.chapterLines
 import com.trnzdeus.reed.library.LibraryRoute
 import com.trnzdeus.reed.library.LibraryUi
@@ -71,6 +73,8 @@ import com.trnzdeus.reed.player.rememberPlayerSheetState
 import com.trnzdeus.reed.ui.theme.ReedTheme
 import kotlinx.coroutines.launch
 import com.trnzdeus.reed.book.Panel
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
@@ -204,6 +208,8 @@ class MainActivity : ComponentActivity() {
                         }
                         // Earphone names (Step 36): over every screen, the first time Bluetooth earphones appear
                         BluetoothPermission(app)
+                        // "Match the pulse" (Step 37): over every screen, when asked for
+                        PulseCheck(app, player, live)
                     }
                 }
             }
@@ -285,6 +291,78 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    /**
+     * "Match the pulse" (Step 37): while open, the player plays the click track (the book waits, paused) and the dot
+     * pulses from the player's own position of it. Closing it any way (Cancel, Back, the scrim, swiping down, leaving
+     * Reed) puts the book's player back exactly as it was. Save stores the value in the output's profile.
+     */
+    @Composable
+    private fun androidx.compose.foundation.layout.BoxScope.PulseCheck(
+        app: ReedApplication,
+        player: ReedAudioPlayer,
+        live: androidx.compose.runtime.State<com.trnzdeus.reed.audio.PlayerState>,
+    ) {
+        val open by app.pulseCheck.collectAsStateWithLifecycle()
+        val timing by remember { com.trnzdeus.reed.book.timingViews(app.audioOutput.output, app.timingStore.profiles()) }
+            .collectAsStateWithLifecycle(null)
+        val scope = rememberCoroutineScope()
+        val toast = remember { com.trnzdeus.reed.ui.ToastState(scope) }
+        val close = { app.pulseCheck.value = false }
+        DisposableEffect(open) {
+            val opened = open // as it was when this ran (reading `open` later gives its new value)
+            if (opened) {
+                player.followClosely(true)
+                player.startPulse()
+            }
+            onDispose {
+                if (opened) {
+                    player.stopPulse()
+                    player.followClosely(false)
+                }
+            }
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { close() }
+        BackHandler(enabled = open, onBack = close)
+        val predictor = remember { com.trnzdeus.reed.audio.sync.PositionPredictor() }
+        val reduce = com.trnzdeus.reed.ui.rememberReduceMotion()
+        val savedWord = stringResource(R.string.pulse_saved)
+        Panel(open, stringResource(R.string.pulse_title), onDismiss = close, onSwipeDown = close) {
+            val view = timing ?: com.trnzdeus.reed.book.TimingView.SPEAKER
+            com.trnzdeus.reed.timing.MatchThePulseContent(
+                name = view.name,
+                startMs = view.offsetMs,
+                extraDelayMs = view.extraDelayMs,
+                clock = { now ->
+                    val s = live.value
+                    if (!s.pulse || !s.isPlaying) null
+                    else {
+                        predictor.report(s.positionMs, s.positionAtNanos, s.speed, !s.isBuffering)
+                        predictor.predict(now)
+                    }
+                },
+                running = live.value.pulse && live.value.isPlaying,
+                reduceMotion = reduce,
+                onSave = { ms ->
+                    scope.launch { app.timingStore.save(view.key, view.name, ms) }
+                    android.util.Log.i("Timing", "Match the pulse: saved ${com.trnzdeus.reed.audio.Timing.label(ms)} for ${view.name} (${view.key})")
+                    close()
+                    toast.show(savedWord, mono = "${view.name} · ${com.trnzdeus.reed.audio.Timing.label(ms)}")
+                },
+                onCancel = close,
+            )
+        }
+        com.trnzdeus.reed.ui.UndoToast(
+            text = toast.current?.text,
+            undoLabel = "",
+            onUndo = null,
+            mono = toast.current?.mono,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = 120.dp)
+                .navigationBarsPadding(),
+        )
     }
 
     private fun notificationsAllowed(): Boolean =

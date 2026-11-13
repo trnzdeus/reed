@@ -30,7 +30,6 @@ import com.trnzdeus.reed.data.WordIndex
 import com.trnzdeus.reed.audio.NarratorSentence
 import com.trnzdeus.reed.audio.AudioOutput
 import kotlinx.coroutines.flow.distinctUntilChanged
-import com.trnzdeus.reed.audio.Profiles
 import com.trnzdeus.reed.data.TimingStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
@@ -86,20 +85,6 @@ sealed interface BookUiState {
     ) : BookUiState
 }
 
-/**
- * The Timing row's state (Step 36): the earphone profile in use ([key], [name]) and its value (ms; + = later).
- * [extraDelayMs]: the developer's pretend earphones' extra delay (0 for real outputs). [lastUsedKey]: the profile used
- * last (before now), to tell when playback starts on a different output.
- */
-data class TimingView(val key: String, val name: String, val offsetMs: Int, val extraDelayMs: Int = 0, val lastUsedKey: String? = null) {
-    /** What moves the highlight: the offset, minus the pretend extra delay it has to make up for. */
-    val correctionMs: Int get() = offsetMs - extraDelayMs
-
-    companion object {
-        val SPEAKER = TimingView(com.trnzdeus.reed.audio.Profiles.SPEAKER, "Phone speaker", 0)
-    }
-}
-
 /** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
 data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?)
 
@@ -148,14 +133,8 @@ class BookViewModel(
      * never set). Null until the profiles are read, so the first real value is never mistaken for a change.
      */
     val timing: StateFlow<TimingView?> by lazy {
-        combine(
-            output ?: flowOf(AudioOutput(AudioOutput.Kind.SPEAKER, null, null)),
-            timingStore?.profiles() ?: flowOf(emptyList()),
-        ) { out, profiles ->
-            val ref = Profiles.refFor(out, profiles.associate { it.key to it.name })
-            val lastUsed = profiles.filter { it.lastUsedAt > 0 }.maxByOrNull { it.lastUsedAt }?.key
-            TimingView(ref.key, ref.name, profiles.firstOrNull { it.key == ref.key }?.offsetMs ?: 0, out.extraDelayMs, lastUsed)
-        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        timingViews(output ?: flowOf(AudioOutput(AudioOutput.Kind.SPEAKER, null, null)), timingStore?.profiles() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     }
 
     /** Saves the Timing value for the profile in use now. */

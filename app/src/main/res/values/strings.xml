@@ -222,6 +222,14 @@
     <string name="timing_earlier">Earlier</string>
     <string name="timing_later">Later</string>
     <string name="toast_sync_profile">Using sync profile</string>
+    <string name="pulse_check_timing">Check timing…</string>
+    <string name="pulse_check_timing_action">Check timing</string>
+    <string name="pulse_title">Match the pulse</string>
+    <string name="pulse_instruction">Drag until the dot and the click happen together.</string>
+    <string name="pulse_cancel">Cancel</string>
+    <string name="pulse_save">Save</string>
+    <string name="pulse_saved">Timing saved</string>
+    <string name="pulse_not_connected">Not connected</string>
     <string name="settings_earphones">Earphones</string>
     <string name="earphones_last_used">Last used %1$s</string>
     <string name="earphones_remove">Remove %1$s</string>

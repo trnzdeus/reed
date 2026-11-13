@@ -62,6 +62,11 @@ data class PlayerState(
     val sync: SyncStatus? = null,
     /** A single word is being played for the word card (Step 34): screens neither follow nor save meanwhile. */
     val wordClip: Boolean = false,
+    /**
+     * "Match the pulse" (Step 37) has the player: the click track plays, [bookId] is null and [positionMs] is the click
+     * track's own position (the same clock the highlight uses for a book).
+     */
+    val pulse: Boolean = false,
 ) {
     /** The chapter playing now, as a position in [chapters]. */
     val currentChapterIndex: Int? get() = BookChapters.indexAt(chapters, positionMs)
@@ -278,6 +283,11 @@ class ReedAudioPlayer(
 
     fun cancelSleepTimer() = sendSleepCommand(PlaybackService.COMMAND_SLEEP_CANCEL, Bundle.EMPTY)
 
+    /** "Match the pulse": lends the player to the click track (the book pauses); [stopPulse] puts the book back as it was. */
+    fun startPulse() = sendSleepCommand(PlaybackService.COMMAND_PULSE_START, Bundle.EMPTY)
+
+    fun stopPulse() = sendSleepCommand(PlaybackService.COMMAND_PULSE_STOP, Bundle.EMPTY)
+
     // ---- inside ----
 
     private var requestedSync: Pair<String, Int>? = null
@@ -332,13 +342,18 @@ class ReedAudioPlayer(
         sync(c)
     }
 
+    /** The book's position, or while the pulse check has the player, the click track's own. */
+    private fun positionOf(player: Player): Long =
+        if (player.currentMediaItem?.mediaId == PlaybackService.PULSE_MEDIA_ID) player.currentPosition.coerceAtLeast(0L) else bookPosition(player)
+
     private fun bookPosition(player: Player): Long =
         bookTime.bookPosition(AudioPosition(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L)))
 
     /** Copies the session's state into [state] (called on every player event). */
     private fun sync(player: Player) {
         val mediaId = player.currentMediaItem?.mediaId
-        val bookId = mediaId?.let(PlaybackQueue::bookIdOf)
+        val pulse = mediaId == PlaybackService.PULSE_MEDIA_ID
+        val bookId = mediaId?.takeIf { !pulse }?.let(PlaybackQueue::bookIdOf)
         if (bookId != timedBookId) measureBook(bookId)
         val metadata = player.mediaMetadata
         val sleep = (player as? MediaController)?.let(::sleepTimerOf)
@@ -349,7 +364,7 @@ class ReedAudioPlayer(
             coverImagePath = metadata.artworkUri?.path,
             isPlaying = player.isPlaying,
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
-            positionMs = if (bookId != null) bookPosition(player) else 0L,
+            positionMs = if (bookId != null || pulse) positionOf(player) else 0L,
             positionAtNanos = System.nanoTime(),
             durationMs = if (bookId != null) bookTime.totalMs ?: player.duration.takeIf { it != C.TIME_UNSET } else null,
             speed = player.playbackParameters.speed,
@@ -357,6 +372,7 @@ class ReedAudioPlayer(
             sleepRemainingMs = sleepRemaining(player, sleep),
             chapters = if (bookId != null) chapters else emptyList(),
             wordClip = (player as? MediaController)?.sessionExtras?.getBoolean(PlaybackService.EXTRA_WORD_CLIP) == true,
+            pulse = pulse,
         ).let { it.copy(sync = syncStatusFor(it)) }
         if (!_state.value.wordClip) requestSync(_state.value)
         // Tick while playing, or while a timer counts down (so its countdown moves)
@@ -393,7 +409,7 @@ class ReedAudioPlayer(
                 delay(if (closeFollowers > 0) 100 else 250)
                 _state.update {
                     it.copy(
-                        positionMs = bookPosition(player), positionAtNanos = System.nanoTime(),
+                        positionMs = positionOf(player), positionAtNanos = System.nanoTime(),
                         sleepRemainingMs = sleepRemaining(player, it.sleep),
                     )
                         .let { s -> s.copy(sync = syncStatusFor(s)) }

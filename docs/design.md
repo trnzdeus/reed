@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.5, 13 Nov 2026)
+# Reed – UI design spec (v4.6, 13 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -76,7 +76,8 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
 - Aa: text-size slider with "A" / "A" ends; theme swatches Paper / Sepia / Night as 46 dp circles; highlight segmented control Flow / Sentence / Off (labelled "Narrator"). Under it, "Timing" (v4.4): a thin cream slider
   from −400 to +400 ms in 10 ms steps, cream from the middle (0) to the value, "Earlier" on the left and "Later" on the
   right; below it the value in mono ("+40 MS"; double-tap it to reset to 0) and the current output's name in mono
-  ("GALAXY BUDS3" / "PHONE SPEAKER" / "WIRED"; v4.5). 48 dp touch targets. Changes apply live; the current sentence stays in place.
+  ("GALAXY BUDS3" / "PHONE SPEAKER" / "WIRED"; v4.5), and a small "Check timing…" text button (v4.6, see "Match the
+  pulse"). 48 dp touch targets. Changes apply live; the current sentence stays in place.
   Timing moves only the highlight and the following (never the sync map, saved places, bookmarks, highlights or the
   Narrator chip's clip) and is saved per audio output (see "Earphone profiles"). The player's position already allows for the output delay
   Android reports, so Timing is only for what Android doesn't know (often Bluetooth earphones).
@@ -130,6 +131,24 @@ Chapters panel:
   Bluetooth output appears (and only if the phone hides the earphones' identity without it), after a dark panel
   explaining: "Reed uses your earphones' name to remember their timing. Nothing leaves your phone." Buttons: "Continue"
   (then Android's own prompt) and "Not now". Without the permission, all Bluetooth devices share one "Bluetooth" profile.
+
+## Match the pulse (v4.6, Step 37)
+A quick timing check for an audio output (instead of tapping along).
+- Opened from a small "Check timing…" text button in the Aa panel's Timing row and from each Bluetooth row in Settings →
+  Earphones (active for the output connected now); also offered once in the "Using sync profile" toast the first time a
+  new Bluetooth device connects ("Check timing" instead of Undo).
+- A dark bottom panel over the book: title "Match the pulse" (Fraunces), the output name in mono, one plain sentence:
+  "Drag until the dot and the click happen together." In the middle a cream dot (~56 dp) that pulses every 0.8 s (quick
+  swell, soft fade, no bounce) while a short soft click plays through the current output at the same moment, using the
+  same player path as the book.
+- Below it the Timing slider (same range and look as in the Aa panel, starting at the current value) with the value in
+  mono; moving it shifts the pulse live. Buttons: "Cancel" (text) and a cream "Save" pill. Saving updates that device's
+  profile and shows "Timing saved · <NAME> · +180 MS".
+- Book playback pauses while the panel is open and resumes where it was after; closing it any way (Cancel, Back, swipe
+  down) never moves the saved place. Respect "Remove animations": the dot simply turns on and off.
+- The pulse is timed from the player's own position of the click track (the clock the highlight uses) and shifted by the
+  slider exactly the way Timing shifts the highlight (without the eye-flow lead), so a value that makes the pulse match
+  the click also makes the highlight match the voice.
 
 ## Bookmarks, notes, highlights and dictionary (v4.3; highlights v4.3.1)
 Built in steps: Step 32 = selection, the one long-press menu, bookmarks, the toast, the Chapters panel tabs (Highlights

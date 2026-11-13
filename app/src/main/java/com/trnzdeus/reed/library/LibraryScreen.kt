@@ -159,6 +159,7 @@ fun LibraryRoute(
         onPreparingChanged = viewModel::onPreparingChanged,
         earphones = earphones,
         onRemoveEarphones = viewModel::removeEarphones,
+        onCheckTiming = viewModel::checkTiming,
         overlay = { overlay(loaded) },
     )
 }
@@ -198,6 +199,7 @@ fun LibraryScreen(
     /** Settings → Earphones (Step 36): the earphone profiles, and × on one. */
     earphones: List<EarphoneRow> = emptyList(),
     onRemoveEarphones: (key: String) -> Unit = {},
+    onCheckTiming: () -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -298,7 +300,8 @@ fun LibraryScreen(
     // After an import's last step, asked once; and Settings (the glyph circle)
     AskPreparePanel(askPrepare, preparing, onDone = onPrepareAnswered)
     SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false },
-        earphones = earphones, onRemoveEarphones = onRemoveEarphones)
+        earphones = earphones, onRemoveEarphones = onRemoveEarphones,
+        onCheckTiming = { settingsOpen = false; onCheckTiming() })
     }
 
     when (importState) {
