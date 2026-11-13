@@ -1049,3 +1049,24 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - A correction fixes where it's made; a run of several wrong sentences may need one correction per wrong spot. Note
   for the ear check: when Reed's start is early, the listener hears the previous sentence while the highlight is
   already on the next, so the correction goes on the sentence they hear, not the highlighted one.
+
+## 13 Nov 2026 – Step 39: chapters of one audio file without markers
+- Decision: the third chapter adapter (CLAUDE.md Step 1). The book's read-aloud sections come from the EPUB
+  (`SingleFileChapters.narrated`: no known extras, no short page named like the book, nothing after the story from the
+  first extra on). Boundary i = where section i starts; before boundary 0 the opening credits, after the last the
+  closing credits (audio-only chapters, as with the M4B).
+- Guesses: by word share between the nearest found boundaries, or the file's edges (a short intro, short credits)
+  where nothing is found on that side; never a pace carried far from where it was measured (Dawnshard's pace varies
+  ~20% per chapter). Uncertainty ±12% of the stretch to the nearest found boundary, +30 s when leaning on an edge.
+- A break: a pause scored by its length against this narrator's typical pause (log) minus how unlikely its distance is;
+  only "clear" pauses count (≥ 2 s and ≥ 3× typical), a pause already used can't be used again. Listening in stages:
+  ±45 s, ±90 s, 2.5 σ (≤ 4 min), wider (≤ 8 min; a merely long pause then); a narrow listen is trusted only for an
+  unmistakable break (≥ 3.5 s, or ≥ 80% of the breaks found so far) that the usual rule picks too; a wider try only
+  decodes the new sides. The chapter starts 0.75 s before the voice.
+- Lazy: estimated chapters at once (the Library, player and Chapters panel work straight away); `ChapterRefiner`
+  finds a chapter's two breaks right before it's synced, so the queue's order applies (the chapter opened, the next,
+  the rest in the background under the battery switches). `audio_chapters.start_found` (database v19). Books whose
+  chapter list was saved empty before (a one-file book) are looked at again; FINDER_VERSION unchanged, so no other
+  book's chapters are redone.
+- MP3s get a frame index (`Mp3Index`, saved next to the file): exact counted time, Xing frame not counted (as Media3),
+  any second decodable at once; windows split into 20 s parts. Measured: see docs/results-single-mp3.md.

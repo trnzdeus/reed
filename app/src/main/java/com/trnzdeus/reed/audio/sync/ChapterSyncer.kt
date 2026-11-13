@@ -53,6 +53,8 @@ class ChapterSyncer(
     private val scope: CoroutineScope,
     /** The book's landmarks ("Narrator is here", Step 38): a re-sync keeps them as anchors. Null in tests without them. */
     private val landmarks: com.trnzdeus.reed.data.LandmarkStore? = null,
+    /** One audio file without markers (Step 39): finds a chapter's breaks before it's synced. Null in tests without it. */
+    private val refiner: com.trnzdeus.reed.audio.ChapterRefiner? = null,
 ) {
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
@@ -95,7 +97,8 @@ class ChapterSyncer(
         post: (SyncStatus) -> Unit = {},
     ): SyncStatus {
         val status = try {
-            val chapters = chapterLoader.chapters(bookId)
+            // (a one-file book without markers: this chapter's start and end are listened for first)
+            val chapters = refiner?.ensure(bookId, audioChapter) ?: chapterLoader.chapters(bookId)
             val chapter = chapters.getOrNull(audioChapter)
             when {
                 chapter == null || chapter.epubChapter == null -> SyncStatus.NoText

@@ -519,4 +519,28 @@ class MigrationTest {
         db.query("SELECT offset_ms FROM output_profiles").use { c -> c.moveToFirst(); assertEquals(160, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM landmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
+
+    @Test
+    fun version18To19KeepsEveryChapterAndCallsThemFound() {
+        val name = "migration-test-19.db"
+        helper.createDatabase(name, 18).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 10, 279, 0, 3628998, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO audio_chapters (book_id, position, title, start_ms, end_ms, epub_chapter, epub_title, epub_end) VALUES ('b1', 0, '1', 0, 844043, 6, 'Prologue', 7)")
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 10, 226, 4535007)")
+            execSQL("INSERT INTO landmarks (book_id, chapter, sentence, audio_ms, source, created_at) VALUES ('b1', 10, 289, 4720564, 'user', 5)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 19, true, MIGRATION_18_19)
+        db.query("SELECT start_ms, end_ms, epub_chapter, start_found FROM audio_chapters").use { c ->
+            c.moveToFirst()
+            assertEquals(0, c.getInt(0)); assertEquals(844043, c.getInt(1)); assertEquals(6, c.getInt(2)); assertEquals(1, c.getInt(3))
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(4535007, c.getInt(0)) }
+        db.query("SELECT audio_ms FROM landmarks").use { c -> c.moveToFirst(); assertEquals(4720564, c.getInt(0)) }
+        db.query("SELECT bookmark_sentence FROM books").use { c -> c.moveToFirst(); assertEquals(279, c.getInt(0)) }
+    }
 }

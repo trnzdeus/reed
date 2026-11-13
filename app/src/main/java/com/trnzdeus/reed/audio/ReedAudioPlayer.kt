@@ -111,6 +111,16 @@ class ReedAudioPlayer(
         mainScope.launch {
             syncQueue.state.collect { _state.update { it.copy(sync = syncStatusFor(it)) } }
         }
+        // A chapter break found (one-file book, Step 39): the loaded book's chapters again
+        mainScope.launch {
+            chapterLoader.version.collect {
+                val bookId = timedBookId ?: return@collect
+                val found = chapterLoader.chapters(bookId)
+                if (timedBookId != bookId) return@collect
+                chapters = found
+                controller.await().let(::sync)
+            }
+        }
         mainScope.launch {
             try {
                 val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))

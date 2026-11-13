@@ -12,6 +12,8 @@ import com.trnzdeus.reed.sync.chapters.AudioFileInfo
 import com.trnzdeus.reed.sync.chapters.ChapterFinder
 import com.trnzdeus.reed.sync.chapters.FileSource
 import com.trnzdeus.reed.sync.chapters.Mp4Chapters
+import com.trnzdeus.reed.sync.chapters.SingleFileChapters
+import com.trnzdeus.reed.audio.analysis.Mp3Indexes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -24,9 +26,23 @@ class ChapterLoader(
     private val repository: LibraryRepository,
     private val store: ChapterStore,
 ) {
-    /** The book's chapters (empty if the easy methods can't find any, e.g. one MP3 without markers). */
+    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    /** Goes up when a book's chapter times change (a chapter break found, Step 39): screens and the player read them again. */
+    val version: kotlinx.coroutines.flow.StateFlow<Long> = _version
+
+    /** Tells everyone the chapter times changed. */
+    fun changed() {
+        _version.value++
+    }
+
+    /**
+     * The book's chapters. For one audio file without markers (Step 39) they start as guesses (word shares) and are
+     * found one by one as they're needed ([ChapterRefiner]); empty only if nothing can be worked out.
+     */
     suspend fun chapters(bookId: String): List<BookChapter> = withContext(Dispatchers.IO) {
-        store.chapters(bookId, FINDER_VERSION)?.let { return@withContext it }
+        // (an empty list saved before Step 39 for a one-file book is looked at again: it can be estimated now)
+        store.chapters(bookId, FINDER_VERSION)?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }?.let { return@withContext it }
         val found = try {
             find(bookId)
         } catch (e: Exception) {
@@ -49,13 +65,42 @@ class ChapterLoader(
                 markers = FileSource(file).use(Mp4Chapters::read),
             )
         }
-        val audio = ChapterFinder.find(files) ?: return emptyList() // one file without markers: a later step
+        // One file without markers (Step 39): every chapter's start guessed from the words, found later as needed
+        val audio = ChapterFinder.find(files) ?: return if (book.audioFiles.size == 1) estimated(bookId, book.audioFiles.single(), files.single().durationMs) else emptyList()
 
         val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists)
         val toc = epub?.let(::textSections).orEmpty()
         val chapters = BookSections.chapters(audio, toc)
         if (BuildConfig.DEBUG) logMatches(audio, chapters, toc)
         return chapters
+    }
+
+    private suspend fun isOneFile(bookId: String): Boolean = repository.bookForListening(bookId)?.audioFiles?.size == 1
+
+    /**
+     * The read-aloud sections of [bookId]'s EPUB (Step 39: a book with one audio file and no markers), with their word
+     * counts, in order. Null if the EPUB can't be read.
+     */
+    suspend fun narratedSections(bookId: String): List<BookSections.Section>? = withContext(Dispatchers.IO) {
+        val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists) ?: return@withContext null
+        EpubFile.open(epub).use { e ->
+            val sections = BookSections.of(e.chapters().toList(), e.tableOfContents())
+            SingleFileChapters.narrated(sections.map { it.section }, e.metadata().title).map(sections::get)
+        }
+    }
+
+    /** The length of a one-file book's audio: counted from its MP3 frames when it's an MP3 (exact for VBR). */
+    fun lengthOf(file: File, reportedMs: Long): Long = Mp3Indexes.of(file)?.durationMs ?: reportedMs
+
+    /** First guesses: the opening credits, one chapter per read-aloud section (its start not found yet), the closing credits. */
+    private suspend fun estimated(bookId: String, file: File, reportedMs: Long): List<BookChapter> {
+        val sections = narratedSections(bookId).orEmpty()
+        if (sections.isEmpty()) return emptyList()
+        val total = lengthOf(file, reportedMs)
+        val guesses = SingleFileChapters.estimate(sections.map { it.section.words }, total)
+        Log.i(TAG, "One audio file without markers: ${sections.size} read-aloud sections, chapter starts guessed from their words " +
+            "(found as they're needed)")
+        return ChapterRefiner.chaptersFrom(sections, guesses, found = setOf(), totalMs = total)
     }
 
     private fun textSections(epubFile: File): List<BookSections.Section> = EpubFile.open(epubFile).use { epub ->

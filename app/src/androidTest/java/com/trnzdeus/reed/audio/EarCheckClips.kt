@@ -53,7 +53,9 @@ class EarCheckClips {
         }
 
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
-        val book = app.libraryRepository.books().first().first()
+        // Step 39: `-e book "Dawnshard MP3 Test"` picks a book by title (else the first in the library)
+        val wantedTitle = args.getString("book")
+        val book = app.libraryRepository.books().first().let { all -> wantedTitle?.let { t -> all.first { it.title == t } } ?: all.first() }
         val listenable = app.libraryRepository.bookForListening(book.id)!!
         val chapters = app.chapterLoader.chapters(book.id)
         val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
@@ -182,7 +184,10 @@ class EarCheckClips {
         }
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
-        extractor.seekTo((fromUs - 500_000).coerceAtLeast(0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        // An MP3's seek is only an estimate (VBR): read its frames from the frame index instead, exactly as Reed does
+        val mp3 = com.trnzdeus.reed.audio.analysis.Mp3Indexes.of(files[fileIndex])
+        val reader = mp3?.let { com.trnzdeus.reed.audio.analysis.Mp3FrameReader(files[fileIndex], it, (fromUs - 500_000).coerceAtLeast(0)) }
+        if (reader == null) extractor.seekTo((fromUs - 500_000).coerceAtLeast(0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         codec.configure(format, null, null, 0)
         codec.start()
@@ -196,13 +201,14 @@ class EarCheckClips {
                 if (!inputDone) {
                     val i = codec.dequeueInputBuffer(10_000)
                     if (i >= 0) {
-                        val size = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
-                        if (size < 0 || extractor.sampleTime > toUs + 100_000) {
+                        val size = reader?.read(codec.getInputBuffer(i)!!) ?: extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
+                        val time = reader?.timeUs ?: extractor.sampleTime
+                        if (size < 0 || time > toUs + 100_000) {
                             codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
-                            codec.queueInputBuffer(i, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
+                            codec.queueInputBuffer(i, 0, size, time, 0)
+                            if (reader != null) reader.advance() else extractor.advance()
                         }
                     }
                 }
@@ -235,7 +241,7 @@ class EarCheckClips {
                 }
             }
         } finally {
-            codec.stop(); codec.release(); extractor.release()
+            codec.stop(); codec.release(); extractor.release(); reader?.close()
         }
         writeWav(target, mono)
     }

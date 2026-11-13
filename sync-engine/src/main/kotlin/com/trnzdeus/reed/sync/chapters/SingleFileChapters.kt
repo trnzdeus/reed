@@ -1,0 +1,269 @@
+package com.trnzdeus.reed.sync.chapters
+
+import com.trnzdeus.reed.sync.align.FRAME_MS
+import com.trnzdeus.reed.sync.align.Pauses
+import kotlin.math.abs
+import kotlin.math.ln
+
+/**
+ * The chapter finder for ONE audio file with no chapter markers (CLAUDE.md, Step 1, third adapter; Step 39).
+ *
+ * The book's narrated sections are known from the EPUB (in order, with their word counts). Their boundaries in the audio
+ * are found one at a time, lazily: first [estimate] guesses every boundary from its share of the words (and, once some
+ * are found, from the narrator's real pace between them); then a few minutes of audio around one guess are measured and
+ * [pickBreak] finds the chapter break there: a pause much longer than the narrator's ordinary pauses.
+ *
+ * Boundary i (0 … n) is where narrated section i starts; boundary n is where the last one ends. Before boundary 0 is the
+ * narrator's intro (opening credits), after boundary n the closing credits.
+ */
+object SingleFileChapters {
+
+    /** Typical opening and closing credits, for guessing before anything is found. */
+    const val INTRO_GUESS_MS = 20_000L
+    const val CREDITS_GUESS_MS = 40_000L
+
+    /**
+     * The guessed time (ms) of every boundary 0 … words.size. [known]: boundaries already found (index → ms); they're
+     * returned as they are, and every other one is placed between its nearest found neighbours by word share, so the
+     * narrator's real pace in that stretch is used. Where one side has nothing found yet, the file's own edges stand in
+     * (the first section starts after a short intro, the last ends before short closing credits): far more reliable
+     * than carrying a pace measured in one chapter across hours of a book (Dawnshard's pace varies ~20% per chapter).
+     */
+    fun estimate(words: List<Int>, totalMs: Long, known: Map<Int, Long> = emptyMap()): LongArray {
+        val n = words.size
+        val before = LongArray(n + 2) // before[i] = words of sections 0 until i
+        for (i in 0 until n) before[i + 1] = before[i] + words[i].coerceAtLeast(1)
+        fun wordsBetween(a: Int, b: Int) = (before[b] - before[a]).toDouble()
+        val startGuess = INTRO_GUESS_MS.coerceAtMost(totalMs / 10)
+        val endGuess = (totalMs - CREDITS_GUESS_MS).coerceAtLeast(startGuess + 1)
+        // The anchors: what's found, and the edges where nothing's found there
+        val anchors = sortedMapOf<Int, Long>().apply {
+            putAll(known.filterKeys { it in 0..n })
+            putIfAbsent(0, startGuess)
+            putIfAbsent(n, endGuess)
+        }
+        return LongArray(n + 1) { i ->
+            anchors[i] ?: run {
+                val left = anchors.headMap(i).lastKey()
+                val right = anchors.tailMap(i).firstKey()
+                val tl = anchors.getValue(left)
+                val tr = anchors.getValue(right)
+                tl + ((tr - tl) * wordsBetween(left, i) / wordsBetween(left, right)).toLong()
+            }
+        }
+    }
+
+    /**
+     * A chapter break found: chapter [startMs] (whole-file ms) begins a short lead-in before the narration resumes,
+     * after a pause of [pauseMs] that began at [pauseStartMs]. [confidence]: how clearly it beat the next-best pause.
+     */
+    data class Break(val startMs: Long, val pauseStartMs: Long, val pauseMs: Long, val confidence: Double)
+
+    /**
+     * Finds the chapter break in [frames] (loudness every 10 ms, starting at [windowStartMs] of the file) near
+     * [guessMs], which is uncertain by about [sigmaMs]. A chapter break is a pause much longer than this narrator's
+     * usual ones (chapters are usually 2–5 s apart, sentences well under a second): each pause scores by how long it is
+     * against the window's typical pause (log scale), minus how unlikely its distance from the guess is. So a long pause
+     * wins, and between long pauses the one where the guess says it should be. Null if no pause is long enough.
+     */
+    fun pickBreak(
+        frames: FloatArray,
+        windowStartMs: Long,
+        guessMs: Long,
+        sigmaMs: Long,
+        /** Chapter starts already found: their pauses can't be another chapter's break. */
+        taken: Collection<Long> = emptyList(),
+        /** Accept a merely long pause (≥ [MIN_BREAK_MS]) when no clear chapter break is in the window. */
+        acceptWeak: Boolean = false,
+        /** At least this long to count as clear (e.g. like the chapter breaks already found); 0 = the general rule. */
+        minClearMs: Long = 0,
+    ): Break? {
+        val map = Pauses.detect(frames)
+        if (map.pauses.isEmpty()) return null
+        val typical = map.pauses.map { it.frames }.sorted().let { it[it.size / 2] }.coerceAtLeast(1)
+        val guess = (guessMs - windowStartMs) / FRAME_MS.toDouble()
+        val sigma = (sigmaMs / FRAME_MS.toDouble()).coerceAtLeast(1.0)
+        fun score(p: com.trnzdeus.reed.sync.align.Pause): Double {
+            val z = (p.end - guess) / sigma
+            return ln(p.frames.toDouble() / typical) - 0.5 * z * z
+        }
+        fun startOf(p: com.trnzdeus.reed.sync.align.Pause) = windowStartMs + maxOf(p.start, p.end - (LEAD_IN_MS / FRAME_MS).toInt()) * FRAME_MS
+        val free = map.pauses.filter { p -> taken.none { abs(it - startOf(p)) < TAKEN_MS } }
+        // A clear chapter break: long in itself and long against this narrator's ordinary pauses
+        val clear = free.filter {
+            it.frames * FRAME_MS >= maxOf(CLEAR_BREAK_MS, minClearMs) && it.frames >= CLEAR_RATIO * typical
+        }
+        val ranked = (clear.ifEmpty { if (acceptWeak) free.filter { it.frames * FRAME_MS >= MIN_BREAK_MS } else emptyList() })
+            .sortedByDescending(::score)
+        val best = ranked.firstOrNull() ?: return null
+        val confidence = ranked.getOrNull(1)?.let { score(best) - score(it) } ?: 10.0
+        // The chapter starts a moment before the voice (a short lead-in, as publishers place their markers), never
+        // before the pause itself
+        return Break(startOf(best), windowStartMs + best.start * FRAME_MS, best.frames * FRAME_MS, confidence)
+    }
+
+    /**
+     * How sure a guess is (ms): about 12% of the stretch it was worked out over (from the nearest found boundary, or the
+     * file's start or end), at least 3 s: a narrator's pace varies by up to ~20% from chapter to chapter (Dawnshard). A short section right after a found one is guessed within seconds; a chapter
+     * in the middle of a book with nothing found yet, within minutes.
+     */
+    fun sigmaMs(guesses: LongArray, i: Int, known: Map<Int, Long>, totalMs: Long): Long {
+        val g = guesses[i]
+        val nearestFound = known.filterKeys { it != i }.values.minOfOrNull { abs(it - g) } ?: Long.MAX_VALUE
+        val nearestEdge = minOf(g, totalMs - g).coerceAtLeast(0)
+        // Leaning on a file edge: the credits' length is itself unknown (ten seconds to a few minutes)
+        return if (nearestFound <= nearestEdge) maxOf(MIN_SIGMA_MS, (nearestFound * UNCERTAINTY).toLong())
+            else maxOf(MIN_SIGMA_MS, (nearestEdge * UNCERTAINTY).toLong()) + EDGE_SIGMA_MS
+    }
+
+    /**
+     * Where to listen for boundary [i]: about 2.5 σ each way of the guess, at least 90 s, at most 4 min; [wider] = the
+     * second try when the first window had no clear chapter break (twice as wide, up to 8 min each way).
+     */
+    fun window(guessMs: Long, sigmaMs: Long, totalMs: Long, wider: Boolean = false): LongRange {
+        val half = if (wider) (sigmaMs * 5).coerceIn(2 * MIN_HALF_WINDOW_MS, 2 * MAX_HALF_WINDOW_MS)
+            else (sigmaMs * 5 / 2).coerceIn(MIN_HALF_WINDOW_MS, MAX_HALF_WINDOW_MS)
+        return (guessMs - half).coerceAtLeast(0)..(guessMs + half).coerceAtMost(totalMs)
+    }
+
+    /** The lead-in kept before the voice at a chapter's start. */
+    const val LEAD_IN_MS = 750L
+    private const val MIN_SIGMA_MS = 3_000L
+    private const val UNCERTAINTY = 0.12
+    /** How unsure the intro's and credits' lengths are. */
+    private const val EDGE_SIGMA_MS = 30_000L
+    /** With no breaks found yet, a narrow first listen is trusted only for a pause this long (scene breaks are shorter). */
+    const val UNMISTAKABLE_BREAK_MS = 3_500L
+    /** A clear chapter break: at least this long, and this many times the narrator's typical pause. */
+    const val CLEAR_BREAK_MS = 2_000L
+    private const val CLEAR_RATIO = 3
+    /** A pause whose chapter start is this close to one already found is that one's. */
+    private const val TAKEN_MS = 1_500L
+    const val MIN_HALF_WINDOW_MS = 90_000L
+    /** The first, quickest listen: ±45 s round the guess. */
+    const val NARROWEST_HALF_MS = 45_000L
+    const val MAX_HALF_WINDOW_MS = 240_000L
+
+    /** A chapter break is at least this long (shorter pauses are between sentences or paragraphs). */
+    const val MIN_BREAK_MS = 1_200L
+
+    /**
+     * Which of the book's [sections] are read aloud (their indexes), for a book whose audio has no chapter markers:
+     * not the known extras (title page, contents, copyright, "Also by"…), not a short page named like the book itself
+     * (its title page), not empty pages, and nothing of the back matter: after the story, from the first extra on.
+     */
+    fun narrated(sections: List<TextSection>, bookTitle: String?): List<Int> {
+        fun words(t: String?) = t.orEmpty().lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val book = words(bookTitle)
+        fun titlePage(t: String?) = words(t).let { it.isNotEmpty() && book.take(it.size) == it }
+        val storyEnd = sections.indexOfLast { it.words >= STORY_WORDS }
+        val result = ArrayList<Int>()
+        for ((i, s) in sections.withIndex()) {
+            val extra = ChapterMatcher.isExtra(s.title) || (s.words < TITLE_PAGE_WORDS && titlePage(s.title))
+            if (extra && i > storyEnd) break // the back matter has begun
+            if (extra || s.words == 0) continue
+            result += i
+        }
+        return result
+    }
+
+    /** A section this long is part of the story (anything after the last one is back matter). */
+    private const val STORY_WORDS = 500
+    private const val TITLE_PAGE_WORDS = 100
+
+    /**
+     * The lazy search for one book (Step 39): which boundaries are found, and how to find the next. [words]: the
+     * narrated sections' word counts in order; [totalMs]: the file's length. Boundary i (0 … n) is where narrated
+     * section i starts, n where the closing credits start.
+     */
+    class Search(private val words: List<Int>, private val totalMs: Long, found: Map<Int, Long> = emptyMap()) {
+        private val known = sortedMapOf<Int, Long>().apply { putAll(found) }
+        private val breakLengths = ArrayList<Long>()
+        val found: Map<Int, Long> get() = known
+
+        /** Boundaries chapter [audioChapter] needs (its start and its end): audio chapter 0 is the opening credits. */
+        fun boundariesFor(audioChapter: Int): List<Int> = listOf(audioChapter - 1, audioChapter).filter { it in 0..words.size }
+
+        /** Where to listen for boundary [i] at [stage], and what's expected there. */
+        fun plan(i: Int, stage: Stage = Stage.FULL): Plan {
+            val guesses = estimate(words, totalMs, known)
+            val sigma = sigmaMs(guesses, i, known, totalMs)
+            val w = when (stage) {
+                Stage.NARROWEST -> (guesses[i] - NARROWEST_HALF_MS).coerceAtLeast(0)..(guesses[i] + NARROWEST_HALF_MS).coerceAtMost(totalMs)
+                Stage.NARROW -> (guesses[i] - MIN_HALF_WINDOW_MS).coerceAtLeast(0)..(guesses[i] + MIN_HALF_WINDOW_MS).coerceAtMost(totalMs)
+                Stage.FULL -> window(guesses[i], sigma, totalMs)
+                Stage.WIDE -> window(guesses[i], sigma, totalMs, wider = true)
+            }
+            return Plan(i, guesses[i], sigma, w)
+        }
+
+        /**
+         * Finds boundary [i], listening to as little as possible: [listen] measures a stretch of the file (loudness
+         * every 10 ms). First ±90 s round the guess, trusted only if its pause is as long as the chapter breaks already
+         * found (a scene break is shorter); then the full window (2.5 σ); then a wide one, where a merely long pause
+         * will do. If even that has none, the guess stands. Records and returns the result.
+         */
+        fun find(i: Int, listen: (LongRange) -> FloatArray): Found {
+            var listened = 0L
+            val stages = buildList {
+                add(Stage.NARROWEST)
+                if (plan(i, Stage.FULL).window.let { it.last - it.first } > 2 * MIN_HALF_WINDOW_MS) add(Stage.NARROW)
+                add(Stage.FULL)
+                add(Stage.WIDE)
+            }
+            // Listening narrowly first: trusted only for a break like this book's (once some are known), else only for
+            // an unmistakable one (a scene break is shorter)
+            val typicalBreak = breakLengths.sorted().getOrNull(breakLengths.size / 2)
+            val narrowNeeds = typicalBreak?.let { it * 8 / 10 } ?: UNMISTAKABLE_BREAK_MS
+            var last = plan(i)
+            // What's been listened to so far for this boundary: a wider try only listens to the two new sides
+            var heard: LongRange? = null
+            var heardFrames = FloatArray(0)
+            for (stage in stages) {
+                val p = plan(i, stage)
+                last = p
+                val before = heard
+                val frames = if (before == null || p.window.first > before.first || p.window.last < before.last) {
+                    listen(p.window).also { listened += p.window.last - p.window.first }
+                } else {
+                    val left = if (p.window.first < before.first) listen(p.window.first..before.first) else FloatArray(0)
+                    val right = if (p.window.last > before.last) listen(before.last..p.window.last) else FloatArray(0)
+                    listened += (before.first - p.window.first) + (p.window.last - before.last)
+                    left + heardFrames + right
+                }
+                heard = p.window.first..(p.window.first + frames.size * FRAME_MS)
+                heardFrames = frames
+                val taken = known.filterKeys { it != i }.values
+                val narrow = stage == Stage.NARROW || stage == Stage.NARROWEST
+                val br = pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken, acceptWeak = stage == Stage.WIDE,
+                    minClearMs = if (narrow) narrowNeeds else 0)
+                    // A narrow listen is trusted only when the usual rule picks the same pause too (a real, shorter break
+                    // near the guess would otherwise lose to a long pause after a spoken heading)
+                    ?.takeIf { !narrow || pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken)?.startMs == it.startMs }
+                if (br != null) {
+                    known[i] = br.startMs
+                    if (br.pauseMs >= CLEAR_BREAK_MS) breakLengths += br.pauseMs
+                    return Found(i, br.startMs, br, stage, p, listened)
+                }
+            }
+            known[i] = last.guessMs
+            return Found(i, last.guessMs, null, Stage.WIDE, last, listened)
+        }
+
+        fun record(i: Int, ms: Long) {
+            known[i] = ms
+        }
+
+        /** Every boundary as it stands (found, or guessed from what's found). */
+        fun all(): LongArray = estimate(words, totalMs, known)
+    }
+
+    /** How widely a boundary was listened for. */
+    enum class Stage { NARROWEST, NARROW, FULL, WIDE }
+
+    /** Boundary [boundary] at [ms]: from [pause] (null: none found, the guess stands), at [stage] of [plan]; [listenedMs] in all. */
+    data class Found(val boundary: Int, val ms: Long, val pause: Break?, val stage: Stage, val plan: Plan, val listenedMs: Long)
+
+    /** The search for one boundary: [guessMs] ± [sigmaMs], listening in [window]. */
+    data class Plan(val boundary: Int, val guessMs: Long, val sigmaMs: Long, val window: LongRange)
+}

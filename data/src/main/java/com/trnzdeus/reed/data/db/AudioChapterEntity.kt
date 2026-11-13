@@ -31,6 +31,11 @@ data class AudioChapterEntity(
     @ColumnInfo(name = "epub_title") val epubTitle: String?,
     /** The first page (spine index) after the text it reads: where the next contents entry starts. Version 11. */
     @ColumnInfo(name = "epub_end") val epubEnd: Int? = null,
+    /**
+     * Whether [startMs] was found (markers, one file per chapter, or a chapter break heard in the audio) or is still a
+     * guess (one file without markers, before its break has been listened for: Step 39). Version 19.
+     */
+    @ColumnInfo(name = "start_found", defaultValue = "1") val startFound: Boolean = true,
 )
 
 @Dao
@@ -50,6 +55,15 @@ interface AudioChapterDao {
 
     @Query("UPDATE books SET chapters_version = :version WHERE id = :bookId")
     suspend fun setVersion(bookId: String, version: Int)
+
+    @Query("UPDATE audio_chapters SET start_ms = :startMs, end_ms = :endMs, start_found = :found WHERE book_id = :bookId AND position = :position")
+    suspend fun updateTimes(bookId: String, position: Int, startMs: Long, endMs: Long, found: Boolean)
+
+    /** New times for a book's chapters (as chapter breaks are found), in one go; nothing else changes. */
+    @Transaction
+    suspend fun updateAllTimes(bookId: String, times: List<Triple<Long, Long, Boolean>>) {
+        times.forEachIndexed { i, (start, end, found) -> updateTimes(bookId, i, start, end, found) }
+    }
 
     /** Replaces a book's chapters in one go (all or nothing). */
     @Transaction

@@ -32,12 +32,13 @@ import androidx.room.TypeConverters
  *  17 = output_offsets → output_profiles (+ name, last_used_at: one profile per audio output),
  *       + reader_settings.asked_bluetooth
  *  18 = + landmarks table ("Narrator is here" corrections; later automatic landmarks too)
+ *  19 = + audio_chapters.start_found (one audio file without markers: chapter starts found as they're needed)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

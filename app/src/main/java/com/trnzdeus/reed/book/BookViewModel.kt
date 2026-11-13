@@ -126,6 +126,8 @@ class BookViewModel(
     /** The earphone profiles (Step 36) and the audio output now; null in tests without them. */
     private val timingStore: TimingStore? = null,
     private val output: StateFlow<AudioOutput>? = null,
+    /** Goes up when chapter times change (Step 39); null in tests without it. */
+    private val chaptersVersion: StateFlow<Long>? = null,
     /** "Narrator is here" (Step 38); null in tests without it. */
     private val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere? = null,
 ) : ViewModel() {
@@ -297,6 +299,7 @@ class BookViewModel(
 
     /** The open book's audio chapters (empty if none were found). */
     val audioChapters: StateFlow<List<BookChapter>> = openId
+        .combine(chaptersVersion ?: flowOf(0L)) { id, _ -> id } // (again when a chapter break is found, Step 39)
         .mapLatest { id -> if (id == null) emptyList() else runCatching { loadChapters(id) }.getOrDefault(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -458,6 +461,7 @@ class BookViewModel(
                     wordIndex = app.wordIndex,
                     timingStore = app.timingStore,
                     narratorHere = app.narratorHere,
+                    chaptersVersion = app.chapterLoader.version,
                     output = app.audioOutput.output,
                 )
             }

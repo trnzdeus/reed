@@ -10,6 +10,7 @@ import com.trnzdeus.reed.data.db.AudioChapterEntity
  * @param epubTitle that chapter's name in the book's table of contents ("Chapter One")
  * @param epubEnd the page (spine index) where the next table-of-contents entry starts, i.e. the first page this chapter
  *   no longer reads; null = not known (matched before finder version 4) or audio only
+ * @param startFound false while [startMs] is only a guess (one audio file without markers, Step 39)
  */
 data class BookChapter(
     val audioTitle: String?,
@@ -18,6 +19,7 @@ data class BookChapter(
     val epubChapter: Int? = null,
     val epubTitle: String? = null,
     val epubEnd: Int? = null,
+    val startFound: Boolean = true,
 ) {
     val isAudioOnly: Boolean get() = epubChapter == null
 }
@@ -31,12 +33,16 @@ class ChapterStore internal constructor(private val dao: AudioChapterDao) {
      */
     suspend fun chapters(bookId: String, finderVersion: Int): List<BookChapter>? {
         if (dao.version(bookId) != finderVersion) return null
-        return dao.forBook(bookId).map { BookChapter(it.title, it.startMs, it.endMs, it.epubChapter, it.epubTitle, it.epubEnd) }
+        return dao.forBook(bookId).map { BookChapter(it.title, it.startMs, it.endMs, it.epubChapter, it.epubTitle, it.epubEnd, it.startFound) }
     }
+
+    /** Saves new times for the book's chapters ([chapters] in order, as before): as chapter breaks are found (Step 39). */
+    suspend fun updateTimes(bookId: String, chapters: List<BookChapter>) =
+        dao.updateAllTimes(bookId, chapters.map { Triple(it.startMs, it.endMs, it.startFound) })
 
     suspend fun save(bookId: String, finderVersion: Int, chapters: List<BookChapter>) = dao.replace(
         bookId,
         finderVersion,
-        chapters.mapIndexed { i, c -> AudioChapterEntity(bookId, i, c.audioTitle, c.startMs, c.endMs, c.epubChapter, c.epubTitle, c.epubEnd) },
+        chapters.mapIndexed { i, c -> AudioChapterEntity(bookId, i, c.audioTitle, c.startMs, c.endMs, c.epubChapter, c.epubTitle, c.epubEnd, c.startFound) },
     )
 }

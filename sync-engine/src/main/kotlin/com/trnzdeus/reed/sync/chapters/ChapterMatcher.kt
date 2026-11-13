@@ -167,6 +167,9 @@ object ChapterMatcher {
     /** About 155 words a minute, a usual audiobook pace. */
     private const val DEFAULT_MS_PER_WORD = 60_000.0 / 155
 
+    /** A section that's normally not read aloud (contents, copyright, "Also by"…) or audio-only (credits). */
+    fun isExtra(title: String?): Boolean = looksLike(title, NOT_NARRATED) || looksLike(title, AUDIO_ONLY)
+
     private fun looksLike(title: String?, phrases: List<String>): Boolean {
         val t = title?.lowercase()?.replace(Regex("[^a-z ]"), " ")?.replace(Regex("\\s+"), " ")?.trim() ?: return false
         return phrases.any { phrase -> t == phrase || t.startsWith("$phrase ") || t.endsWith(" $phrase") || t.contains(" $phrase ") }

@@ -118,7 +118,14 @@ class ReedApplication : Application() {
     }
 
     /** Syncs one chapter (used by [syncQueue]; the developer screen also uses it directly). */
-    val chapterSyncer: ChapterSyncer by lazy { ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore) }
+    val chapterSyncer: ChapterSyncer by lazy {
+        ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner)
+    }
+
+    /** One audio file without markers (Step 39): its chapter breaks, found as they're needed. */
+    val chapterRefiner: com.trnzdeus.reed.audio.ChapterRefiner by lazy {
+        com.trnzdeus.reed.audio.ChapterRefiner(libraryRepository, chapterLoader, data.chapterStore)
+    }
 
     /** The "Narrator is here" corrections (Step 38). */
     val landmarkStore get() = data.landmarkStore

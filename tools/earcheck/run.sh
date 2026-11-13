@@ -5,6 +5,7 @@
 #   RESYNC=false … check the saved times as they are (don't first redo chapters synced by an older engine)
 #   SENTENCES="10:220-10:240,12:5-12:30" … only those sentences (spine page:sentence ranges; Step 38's corrected stretches)
 #   TRUTH=file … also write each sentence's Reed time and heard time to that file
+#   BOOK="Dawnshard MP3 Test" … that book (by title) instead of the first in the library
 set -u
 cd "$(dirname "$0")/../.."
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
@@ -17,6 +18,7 @@ tools/device-test.sh :app:connectedDebugAndroidTest -q \
   -Pandroid.testInstrumentationRunnerArguments.offset="${OFFSET:-0}" \
   -Pandroid.testInstrumentationRunnerArguments.resync="${RESYNC:-true}" \
   ${SENTENCES:+-Pandroid.testInstrumentationRunnerArguments.sentences="$SENTENCES"} \
+  ${BOOK:+"-Pandroid.testInstrumentationRunnerArguments.book=$BOOK"} \
   -Pandroid.testInstrumentationRunnerArguments.class=com.trnzdeus.reed.audio.EarCheckClips > "$TMP/gradle.log" 2>&1 \
   || { tail -30 "$TMP/gradle.log"; exit 1; }
 grep -E "Reed's data|Reed:" "$TMP/gradle.log"

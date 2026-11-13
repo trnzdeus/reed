@@ -230,3 +230,13 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Too far. Do:** while listening, long-press a sentence several pages away → "Narrator is here". **Pass:**
   "That's far from the narrator · use Play from here"; nothing changes.
 - [ ] **It lasts. Do:** close and reopen the book after a correction. **Pass:** the corrected stretch is still right.
+
+## Step 39 – one MP3 without chapter markers (on the Redmi)
+- [ ] **Chapter-finding speed. Do:** import a single-file MP3 audiobook with no chapters (e.g. a VBR MP3 made from
+  Dawnshard as in docs/results-single-mp3.md, under a test title), open a chapter in the middle and play;
+  `adb -s c427823c logcat -s ChapterFinder`. **Note:** "Indexed … in N ms" (made once after import; emulator 2.9 s),
+  each "Chapter break … took N ms", and "Audio chapter N ready to sync in N ms" (emulator 3.9–9.8 s, up to 16 s for
+  the first chapter of a new book). **Pass:** under about a minute; playback works meanwhile.
+- [ ] **Seeking deep in the VBR file. Do:** jump to a chapter near the end, play. **Pass:** the highlight matches the
+  voice as in the M4B (the sound and the text are the same chapter).
+- [ ] Remove the test book afterwards (only it: the Remove panel must name it).

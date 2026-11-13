@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.audio.analysis
 
+import com.trnzdeus.reed.sync.chapters.Mp3Index
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -61,6 +62,8 @@ class LoudnessMeter {
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
         decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
         maxDecoders: Int = MAX_PARTS,
+        /** false: read MP3s from the file's start as before Step 39 (only to check the two give the same result). */
+        useMp3Index: Boolean = true,
         onProgress: (Float) -> Unit = {},
     ): LoudnessResult = withContext(dispatcher) {
         val began = SystemClock.elapsedRealtime()
@@ -89,12 +92,16 @@ class LoudnessMeter {
                 if (from < to) {
                     // Several decoders at once, each on its own part (Android's decoder is slow mainly because it's handed
                     // one 23 ms piece at a time; parts in parallel hide that). Frames are placed by time, so parts fit exactly.
-                    val parts = splitIntoParts(from, to, canSeek = !isMp3(file), maxParts = maxDecoders)
+                    // (an MP3 can be started anywhere only with its frame index, Step 39)
+                    val mp3 = if (useMp3Index && isMp3(file)) Mp3Indexes.of(file) else null
+                    // (an indexed MP3 starts exactly anywhere, so even short stretches split into parts: 20 s each at least)
+                    val parts = splitIntoParts(from, to, canSeek = !isMp3(file) || mp3 != null, maxParts = maxDecoders,
+                        minPartMs = if (mp3 != null) MIN_MP3_PART_MS else MIN_PART_MS)
                     val reached = LongArray(parts.size)
                     parts.mapIndexed { p, (partFrom, partTo) ->
                         async(decodeDispatcher) {
                             val piece = LoudnessFrames((partFrom - fileStart) * 1000, (partTo - fileStart) * 1000)
-                            decode(file, piece) { reachedUs ->
+                            decode(file, piece, mp3) { reachedUs ->
                                 reached[p] = reachedUs / 1000 - (partFrom - fileStart)
                                 onProgress(((done + reached.sum()).toFloat() / (endMs - startMs)).coerceIn(0f, 1f))
                             }
@@ -112,26 +119,36 @@ class LoudnessMeter {
     }
 
     /** [from]…[to] (ms) cut into up to [MAX_PARTS] parts of at least a minute, on whole 10 ms frames. */
-    private fun splitIntoParts(from: Long, to: Long, canSeek: Boolean, maxParts: Int): List<Pair<Long, Long>> {
-        val count = if (!canSeek) 1 else ((to - from) / MIN_PART_MS).toInt().coerceIn(1, maxParts.coerceAtLeast(1))
+    private fun splitIntoParts(from: Long, to: Long, canSeek: Boolean, maxParts: Int, minPartMs: Long = MIN_PART_MS): List<Pair<Long, Long>> {
+        val count = if (!canSeek) 1 else ((to - from) / minPartMs).toInt().coerceIn(1, maxParts.coerceAtLeast(1))
         val step = ((to - from) / count / FRAME_MS) * FRAME_MS
         return List(count) { i -> (from + i * step) to (if (i == count - 1) to else from + (i + 1) * step) }
     }
 
-    private fun isMp3(file: File): Boolean = file.extension.equals("mp3", ignoreCase = true)
+    private fun isMp3(file: File): Boolean = Mp3Indexes.isMp3(file)
 
-    /** Decodes [file] from [frames]' start to its end, feeding every piece of sound into [frames]. */
-    private suspend fun decode(file: File, frames: LoudnessFrames, onProgress: (reachedUs: Long) -> Unit) {
+    /**
+     * Decodes [file] from [frames]' start to its end, feeding every piece of sound into [frames]. For an MP3 with its
+     * frame [index], the frames are read straight from the file, starting just before [frames]' start (Step 39).
+     */
+    private suspend fun decode(file: File, frames: LoudnessFrames, index: Mp3Index? = null, onProgress: (reachedUs: Long) -> Unit) {
         val startUs = frames.startUs
         val endUs = frames.endUs
         val extractor = MediaExtractor()
         try {
-            extractor.setDataSource(file.path)
-            val track = (0 until extractor.trackCount).firstOrNull {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: throw IllegalArgumentException("No audio in ${file.name}")
-            extractor.selectTrack(track)
-            val format = extractor.getTrackFormat(track)
+            // An indexed MP3 read from the middle needs no extractor (setting one up reads into the file): its format is
+            // in the index
+            val direct = index != null && startUs > 0
+            val format = if (direct) {
+                MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_MPEG, index!!.sampleRate, index.channels)
+            } else {
+                extractor.setDataSource(file.path)
+                val track = (0 until extractor.trackCount).firstOrNull {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                } ?: throw IllegalArgumentException("No audio in ${file.name}")
+                extractor.selectTrack(track)
+                extractor.getTrackFormat(track)
+            }
             val mime = format.getString(MediaFormat.KEY_MIME)!!
 
             // The same time base as the player: times come from the file's own sample tables (M4B/M4A), which the player
@@ -139,9 +156,12 @@ class LoudnessMeter {
             // chapter is found by counted time: slower, but exact.
             // Start a little early: right after a jump the decoder needs a moment to settle (its first output is off);
             // that extra bit is before [frames]' start, so it's dropped.
-            if (mime != MediaFormat.MIMETYPE_AUDIO_MPEG && startUs > 0) {
+            if (!direct && mime != MediaFormat.MIMETYPE_AUDIO_MPEG && startUs > 0) {
                 extractor.seekTo((startUs - WARM_UP_US).coerceAtLeast(0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             }
+            // An MP3 with its frame index: read its frames ourselves from just before the start, timed by counting
+            // (the same times Android's MP3 reader gives), instead of reading the whole file up to there
+            val frameReader = if (direct) Mp3FrameReader(file, index!!, (startUs - WARM_UP_US).coerceAtLeast(0)) else null
 
             val codec = MediaCodec.createDecoderByType(mime)
             try {
@@ -165,14 +185,14 @@ class LoudnessMeter {
                         if (inIndex < 0) break
                         moved = true
                         val buffer = codec.getInputBuffer(inIndex)!!
-                        val size = extractor.readSampleData(buffer, 0)
-                        val time = extractor.sampleTime
+                        val size = frameReader?.read(buffer) ?: extractor.readSampleData(buffer, 0)
+                        val time = frameReader?.timeUs ?: extractor.sampleTime
                         if (size < 0 || time > endUs + PAST_END_US) {
                             codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
                             codec.queueInputBuffer(inIndex, 0, size, time, 0)
-                            extractor.advance()
+                            if (frameReader != null) frameReader.advance() else extractor.advance()
                         }
                     }
                     // 2. Take out all decoded sound that's ready, measure it, and hand each buffer straight back
@@ -223,6 +243,7 @@ class LoudnessMeter {
             } finally {
                 try { codec.stop() } catch (_: IllegalStateException) { }
                 codec.release()
+                frameReader?.close()
             }
         } finally {
             extractor.release()
@@ -235,7 +256,66 @@ class LoudnessMeter {
         private const val TIMEOUT_US = 10_000L
         private const val WARM_UP_US = 200_000L
         private const val MIN_PART_MS = 60_000L
+        private const val MIN_MP3_PART_MS = 20_000L
         /** Read a little past the end, so the last frames get all their sound. */
         private const val PAST_END_US = 100_000L
+    }
+}
+
+/**
+ * Reads an MP3's frames one by one from the frame just before [fromUs] (found with the frame [index]), each with its
+ * counted time ([timeUs]). It starts a few frames earlier still: an MP3 frame may lean on the bytes of the frames before
+ * it (the "bit reservoir"), so the decoder needs those to settle; that sound is before the window and is dropped.
+ */
+internal class Mp3FrameReader(file: java.io.File, private val index: Mp3Index, fromUs: Long) : java.io.Closeable {
+    private val raf = java.io.RandomAccessFile(file, "r")
+    private val header = ByteArray(4)
+    private var frame: Int
+    private var offset: Long
+    private var length = 0
+    val timeUs: Long get() = index.timeUsOf(frame)
+
+    init {
+        val wanted = (index.frameAt(fromUs / 1000) - RESERVOIR_FRAMES).coerceAtLeast(0)
+        val (k, at) = index.seekPoint(wanted)
+        frame = k
+        offset = at
+        while (frame < wanted && readHeader()) {
+            offset += length
+            frame++
+        }
+        readHeader()
+    }
+
+    private fun readHeader(): Boolean {
+        if (offset + 4 > raf.length()) return false.also { length = -1 }
+        raf.seek(offset)
+        raf.readFully(header)
+        length = Mp3Index.frameLength(header[0].toInt() and 0xFF, header[1].toInt() and 0xFF, header[2].toInt() and 0xFF, header[3].toInt() and 0xFF)
+        return length > 0
+    }
+
+    /** The current frame into [buffer]; −1 at the end. */
+    fun read(buffer: java.nio.ByteBuffer): Int {
+        if (length <= 0 || frame >= index.frameCount) return -1
+        val bytes = ByteArray(length)
+        raf.seek(offset)
+        val got = raf.read(bytes)
+        if (got <= 0) return -1
+        buffer.clear()
+        buffer.put(bytes, 0, got)
+        return got
+    }
+
+    fun advance() {
+        offset += length
+        frame++
+        readHeader()
+    }
+
+    override fun close() = raf.close()
+
+    private companion object {
+        const val RESERVOIR_FRAMES = 10
     }
 }
