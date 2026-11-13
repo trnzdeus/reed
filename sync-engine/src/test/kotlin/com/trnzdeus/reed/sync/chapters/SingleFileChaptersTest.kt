@@ -1,6 +1,7 @@
 package com.trnzdeus.reed.sync.chapters
 
 import kotlin.math.abs
+import kotlin.coroutines.startCoroutine
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,7 +55,7 @@ class SingleFileChaptersTest {
             val order = (listOf(7, 8) + (0..b.words.size + 1)).distinct()
             for (chapter in order) for (i in search.boundariesFor(chapter)) {
                 if (i in search.found) continue
-                listened += search.find(i) { w -> b.loudness.copyOfRange((w.first / 10).toInt(), (w.last / 10).toInt().coerceAtMost(b.loudness.size)) }.listenedMs
+                listened += runSuspend { search.find(i) { w -> b.loudness.copyOfRange((w.first / 10).toInt(), (w.last / 10).toInt().coerceAtMost(b.loudness.size)) } }.listenedMs
             }
             val found = search.all()
             assertEquals(b.trueStartsMs.size, found.size)
@@ -99,4 +100,11 @@ class SingleFileChaptersTest {
         // With the whole stretch, the chapter break wins
         assertEquals(4_600, SingleFileChapters.pickBreak(frames, 0, guessMs = 100_000, sigmaMs = 60_000, minClearMs = 3_360)!!.pauseMs)
     }
+}
+
+/** Runs a suspending block that never really waits (the tests' "listen" answers at once), without a coroutines library. */
+internal fun <T> runSuspend(block: suspend () -> T): T {
+    var result: Result<T>? = null
+    block.startCoroutine(kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { result = it })
+    return result!!.getOrThrow()
 }

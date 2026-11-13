@@ -58,7 +58,7 @@ One shared engine. Only the first step (finding where chapters are) differs by f
 ### Step 1 – Chapter finder (format-specific adapters)
 - M4B / M4A with chapter markers: read the embedded chapter list → exact chapter start times.
 - Multiple audio files (one per chapter): file order = chapter order.
-- Single file with no markers (common for MP3; DONE in Step 39, see docs/results-single-mp3.md): estimate each chapter's start from its share
+- Single file with no markers (common for MP3; DONE in Step 39, made fast in Step 39b with a silence map from the frame index, see docs/results-single-mp3.md): estimate each chapter's start from its share
   of the book's words, then decode a few minutes around the guess and pick the long pause
   (optionally confirm the spoken "Chapter X" later with landmarks).
 All adapters output the same thing: a list of (chapter, audio start, audio end).

@@ -1070,3 +1070,14 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   book's chapters are redone.
 - MP3s get a frame index (`Mp3Index`, saved next to the file): exact counted time, Xing frame not counted (as Media3),
   any second decodable at once; windows split into 20 s parts. Measured: see docs/results-single-mp3.md.
+
+## 13 Nov 2026 – Step 39b: a silence map from the MP3's frames, candidates first
+- **Decision:** the one-time frame scan also records quiet stretches: VBR by frame size (silence = the smallest
+  frames), CBR by the first channel's global gain (≥ 33 below the file's median). Each break tries the best 3 nearby
+  candidates, confirmed by decoding 5 s round each; Step 39's window search is the fallback. First guesses are snapped
+  to candidates at import. Opening a chapter cancels background work first (the search is now cancellable) and finds
+  its two breaks in parallel, one decoder each. Play starts at once at the best guess; confirmation only changes the
+  chapter times.
+- **Why:** Step 39 took 4–16 s per chapter on the emulator (up to a minute on the Redmi). Now 0.23–0.37 s, 3 min of
+  audio decoded per book instead of 64, accuracy as good or better (median 22 / 16 ms). Sound-data size
+  (part2_3_length) was measured and doesn't mark silence in CBR files, so it isn't used.

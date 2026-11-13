@@ -43,11 +43,13 @@ class Mp3IndexTest {
 
     @Test
     fun theIndexIsSavedAndReadBack() {
-        val index = Mp3Index(44_100, 1152, 2, 1000, longArrayOf(0, 12_345, 99_999))
+        val index = Mp3Index(44_100, 1152, 2, 1000, longArrayOf(0, 12_345, 99_999), Mp3Index.QuietBy.FRAME_SIZE, intArrayOf(100, 250))
         val out = ByteArrayOutputStream().also { index.write(it) }
         val back = assertNotNull(Mp3Index.read(ByteArrayInputStream(out.toByteArray())))
         assertEquals(1000, back.frameCount)
         assertEquals(2, back.channels)
+        assertEquals(Mp3Index.QuietBy.FRAME_SIZE, back.quietBy)
+        assertEquals(listOf(100, 250), back.quietRuns.toList())
         assertEquals(listOf(0L, 12_345, 99_999), back.offsets.toList())
         assertEquals(null, Mp3Index.read(ByteArrayInputStream(ByteArray(8))))
     }
@@ -62,5 +64,26 @@ class Mp3IndexTest {
         val ms = (System.nanoTime() - began) / 1_000_000
         println("Indexed ${index.frameCount} frames (${index.durationMs / 1000.0} s) of ${file.length() / 1_000_000} MB in $ms ms")
         assertTrue(abs(index.durationMs - 25_546_686) < 60, "length ${index.durationMs} ms")
+        silenceMapFindsTheBreaks(index, "VBR")
+        val cbr = File(System.getProperty("user.dir")).parentFile.resolve("testdata/dawnshard-cbr-test.mp3")
+        if (cbr.exists()) {
+            val t = System.nanoTime()
+            val c = assertNotNull(FileSource(cbr).use { Mp3Index.build(it) })
+            println("CBR indexed in ${(System.nanoTime() - t) / 1_000_000} ms")
+            silenceMapFindsTheBreaks(c, "CBR")
+        }
+    }
+
+    /** How many of the M4B's chapter breaks (testdata/dawnshard-m4b-chapters.json) a quiet run ≥ 2 s covers. */
+    private fun silenceMapFindsTheBreaks(index: Mp3Index, label: String) {
+        val key = File(System.getProperty("user.dir")).parentFile.resolve("testdata/dawnshard-m4b-chapters.json")
+        if (!key.exists()) return
+        val marks = Regex(""""start_time":\s*"([0-9.]+)"""").findAll(key.readText()).map { (it.groupValues[1].toDouble() * 1000).toLong() }.drop(1).toList()
+        val runs = index.quietRunsMs()
+        val long = runs.filter { it.last - it.first >= 2_000 }
+        val covered = marks.count { m -> long.any { m in (it.first - 1_000)..(it.last + 2_000) } }
+        val ends = marks.mapNotNull { m -> long.firstOrNull { m in (it.first - 1_000)..(it.last + 2_000) }?.let { it.last - m } }
+        println("$label silence map (${index.quietBy}): ${runs.size} quiet runs, ${long.size} ≥ 2 s, ${long.count { it.last - it.first >= 3_000 }} ≥ 3 s; " +
+            "covers $covered of ${marks.size} breaks; run end − marker: median ${ends.sorted().getOrNull(ends.size / 2)} ms")
     }
 }

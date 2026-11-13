@@ -140,9 +140,32 @@ object SingleFileChapters {
     /** A pause whose chapter start is this close to one already found is that one's. */
     private const val TAKEN_MS = 1_500L
     const val MIN_HALF_WINDOW_MS = 90_000L
+    /** A guess this sure (σ) lets where a pause is outweigh how long it is. */
+    private const val SURE_GUESS_MS = 15_000L
+    /** Step 39b: how many silence-map candidates are tried before listening to whole windows. */
+    private const val MAX_CANDIDATES = 3
+    /** A candidate is confirmed by decoding from this long before it until this long after its end… */
+    private const val CONFIRM_BEFORE_MS = 2_000L
+    private const val CONFIRM_AFTER_MS = 3_000L
+
     /** The first, quickest listen: ±45 s round the guess. */
     const val NARROWEST_HALF_MS = 45_000L
     const val MAX_HALF_WINDOW_MS = 240_000L
+
+    /**
+     * Confirms a silence-map candidate [run] with its decoded loudness ([frames], starting at [windowStartMs]): there must
+     * be a pause at least [minMs] long that overlaps the run (the frames' idea of where it is can be a second or two off
+     * in a constant-bitrate file). The exact times come from the decoded sound.
+     */
+    fun confirm(frames: FloatArray, windowStartMs: Long, run: LongRange, minMs: Long = CLEAR_BREAK_MS): Break? {
+        val map = Pauses.detect(frames)
+        val best = map.pauses
+            .filter { it.frames * FRAME_MS >= minMs }
+            .filter { p -> windowStartMs + p.start * FRAME_MS < run.last && windowStartMs + p.end * FRAME_MS > run.first }
+            .maxByOrNull { it.frames } ?: return null
+        val start = maxOf(best.start, best.end - (LEAD_IN_MS / FRAME_MS).toInt())
+        return Break(windowStartMs + start * FRAME_MS, windowStartMs + best.start * FRAME_MS, best.frames * FRAME_MS, 10.0)
+    }
 
     /** A chapter break is at least this long (shorter pauses are between sentences or paragraphs). */
     const val MIN_BREAK_MS = 1_200L
@@ -176,22 +199,29 @@ object SingleFileChapters {
      * narrated sections' word counts in order; [totalMs]: the file's length. Boundary i (0 … n) is where narrated
      * section i starts, n where the closing credits start.
      */
-    class Search(private val words: List<Int>, private val totalMs: Long, found: Map<Int, Long> = emptyMap()) {
+    class Search(
+        private val words: List<Int>,
+        private val totalMs: Long,
+        found: Map<Int, Long> = emptyMap(),
+        /** The file's silence map (Step 39b, from its MP3 frame index): quiet stretches that may be chapter breaks. */
+        private val quiet: List<LongRange> = emptyList(),
+    ) {
         private val known = sortedMapOf<Int, Long>().apply { putAll(found) }
         private val breakLengths = ArrayList<Long>()
-        val found: Map<Int, Long> get() = known
+        val found: Map<Int, Long> @Synchronized get() = known.toMap()
 
         /** Boundaries chapter [audioChapter] needs (its start and its end): audio chapter 0 is the opening credits. */
         fun boundariesFor(audioChapter: Int): List<Int> = listOf(audioChapter - 1, audioChapter).filter { it in 0..words.size }
 
         /** Where to listen for boundary [i] at [stage], and what's expected there. */
+        @Synchronized
         fun plan(i: Int, stage: Stage = Stage.FULL): Plan {
             val guesses = estimate(words, totalMs, known)
             val sigma = sigmaMs(guesses, i, known, totalMs)
             val w = when (stage) {
+                Stage.CANDIDATE, Stage.FULL -> window(guesses[i], sigma, totalMs)
                 Stage.NARROWEST -> (guesses[i] - NARROWEST_HALF_MS).coerceAtLeast(0)..(guesses[i] + NARROWEST_HALF_MS).coerceAtMost(totalMs)
                 Stage.NARROW -> (guesses[i] - MIN_HALF_WINDOW_MS).coerceAtLeast(0)..(guesses[i] + MIN_HALF_WINDOW_MS).coerceAtMost(totalMs)
-                Stage.FULL -> window(guesses[i], sigma, totalMs)
                 Stage.WIDE -> window(guesses[i], sigma, totalMs, wider = true)
             }
             return Plan(i, guesses[i], sigma, w)
@@ -203,8 +233,23 @@ object SingleFileChapters {
          * found (a scene break is shorter); then the full window (2.5 σ); then a wide one, where a merely long pause
          * will do. If even that has none, the guess stands. Records and returns the result.
          */
-        fun find(i: Int, listen: (LongRange) -> FloatArray): Found {
+        suspend fun find(i: Int, listen: suspend (LongRange) -> FloatArray): Found {
             var listened = 0L
+            // Step 39b: the silence map's candidates first, each confirmed by decoding a few seconds round it. When the guess
+            // is unsure, the pause must be as long as this book's chapter breaks (once some are known): a pause after a
+            // spoken heading or a scene break is shorter. When the guess is sure (a short section after a found break),
+            // where it is decides, and a short real break (Dawnshard's Acknowledgments, 2.6 s) still counts.
+            val needs = minLengthFor(i)
+            for (c in candidates(i).take(MAX_CANDIDATES)) {
+                val window = (c.first - CONFIRM_BEFORE_MS).coerceAtLeast(0)..(c.last + CONFIRM_AFTER_MS).coerceAtMost(totalMs)
+                val frames = listen(window)
+                listened += window.last - window.first
+                val br = confirm(frames, window.first, c, needs)
+                if (br != null) {
+                    record(i, br.startMs, br.pauseMs)
+                    return Found(i, br.startMs, br, Stage.CANDIDATE, plan(i), listened)
+                }
+            }
             val stages = buildList {
                 add(Stage.NARROWEST)
                 if (plan(i, Stage.FULL).window.let { it.last - it.first } > 2 * MIN_HALF_WINDOW_MS) add(Stage.NARROW)
@@ -213,7 +258,7 @@ object SingleFileChapters {
             }
             // Listening narrowly first: trusted only for a break like this book's (once some are known), else only for
             // an unmistakable one (a scene break is shorter)
-            val typicalBreak = breakLengths.sorted().getOrNull(breakLengths.size / 2)
+            val typicalBreak = synchronized(this) { breakLengths.sorted().getOrNull(breakLengths.size / 2) }
             val narrowNeeds = typicalBreak?.let { it * 8 / 10 } ?: UNMISTAKABLE_BREAK_MS
             var last = plan(i)
             // What's been listened to so far for this boundary: a wider try only listens to the two new sides
@@ -233,7 +278,7 @@ object SingleFileChapters {
                 }
                 heard = p.window.first..(p.window.first + frames.size * FRAME_MS)
                 heardFrames = frames
-                val taken = known.filterKeys { it != i }.values
+                val taken = taken(i)
                 val narrow = stage == Stage.NARROW || stage == Stage.NARROWEST
                 val br = pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken, acceptWeak = stage == Stage.WIDE,
                     minClearMs = if (narrow) narrowNeeds else 0)
@@ -241,25 +286,76 @@ object SingleFileChapters {
                     // near the guess would otherwise lose to a long pause after a spoken heading)
                     ?.takeIf { !narrow || pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken)?.startMs == it.startMs }
                 if (br != null) {
-                    known[i] = br.startMs
-                    if (br.pauseMs >= CLEAR_BREAK_MS) breakLengths += br.pauseMs
+                    record(i, br.startMs, br.pauseMs)
                     return Found(i, br.startMs, br, stage, p, listened)
                 }
             }
-            known[i] = last.guessMs
+            record(i, last.guessMs)
             return Found(i, last.guessMs, null, Stage.WIDE, last, listened)
         }
 
-        fun record(i: Int, ms: Long) {
+        /**
+         * The silence map's quiet stretches that could be boundary [i]'s break, best first: long enough to be a clear
+         * break, inside where it's looked for, not already another boundary's, ranked as [pickBreak] ranks pauses (long,
+         * and where the guess says). Nothing decoded.
+         */
+        @Synchronized
+        fun candidates(i: Int, minMs: Long = CLEAR_BREAK_MS): List<LongRange> {
+            if (quiet.isEmpty()) return emptyList()
+            val p = plan(i)
+            val taken = taken(i)
+            val sigma = p.sigmaMs.coerceAtLeast(1).toDouble()
+            return quiet.asSequence()
+                .filter { it.last - it.first >= minMs && it.last in p.window }
+                .filter { r -> taken.none { abs(it - (r.last - LEAD_IN_MS)) < TAKEN_MS } }
+                .sortedByDescending { r ->
+                    val z = (r.last - p.guessMs) / sigma
+                    ln((r.last - r.first).toDouble()) - 0.5 * z * z
+                }
+                .toList()
+        }
+
+        /**
+         * The best candidate for boundary [i] (not confirmed), or null: a better first guess. With an unsure guess it must
+         * be as long as the breaks taken so far (a scene break is shorter); it's recorded, so later guesses lean on it.
+         */
+        fun likelyStart(i: Int): Long? {
+            val needs = minLengthFor(i)
+            val run = (candidates(i, needs).firstOrNull() ?: return null)
+            val start = maxOf(run.first, run.last - LEAD_IN_MS)
+            record(i, start, run.last - run.first)
+            return start
+        }
+
+        /** How long a pause must be to count for boundary [i]: as long as this book's breaks when the guess is unsure. */
+        @Synchronized
+        private fun minLengthFor(i: Int): Long {
+            val typical = breakLengths.sorted().getOrNull(breakLengths.size / 2)
+            return if (typical != null && plan(i).sigmaMs > SURE_GUESS_MS) maxOf(CLEAR_BREAK_MS, typical * 8 / 10) else CLEAR_BREAK_MS
+        }
+
+        @Synchronized
+        private fun taken(i: Int): List<Long> = known.filterKeys { it != i }.values.toList()
+
+        /** Boundary [i] isn't found after all (to look for it again). */
+        @Synchronized
+        fun forget(i: Int) {
+            known.remove(i)
+        }
+
+        @Synchronized
+        fun record(i: Int, ms: Long, pauseMs: Long = 0) {
             known[i] = ms
+            if (pauseMs >= CLEAR_BREAK_MS) breakLengths += pauseMs
         }
 
         /** Every boundary as it stands (found, or guessed from what's found). */
+        @Synchronized
         fun all(): LongArray = estimate(words, totalMs, known)
     }
 
     /** How widely a boundary was listened for. */
-    enum class Stage { NARROWEST, NARROW, FULL, WIDE }
+    enum class Stage { CANDIDATE, NARROWEST, NARROW, FULL, WIDE }
 
     /** Boundary [boundary] at [ms]: from [pause] (null: none found, the guess stands), at [stage] of [plan]; [listenedMs] in all. */
     data class Found(val boundary: Int, val ms: Long, val pause: Break?, val stage: Stage, val plan: Plan, val listenedMs: Long)

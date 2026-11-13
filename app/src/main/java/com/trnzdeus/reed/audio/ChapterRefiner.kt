@@ -7,7 +7,10 @@ import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.ChapterStore
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.sync.chapters.SingleFileChapters
+import com.trnzdeus.reed.audio.analysis.Mp3Indexes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,14 +49,17 @@ class ChapterRefiner(
 
         // Boundary b = where chapter b + 1 starts (chapter 0 is the opening credits)
         val found = chapters.indices.drop(1).filter { chapters[it].startFound }.associate { it - 1 to chapters[it].startMs }
-        val search = SingleFileChapters.Search(narrated.map { it.section.words }, total, found)
+        // The silence map (Step 39b): quiet stretches from the MP3's frames, the candidates for each break
+        val quiet = Mp3Indexes.of(file)?.quietRunsMs().orEmpty()
+        val search = SingleFileChapters.Search(narrated.map { it.section.words }, total, found, quiet)
         val began = SystemClock.elapsedRealtime()
-        for (b in search.boundariesFor(audioChapter)) {
-            if (b in search.found) continue
+        // This chapter's start and end at the same time, one decoder each (the rest of the phone, playback included,
+        // keeps its cores). Cancellable: opening another chapter stops this at once.
+        suspend fun findOne(b: Int): SingleFileChapters.Found {
             val one = SystemClock.elapsedRealtime()
             var decodeMs = 0L
             val f = search.find(b) { window ->
-                val loudness = kotlinx.coroutines.runBlocking { LoudnessMeter().measure(listOf(file), listOf(total), window.first, window.last) }
+                val loudness = LoudnessMeter().measure(listOf(file), listOf(total), window.first, window.last, maxDecoders = 1)
                 decodeMs += loudness.decodeMs
                 loudness.frames
             }
@@ -64,6 +70,15 @@ class ChapterRefiner(
                     " (guess ${f.plan.guessMs} ms ± ${f.plan.sigmaMs / 1000} s; listened to ${f.listenedMs / 1000} s of audio, ${f.stage}; " +
                     "took ${SystemClock.elapsedRealtime() - one} ms, decoding $decodeMs ms)",
             )
+            return f
+        }
+        val todo = search.boundariesFor(audioChapter).filter { it !in search.found }
+        val results = kotlinx.coroutines.coroutineScope { todo.map { b -> async { findOne(b) } }.awaitAll() }
+        // Found side by side, the two can't see each other: if both took the same pause, look for the second again
+        if (results.size == 2 && kotlin.math.abs(results[0].ms - results[1].ms) < 1_500) {
+            Log.i(TAG, "Both breaks of audio chapter $audioChapter took the same pause; looking for break ${todo[1] + 1} again")
+            search.forget(todo[1])
+            findOne(todo[1])
         }
         val updated = chaptersFrom(narrated, search.all(), search.found.keys, total)
         store.updateTimes(bookId, updated)

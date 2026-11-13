@@ -97,9 +97,15 @@ class ChapterLoader(
         val sections = narratedSections(bookId).orEmpty()
         if (sections.isEmpty()) return emptyList()
         val total = lengthOf(file, reportedMs)
-        val guesses = SingleFileChapters.estimate(sections.map { it.section.words }, total)
-        Log.i(TAG, "One audio file without markers: ${sections.size} read-aloud sections, chapter starts guessed from their words " +
-            "(found as they're needed)")
+        // Step 39b: each guess moved onto the silence map's best candidate near it (nothing decoded; still to be confirmed),
+        // so a chapter opened or played straight away already starts at a likely-right place
+        val quiet = Mp3Indexes.of(file)?.quietRunsMs().orEmpty()
+        val search = SingleFileChapters.Search(sections.map { it.section.words }, total, quiet = quiet)
+        var snapped = 0
+        if (quiet.isNotEmpty()) for (b in 0..sections.size) if (search.likelyStart(b) != null) snapped++
+        val guesses = search.all()
+        Log.i(TAG, "One audio file without markers: ${sections.size} read-aloud sections, chapter starts guessed from their words, " +
+            "$snapped of ${sections.size + 1} moved onto a likely pause (${quiet.size} quiet stretches in the file); confirmed as they're needed")
         return ChapterRefiner.chaptersFrom(sections, guesses, found = setOf(), totalMs = total)
     }
 

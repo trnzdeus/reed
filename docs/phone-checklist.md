@@ -240,3 +240,18 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Seeking deep in the VBR file. Do:** jump to a chapter near the end, play. **Pass:** the highlight matches the
   voice as in the M4B (the sound and the text are the same chapter).
 - [ ] Remove the test book afterwards (only it: the Remove panel must name it).
+
+## Step 39b – fast chapter finding in one MP3 (on the Redmi; the Fold8 too if time)
+- [ ] **Index time. Do:** import a single-file MP3 test book (VBR, e.g. "Dawnshard MP3 Test"; and a constant-bitrate
+  copy, "Dawnshard CBR Test"); `adb -s <serial> logcat -s ChapterFinder`. **Note:** "Indexed … in N ms" and
+  "N of M moved onto a likely pause" (emulator 0.96 s VBR / 0.67 s CBR; 25 of 25). **Pass:** under ~5 s.
+- [ ] **First chapter of a new book. Do:** with Preparing books = Automatic, open a chapter in the middle right after
+  the import. **Note:** "Paused … for the chapter you're in" and "Audio chapter N ready to sync in N ms" (emulator
+  0.35–0.37 s). **Pass:** ≤ about 3 s; the background resumes afterwards.
+- [ ] **Opening other chapters. Do:** open 3 chapters not found yet. **Note:** "ready to sync in N ms" (emulator
+  0.23–0.36 s). **Pass:** ≤ about 1.5 s each.
+- [ ] **Play straight away. Do:** open a chapter not found yet and press Play at once. **Pass:** the sound starts
+  immediately, at the chapter's start; when the break is confirmed nothing restarts or jumps.
+- [ ] **Accuracy.** After the background has found all breaks, the chapter starts in the Chapters panel match the
+  M4B's (within ~1 s; Dedication may differ by ~1.6 s inside the same silence).
+- [ ] Remove the test books afterwards (only them: each Remove panel must name it).

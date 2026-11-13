@@ -139,7 +139,13 @@ class SyncQueue(
             val r = running
             val (play, read) = playing to reading
             if (r != null && (r.first.bookId != bookId || (r.first.audioChapter != play && r.first.audioChapter != read))) {
-                scope.launch { if (needsSync(bookId, play) || needsSync(bookId, read)) r.second.cancel() }
+                scope.launch {
+                    if (needsSync(bookId, play) || needsSync(bookId, read)) {
+                        // (Step 39b: everything it decodes stops at once, so the chapter you're in starts straight away)
+                        log("Paused ${r.first.kind} work on audio chapter ${r.first.audioChapter} for the chapter you're in; it resumes after")
+                        r.second.cancel()
+                    }
+                }
             }
         }
         postPlayingStatus()
