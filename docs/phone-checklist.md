@@ -1,9 +1,10 @@
 # Phone checklist (Milestone 9: Phone round)
 
 Things only a real phone can show. Until Milestone 9 everything is tested on the emulator; this list is worked through
-on the Redmi Note 9 Pro Max (Android 12, MIUI) in one go at the end. Every step adds its own items here.
+on the Redmi Note 9 Pro Max (Android 12, MIUI) in one go at the end, and on the Galaxy Z Fold8 (Android 17 / One UI 9;
+see its own section at the end). Every step adds its own items here. Each phone keeps its own library.
 
-Before starting: install with `adb -s c427823c install -r app/build/outputs/apk/debug/app-debug.apk` (never uninstall,
+Before starting (the Fold8: the same, with its own serial from `adb devices`): install with `adb -s c427823c install -r app/build/outputs/apk/debug/app-debug.apk` (never uninstall,
 never clear data). Check `adb -s c427823c shell dumpsys package com.trnzdeus.reed | grep firstInstallTime` shows the
 same date before and after. Use the made-up "Reed Test Book" for anything that removes a book, never Dawnshard.
 
@@ -172,3 +173,24 @@ Each item: **do** this → **pass** if that.
   Note the value.
 - [ ] **Moving it while playing. Do:** drag Timing while the narrator reads. **Pass:** the highlight glides, no jump,
   the sound never stops or stutters.
+
+## Galaxy Z Fold8 (second test phone)
+Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens wide (4:3). Use the Fold8's serial from
+`adb devices` in the commands. Its library is its own: import Dawnshard on it separately.
+- [ ] **Cover screen layout. Do:** use the Library and the Book screen (reading, playing, Aa, Chapters, the word card,
+  the player sheet) on the cover screen. **Pass:** the same as the phone layout; nothing cut off or overlapping.
+- [ ] **Inside screen layout. Do:** the same on the inside screen, upright and sideways. **Pass:** it uses the big screen
+  (the Milestone 8 layouts); text lines aren't too long to read; panels and the player sheet look right.
+- [ ] **Fold and unfold while playing. Do:** play Dawnshard with a panel open (Aa, then Chapters) and some text
+  selected; unfold, then fold again. **Pass:** the place, the audio (no stop or stutter), the open panel and the
+  selection all stay.
+- [ ] **Tabletop mode. Do:** half-fold the phone on a table while playing. **Pass:** the text sits above the fold and
+  the player below; the highlight still follows the narrator.
+- [ ] **Split screen. Do:** open Reed next to another app, both ways round, and resize the divider. **Pass:** every
+  screen still works and the place isn't lost.
+- [ ] **Samsung battery settings. Do:** Settings → Battery → Background usage limits. **Pass:** Reed isn't in "Sleeping
+  apps" or "Deep sleeping apps"; with the screen off for 30 minutes, playback and preparing chapters keep going.
+- [ ] **Notes with the Samsung keyboard. Do:** highlight a sentence → Note, type a few lines with the Samsung keyboard
+  (try autocorrect and a word suggestion). **Pass:** the Note panel stays above the keyboard; the text is saved as typed.
+- [ ] **Timing with your earphones on this phone. Do:** as in Step 35: play a passage, set Timing until the highlight
+  matches the voice. **Pass:** a value makes it match; note it (it may differ from the Redmi's for the same earphones).

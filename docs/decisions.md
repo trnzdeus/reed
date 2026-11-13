@@ -968,3 +968,14 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   nothing else changed). A missing kind is 0. Step 36 will add per-earphone keys to the same table.
 - Developer screen: "Simulate Bluetooth" (debug builds, memory only) pretends the sound reaches the ears 200 ms late
   and switches the output to Bluetooth; Timing +200 corrects it (checked on the emulator).
+
+## 13 Nov 2026 – A second test phone: Samsung Galaxy Z Fold8
+- Decision: the phone round (Milestone 9) tests on two phones: the Redmi Note 9 Pro Max and a Samsung Galaxy Z Fold8
+  (Android 17 / One UI 9; 5.5" 10:16 cover screen, 7.6" 4:3 inside screen). Each keeps its own library.
+- Why: the Redmi stays the speed baseline for the 4× rule (it's the slower phone); the Fold8 covers what the Redmi
+  can't: big-screen layouts, folding and unfolding, tabletop posture, split screen, and Samsung's own behaviour
+  (battery limits, keyboard).
+- Big screens and foldables become part of Milestone 8's polish, mockup first, tested on Android Studio's foldable
+  emulator with a Fold8-like profile. Android 17 ignores orientation and resizability limits on screens 600 dp and wider
+  (no opt-out), so every screen must work at any size and orientation.
+- Any native library added later (e.g. speech models) must support 16 KB memory pages.

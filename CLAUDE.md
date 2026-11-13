@@ -225,8 +225,15 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
    the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
    highlighting (just-in-time alignment), phoneme estimates, narrator learning, landmarks, OCR, image moments.
-9. Phone round (last): install on the Redmi without wiping its data (`adb -s c427823c install -r`, never uninstall;
-   check firstInstallTime is unchanged), then work through docs/phone-checklist.md item by item.
+   Big screens and foldables are part of the polish, mockup first:
+   - layouts for the Fold8's inside screen (the cover screen stays the phone layout);
+   - folding or unfolding while reading or listening keeps the place, playback, open panel and selection;
+   - half-folded "tabletop" posture: the text above the fold, the player below;
+   - every screen works at any size and orientation and in split screen (Android 17 ignores orientation and
+     resizability limits on screens 600 dp and wider, with no opt-out);
+   - tested on Android Studio's foldable emulator with a profile matching the Fold8.
+9. Phone round (last): install on both the Redmi and the Fold8 without wiping their data (`adb -s <serial> install -r`,
+   never uninstall; check firstInstallTime is unchanged), then work through docs/phone-checklist.md item by item.
 
 Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts ✅ → 23 new Library ✅ →
 24 one Book screen with the player pill and panels ✅ → 25 the open transition (into the pill) ✅ → 26 eye-flow
@@ -242,6 +249,12 @@ highlight ✅ (design build done, 9 Nov 2026).
   the phone round can compare. For syncing chapters ahead that means ≥ 12× real time on the emulator (the phone must
   finish a chapter before it's reached even at 3×). Measured Step 30: ~80× (40× at background priority); decoding is
   ~90% of the time. Time a chapter without saving: the debug-only TimeSyncReceiver (see its file).
+- Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
+  - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
+  - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):
+    for big-screen layouts, folding and unfolding, and Samsung's own behaviour.
+  - Each phone keeps its own library (no syncing between them).
+  - Any native library added later (e.g. the Milestone 8 speech models) must work on phones that use 16 KB memory pages.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).
