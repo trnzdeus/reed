@@ -108,3 +108,29 @@ internal fun <T> runSuspend(block: suspend () -> T): T {
     block.startCoroutine(kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { result = it })
     return result!!.getOrThrow()
 }
+
+/**
+ * Step 39c: an intro read straight into the first chapter (LibriVox: "Chapter 1 of … This is a LibriVox recording …"),
+ * so there's no clear break at the start; the nearest merely long pause is a sentence pause minutes into the story.
+ * It must not be taken: the first chapter starts at the file's start (the aligner skips the spoken intro).
+ */
+class SingleFileEdgeTest {
+    @Test
+    fun noClearBreakAtTheStartMeansNoSeparateCredits() {
+        val frames = ArrayList<Float>()
+        fun quiet(ms: Int) = repeat(ms / 10) { frames += -62f }
+        fun loud(ms: Int) = repeat(ms / 10) { frames += -22f }
+        quiet(1_500); loud(18_000) // the intro, spoken right into the text
+        repeat(40) { loud(4_000); quiet(400) } // chapter 1 …
+        quiet(1_000) // … with a 1.4 s sentence pause at ~3 min (merely long)
+        repeat(40) { loud(4_000); quiet(400) }
+        val chapter2 = frames.size * 10L
+        quiet(5_000); loud(4_000)
+        repeat(80) { loud(4_000); quiet(400) }
+        loud(2_000)
+        val search = SingleFileChapters.Search(listOf(1_000, 1_000), frames.size * 10L)
+        val all = frames.toFloatArray()
+        val found = runSuspend { search.find(0) { w -> all.copyOfRange((w.first / 10).toInt(), (w.last / 10).toInt().coerceAtMost(all.size)) } }
+        assertEquals(0L, found.ms, "the start of chapter 1 (no sentence pause taken), chapter 2 at $chapter2")
+    }
+}

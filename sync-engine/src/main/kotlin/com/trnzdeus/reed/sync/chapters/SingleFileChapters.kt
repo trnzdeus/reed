@@ -250,7 +250,11 @@ object SingleFileChapters {
                     return Found(i, br.startMs, br, Stage.CANDIDATE, plan(i), listened)
                 }
             }
-            val stages = buildList {
+            // At an edge with a silence map that shows no clear break at all, there isn't one (Step 39c: a LibriVox intro
+            // read straight into chapter 1): no credits, nothing decoded. Wrong at worst by an intro, which the first
+            // chapter's aligner skips anyway (it may start up to 60 s in).
+            val fallbackNow = isEdge(i) && quiet.isNotEmpty() && candidates(i, needs).isEmpty()
+            val stages = if (fallbackNow) emptyList() else buildList {
                 add(Stage.NARROWEST)
                 if (plan(i, Stage.FULL).window.let { it.last - it.first } > 2 * MIN_HALF_WINDOW_MS) add(Stage.NARROW)
                 add(Stage.FULL)
@@ -280,7 +284,10 @@ object SingleFileChapters {
                 heardFrames = frames
                 val taken = taken(i)
                 val narrow = stage == Stage.NARROW || stage == Stage.NARROWEST
-                val br = pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken, acceptWeak = stage == Stage.WIDE,
+                // At the book's edges a merely long pause is never taken (Step 39c): an intro read straight into the text
+                // (LibriVox: "Chapter 1 of … This is a LibriVox recording …") has no clear break, and a sentence pause
+                // minutes in would cut the start of the story off as "credits". See the fallback below.
+                val br = pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken, acceptWeak = stage == Stage.WIDE && !isEdge(i),
                     minClearMs = if (narrow) narrowNeeds else 0)
                     // A narrow listen is trusted only when the usual rule picks the same pause too (a real, shorter break
                     // near the guess would otherwise lose to a long pause after a spoken heading)
@@ -290,9 +297,15 @@ object SingleFileChapters {
                     return Found(i, br.startMs, br, stage, p, listened)
                 }
             }
-            record(i, last.guessMs)
-            return Found(i, last.guessMs, null, Stage.WIDE, last, listened)
+            // No clear break: at an edge, no separate credits (the first chapter starts at the file's start, the last
+            // runs to its end; the aligner skips a spoken intro or outro as audio without text); inside, the guess
+            val fallback = when (i) { 0 -> 0L; words.size -> totalMs; else -> last.guessMs }
+            record(i, fallback)
+            return Found(i, fallback, null, Stage.WIDE, last, listened)
         }
+
+        /** Boundary [i] is where the opening credits end or the closing credits begin. */
+        private fun isEdge(i: Int) = i == 0 || i == words.size
 
         /**
          * The silence map's quiet stretches that could be boundary [i]'s break, best first: long enough to be a clear

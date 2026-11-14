@@ -1,9 +1,6 @@
 package com.trnzdeus.reed.sync.align
 
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.abs
 import kotlin.test.Test
 
 /**
@@ -14,40 +11,15 @@ import kotlin.test.Test
  */
 class RealChapterTuning {
 
-    private class Chapter(val index: Int, val startMs: Long, val windowMs: Long, val loudness: FloatArray, val sentences: List<SentenceToAlign<String>>)
-
     @Test
     fun tune() {
         val dir = System.getenv("REED_TUNING_DIR")?.let(::File) ?: return
-        val chapters = File(dir, "chapters.tsv").readLines().drop(1).map { line ->
-            val (i, start, _, window) = line.split("\t")
-            val bytes = ByteBuffer.wrap(File(dir, "c$i.f32").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-            val loudness = FloatArray(bytes.remaining() / 4) { bytes.getFloat() }
-            val sentences = File(dir, "c$i.tsv").readLines().drop(1).map {
-                val cols = it.split("\t")
-                SentenceToAlign(cols[0], "", cols[2].toBoolean(), cols[1].toDouble())
-            }
-            Chapter(i.toInt(), start.toLong(), window.toLong(), loudness, sentences)
-        }
-        // audio chapter → sentence → true start (whole-book ms)
-        val truth = File(dir, "truth.tsv").readLines().drop(1).map { it.split("\t") }
-            .groupBy({ it[0].toInt() }, { it[1] to it[3].toLong() }).mapValues { it.value.toMap() }
+        val book = RealChapters.load(dir)
 
         fun score(label: String, settings: AlignerSettings): Int {
-            var n = 0; var half = 0; var tenth = 0
-            val perChapter = StringBuilder()
-            for (c in chapters) {
-                val aligned = PauseRhythmAligner.align(c.loudness, c.sentences, c.windowMs, settings).associate { it.id to c.startMs + it.startMs }
-                var ok = 0; var total = 0
-                for ((id, trueMs) in truth[c.index].orEmpty()) {
-                    val err = abs((aligned[id] ?: continue) - trueMs)
-                    total++; if (err <= 500) ok++; if (err <= 100) tenth++
-                }
-                n += total; half += ok
-                perChapter.append(" ${c.index}:$ok/$total")
-            }
-            println("%-62s %3d/%d (%.1f%%) within 0.5 s, %3d within 0.1 s %s".format(label, half, n, 100.0 * half / n, tenth, perChapter))
-            return half
+            val s = book.score(settings)
+            println("%-62s %3d/%d (%.1f%%) within 0.5 s, %3d within 0.1 s %s".format(label, s.within, s.total, s.percent, s.tenth, s.perChapter))
+            return s.within
         }
 
         score("v3", AlignerSettings(4.0, 0.6, 0.6, 1.5, 35.0, 90.0))

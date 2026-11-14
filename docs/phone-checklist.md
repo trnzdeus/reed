@@ -255,3 +255,17 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Accuracy.** After the background has found all breaks, the chapter starts in the Chapters panel match the
   M4B's (within ~1 s; Dedication may differ by ~1.6 s inside the same silence).
 - [ ] Remove the test books afterwards (only them: each Remove panel must name it).
+
+## Step 39c – a second book: LibriVox, one file per chapter (on the Redmi)
+- [ ] **Import. Do:** push Jekyll & Hyde as in docs/test-material.md (the EPUB copy "… - TEST multi-file 39c" and the ten
+  LibriVox MP3s in one folder), import it, picking all ten files. **Pass:** ten chapters with the right names (no
+  backslash in "Lanyon's"); no "Opening Credits"; the Gutenberg title page, contents and licence aren't chapters.
+- [ ] **Intro skipped. Do:** play chapter 2 from its start. **Pass:** nothing is highlighted during the ~25 s LibriVox
+  notice; the highlight starts with "Search for Mr. Hyde" / "That evening…" (within ~1–3 s: a known weakness, see
+  docs/results-second-book.md).
+- [ ] **Sync speed.** `adb -s <serial> logcat -s ChapterSyncer`: each chapter's "× real time" (emulator 55–92×). **Pass:**
+  ≥ 12×.
+- [ ] **One file. Do:** import the joined copy ("… - TEST one-file 39c" + jekyll-one-test.mp3) and press play on the
+  cover. **Note:** "Audio chapter 1 ready to sync in N ms" (emulator 353 ms) and the index time (emulator 372–403 ms).
+  **Pass:** ≤ about 3 s; the chapter list starts with "01 STORY OF THE DOOR".
+- [ ] Remove both test books afterwards (only them: each Remove panel must name it) and delete the pushed files.

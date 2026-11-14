@@ -18,9 +18,12 @@ src, dst = sys.argv[1], sys.argv[2]
 rate = int(subprocess.run(
     ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", src],
     check=True, capture_output=True, text=True).stdout.strip())
-block = rate // 100  # samples per 10 ms
+# 10 ms must be a whole number of samples: 22,050 Hz (LibriVox) would be 220.5, so such rates are doubled first
+# (resampling doesn't change the loudness), otherwise 220-sample blocks drift ~0.2% (23 s over a 3-hour book)
+work = rate if rate % 100 == 0 else rate * 2
+block = work // 100  # samples per 10 ms
 cmd = ["ffmpeg", "-v", "error", "-i", src, "-af",
-       f"aformat=channel_layouts=mono,asetnsamples=n={block}:p=0,astats=metadata=1:reset=1,"
+       f"aresample={work},aformat=channel_layouts=mono,asetnsamples=n={block}:p=0,astats=metadata=1:reset=1,"
        "ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-", "-f", "null", "-"]
 count = 0
 with open(dst, "wb") as out, subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as p:

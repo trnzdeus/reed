@@ -69,13 +69,19 @@ object ChapterText {
         }
 
     /**
-     * How far after the chapter's first sound its first sentence may start. Chapters found from markers start talking at
-     * once: a few seconds. Only the book's first narrated chapter may hold a narrator's intro: the aligner's usual 60 s.
+     * How far after the chapter's first sound its first sentence may start. Chapters inside one file (from markers or
+     * found) start talking at once: a few seconds (a wider window put Dawnshard's first sentences 4–13 s late). An intro
+     * is possible only where audio starts afresh: the book's first narrated chapter, and (Step 39c) a chapter that is the
+     * start of its own file ([fileStartsMs]: where each audio file starts, whole-book time). LibriVox reads a ~25 s
+     * notice at the start of every file ("Chapter 2 of … This is a LibriVox recording …"): the aligner's usual 60 s.
      */
-    fun firstStartWindowMs(chapters: List<BookChapter>, audioChapter: Int): Long {
+    fun firstStartWindowMs(chapters: List<BookChapter>, audioChapter: Int, fileStartsMs: List<Long> = emptyList()): Long {
         val firstNarrated = chapters.indexOfFirst { it.epubChapter != null }
-        return if (audioChapter == firstNarrated) PauseRhythmAligner.DEFAULT_FIRST_START_WINDOW_MS else CHAPTER_START_WINDOW_MS
+        val startsAFile = fileStartsMs.size > 1 && fileStartsMs.any { kotlin.math.abs(it - chapters[audioChapter].startMs) <= FILE_START_SLACK_MS }
+        return if (audioChapter == firstNarrated || startsAFile) PauseRhythmAligner.DEFAULT_FIRST_START_WINDOW_MS else CHAPTER_START_WINDOW_MS
     }
+
+    private const val FILE_START_SLACK_MS = 500L
 
     const val CHAPTER_START_WINDOW_MS = 3_000L
 

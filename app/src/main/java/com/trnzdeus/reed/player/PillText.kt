@@ -18,7 +18,7 @@ object PillText {
     }
 
     /** "CHAPTER 18 OF 26" (the eyebrow over the chapter's name in the open sheet). */
-    fun eyebrow(chapters: List<BookChapter>, index: Int): String = "CHAPTER ${number(chapters, index)} OF ${chapters.size}"
+    fun eyebrow(chapters: List<BookChapter>, index: Int): String = "CHAPTER ${number(chapters, index)} OF ${chapters.count(::hasAudio)}"
 
     /**
      * A short label for a place in the book ("Ch 03"): the chapter's number when its name has one; else its name
@@ -27,14 +27,22 @@ object PillText {
     fun chapterLabel(chapters: List<BookChapter>, index: Int, numbered: (Int) -> String): String {
         val c = chapters[index]
         val number = listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() }
-        return if (number != null) numbered(number) else (c.epubTitle ?: c.audioTitle)?.trim()?.takeIf { it.isNotEmpty() } ?: numbered(index + 1)
+        return if (number != null) numbered(number) else (c.epubTitle ?: c.audioTitle)?.trim()?.takeIf { it.isNotEmpty() } ?: numbered(place(chapters, index))
     }
 
     /** A chapter's number as the pill shows it: the number in its name ("Chapter 18" → 18), else its place in the list. */
     fun number(chapters: List<BookChapter>, index: Int): Int {
         val c = chapters[index]
-        return listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() } ?: (index + 1)
+        return listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() } ?: place(chapters, index)
     }
+
+    /**
+     * A chapter's place in the list, not counting empty ones (Step 39c: a one-file book whose intro runs straight into
+     * chapter 1 gets opening credits of no length; its first chapter is still "Chapter 1").
+     */
+    private fun place(chapters: List<BookChapter>, index: Int): Int = chapters.take(index + 1).count(::hasAudio).coerceAtLeast(1)
+
+    private fun hasAudio(c: BookChapter) = c.endMs > c.startMs
 
     /** "0:41": real time left in the chapter at [speed] (CLAUDE.md: divided by the speed); null without a chapter. */
     fun chapterLeft(chapters: List<BookChapter>, positionMs: Long, speed: Float): String? =

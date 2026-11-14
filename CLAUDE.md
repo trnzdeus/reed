@@ -86,6 +86,13 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   of 480 sentences the tuning never saw. Key lesson: a too-short pause (40–60 ms word gap) must
   count heavily against a sentence end; a too-long pause hardly at all. A "speech tag" rule was
   tested and removed (no effect).
+- Second narrator (Jekyll & Hyde, LibriVox, Step 39c): only ~64% within 0.5 s (median gap ~70 ms). This reader runs
+  sentences together and pauses at commas, so the aligner (tuned on Dawnshard) falls behind in long stretches, worst in
+  the last chapter (21%). Not tuned yet: the next aligner step must raise this without lowering Dawnshard
+  (RealBookAlignmentTest). Narrator learning (Step 5 item 4) is the likely fix.
+- A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
+  notice in every file): its first sentence may start up to 60 s in, like the book's first chapter. Chapters inside one
+  file keep the 3 s window (60 s put Dawnshard's first sentences 4–13 s late).
 
 ### Step 4 – Landmarks (later phase, optional safety net)
 - Small offline speech recognizer listens to ~15 s clips every few minutes; match the words to
@@ -263,6 +270,14 @@ highlight ✅ (design build done, 9 Nov 2026).
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).
 - Note: Dawnshard's images contain no text (chapter icons, one illustration), so they don't affect sync.
+- Second regression book (Step 39c): The Strange Case of Dr Jekyll and Mr Hyde, public domain: Project Gutenberg #43
+  EPUB + LibriVox solo reading by Kristin Hughes (10 MP3s, one per chapter, 22,050 Hz mono, 2 h 50 min); also joined
+  into one CBR MP3 without markers. A different narrator, studio, format and writing style from Dawnshard. Where each
+  file came from and how the copies are made: docs/test-material.md. Results: docs/results-second-book.md.
+- Every change to the aligner or the chapter finders is judged on BOTH books on the Mac (skipped on CI, testdata/ is
+  git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
+  RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
+  title and end in "TEST … <step>", and are removed after testing.
 
 ## Out of scope for now
 Play Store release, iPhone, cloud features, DRM-protected files, accounts.

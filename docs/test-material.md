@@ -1,0 +1,51 @@
+# Test material
+
+Everything here lives in `testdata/` on the Mac. It is git-ignored (too big for git; Dawnshard is copyrighted) and is
+never committed. Tests that need it skip themselves when it isn't there (CI).
+
+## Book 1: Dawnshard (the owner's own copy, copyrighted)
+| file | what it is | made how |
+|---|---|---|
+| (Downloads on the emulator) | the owner's EPUB and M4B (26 chapter markers) | bought copy |
+| `dawnshard-m4b-chapters.json` | the M4B's markers, the answer key for chapter finding | `ffprobe -show_chapters -of json` |
+| `dawnshard-mp3-test.mp3` | one VBR MP3, no markers (Step 39) | `ffmpeg -i <m4b> -map 0:a -map_chapters -1 -map_metadata -1 -c:a libmp3lame -q:a 4` |
+| `dawnshard-cbr-test.mp3` | one CBR MP3, no markers (Step 39b) | same with `-b:a 64k` |
+| `dawnshard-mp3-test.epub`, `dawnshard-cbr-test.epub` | EPUB copies "Dawnshard MP3 Test" / "Dawnshard CBR Test" | `tools/make-test-epub.py` |
+| `dawnshard-mp3.f32`, `dawnshard-cbr.f32` | loudness per 10 ms for the Mac tests | `tools/mp3-loudness.py` |
+| `dawnshard-aligner/` | the app's aligner input for the 24 synced chapters (numbers only: loudness, syllable units, paragraph ends) + `truth.tsv` (486 measured sentence starts) | `EarCheckClips#exportAlignerInput` (`-e aligndata true -e book "Dawnshard: From the Stormlight Archive"`); truth: `RESYNC=false BOOK=… TRUTH=… tools/earcheck/run.sh 30` (15 Nov 2026, never re-syncs Dawnshard) |
+
+## Book 2: The Strange Case of Dr Jekyll and Mr Hyde (public domain)
+Chosen 15 Nov 2026 (Step 39c). Short (2 h 50 min), very popular, read by ONE reader, and exactly one file per chapter, so
+the joins are a clean answer key. Different from Dawnshard in every way that matters: a woman reader instead of a man,
+a home recording instead of a studio, 22,050 Hz mono 64 kbit/s MPEG-2 MP3 instead of AAC, 1886 prose with long sentences.
+
+| file | source |
+|---|---|
+| `jekyll/jekyll-gutenberg.epub` | Project Gutenberg eBook #43, <https://www.gutenberg.org/ebooks/43.epub3.images> (downloaded 15 Nov 2026; public domain in the USA; Gutenberg's licence is inside the file) |
+| `jekyll/jekyll_01…10_stevenson_64kb.mp3` | LibriVox, read by Kristin Hughes; archive.org item `jekyll_and_hyde_klh_0904_librivox`, <https://archive.org/download/jekyll_and_hyde_klh_0904_librivox/> (public domain, LibriVox) |
+
+Other recordings looked at and not chosen: Bob Neufeld's and David Barnes's (files hold several chapters), Phil
+Chenevert's (also solo and per chapter: a good third book later), The Time Machine by Mark Nelson (12 files against 12
+chapters + an Epilogue).
+
+Made from them:
+| file | made how |
+|---|---|
+| `jekyll-multi-test.epub` | `python3 -I tools/make-test-epub.py jekyll/jekyll-gutenberg.epub jekyll-multi-test.epub "The Strange Case of Dr. Jekyll and Mr. Hyde - TEST multi-file 39c"` |
+| `jekyll-one-test.epub` | same with `"… - TEST one-file 39c"` (each copy gets its own new identifier) |
+| `jekyll-one-test.mp3` | the ten files joined into ONE constant-bitrate MP3 without markers or tags: `ffmpeg -f concat -safe 0 -i jekyll/concat.txt -map_metadata -1 -map_chapters -1 -c:a libmp3lame -b:a 64k -ar 22050 -ac 1 jekyll-one-test.mp3` |
+| `jekyll-joins.json` | the answer key: where each file starts in the joined file (exact decoded sample counts, ffmpeg time) and each file's title tag |
+| `jekyll-one.f32` | `tools/mp3-loudness.py jekyll-one-test.mp3 jekyll-one.f32` |
+| `jekyll-aligner/` | the app's aligner input for the 10 chapters (multi-file import) + `truth.tsv`: 661 sentence starts measured from Whisper transcripts of the ten files (each sentence's first two words found in the transcript, moved to the nearest point where quiet turns into voice, aligned to the ear check's precise measurements: median offset 91 ms) |
+
+The test copies' titles start with the real title, so the app sees the Gutenberg title page as a real import would
+("a short page named like the book"), and end in "TEST … 39c", so they can't be confused with anything else.
+
+## Pushing to the emulator
+```
+adb -s emulator-5554 push testdata/jekyll-multi-test.epub testdata/jekyll-one-test.epub testdata/jekyll-one-test.mp3 /sdcard/Download/
+adb -s emulator-5554 shell mkdir -p /sdcard/Download/jekyll-test-39c
+adb -s emulator-5554 push testdata/jekyll/jekyll_*_stevenson_64kb.mp3 /sdcard/Download/jekyll-test-39c/
+adb -s emulator-5554 shell content call --uri content://media --method scan_volume --arg external_primary  # so the picker sees them
+```
+Afterwards: remove the test books in the app (the Remove panel must name them), then delete the pushed files.

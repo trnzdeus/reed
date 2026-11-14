@@ -89,4 +89,19 @@ class StepTwentyFourMathTest {
         assertEquals(0.5f, PillText.chapterFraction(chapters, 3 * hour + hour / 2, 4 * hour), 0.001f)
         assertEquals(3 * hour + hour / 4, PillText.positionInChapter(chapters, 3 * hour + 10, 4 * hour, 0.25f))
     }
+
+    /** Step 39c: empty opening credits (an intro read straight into chapter 1) aren't counted or listed. */
+    @Test
+    fun emptyCreditsAreNotCountedOrListed() {
+        val chapters = listOf(
+            BookChapter("Opening Credits", 0, 0),
+            BookChapter("STORY OF THE DOOR", 0, 855_000, epubChapter = 2, epubTitle = "STORY OF THE DOOR"),
+            BookChapter("SEARCH FOR MR. HYDE", 855_000, 2_013_000, epubChapter = 3, epubTitle = "SEARCH FOR MR. HYDE"),
+            BookChapter("End Credits", 2_013_000, 2_013_000),
+        )
+        assertEquals("Ch 1", PillText.chapterShort(chapters, 10_000))
+        assertEquals("CHAPTER 2 OF 2", PillText.eyebrow(chapters, 2))
+        val lines = chapterLines(chapters, 10_000) { chapters[it].epubTitle ?: "" }
+        assertEquals(listOf("01", "02"), lines.map { it.number })
+    }
 }

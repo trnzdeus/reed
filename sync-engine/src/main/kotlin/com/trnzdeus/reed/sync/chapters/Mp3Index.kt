@@ -20,8 +20,9 @@ import java.io.OutputStream
  * The same pass also makes a silence map (Step 39b), without decoding: [quietRuns], the stretches where the frames say
  * "nothing much here". In a variable-bitrate file the encoder stores silence in its smallest frames, so a run of
  * smallest frames is a pause ([QuietBy.FRAME_SIZE]). In a constant-bitrate file every frame is the same size; there the
- * frame's side information (the quantizer's global gain of the main channel) is the only hint, a weaker one
- * ([QuietBy.GAIN]). These are only candidates: the app decodes a few seconds round one to confirm it.
+ * frame's side information is the only hint, a weaker one ([QuietBy.GAIN]): a frame with no sound data at all is
+ * digital silence (Step 39c), otherwise a quantizer gain far below the file's usual one is a quiet frame. These are
+ * only candidates: the app decodes a few seconds round one to confirm it.
  */
 class Mp3Index(
     val sampleRate: Int,
@@ -70,7 +71,7 @@ class Mp3Index(
         /** Every this many frames is indexed (~1 s at 44.1 kHz). */
         const val STEP = 38
         private const val MAGIC = 0x52454d33 // "REM3"
-        private const val VERSION = 3 // 2: + channels; 3: + the silence map
+        private const val VERSION = 4 // 2: + channels; 3: + the silence map; 4: MPEG 2 gains
 
         /** Quiet stretches shorter than this aren't kept (sentence pauses; chapter breaks are seconds long). */
         const val MIN_QUIET_MS = 1_200L
@@ -140,7 +141,7 @@ class Mp3Index(
                     gains = gains.copyOf(gains.size * 2)
                 }
                 rates[count] = h.bitrateIndex.toByte()
-                gains[count] = (if (h.mpeg1) mainGain(pos, h, ::byteAt) else 0).toByte()
+                gains[count] = mainGain(pos, h, ::byteAt).toByte()
                 count++
                 pos += h.length
             }
@@ -150,8 +151,9 @@ class Mp3Index(
         }
 
         /**
-         * The main channel's global gain in MPEG 1 layer III side information (the larger of its two granules): how
-         * coarse the quantizer is, which follows how loud the sound is.
+         * The main channel's global gain in layer III side information: how coarse the quantizer is, which follows how
+         * loud the sound is. MPEG 1 has two granules (the larger counts); MPEG 2/2.5 (e.g. LibriVox's 22,050 Hz mono
+         * files, Step 39c) has one, with a shorter start.
          */
         private fun mainGain(pos: Long, h: Header, byteAt: (Long) -> Int): Int {
             val start = pos + 4 + (if (h.crc) 2 else 0)
@@ -164,8 +166,15 @@ class Mp3Index(
                 return v
             }
             val nch = if (h.mono) 1 else 2
+            // A frame with no sound data at all (part2_3_length 0) is digital silence: counted as gain 0, as quiet as can
+            // be (Step 39c). Its own gain means nothing there: LAME writes the maximum (210), which looked loud.
+            if (!h.mpeg1) {
+                // main_data_begin 8, private bits 1/2; then per channel: part2_3_length 12, big_values 9, global_gain 8, …
+                return if (bits(8 + nch, 12) == 0) 0 else bits(8 + nch + 21, 8)
+            }
             val first = 9 + (if (h.mono) 5 else 3) + 4 * nch // main_data_begin, private bits, scfsi
             // Each granule/channel block is 59 bits: part2_3_length 12, big_values 9, global_gain 8, …
+            if (bits(first, 12) == 0 && bits(first + nch * 59, 12) == 0) return 0
             val g0 = bits(first + 21, 8)
             val g1 = bits(first + nch * 59 + 21, 8)
             return maxOf(g0, g1)

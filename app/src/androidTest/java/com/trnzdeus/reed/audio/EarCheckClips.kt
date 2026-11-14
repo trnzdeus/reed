@@ -108,7 +108,8 @@ class EarCheckClips {
         val ranges = InstrumentationRegistry.getArguments().getString("wordclips")
         assumeTrue("Run with -e wordclips from-to,…", !ranges.isNullOrBlank())
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
-        val book = app.libraryRepository.books().first().first()
+        val wantedTitle = InstrumentationRegistry.getArguments().getString("book") // Step 39c: any book by title
+        val book = app.libraryRepository.books().first().let { all -> wantedTitle?.let { t -> all.first { it.title == t } } ?: all.first() }
         val listenable = app.libraryRepository.bookForListening(book.id)!!
         val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
         val out = File(app.getExternalFilesDir(null), "earcheck").apply { deleteRecursively(); mkdirs() }
@@ -127,7 +128,8 @@ class EarCheckClips {
     fun exportAlignerInput() = runBlocking {
         assumeTrue("Run with -e aligndata true", InstrumentationRegistry.getArguments().getString("aligndata") == "true")
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
-        val book = app.libraryRepository.books().first().first()
+        val wantedTitle = InstrumentationRegistry.getArguments().getString("book") // Step 39c: any book by title
+        val book = app.libraryRepository.books().first().let { all -> wantedTitle?.let { t -> all.first { it.title == t } } ?: all.first() }
         val listenable = app.libraryRepository.bookForListening(book.id)!!
         val chapters = app.chapterLoader.chapters(book.id)
         val durations = listenable.audioFiles.map { AudioFiles.durationOf(it)!! }
@@ -146,7 +148,7 @@ class EarCheckClips {
                 rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\n")
             }
             File(out, "c$i.tsv").writeText(rows.toString())
-            index.append("$i\t${chapter.startMs}\t${chapter.endMs}\t${ChapterText.firstStartWindowMs(chapters, i)}\n")
+            index.append("$i\t${chapter.startMs}\t${chapter.endMs}\t${ChapterText.firstStartWindowMs(chapters, i, durations.runningFold(0L) { a, d -> a + d }.dropLast(1))}\n")
         }
         File(out, "chapters.tsv").writeText(index.toString())
     }

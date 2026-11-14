@@ -637,14 +637,19 @@ fun chapterLines(
     name: (Int) -> String,
 ): List<ChapterLine> {
     val current = positionMs?.let { com.trnzdeus.reed.audio.BookChapters.indexAt(chapters, it) }
-    return chapters.mapIndexed { i, c ->
+    var place = 0
+    // A chapter with no audio isn't listed (Step 39c: opening credits of no length, when a one-file book's intro runs
+    // straight into chapter 1); the rest are numbered without it
+    return chapters.mapIndexedNotNull { i, c ->
         val length = c.endMs - c.startMs
+        if (length <= 0) return@mapIndexedNotNull null
+        place++
         val progress = when {
             positionMs == null -> 0f
             positionMs >= c.endMs -> 1f
             positionMs <= c.startMs -> 0f
             else -> ((positionMs - c.startMs).toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
         }
-        ChapterLine("%02d".format(i + 1), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter, audioIndex = i, audioMs = length)
+        ChapterLine("%02d".format(place), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter, audioIndex = i, audioMs = length)
     }
 }

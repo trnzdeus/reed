@@ -145,7 +145,9 @@ class ChapterLoader(
 object AudioFiles {
     fun durationOf(file: File): Long? = extract(file, MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
 
-    fun titleOf(file: File): String? = extract(file, MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+    /** The file's title tag. Some taggers escape quotes (LibriVox: "09 - Dr. Lanyon\'s Narrative"); shown without the backslash. */
+    fun titleOf(file: File): String? = extract(file, MediaMetadataRetriever.METADATA_KEY_TITLE)
+        ?.replace("\\'", "'")?.replace("\\\"", "\"")?.takeIf { it.isNotBlank() }
 
     private fun extract(file: File, key: Int): String? = try {
         MediaMetadataRetriever().use { retriever ->

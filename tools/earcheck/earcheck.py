@@ -52,7 +52,7 @@ def whisper(files, prompt, dtw):
 def heard_words(json_file):
     """[(word, ms)] from a DTW transcript (pieces of one word joined)."""
     heard = []
-    for seg in json.load(open(json_file))["transcription"]:
+    for seg in json.load(open(json_file, encoding="utf-8", errors="replace"))["transcription"]:
         for t in seg["tokens"]:
             if t["text"].startswith("[") or t.get("t_dtw", -1) < 0:
                 continue
@@ -67,7 +67,7 @@ def heard_words(json_file):
 
 
 def plain_words(json_file):
-    return words(" ".join(s["text"] for s in json.load(open(json_file))["transcription"]))
+    return words(" ".join(s["text"] for s in json.load(open(json_file, encoding="utf-8", errors="replace"))["transcription"]))
 
 
 def find_start(want, heard):

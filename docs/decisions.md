@@ -1081,3 +1081,17 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Why:** Step 39 took 4–16 s per chapter on the emulator (up to a minute on the Redmi). Now 0.23–0.37 s, 3 min of
   audio decoded per book instead of 64, accuracy as good or better (median 22 / 16 ms). Sound-data size
   (part2_3_length) was measured and doesn't mark silence in CBR files, so it isn't used.
+
+## 15 Nov 2026 – Step 39c: a second regression book (Jekyll & Hyde, Gutenberg + LibriVox)
+- **Decision:** The Strange Case of Dr Jekyll and Mr Hyde (Gutenberg #43 + Kristin Hughes's solo LibriVox reading, ten
+  MP3s, one per chapter; also joined into one CBR MP3) is the second test book. Every aligner or chapter-finder change
+  is judged on both books (`RealBookAlignmentTest`, `RealBookChaptersTest`, `Mp3IndexTest`; Mac only).
+- **Fixes it showed (all general):** Gutenberg's notice outside its START/END lines isn't counted as read-aloud words;
+  a frame with no sound data is silent whatever its gain (LAME stores digital silence with the top gain); MPEG-2 frames
+  give their gain too; at the book's edges a weak pause is never taken (no clear break = no credits, chapter 1 at 0:00,
+  decided without decoding when the silence map has no candidate); a chapter that starts its own file may begin with an
+  intro (60 s window); empty credits aren't listed or counted; title tags lose escaping backslashes.
+- **Found, not fixed:** sentence sync is 64% within 0.5 s on this narrator (Dawnshard 93–95%): she runs sentences
+  together and pauses at commas. Left for a dedicated aligner step, so it isn't tuned to one book again.
+- **Why:** an engine tuned on one book learns that book's habits. The second book broke four assumptions in one day
+  (Gutenberg pages, digital silence, intros in every file, a narrator's pause habits).

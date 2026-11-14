@@ -50,8 +50,20 @@ object BookSections {
         }
     }
 
-    fun wordCount(chapter: Chapter): Int =
-        chapter.blocks.sumOf { block -> block.textOrNull?.split(WHITESPACE)?.count { it.isNotEmpty() } ?: 0 }
+    /**
+     * The words of [chapter] that can be read aloud. Project Gutenberg's own notice is left out (Step 39c): every
+     * Gutenberg book puts its text between a "*** START OF THE PROJECT GUTENBERG EBOOK …" line and an "*** END OF …"
+     * line, with the licence and release notes outside them, which no narrator reads. So a licence page counts 0 words
+     * and a header page only its title and contents.
+     */
+    fun wordCount(chapter: Chapter): Int {
+        val texts = chapter.blocks.map { it.textOrNull.orEmpty() }
+        val start = texts.indexOfFirst { GUTENBERG_START.containsMatchIn(it) }
+        val end = texts.indexOfFirst { GUTENBERG_END.containsMatchIn(it) }.takeIf { it >= 0 } ?: texts.size
+        return texts.subList(minOf(start + 1, end), end).sumOf { text -> text.split(WHITESPACE).count { it.isNotEmpty() } }
+    }
 
     private val WHITESPACE = Regex("\\s+")
+    private val GUTENBERG_START = Regex("""^\s*\*{3}\s*START OF (THE|THIS) PROJECT GUTENBERG""", RegexOption.IGNORE_CASE)
+    private val GUTENBERG_END = Regex("""^\s*\*{3}\s*END OF (THE|THIS) PROJECT GUTENBERG""", RegexOption.IGNORE_CASE)
 }

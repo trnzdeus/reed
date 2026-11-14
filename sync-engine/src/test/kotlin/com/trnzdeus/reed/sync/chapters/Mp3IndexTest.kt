@@ -54,6 +54,38 @@ class Mp3IndexTest {
         assertEquals(null, Mp3Index.read(ByteArrayInputStream(ByteArray(8))))
     }
 
+    /**
+     * One MPEG 2 layer III frame (22,050 Hz mono, 64 kbit/s, as LibriVox's files) with this side information: its
+     * sound-data length (part2_3_length) and global gain.
+     */
+    private fun mpeg2Frame(dataBits: Int, gain: Int): ByteArray {
+        val length = 576 / 8 * 64_000 / 22_050
+        return ByteArray(length).also {
+            it[0] = 0xFF.toByte(); it[1] = 0xF3.toByte(); it[2] = 0x80.toByte(); it[3] = 0xC0.toByte()
+            // side info: main_data_begin 8, private 1, part2_3_length 12, big_values 9, global_gain 8
+            var bit = 4 * 8 + 9
+            fun put(value: Int, n: Int) { for (k in n - 1 downTo 0) { if ((value shr k) and 1 == 1) it[bit shr 3] = (it[bit shr 3].toInt() or (0x80 shr (bit and 7))).toByte(); bit++ } }
+            put(dataBits, 12); put(if (dataBits == 0) 0 else 100, 9); put(gain, 8)
+        }
+    }
+
+    /** Step 39c: digital silence in a constant-bitrate MPEG 2 file has no sound data, though LAME writes the top gain. */
+    @Test
+    fun digitalSilenceIsQuietWhateverItsGainSays() {
+        val out = ByteArrayOutputStream()
+        val speech = { n: Int -> repeat(n) { k -> out.write(mpeg2Frame(800 + k % 50, 155 + k % 10)) } }
+        speech(800) // ~21 s
+        repeat(250) { out.write(mpeg2Frame(0, 210)) } // 6.5 s of digital silence
+        speech(800)
+        val bytes = out.toByteArray()
+        val index = assertNotNull(Mp3Index.build(ByteArraySource(bytes)))
+        assertEquals(Mp3Index.QuietBy.GAIN, index.quietBy)
+        val runs = index.quietRunsMs()
+        assertEquals(1, runs.size, "$runs")
+        val frameMs = 576 * 1000.0 / 22_050
+        assertTrue(abs(runs[0].first - 800 * frameMs) < 60 && abs(runs[0].last - 1050 * frameMs) < 60, "${runs[0]}")
+    }
+
     @Test
     fun theRealTestMp3MatchesFfprobesLength() {
         // Step 39's test file (the owner's audio, testdata/, git-ignored): skipped when it isn't there
@@ -71,6 +103,14 @@ class Mp3IndexTest {
             val c = assertNotNull(FileSource(cbr).use { Mp3Index.build(it) })
             println("CBR indexed in ${(System.nanoTime() - t) / 1_000_000} ms")
             silenceMapFindsTheBreaks(c, "CBR")
+        }
+        // Step 39c: the second book, joined into one constant-bitrate MPEG 2 file (testdata/, made from public-domain files)
+        val jekyll = File(System.getProperty("user.dir")).parentFile.resolve("testdata/jekyll-one-test.mp3")
+        if (jekyll.exists()) {
+            val j = assertNotNull(FileSource(jekyll).use { Mp3Index.build(it) })
+            // ffmpeg drops the encoder delay and end padding (1,105 + ~400 samples at 22,050 Hz); counted frames include them
+            assertTrue(abs(j.durationMs - 10_192_835) < 120, "length ${j.durationMs} ms")
+            println("Jekyll silence map (${j.quietBy}): ${j.quietRunsMs().size} quiet runs, ${j.quietRunsMs().count { it.last - it.first >= 3_000 }} ≥ 3 s")
         }
     }
 

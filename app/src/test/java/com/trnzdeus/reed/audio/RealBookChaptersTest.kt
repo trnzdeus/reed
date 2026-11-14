@@ -1,0 +1,197 @@
+package com.trnzdeus.reed.audio
+
+import com.trnzdeus.reed.epub.EpubFile
+import com.trnzdeus.reed.sync.chapters.AudioChapter
+import com.trnzdeus.reed.sync.chapters.FileSource
+import com.trnzdeus.reed.sync.chapters.Mp3Index
+import com.trnzdeus.reed.sync.chapters.SingleFileChapters
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+
+/**
+ * The chapter finders on real books (Steps 39, 39b, 39c), run on the Mac with material in testdata/ (git-ignored, never
+ * committed; see docs/test-material.md). Every test skips itself when its files aren't there (CI).
+ *
+ * Two books, so the engine isn't tuned on one:
+ * - **Dawnshard** (the owner's copy): the M4B's 26 markers are the answer key; a VBR and a CBR MP3 made from it.
+ * - **Jekyll & Hyde** (Project Gutenberg #43 + LibriVox, read by Kristin Hughes, public domain): ten MP3s, one per
+ *   chapter; joined into one CBR MP3 the joins are the answer key.
+ */
+class RealBookChaptersTest {
+    private val dir = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
+
+    /**
+     * One book for the one-file finder. [truth]: boundary → its true start (ms); [inside]: the boundaries the answer
+     * key can't place exactly, each with the stretch where a start is still right (no book text is heard in it).
+     */
+    private class Book(
+        val label: String,
+        val epub: File,
+        val frames: File,
+        val mp3: File?,
+        val truth: () -> Map<Int, Long>,
+        val openFirst: Int,
+        val acceptable: (Int, Long, Long, FloatArray) -> Boolean,
+        val minMedianMs: Long,
+    )
+
+    // ---- Dawnshard ----
+    private val dawnshardEpub = dir.resolve("dawnshard-mp3-test.epub")
+    private val dawnshardKey = dir.resolve("dawnshard-m4b-chapters.json")
+
+    private fun dawnshardMarkers(): List<Pair<String, Long>> =
+        Regex(""""start_time":\s*"([0-9.]+)".*?"title":\s*"([^"]*)"""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(dawnshardKey.readText()).map { it.groupValues[2] to (it.groupValues[1].toDouble() * 1000).toLong() }.toList()
+
+    /** Within 1 s of the marker, or (where the publisher put a marker in the middle of a silence) inside that same silence. */
+    private val withinOneSecondOrSameSilence = { _: Int, found: Long, truth: Long, loud: FloatArray ->
+        val threshold = com.trnzdeus.reed.sync.align.Pauses.threshold(loud)
+        abs(found - truth) <= 1_000 || ((minOf(found, truth) / 10).toInt() until (maxOf(found, truth) / 10).toInt()).all { loud[it] < threshold }
+    }
+
+    private fun dawnshard(label: String, frames: String, mp3: String?) = Book(
+        label, dawnshardEpub, dir.resolve(frames), mp3?.let(dir::resolve),
+        truth = { dawnshardMarkers().drop(1).mapIndexed { i, m -> i to m.second }.toMap() }, // marker 0 = the opening credits
+        openFirst = 13, acceptable = withinOneSecondOrSameSilence, minMedianMs = 60,
+    )
+
+    // ---- Jekyll & Hyde ----
+    private val jekyllEpub = dir.resolve("jekyll-one-test.epub")
+    private val jekyllKey = dir.resolve("jekyll-joins.json")
+
+    /** The ten files' start times in the joined file (ms). */
+    private fun jekyllJoins(): List<Long> = Regex(""""start_s":\s*([0-9.]+)""").findAll(jekyllKey.readText()).map { (it.groupValues[1].toDouble() * 1000).toLong() }.toList()
+
+    private fun jekyllTitles(): List<String> = Regex(""""title":\s*"([^"]*)"""").findAll(jekyllKey.readText()).map { it.groupValues[1] }.toList()
+
+    /**
+     * Boundary b (1…9) = where chapter b + 1 starts. The join between file b and file b + 1 lies in a 6–8 s silence
+     * (the end of one file, then the next file's lead-in); Reed starts a chapter 0.75 s before the voice comes back
+     * (as Dawnshard's publisher markers do), so the true start is the first sound after the join minus 0.75 s.
+     * The found start must also be inside the join's own silence (checked by [withinOneSecondOrSameSilence]).
+     */
+    private fun jekyllTruth(): Map<Int, Long> {
+        val loud = loudness(dir.resolve("jekyll-one.f32"))
+        val threshold = com.trnzdeus.reed.sync.align.Pauses.threshold(loud)
+        return jekyllJoins().withIndex().drop(1).associate { (i, join) ->
+            var f = (join / 10).toInt()
+            while (f < loud.size && loud[f] < threshold) f++
+            println("join $i at ${join / 1000.0} s: the voice comes back ${f * 10 - join} ms after it")
+            i to f * 10L - 750
+        }
+    }
+
+    private val jekyll = Book(
+        "Jekyll one CBR file", jekyllEpub, dir.resolve("jekyll-one.f32"), dir.resolve("jekyll-one-test.mp3"),
+        truth = ::jekyllTruth,
+        openFirst = 5, acceptable = withinOneSecondOrSameSilence, minMedianMs = 60,
+    )
+
+    private fun loudness(frames: File): FloatArray {
+        val bytes = frames.readBytes()
+        val out = FloatArray(bytes.size / 4)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out)
+        return out
+    }
+
+    /** Step 39: listening to windows of decoded audio only (no silence map). */
+    @Test
+    fun dawnshardWindowsOnly() = findAll(dawnshard("Dawnshard VBR, windows only", "dawnshard-mp3.f32", null))
+
+    /** Step 39b: the VBR file's silence map (frame sizes) first, each candidate confirmed with a few seconds. */
+    @Test
+    fun dawnshardSilenceMapVbr() = findAll(dawnshard("Dawnshard VBR, silence map", "dawnshard-mp3.f32", "dawnshard-mp3-test.mp3"))
+
+    /** Step 39b: the constant-bitrate copy's silence map (global gain) first. */
+    @Test
+    fun dawnshardSilenceMapCbr() = findAll(dawnshard("Dawnshard CBR, silence map", "dawnshard-cbr.f32", "dawnshard-cbr-test.mp3"))
+
+    /** Step 39c: the second book, one CBR MPEG-2 file, windows only. */
+    @Test
+    fun jekyllWindowsOnly() = findAll(Book(jekyll.label + ", windows only", jekyll.epub, jekyll.frames, null, jekyll.truth, jekyll.openFirst, jekyll.acceptable, jekyll.minMedianMs))
+
+    /** Step 39c: the second book with its silence map. */
+    @Test
+    fun jekyllSilenceMap() = findAll(Book(jekyll.label + ", silence map", jekyll.epub, jekyll.frames, jekyll.mp3, jekyll.truth, jekyll.openFirst, jekyll.acceptable, jekyll.minMedianMs))
+
+    /** Step 39c: ten files, one per chapter: each file matched to its chapter, the Gutenberg pages to no audio. */
+    @Test
+    fun jekyllTenFilesMatchTheTenChapters() {
+        assumeTrue(jekyllEpub.exists() && jekyllKey.exists())
+        val sections = EpubFile.open(jekyllEpub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) }
+        val joins = jekyllJoins()
+        val total = Regex(""""total_samples":\s*(\d+)""").find(jekyllKey.readText())!!.groupValues[1].toLong() * 1000 / 22050
+        val ends = joins.drop(1) + total
+        val audio = jekyllTitles().mapIndexed { i, t -> AudioChapter(t, joins[i], ends[i]) }
+        val chapters = BookSections.chapters(audio, sections)
+        println("Sections: " + sections.joinToString { "${it.entry.title} (${it.section.words})" })
+        chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}") }
+        assertEquals(10, chapters.size)
+        val story = sections.filter { it.entry.title.uppercase() == it.entry.title && "GUTENBERG" !in it.entry.title }.map { it.entry.title }
+        assertEquals(10, story.size)
+        chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
+    }
+
+    private fun findAll(book: Book) {
+        assumeTrue("needs testdata/", book.epub.exists() && book.frames.exists() && (book.mp3 == null || book.mp3.exists()))
+        println("== ${book.label}")
+        val (sections, title) = EpubFile.open(book.epub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) to it.metadata().title }
+        val narrated = SingleFileChapters.narrated(sections.map { it.section }, title)
+        println("Narrated: " + narrated.joinToString { sections[it].entry.title })
+        val loud = loudness(book.frames)
+        val totalMs = loud.size * 10L
+        val quiet = book.mp3?.let { f -> FileSource(f).use { Mp3Index.build(it)!! }.quietRunsMs() }.orEmpty()
+        if (book.mp3 != null) println("Silence map: ${quiet.size} quiet runs")
+        val search = SingleFileChapters.Search(narrated.map { sections[it].section.words }, totalMs, quiet = quiet)
+
+        // As in the app: open one chapter first (its start and end), then the next, then every other in order
+        val n = narrated.size
+        val order = (listOf(book.openFirst, book.openFirst + 1) + (0..n + 1)).distinct()
+        var decodedMs = 0L
+        var opened = 0L
+        for ((k, chapter) in order.withIndex()) for (b in search.boundariesFor(chapter)) {
+            if (b in search.found) continue
+            val f = kotlinx.coroutines.runBlocking {
+                search.find(b) { w -> loud.copyOfRange((w.first / 10).toInt(), (w.last / 10).toInt().coerceAtMost(loud.size)) }
+            }
+            decodedMs += f.listenedMs
+            if (k == 0) opened += f.listenedMs
+            println("boundary $b: guess ${f.plan.guessMs / 1000.0} s ± ${f.plan.sigmaMs / 1000} s, ${f.stage} ${f.plan.window.first / 1000}–${f.plan.window.last / 1000} s → " +
+                (f.pause?.let { "${it.startMs / 1000.0} s (pause ${it.pauseMs} ms)" } ?: "NO BREAK, guess kept") + ", listened ${f.listenedMs / 1000} s")
+        }
+        println("The chapter opened first: ${opened / 1000} s of audio listened to")
+        val found = search.all()
+        assertEquals(n + 1, found.size)
+        val truth = book.truth()
+        val errors = truth.map { (b, ms) -> b to found[b] - ms }
+        errors.forEach { (b, e) -> println("%-32s true %10.3f s  found %10.3f s  error %+6d ms".format(sections.getOrNull(narrated.getOrNull(b) ?: -1)?.entry?.title ?: "closing credits", truth.getValue(b) / 1000.0, found[b] / 1000.0, e)) }
+        val sorted = errors.map { abs(it.second) }.sorted()
+        val median = sorted[sorted.size / 2]
+        println("${book.label}: median error $median ms, worst ${sorted.last()} ms, ${sorted.count { it <= 1_000 }} of ${sorted.size} within 1 s; audio listened to: ${decodedMs / 60_000} min of ${totalMs / 60_000}")
+        for ((b, e) in errors) assertTrue("${book.label} boundary $b: $e ms off", book.acceptable(b, found[b], truth.getValue(b), loud))
+        assertTrue("${book.label}: median $median ms", median <= book.minMedianMs)
+    }
+
+    /** Step 39b: the first guesses moved onto the silence map's best candidates (nothing decoded), as right after import. */
+    @Test
+    fun theFirstGuessesSnappedToTheSilenceMap() {
+        for (book in listOf(dawnshard("Dawnshard VBR", "dawnshard-mp3.f32", "dawnshard-mp3-test.mp3"), dawnshard("Dawnshard CBR", "dawnshard-cbr.f32", "dawnshard-cbr-test.mp3"), jekyll)) {
+            val file = book.mp3!!
+            if (!book.epub.exists() || !file.exists()) continue
+            val (sections, title) = EpubFile.open(book.epub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) to it.metadata().title }
+            val narrated = SingleFileChapters.narrated(sections.map { it.section }, title)
+            val index = FileSource(file).use { Mp3Index.build(it)!! }
+            val search = SingleFileChapters.Search(narrated.map { sections[it].section.words }, index.durationMs, quiet = index.quietRunsMs())
+            for (b in 0..narrated.size) search.likelyStart(b)
+            val all = search.all()
+            val errors = book.truth().map { (b, ms) -> abs(all[b] - ms) }
+            println("${book.label} first guesses from the silence map (${index.quietBy}): ${errors.count { it <= 1_000 }} of ${errors.size} within 1 s, worst ${errors.max()} ms")
+        }
+    }
+}

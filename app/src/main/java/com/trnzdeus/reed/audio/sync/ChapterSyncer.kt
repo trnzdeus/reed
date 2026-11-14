@@ -201,7 +201,7 @@ class ChapterSyncer(
             PauseRhythmAligner.align(
                 loudness.frames,
                 ChapterText.forAligner(text.sentences),
-                firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter),
+                firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter, durations.runningFold(0L) { a, d -> a + d }.dropLast(1)),
                 anchors = anchors,
             )
         }

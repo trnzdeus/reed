@@ -82,4 +82,19 @@ class ChapterTextTest {
         assertEquals(60_000L, ChapterText.firstStartWindowMs(chapters, 1))
         assertEquals(3_000L, ChapterText.firstStartWindowMs(chapters, 2))
     }
+
+    /** Step 39c: one file per chapter (LibriVox): every file may start with its own spoken notice. */
+    @Test
+    fun aChapterThatStartsItsOwnFileMayHaveAnIntro() {
+        val chapters = listOf(
+            BookChapter("01", 0, 855_275, epubChapter = 2),
+            BookChapter("02", 855_275, 2_013_701, epubChapter = 3),
+            BookChapter("03", 2_013_701, 2_348_852, epubChapter = 4),
+        )
+        val fileStarts = listOf(0L, 855_275L, 2_013_701L)
+        assertEquals(60_000L, ChapterText.firstStartWindowMs(chapters, 1, fileStarts))
+        assertEquals(60_000L, ChapterText.firstStartWindowMs(chapters, 2, fileStarts))
+        // One file with markers (Dawnshard): unchanged
+        assertEquals(3_000L, ChapterText.firstStartWindowMs(chapters, 2, listOf(0L)))
+    }
 }
