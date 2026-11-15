@@ -12,8 +12,8 @@ import kotlin.test.assertTrue
  *
  * As in the app: sentence lengths from phonemes (engine v6, Step 40; CMUdict read like the app's dictionary, [CmuDict]),
  * clauses at ; and : as pieces of their own and titles at a file's start handled (engine v7, Step 40c), narrator learning
- * (engine v8, Step 41). The floors are today's results (engine v8, 15 Nov 2026) minus 2 points: a change may not make
- * either book worse. When a change makes a book clearly better, raise its floor.
+ * (engine v8, Step 41), pauses that work with room noise (engine v9, Step 41c). The floors are the results when each was
+ * last raised (engine v8 or v9, 15 Nov 2026) minus 2 points: a change may not make any book worse. When a change makes a book clearly better, raise its floor.
  */
 class RealBookAlignmentTest {
     private val testdata = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
@@ -33,10 +33,19 @@ class RealBookAlignmentTest {
      * Jekyll & Hyde (LibriVox, read by Kristin Hughes): truth re-measured in Step 40c for every sentence it could find
      * (1,074 of 1,123) with the ear check's method (Whisper DTW − 110 ms, snapped to the voice onset;
      * tools/earcheck/transcript_truth.py). This reader pauses at semicolons almost like at full stops: engine v6 79.1%,
-     * v7 (clause pieces) 91.5%, v8 (narrator learning) 93.4%. Never used for tuning.
+     * v7 (clause pieces) 91.5%, v8 (narrator learning) 93.4%, v9 (room-noise pauses) 94.5%. Never used for tuning.
      */
     @Test
-    fun jekyllStaysAsGoodAsItIs() = check("jekyll-aligner", "truth.tsv", floorPercent = 93.4 - 2)
+    fun jekyllStaysAsGoodAsItIs() = check("jekyll-aligner", "truth.tsv", floorPercent = 94.5 - 2)
+
+    /**
+     * The Call of the Wild (LibriVox, read by Tom Crawford, an UN-muted home recording with room noise): the final exam of
+     * Step 41b (68.6%, never seen before then), fixed in Step 41c (engine v9: 91.9%). Its numbers have been seen, so it is
+     * a check now, not an exam. Truth: the same method as Jekyll's, built before the engine ever ran on it (1,534
+     * sentences).
+     */
+    @Test
+    fun theCallOfTheWildStaysAsGoodAsItIs() = check("cotw-aligner", "truth.tsv", floorPercent = 91.9 - 2)
 
     private fun check(folder: String, truth: String, floorPercent: Double) {
         val dir = testdata.resolve(folder)

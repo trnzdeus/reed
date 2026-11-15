@@ -111,7 +111,11 @@ object PauseRhythmAligner {
     //    may start with an intro, a title at its start no longer decides where the text starts
     // 8: narrator learning (Step 41, [alignLearning]): a third pass with this chapter's narrator habits (pauses, pace),
     //    blended half-and-half with the book's other chapters
-    const val ENGINE_VERSION = 8
+    // 9: pauses that work with room noise (Step 41c, [Pauses.detect]): quiet = also within 6 dB of a measured noise floor,
+    //    and the shortest pause is the split between short gaps and real pauses in the chapter itself (50–120 ms);
+    //    narrator learning learns from real pauses only. The Call of the Wild 68.6% → 91.9%, Jekyll 93.4% → 94.5%,
+    //    Dawnshard unchanged
+    const val ENGINE_VERSION = 9
 
     // ---- fixed settings (the tuned weights are in [AlignerSettings]) ----
     private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s: what the first sentence's pause is judged against
@@ -173,13 +177,17 @@ object PauseRhythmAligner {
     ): Learned<K> {
         val first = alignDetailed(loudnessDb, sentences, firstStartWindowMs, settings, anchors, preferences)
         val own = first.details?.let { NarratorLearning.learn(it, settings, anchors.map { a -> a.sentenceIndex - first.offset }) }
-        val habits = NarratorLearning.blend(own, prior, priorWeight) ?: return Learned(first.aligned, own, null)
+        val map = first.details?.map
+        val habits = NarratorLearning.blend(own, prior, priorWeight) ?: return Learned(first.aligned, own, null, map)
         val again = alignDetailed(loudnessDb, sentences, firstStartWindowMs, NarratorLearning.settingsFor(habits, settings), anchors, preferences)
-        return Learned(again.aligned, own, habits)
+        return Learned(again.aligned, own, habits, map)
     }
 
-    /** What [alignLearning] gives: the sentences, this chapter's own habits (null: too few confident sentences), and those used. */
-    class Learned<K>(val aligned: List<AlignedSentence<K>>, val own: NarratorHabits?, val used: NarratorHabits?)
+    /**
+     * What [alignLearning] gives: the sentences, this chapter's own habits (null: too few confident sentences), those used,
+     * and the pauses found (Step 41c: its noise floor, quiet level and shortest pause, for the log).
+     */
+    class Learned<K>(val aligned: List<AlignedSentence<K>>, val own: NarratorHabits?, val used: NarratorHabits?, val pauses: PauseMap? = null)
 
     /** The pieces as the search placed them, for learning a narrator's habits (Step 41). */
     internal class Details(

@@ -2,6 +2,7 @@ package com.trnzdeus.reed.sync.align
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PausesAndSyllablesTest {
 
@@ -24,6 +25,53 @@ class PausesAndSyllablesTest {
         val loud = track(true to 100, false to 20, true to 100)
         val soft = FloatArray(loud.size) { loud[it] - 25f }
         assertEquals(Pauses.detect(loud).pauses, Pauses.detect(soft).pauses)
+    }
+
+    // ---- Step 41c: recordings with room noise ----
+
+    /** Speech at −20 dB; between phrases either digital silence (−100) or room noise (−48); [dip] = a soft sound inside a word. */
+    private fun phrases(background: Float, dip: Float, dipFrames: Int): FloatArray = buildList {
+        repeat(40) {
+            addAll(List(30) { background }) // a real pause, 300 ms
+            addAll(List(60) { -20f }); addAll(List(dipFrames) { dip }); addAll(List(60) { -20f })
+        }
+        addAll(List(30) { background })
+    }.toFloatArray()
+
+    @Test
+    fun aMutedRecordingKeepsEngineV8sPauses() {
+        val audio = phrases(background = -100f, dip = -85f, dipFrames = 6)
+        val now = Pauses.detect(audio, PauseRules())
+        val v8 = Pauses.detect(audio, PauseRules.V8)
+        assertEquals(null, now.noiseFloorDb) // muted: no noise to measure
+        assertEquals(v8.thresholdDb, now.thresholdDb)
+        assertEquals(39, now.pauses.size) // the real pauses only (the 60 ms dips: the cut lies between them and 300 ms)
+        assertEquals(79, v8.pauses.size) // v8 also took the 40 dips
+    }
+
+    @Test
+    fun inANoisyRecordingSoftSoundsInsideWordsAreNotPauses() {
+        // Room noise at −48 dB; soft sounds inside words dip to −43 dB for 60 ms. Engine v8 called them pauses.
+        val audio = phrases(background = -48f, dip = -43f, dipFrames = 6)
+        val v8 = Pauses.detect(audio, PauseRules.V8)
+        assertEquals(79, v8.pauses.size)
+        val now = Pauses.detect(audio)
+        assertEquals(-48f, now.noiseFloorDb)
+        assertEquals(-42f, now.thresholdDb) // 6 dB above the noise (v8: 25% of the way to speech, −41 dB)
+        assertEquals(39, now.pauses.size)
+        assertTrue(now.pauses.all { it.frames == 30 })
+    }
+
+    @Test
+    fun theShortestPauseIsTheSplitBetweenShortGapsAndRealPauses() {
+        val short = listOf(3, 4, 5, 6, 7).flatMap { f -> List(10) { f } }
+        val long = listOf(15, 20, 30, 40).flatMap { f -> List(10) { f } }
+        assertEquals(8, Pauses.minimumPause(short + long, maxFrames = 12))
+        // Kept within 50…120 ms
+        assertEquals(12, Pauses.minimumPause(listOf(10, 12, 14, 16).flatMap { f -> List(10) { f } } + List(20) { 60 }, maxFrames = 12))
+        assertEquals(5, Pauses.minimumPause(List(20) { 2 } + List(20) { 3 } + List(20) { 50 }, maxFrames = 12))
+        // Too few gaps to tell: today's 50 ms
+        assertEquals(5, Pauses.minimumPause(listOf(3, 40, 50), maxFrames = 12))
     }
 
     @Test

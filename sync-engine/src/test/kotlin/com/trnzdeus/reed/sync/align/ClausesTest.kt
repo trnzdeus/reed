@@ -71,8 +71,12 @@ class ClausesTest {
         val textStart = (30 + 380 + 30 + 380 + 30 + 380 + 30 + 500 + 8 + 150 + 180) * FRAME_MS
         val aligned = PauseRhythmAligner.align(loudness, sentences, firstStartWindowMs = 60_000)
         assertEquals(textStart, aligned[1].startMs)
-        // The title goes just before that text (the speech before its pause), not at the very first sound
-        assertTrue(aligned[0].startMs in (textStart - 6_000)..(textStart - 1_000), "title at ${aligned[0].startMs}")
+        // The title goes just before that text (the speech before its pause, at most 6 s before that pause), not at the
+        // very first sound. (Step 41c: the 80 ms gap before the title is a gap between words in this chapter now, so the
+        // title starts with the stretch of speech it's in, 13.2 s; until v8 it started after that gap, 17.7 s.)
+        val pauseStart = textStart - 180 * FRAME_MS
+        assertTrue(aligned[0].startMs in (pauseStart - 6_000)..(textStart - 1_000), "title at ${aligned[0].startMs}")
+        assertTrue(aligned[0].startMs > 1_000, "not at the very first sound")
         // Without the title flag (or inside one file, a 3 s window) the old rule applies
         val asBefore = PauseRhythmAligner.align(loudness, sentences.map { it.copy(isHeading = false) }, firstStartWindowMs = 60_000)
         assertEquals(sentences.size, asBefore.size)

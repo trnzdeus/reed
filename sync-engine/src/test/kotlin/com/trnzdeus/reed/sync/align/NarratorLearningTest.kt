@@ -65,6 +65,28 @@ class NarratorLearningTest {
     }
 
     @Test
+    fun shortDipsInsideSpeechTeachNothing() {
+        // Step 41c: a noisy recording (−48 dB) where a soft sound at every comma dips to −43 dB for 60 ms: not a pause
+        val lengths = List(40) { 150 + (it * 37) % 200 }
+        val audio = List(30) { -48f } + lengths.flatMapIndexed { i, f ->
+            List(f / 2) { -20f } + List(6) { -43f } + List(f / 2) { -20f } + List(if (i % 5 == 4) 140 else 80) { -48f }
+        }
+        val sentences = lengths.mapIndexed { i, f -> SentenceToAlign(i, "Sentence $i, more.", i % 5 == 4, units = f / 25.0) }
+        val before = Pauses.rules
+        try {
+            Pauses.rules = PauseRules.V8
+            val v8 = assertNotNull(PauseRhythmAligner.alignLearning(audio.toFloatArray(), sentences).own)
+            assertEquals(6.0, v8.breathPause!!, 0.5) // engine v8 learned the dips as comma pauses
+            Pauses.rules = PauseRules()
+            val now = assertNotNull(PauseRhythmAligner.alignLearning(audio.toFloatArray(), sentences).own)
+            assertEquals(0.0, now.breathPause!!, 0.01) // now: no pause at the commas at all
+            assertEquals(80.0, now.sentencePause, 1.0)
+        } finally {
+            Pauses.rules = before
+        }
+    }
+
+    @Test
     fun blendingMixesThisChapterWithTheBooksOthers() {
         val own = NarratorHabits(80.0, 120.0, null, 20.0, 20.0, 40)
         val prior = NarratorHabits(60.0, 100.0, 40.0, null, 24.0, 400)

@@ -66,6 +66,7 @@ object NarratorLearning {
 
     internal fun learn(d: PauseRhythmAligner.Details, settings: AlignerSettings, anchoredSentences: List<Int>): NarratorHabits? {
         val pauseAt = d.map.candidates.associate { it.frame to it.pauseFrames }
+        val real = d.map.minPauseFrames
         val sentenceEnds = mutableListOf<Double>()
         val paragraphEnds = mutableListOf<Double>()
         val clauseEnds = mutableListOf<Double>()
@@ -78,6 +79,8 @@ object NarratorLearning {
             if (anchoredSentences.any { abs(it - k) <= 2 }) continue
             val pStart = pauseAt[d.starts[i]] ?: continue // merged into a block (spread, not on a pause)
             val pEnd = pauseAt[d.starts[i + 1]] ?: continue
+            // Step 41c: only real pauses teach (never a short dip inside speech; the very first sound's "pause" is fine)
+            if (pStart < real || pEnd < real) continue
             if (pStart < 0.5 * d.wanted[i - 1] || pEnd < 0.5 * d.wanted[i]) continue
             val speechEnd = d.starts[i + 1] - pEnd
             val length = speechEnd - d.starts[i]
@@ -89,7 +92,7 @@ object NarratorLearning {
                 else -> clauseEnds += pEnd.toDouble()
             }
             // Pauses inside the piece (at commas, dashes) and the speaking pace without them
-            val inner = d.map.pauses.filter { it.start > d.starts[i] && it.end < speechEnd }.sumOf { it.frames }
+            val inner = d.map.pauses.filter { it.frames >= real && it.start > d.starts[i] && it.end < speechEnd }.sumOf { it.frames }
             val marks = breaths(d.texts[i])
             val units = d.units[i] - marks * (BREATH_UNITS_IN_INPUT + settings.extraBreathUnits)
             if (units > 1.0) paces += (length - inner) / units

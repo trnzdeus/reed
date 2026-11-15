@@ -308,3 +308,11 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Listen.** Play a Kramer chapter and a Reading chapter of Dawnshard, and Jekyll chapter 10. **Pass:** the highlight
   follows as well as before (Dawnshard) or better (Jekyll's long sentences).
 
+
+## Step 41c: pauses that work with room noise (engine v9)
+- [ ] **Re-prepare.** After installing, Dawnshard's chapters are redone as engine 9 in the background. logcat `ChapterSyncer`
+  shows per chapter "pauses: noise floor none (muted), quiet below … dB, shortest pause … ms" and its × real time.
+  **Pass:** ≥ 12× real time; Dawnshard says "muted"; the correction at 10:287 is "(kept)".
+- [ ] **A home recording.** Import a LibriVox book read with room noise (e.g. The Call of the Wild, Tom Crawford) and play
+  a chapter. **Pass:** its log shows a noise floor around −50 dB and a shortest pause of ~100 ms; the highlight stays on
+  the spoken sentence (no long stretches seconds off).

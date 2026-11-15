@@ -1164,3 +1164,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   Dawnshard's tuning set and judged on a new, fourth sealed book. Chapter-finding checks for this book were added; no
   sentence-start floor (it would lock in an overfitted score).
 
+## 15 Nov 2026 – Step 41c: pauses that work with room noise (engine v9)
+- **First:** a fourth book was sealed before any change: A Christmas Carol (Gutenberg #46 + Jeff Robinson's solo LibriVox
+  reading), chosen only from 20 s of one file (room noise at −56 dB, a 131 Hz voice). Not to be touched until judged.
+- **Decision:** the pause finder follows the recording instead of fixed numbers.
+  - (a) In a recording with room noise, quiet also means within 6 dB of the chapter's measured noise floor (its 5th
+    percentile); a recording muted to digital silence (≤ −90 dB) keeps the old rule.
+  - (b) The shortest pause is the chapter's own split between short gaps and real pauses (Otsu's method on the quiet
+    runs' lengths), kept within 50–120 ms.
+  - (c) Narrator learning learns from real pauses only.
+- **How chosen:** the 6 dB margin, the noise floor and "muted" by principle; Otsu's cut from the recording; the 120 ms
+  limit is only a safety rail (a 200 ms limit scores the same on Dawnshard's tuning set and The Call of the Wild).
+  Dawnshard and Jekyll couldn't choose noise settings (no noise).
+- **Result (pass/fail fixed before looking, all met):** Dawnshard held-out 95.6% (unchanged), Jekyll 93.4% → 94.5%,
+  The Call of the Wild 68.6% → 91.9%; word timing no worse (within 1 ms on Dawnshard, 3 ms better on Jekyll).
+  Floors: Jekyll raised to 92.5%, The Call of the Wild added at 89.9%. Engine v9; chapters re-prepared in the background
+  with corrections kept. Details: docs/results-room-noise.md.
+- **Why:** a fixed loudness or length rule only works on recordings like the ones it was set on. Measuring the noise and
+  the gaps in each chapter makes the same rule mean the same thing in a studio-muted and a home recording.

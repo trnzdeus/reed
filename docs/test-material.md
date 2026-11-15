@@ -74,6 +74,21 @@ Made from them (Step 41b):
 Not chosen: Mark F's reading (`call_ofthe_wild_1010_librivox`, a higher voice, median 125 Hz); A Christmas Carol
 (Kyle Munley, Bob Neufeld), kept in mind as a fourth book.
 
+## Book 4: A Christmas Carol (public domain), SEALED (Step 41c)
+Set aside 15 Nov 2026, before any Step 41c engine change, as the next never-seen exam. Do NOT import, transcribe, measure
+or listen to it until the step that judges it.
+Chosen only from the first 20 s of ONE file (stave 2), as allowed: room noise, not muted (quietest tenth at about
+−56 dB, no digital silence), and a solo male-range voice at a median pitch of about 131 Hz (Tom Crawford 103 Hz; the
+earlier main readers about 160 Hz). A different author (Dickens) from all three other books.
+
+| file | source |
+|---|---|
+| `christmas-carol/christmas-carol-gutenberg.epub` | Project Gutenberg eBook #46, <https://www.gutenberg.org/ebooks/46.epub3.images> (downloaded 15 Nov 2026; public domain in the USA) |
+| `christmas-carol/christmascarol_01…05_dickens_64kb.mp3` | LibriVox, read by Jeff Robinson; archive.org item `christmascarol_1012_librivox`, <https://archive.org/download/christmascarol_1012_librivox/> (public domain, LibriVox; 5 files, one per stave) |
+
+Not chosen (same 20 s check): Kyle Munley (`christmascarol_km_librivox`) and Peter John Keeble (Version 14), both muted to
+digital silence; Greg Giordano (nearly muted, −86 dB); Kara Shallenberg (version 6, −68 dB, 186 Hz) kept as a reserve.
+
 ## CMUdict for the Mac tests (Step 40)
 `tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a
 full build). `RealBookAlignmentTest` and `PhonemeStudy` read it with the same rules as the app's dictionary and skip
