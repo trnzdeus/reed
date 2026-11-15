@@ -8,6 +8,7 @@ import com.trnzdeus.reed.sync.chapters.SingleFileChapters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Ignore
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -151,6 +152,62 @@ class RealBookChaptersTest {
         val story = sections.filter { it.entry.title.startsWith("Chapter ") }.map { it.entry.title }
         assertEquals(7, story.size)
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
+    }
+
+    // ---- A Christmas Carol (Step 41d: the second final exam; failed, see docs/diagnosis-fourth-book.md) ----
+    private val carolEpub = dir.resolve("carol-one-test.epub")
+    private val carolKey = dir.resolve("carol-joins.json")
+
+    /** Boundary b = join b (where file b + 1 starts in the joined file). */
+    private fun carolTruth(): Map<Int, Long> = joinsOf(carolKey).withIndex().drop(1).associate { (i, join) -> i to join }
+
+    /** As [cotwTextless]: after the last book word of file b, before the first book sentence of file b + 1 (after its notice). */
+    private fun carolTextless(): Map<Int, LongRange> {
+        val joins = joinsOf(carolKey)
+        fun rows(name: String) = dir.resolve("christmas-carol/$name").readLines().drop(1).map { it.split("\t") }
+        val lastWord = rows("words-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() }).mapValues { it.value.max() }
+        val firstSentence = rows("truth-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() })
+            .mapValues { (_, t) -> t.filter { it > 20_000 }.min() }
+        return (1 until joins.size).associateWith { b -> (joins[b - 1] + lastWord.getValue(b))..(joins[b] + firstSentence.getValue(b + 1)) }
+    }
+
+    private val carol = Book(
+        "Christmas Carol one CBR file", carolEpub, dir.resolve("carol-one.f32"), dir.resolve("carol-one-test.mp3"),
+        truth = ::carolTruth,
+        openFirst = 2,
+        acceptable = { b, found, _, _ -> found in carolTextless().getValue(b) },
+        minMedianMs = 2_000, // the same rule as the third book's, fixed in Step 41b
+    )
+
+    /** Step 41d: the fourth book, one CBR file, windows only. */
+    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
+    @Test
+    fun carolWindowsOnly() = findAll(Book(carol.label + ", windows only", carol.epub, carol.frames, null, carol.truth, carol.openFirst, carol.acceptable, carol.minMedianMs))
+
+    /** Step 41d: the fourth book with its silence map. */
+    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
+    @Test
+    fun carolSilenceMap() = findAll(Book(carol.label + ", silence map", carol.epub, carol.frames, carol.mp3, carol.truth, carol.openFirst, carol.acceptable, carol.minMedianMs))
+
+    /**
+     * Step 41d: five files, one per stave, but the EPUB has staves 1–4 in ONE file and the end of stave 4 plus stave 5 in
+     * another. Each audio file should be matched to its own stave.
+     */
+    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
+    @Test
+    fun carolFiveFilesMatchTheFiveStaves() {
+        assumeTrue(carolEpub.exists() && carolKey.exists())
+        val sections = EpubFile.open(carolEpub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) }
+        val joins = joinsOf(carolKey)
+        val total = Regex(""""total_samples":\s*(\d+)""").find(carolKey.readText())!!.groupValues[1].toLong() * 1000 / 22050
+        val ends = joins.drop(1) + total
+        val titles = Regex(""""title":\s*"([^"]*)"""").findAll(carolKey.readText()).map { it.groupValues[1] }.toList()
+        val audio = titles.mapIndexed { i, t -> AudioChapter(t, joins[i], ends[i]) }
+        val chapters = BookSections.chapters(audio, sections)
+        chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}  (epub chapter ${it.epubChapter}…${it.epubEnd})") }
+        assertEquals(5, chapters.size)
+        val staves = listOf("STAVE ONE.", "STAVE TWO.", "STAVE THREE.", "STAVE FOUR.", "STAVE FIVE.")
+        chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", staves[i], c.epubTitle) }
     }
 
     private fun loudness(frames: File): FloatArray {

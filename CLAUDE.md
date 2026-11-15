@@ -309,9 +309,14 @@ highlight ✅ (design build done, 9 Nov 2026).
   90%: a 50 ms dip inside noisy speech counted as a pause; docs/results-final-exam.md, docs/diagnosis-third-book.md).
   Engine v9 (Step 41c, pauses relative to the noise floor and the recording's own shortest pause): 91.9%. Now a
   regression check (floor 89.9%), not an exam.
-- Fourth book (Step 41c), SEALED: A Christmas Carol (Gutenberg #46 + Jeff Robinson's solo LibriVox reading, room noise,
-  ~131 Hz voice), in testdata/christmas-carol/ (docs/test-material.md). Don't import, transcribe, measure or listen to it
-  until the step that judges it.
+- Fourth book (Step 41d, no longer sealed): A Christmas Carol (Gutenberg #46 + Jeff Robinson's solo LibriVox reading,
+  room noise, ~131 Hz voice), in testdata/christmas-carol/. The second final exam FAILED (0.0%,
+  docs/results-final-exam-2.md, docs/diagnosis-fourth-book.md):
+  - its EPUB puts four staves in one XHTML file, and Reed syncs whole EPUB files (the Chapters panel uses the TOC), so
+    every stave's audio got four staves of text;
+  - given the right text, v9 still scores only 48.0%, because Step 41c's "within 6 dB of the noise floor" rule chops
+    this narrator's pauses (without it: 96.3%).
+  Its chapter checks wait in RealBookChaptersTest as @Ignore'd targets. Set aside a fifth sealed book before fixing.
 - Every change to the aligner or the chapter finders is judged on the books on the Mac (Dawnshard, Jekyll, The Call of the
   Wild; never the sealed fourth book) (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),

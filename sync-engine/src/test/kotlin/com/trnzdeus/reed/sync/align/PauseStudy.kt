@@ -5,7 +5,8 @@ import java.io.File
 import kotlin.test.Test
 
 /**
- * Step 41c's judge, not a normal test: does nothing unless REED_PAUSES is set (`stats` or `judge`). Engine v8's pause rules
+ * Step 41c's judge, not a normal test: does nothing unless REED_PAUSES is set (`stats`, `judge`, or `exam` = engine v9 only,
+ * once, as in Step 41d). Engine v8's pause rules
  * vs the noise-aware ones (each fix alone and together), with narrator learning as the app runs it.
  */
 class PauseStudy {
@@ -16,9 +17,11 @@ class PauseStudy {
         listOf("Dawnshard held-out", "dawnshard-aligner", "truth-heldout.tsv", "words-heldout.tsv"),
         listOf("Jekyll", "jekyll-aligner", "truth.tsv", "words.tsv"),
         listOf("Call of the Wild", "cotw-aligner", "truth.tsv", "words.tsv"),
+        listOf("Christmas Carol", "carol-aligner", "truth.tsv", "words.tsv"), // Step 41d's exam
     )
 
     private fun variants(): List<Pair<String, PauseRules>> {
+        if (System.getenv("REED_PAUSES") == "exam") return listOf("v9" to PauseRules())
         val only = System.getenv("REED_PAUSES_CAPS")?.split(",")?.map { it.trim().toInt() }
         if (only != null) return only.map { "a+b+c, cap ${it * 10} ms" to PauseRules(maxMinimumFrames = it) }
         return listOf(

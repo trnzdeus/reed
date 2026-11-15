@@ -74,9 +74,10 @@ Made from them (Step 41b):
 Not chosen: Mark F's reading (`call_ofthe_wild_1010_librivox`, a higher voice, median 125 Hz); A Christmas Carol
 (Kyle Munley, Bob Neufeld), kept in mind as a fourth book.
 
-## Book 4: A Christmas Carol (public domain), SEALED (Step 41c)
-Set aside 15 Nov 2026, before any Step 41c engine change, as the next never-seen exam. Do NOT import, transcribe, measure
-or listen to it until the step that judges it.
+## Book 4: A Christmas Carol (public domain), sealed in Step 41c, judged in Step 41d (no longer sealed)
+Set aside 15 Nov 2026, before any Step 41c engine change. Judged once in Step 41d (docs/results-final-exam-2.md):
+0.0%, failed. Fingerprints at sealing (checked unchanged in 41d): `e6e4d753… c119ca04… ad5ed8f9… 45f3bde9… 4e299571…
+d3bdf8b4…` (EPUB first, then the five MP3s).
 Chosen only from the first 20 s of ONE file (stave 2), as allowed: room noise, not muted (quietest tenth at about
 −56 dB, no digital silence), and a solo male-range voice at a median pitch of about 131 Hz (Tom Crawford 103 Hz; the
 earlier main readers about 160 Hz). A different author (Dickens) from all three other books.
@@ -88,6 +89,16 @@ earlier main readers about 160 Hz). A different author (Dickens) from all three 
 
 Not chosen (same 20 s check): Kyle Munley (`christmascarol_km_librivox`) and Peter John Keeble (Version 14), both muted to
 digital silence; Greg Giordano (nearly muted, −86 dB); Kara Shallenberg (version 6, −68 dB, 186 Hz) kept as a reserve.
+
+Made from them (Step 41d):
+| file | made how |
+|---|---|
+| `christmas-carol/whisper/01…05.json` | `whisper-cli -m ggml-base.en.bin -np -t 6 --prompt "Scrooge, Marley, Cratchit, Fezziwig, Belle, Fred, Tiny Tim, Dick Wilkins, Topper, Ebenezer." -ojf -nfa --dtw base.en` per file (16 kHz WAV) |
+| `christmas-carol/sentences.tsv` | every EPUB sentence with the app's parser (`AlignerTextTool#allSentences`) |
+| `christmas-carol/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE any engine run: `transcript_truth.py --book` (md5 bbe8d460… / 3780d360…) |
+| `carol-multi-test.epub`, `carol-one-test.epub` | `tools/make-test-epub.py` copies "A Christmas Carol - TEST multi-file 41d" / "… one-file 41d" |
+| `carol-one-test.mp3`, `carol-joins.json`, `carol-one.f32` | the 5 files joined (`christmas-carol/concat.txt`, 64 kbit/s CBR, 22,050 Hz mono), the joins, loudness |
+| `carol-aligner/` | the app's export + `truth.tsv` / `words.tsv` (the key in whole-book time; a sentence counts only in the audio chapter whose text has it) |
 
 ## CMUdict for the Mac tests (Step 40)
 `tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a

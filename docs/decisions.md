@@ -1182,3 +1182,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   with corrections kept. Details: docs/results-room-noise.md.
 - **Why:** a fixed loudness or length rule only works on recordings like the ones it was set on. Measuring the noise and
   the gaps in each chapter makes the same rule mean the same thing in a studio-muted and a home recording.
+
+## 15 Nov 2026 – Step 41d: the second final exam on the sealed fourth book
+- **Result:** engine v9 on A Christmas Carol (sealed before v9 was written; fingerprints unchanged): **0.0%** of
+  sentence starts within 0.5 s (bar 90%); chapters not found correctly. The app's own saved sync agrees.
+- **Why (two separate causes):**
+  1. The EPUB puts staves 1–4 in one XHTML file. Reed syncs whole EPUB files, so each stave's audio was aligned against
+     four staves of text (the Chapters panel, from the TOC, looked right). The one-file finder likewise saw two chapters,
+     not five.
+  2. With each stave's own text (a what-if), v9 scores 48.0%. Step 41c's fix (a), quiet = within 6 dB of the noise
+     floor, chops this narrator's pauses; without it ("b + c") 96.3%, and v8 90.8%.
+- **Decision:** per the rule, nothing was changed. No sentence-start floor; the chapter checks were added as @Ignore'd
+  targets. docs/diagnosis-fourth-book.md proposes:
+  - syncing by table-of-contents sections;
+  - dropping fix (a), or measuring the level inside real pauses;
+  - checking the first sentence after a LibriVox notice.
+  A fifth sealed book comes first.
+- **Lesson:** a setting kept "by principle" while it cost points on the one noisy book we had was a warning; the sealed
+  book confirmed it.
