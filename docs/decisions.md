@@ -1137,3 +1137,17 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Result:** Jekyll 91.5% (target 85%), Dawnshard held-out 94.2%, word timing better on Jekyll and within 2 ms on
   Dawnshard. Kept as engine v7; books re-prepare in the background as before.
 
+## 15 Nov 2026 – Step 41: narrator learning (engine v8)
+- **First, fair keys:** Dawnshard's tuning and held-out ear-check keys re-measured with the fixed tool (the opening-quote
+  bug had dropped dialogue): 486 → 558 and 462 → 544 sentences. v7 on today's keys: 95.9% / 95.4%, Jekyll 91.5%.
+- **Decision:** after a chapter is aligned, learn its narrator's habits (pauses after sentences, paragraphs, clauses
+  and commas; pace) from confident sentences only, blend them with the book's other chapters (w = 0.5, chosen on
+  Dawnshard's tuning set: 0.5 and 0.75 tied, the middle value by the rule set in advance) and align once more. The tuned
+  expectations are scaled by the narrator's pauses relative to Dawnshard's (measured once), so a Dawnshard-like narrator
+  is unchanged. Habits are saved per chapter (`narrator_habits`, DB v21); corrections re-align with the same expectations.
+- **Why:** Jekyll 91.5% → 93.4%, Dawnshard held-out 95.4% → 95.6%, word timing within 1 ms or better (all pass/fail
+  rules met). Dawnshard's tuning set dips 0.7 points: its narrators already match the tuned expectations. Learning tells
+  Dawnshard's two narrators apart (Michael Kramer pauses 50–150 ms at commas, Kate Reading 230–460 ms).
+- **Confident sentences only:** a wrongly placed sentence measures wrong pauses; learning from it would push the next
+  pass further off. Near corrections, in merged or skipped stretches, or of an unexpected length, sentences don't teach.
+

@@ -14,6 +14,8 @@ import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.sync.align.Anchor
 import com.trnzdeus.reed.sync.align.Anchors
+import com.trnzdeus.reed.sync.align.AlignerSettings
+import com.trnzdeus.reed.sync.align.NarratorLearning
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import com.trnzdeus.reed.sync.align.StartPreference
 import kotlinx.coroutines.Dispatchers
@@ -147,8 +149,16 @@ class NarratorHere(
             .map { i -> StartPreference(i, starts[window.first + i] - fromMs, NarratorHereRules.STAY_COST_PER_SECOND) }
         val anchors = corrections
         val length = wordLengths?.forTexts(part.map(ChapterText::spoken))
+        // Step 41: the same narrator expectations the chapter's sync learned (its habits blended with the book's others)
+        val habits = store.habits(bookId)
+        val used = NarratorLearning.blend(
+            habits.firstOrNull { it.audioChapter == audioChapter }?.let(NarratorHabitsMapping::fromStore),
+            NarratorLearning.typical(habits.filter { it.audioChapter != audioChapter }.map(NarratorHabitsMapping::fromStore)),
+            NarratorLearning.PRIOR_WEIGHT,
+        )
+        val settings = used?.let { NarratorLearning.settingsFor(it) } ?: AlignerSettings()
         val aligned = withContext(Dispatchers.Default) {
-            PauseRhythmAligner.align(loudness.frames, ChapterText.forAligner(part, length), firstStartWindowMs = 300, anchors = anchors, preferences = stayPut)
+            PauseRhythmAligner.align(loudness.frames, ChapterText.forAligner(part, length), firstStartWindowMs = 300, settings = settings, anchors = anchors, preferences = stayPut)
         }
         // The first sentence is the window's edge: it keeps its start exactly; and only the repair around the correction is
         // kept (past the first sentences where old and new agree again, the old starts stay)

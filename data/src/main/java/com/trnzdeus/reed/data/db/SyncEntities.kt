@@ -47,6 +47,27 @@ data class SyncClauseEntity(
 )
 
 /**
+ * Step 41: the narrator's habits learned in one audio chapter (pauses in frames of 10 ms, pace in frames per unit), so
+ * the book's other chapters can start from them and "Narrator is here" re-aligns with the same expectations. Saved and
+ * replaced with the chapter's sync. Table "narrator_habits", version 21.
+ */
+@Entity(
+    tableName = "narrator_habits",
+    primaryKeys = ["book_id", "audio_chapter"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class NarratorHabitsEntity(
+    @ColumnInfo(name = "book_id") val bookId: String,
+    @ColumnInfo(name = "audio_chapter") val audioChapter: Int,
+    @ColumnInfo(name = "sentence_pause") val sentencePause: Double,
+    @ColumnInfo(name = "paragraph_pause") val paragraphPause: Double?,
+    @ColumnInfo(name = "clause_pause") val clausePause: Double?,
+    @ColumnInfo(name = "breath_pause") val breathPause: Double?,
+    @ColumnInfo(name = "frames_per_unit") val framesPerUnit: Double,
+    @ColumnInfo(name = "learned_from") val learnedFrom: Int,
+)
+
+/**
  * One audio chapter that has been synced: when, by which version of the sync engine, and for which stretch of audio
  * (if the chapter finder later moves the chapter, its old sync no longer counts). Table "synced_chapters", version 9.
  */
@@ -135,13 +156,34 @@ interface SyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClauses(clauses: List<SyncClauseEntity>)
 
-    /** Saves one chapter's sync in one go (all or nothing), replacing what was there for those pages (clauses too). */
+    @Query("SELECT * FROM narrator_habits WHERE book_id = :bookId ORDER BY audio_chapter")
+    suspend fun habits(bookId: String): List<NarratorHabitsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabits(habits: NarratorHabitsEntity)
+
+    @Query("DELETE FROM narrator_habits WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deleteHabits(bookId: String, audioChapter: Int)
+
+    /**
+     * Saves one chapter's sync in one go (all or nothing), replacing what was there for those pages (clauses too) and the
+     * chapter's learned narrator habits (Step 41; none learned = none kept).
+     */
     @Transaction
-    suspend fun saveChapter(chapter: SyncedChapterEntity, firstPage: Int, lastPage: Int, starts: List<SyncMapEntity>, clauses: List<SyncClauseEntity>) {
+    suspend fun saveChapter(
+        chapter: SyncedChapterEntity,
+        firstPage: Int,
+        lastPage: Int,
+        starts: List<SyncMapEntity>,
+        clauses: List<SyncClauseEntity>,
+        habits: NarratorHabitsEntity? = null,
+    ) {
         deleteStarts(chapter.bookId, firstPage, lastPage)
         insertStarts(starts)
         deleteClauses(chapter.bookId, firstPage, lastPage)
         insertClauses(clauses)
+        deleteHabits(chapter.bookId, chapter.audioChapter)
+        habits?.let { upsertHabits(it) }
         upsertChapter(chapter)
     }
 }

@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.data.db.NarratorHabitsEntity
 import com.trnzdeus.reed.data.db.PrepareRequestEntity
 import com.trnzdeus.reed.data.db.SyncDao
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,20 @@ data class SyncedChapter(
 
 /** One entry of the sync map: a sentence and where it starts (ms of whole-book audio time). */
 data class SentenceStart(val id: SentenceId, val startMs: Long)
+
+/**
+ * Step 41: the narrator's habits learned in audio chapter [audioChapter] (pauses in frames of 10 ms, pace in frames per
+ * unit; see the engine's NarratorHabits).
+ */
+data class ChapterHabits(
+    val audioChapter: Int,
+    val sentencePause: Double,
+    val paragraphPause: Double?,
+    val clausePause: Double?,
+    val breathPause: Double?,
+    val framesPerUnit: Double,
+    val learnedFrom: Int,
+)
 
 /** Step 40c: where a clause inside sentence [id] starts: at character [charStart] of its text, at [startMs] (whole-book). */
 data class ClauseStart(val id: SentenceId, val charStart: Int, val startMs: Long)
@@ -74,11 +89,25 @@ class SyncStore internal constructor(private val dao: SyncDao) {
     suspend fun clauseStarts(bookId: String, pages: IntRange): List<ClauseStart> =
         dao.clauseStarts(bookId, pages.first, pages.last).map { ClauseStart(SentenceId(it.chapter, it.sentence), it.charStart, it.startMs) }
 
-    /** Saves the sync of one audio chapter covering [pages] (with its clause starts), replacing any older sync of those pages. */
-    suspend fun save(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart> = emptyList()) =
-        saveChapter(bookId, chapter, pages, starts, clauses).also { changed() }
+    /** The narrator habits learned in each of the book's synced chapters (Step 41). */
+    suspend fun habits(bookId: String): List<ChapterHabits> = dao.habits(bookId).map {
+        ChapterHabits(it.audioChapter, it.sentencePause, it.paragraphPause, it.clausePause, it.breathPause, it.framesPerUnit, it.learnedFrom)
+    }
 
-    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart>) = dao.saveChapter(
+    /**
+     * Saves the sync of one audio chapter covering [pages] (with its clause starts and learned narrator habits), replacing
+     * any older sync of those pages.
+     */
+    suspend fun save(
+        bookId: String,
+        chapter: SyncedChapter,
+        pages: IntRange,
+        starts: List<SentenceStart>,
+        clauses: List<ClauseStart> = emptyList(),
+        habits: ChapterHabits? = null,
+    ) = saveChapter(bookId, chapter, pages, starts, clauses, habits).also { changed() }
+
+    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) = dao.saveChapter(
         SyncedChapterEntity(
             bookId, chapter.audioChapter, chapter.startMs, chapter.endMs, chapter.engineVersion, chapter.syncedAt,
             chapter.sentenceCount, chapter.loudnessMs, chapter.alignMs,
@@ -87,5 +116,8 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         pages.last,
         starts.map { SyncMapEntity(bookId, it.id.chapter, it.id.sentence, it.startMs) },
         clauses.map { SyncClauseEntity(bookId, it.id.chapter, it.id.sentence, it.charStart, it.startMs) },
+        habits?.let {
+            NarratorHabitsEntity(bookId, chapter.audioChapter, it.sentencePause, it.paragraphPause, it.clausePause, it.breathPause, it.framesPerUnit, it.learnedFrom)
+        },
     )
 }

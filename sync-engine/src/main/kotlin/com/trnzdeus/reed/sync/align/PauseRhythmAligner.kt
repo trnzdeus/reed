@@ -47,6 +47,12 @@ data class AlignerSettings(
     /** The pause expected after a sentence / a paragraph (frames of 10 ms) */
     val sentencePauseFrames: Double = 35.0,
     val paragraphPauseFrames: Double = 90.0,
+    /** Step 41 (narrator learning): the pause expected at a clause end (; :); null = like a sentence end */
+    val clausePauseFrames: Double? = null,
+    /** Step 41: this narrator's pace (frames per unit) when learned; null = measured from the chapter as before */
+    val framesPerUnit: Double? = null,
+    /** Step 41: units added per , ; : — – (a narrator who pauses longer or shorter at commas than the units assume) */
+    val extraBreathUnits: Double = 0.0,
 )
 
 /**
@@ -103,7 +109,9 @@ object PauseRhythmAligner {
     //    within 0.5 s, Dawnshard's held-out set 95% → 94% (4 of 462, within noise)
     // 7: clauses split at ; and : are placed as pieces of their own (Step 40c, [SentenceToAlign.pieces]); where a file
     //    may start with an intro, a title at its start no longer decides where the text starts
-    const val ENGINE_VERSION = 7
+    // 8: narrator learning (Step 41, [alignLearning]): a third pass with this chapter's narrator habits (pauses, pace),
+    //    blended half-and-half with the book's other chapters
+    const val ENGINE_VERSION = 8
 
     // ---- fixed settings (the tuned weights are in [AlignerSettings]) ----
     private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s: what the first sentence's pause is judged against
@@ -145,37 +153,104 @@ object PauseRhythmAligner {
         settings: AlignerSettings = AlignerSettings(),
         anchors: List<Anchor> = emptyList(),
         preferences: List<StartPreference> = emptyList(),
-    ): List<AlignedSentence<K>> {
+    ): List<AlignedSentence<K>> = alignDetailed(loudnessDb, sentences, firstStartWindowMs, settings, anchors, preferences).aligned
+
+    /**
+     * Step 41, narrator learning: aligns the chapter as [align] does, measures this narrator's habits from the sentences it
+     * placed with confidence ([NarratorLearning]), blends them with [prior] (the book's other chapters; [priorWeight] =
+     * how much the prior counts) and aligns the chapter once more with those expectations. Without enough confident
+     * sentences (and no prior) the first result stands.
+     */
+    fun <K> alignLearning(
+        loudnessDb: FloatArray,
+        sentences: List<SentenceToAlign<K>>,
+        firstStartWindowMs: Long = DEFAULT_FIRST_START_WINDOW_MS,
+        settings: AlignerSettings = AlignerSettings(),
+        anchors: List<Anchor> = emptyList(),
+        preferences: List<StartPreference> = emptyList(),
+        prior: NarratorHabits? = null,
+        priorWeight: Double = NarratorLearning.PRIOR_WEIGHT,
+    ): Learned<K> {
+        val first = alignDetailed(loudnessDb, sentences, firstStartWindowMs, settings, anchors, preferences)
+        val own = first.details?.let { NarratorLearning.learn(it, settings, anchors.map { a -> a.sentenceIndex - first.offset }) }
+        val habits = NarratorLearning.blend(own, prior, priorWeight) ?: return Learned(first.aligned, own, null)
+        val again = alignDetailed(loudnessDb, sentences, firstStartWindowMs, NarratorLearning.settingsFor(habits, settings), anchors, preferences)
+        return Learned(again.aligned, own, habits)
+    }
+
+    /** What [alignLearning] gives: the sentences, this chapter's own habits (null: too few confident sentences), and those used. */
+    class Learned<K>(val aligned: List<AlignedSentence<K>>, val own: NarratorHabits?, val used: NarratorHabits?)
+
+    /** The pieces as the search placed them, for learning a narrator's habits (Step 41). */
+    internal class Details(
+        val map: PauseMap,
+        /** Per piece: start frame, units, the pause wanted at its end, its text, its sentence, whether it ends its sentence / paragraph */
+        val starts: IntArray,
+        val units: DoubleArray,
+        val wanted: DoubleArray,
+        val texts: List<String>,
+        val sentenceOf: IntArray,
+        val endsSentence: BooleanArray,
+        val endsParagraph: BooleanArray,
+        val sentenceCount: Int,
+        val framesPerUnit: Double,
+    )
+
+    internal class Detailed<K>(val aligned: List<AlignedSentence<K>>, val details: Details?, val offset: Int = 0)
+
+    private fun <K> alignDetailed(
+        loudnessDb: FloatArray,
+        sentences: List<SentenceToAlign<K>>,
+        firstStartWindowMs: Long,
+        settings: AlignerSettings,
+        anchors: List<Anchor>,
+        preferences: List<StartPreference>,
+    ): Detailed<K> {
         val window = (firstStartWindowMs / FRAME_MS).toInt()
-        if (sentences.isEmpty()) return emptyList()
+        if (sentences.isEmpty()) return Detailed(emptyList(), null)
         // Step 40c: where a file may start with an intro, a title at the very start doesn't decide where the text starts.
         // Narrators often read it as part of the announcement ("…by Robert Louis Stevenson. Chapter 10, Henry Jekyll's
         // Full Statement of the Case.") with no pause before it, so it would make the intro look like text. The text
         // after it is placed first; the title then goes just before that text's first pause-free stretch.
         val anchoredTitle = anchors.any { it.sentenceIndex == 0 } || preferences.any { it.sentenceIndex == 0 }
         if (firstStartWindowMs > INTRO_WINDOW_MS && sentences.size > 2 && sentences[0].isHeading && !anchoredTitle) {
-            val rest = align(
+            val rest = alignDetailed(
                 loudnessDb, sentences.drop(1), firstStartWindowMs, settings,
                 anchors.map { it.copy(sentenceIndex = it.sentenceIndex - 1) },
                 preferences.map { it.copy(sentenceIndex = it.sentenceIndex - 1) },
             )
-            return listOf(AlignedSentence(sentences[0].id, titleStart(Pauses.detect(loudnessDb), rest[0].startMs))) + rest
+            val title = AlignedSentence(sentences[0].id, titleStart(rest.details?.map ?: Pauses.detect(loudnessDb), rest.aligned[0].startMs))
+            return Detailed(listOf(title) + rest.aligned, rest.details, offset = rest.offset + 1)
         }
         // Every sentence becomes one or more pieces (its clauses); the search places pieces, exactly as it placed sentences
         val firstPiece = IntArray(sentences.size + 1)
         val pieceUnits = ArrayList<Double>()
         val pieceWanted = ArrayList<Double>()
         val pieceChar = ArrayList<Int>()
+        val pieceText = ArrayList<String>()
+        val pieceSentence = ArrayList<Int>()
+        val pieceEndsSentence = ArrayList<Boolean>()
+        val pieceEndsParagraph = ArrayList<Boolean>()
         for ((k, sentence) in sentences.withIndex()) {
             firstPiece[k] = pieceUnits.size
             val parts = sentence.pieces?.takeIf { it.size > 1 }
                 ?: listOf(Piece(0, sentence.units ?: Syllables.units(sentence.text)))
             for ((p, part) in parts.withIndex()) {
-                pieceUnits += part.units
-                pieceChar += part.charStart
-                // A clause ends like a sentence; only the sentence's last clause can end a paragraph
                 val last = p == parts.lastIndex
-                pieceWanted += if (last && sentence.endsParagraph) settings.paragraphPauseFrames else settings.sentencePauseFrames
+                val text = sentence.text.substring(part.charStart.coerceAtMost(sentence.text.length), if (last) sentence.text.length else parts[p + 1].charStart)
+                pieceUnits += part.units + settings.extraBreathUnits * NarratorLearning.breaths(text)
+                pieceChar += part.charStart
+                pieceText += text
+                pieceSentence += k
+                pieceEndsSentence += last
+                pieceEndsParagraph += last && sentence.endsParagraph
+                // A clause ends like a sentence (or as this narrator ends clauses, Step 41); only a sentence's last clause
+                // can end a paragraph
+                pieceWanted += when {
+                    last && sentence.endsParagraph -> settings.paragraphPauseFrames
+                    last -> settings.sentencePauseFrames
+                    else -> settings.clausePauseFrames ?: settings.sentencePauseFrames
+                }
             }
         }
         firstPiece[sentences.size] = pieceUnits.size
@@ -193,14 +268,23 @@ object PauseRhythmAligner {
         fun expectedAt(framesPerUnit: Double) = DoubleArray(units.size) { units[it] * framesPerUnit }
 
         // Pass 1 with the pace of the whole chapter; pass 2 with the pace measured from where the text really starts
-        // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is)
-        val first = search(settings, map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted, window, limits)
-        val starts = first?.let { search(settings, map, expectedAt(framesPerUnit(map, units, it.first())), wanted, window, limits) ?: it }
-            ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it, limits) }
-        return sentences.mapIndexed { k, s ->
+        // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is).
+        // With a learned pace (Step 41) one pass is enough.
+        var pace = settings.framesPerUnit ?: framesPerUnit(map, units, map.firstSpeech)
+        val first = search(settings, map, expectedAt(pace), wanted, window, limits)
+        val starts = if (first != null && settings.framesPerUnit == null) {
+            val second = framesPerUnit(map, units, first.first())
+            search(settings, map, expectedAt(second), wanted, window, limits)?.also { pace = second } ?: first
+        } else first ?: spreadEvenly(map, expectedAt(pace), limits)
+        val aligned = sentences.mapIndexed { k, s ->
             val clauses = (firstPiece[k] + 1 until firstPiece[k + 1]).map { ClauseStart(pieceChar[it], starts[it] * FRAME_MS) }
             AlignedSentence(s.id, starts[firstPiece[k]] * FRAME_MS, clauses)
         }
+        val details = Details(
+            map, starts, units, wanted, pieceText, pieceSentence.toIntArray(), pieceEndsSentence.toBooleanArray(),
+            pieceEndsParagraph.toBooleanArray(), sentences.size, pace,
+        )
+        return Detailed(aligned, details)
     }
 
     /**

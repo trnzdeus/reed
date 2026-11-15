@@ -82,6 +82,9 @@ interface BookDao {
     @Query("DELETE FROM sync_clauses WHERE book_id = :id")
     suspend fun deleteSyncClauses(id: String)
 
+    @Query("DELETE FROM narrator_habits WHERE book_id = :id")
+    suspend fun deleteNarratorHabits(id: String)
+
     @Query("DELETE FROM synced_chapters WHERE book_id = :id")
     suspend fun deleteSyncedChapters(id: String)
 
@@ -115,6 +118,7 @@ interface BookDao {
     suspend fun removeEverything(id: String) {
         deleteSyncMap(id)
         deleteSyncClauses(id)
+        deleteNarratorHabits(id)
         deleteSyncedChapters(id)
         deletePrepareRequests(id)
         deleteBookmarks(id)

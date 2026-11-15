@@ -63,6 +63,16 @@ class SyncStoreTest {
         assertEquals(starts.take(2), store.sentenceStarts("b1", 7..7))
     }
 
+    /** Step 41: a chapter's learned narrator habits are saved with its sync and replaced (or dropped) by a re-sync. */
+    @Test
+    fun narratorHabitsGoWithTheChaptersSync() = runTest {
+        val habits = ChapterHabits(3, 62.0, 106.0, 48.0, 38.0, 23.0, 120)
+        store.save("b1", chapter(), 7..8, starts, habits = habits)
+        assertEquals(listOf(habits), store.habits("b1"))
+        store.save("b1", chapter(version = 2), 7..8, starts) // re-synced, nothing learned this time
+        assertEquals(emptyList<ChapterHabits>(), store.habits("b1"))
+    }
+
     @Test
     fun allSyncedChaptersOfABookComeBackInOrder() = runTest {
         assertEquals(emptyList<SyncedChapter>(), store.syncedChapters("b1"))

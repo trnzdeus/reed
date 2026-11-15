@@ -92,11 +92,11 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   unchanged (94.2% held-out). Sentence IDs never change: clause starts are extra time points (table `sync_clauses`)
   that anchor the sweep and the Narrator chip inside long sentences, kept through corrections and Undo. Any aligner
   change must raise Jekyll without lowering Dawnshard's held-out set by more than 1 point (RealBookAlignmentTest).
-  Narrator learning (pause lengths per chapter) is Step 41.
+  Narrator learning (Step 41, engine v8) then took Jekyll to 93.4%.
 - Titles at a file's start (Step 40c): where an intro is allowed (60 s window), a title that opens the chapter doesn't
   decide where the text starts (narrators often read it inside the announcement); the text is placed first and the
   title just before it.
-- Engine versions (now 7): older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
+- Engine versions (now 8): older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
   keep the old timings until the new ones are saved (Step 40); the chapter you play or open is redone at once.
 - A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
   notice in every file): its first sentence may start up to 60 s in, like the book's first chapter. Chapters inside one
@@ -124,8 +124,12 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);
    the sweep follows the voice better on both. See docs/results-phonemes.md. Engine version 6, not 5 (an uncommitted
    engine-5 experiment left old chapters marked 5).
-4. Narrator learning (Milestone 8): after a chapter is confirmed, learn this narrator's pace
-   and pause habits (comma vs full stop vs paragraph) per book and feed them back.
+4. Narrator learning: DONE in Step 41 (engine v8, docs/results-narrator-learning.md). After a chapter is aligned, its
+   narrator's habits (pauses after sentences, paragraphs, clauses and commas; pace) are measured from confident
+   sentences only, blended half-and-half with the book's other chapters (w = 0.5, chosen on Dawnshard's tuning set) and
+   used for a third alignment pass. Learned per chapter (Dawnshard alternates two narrators; learning tells them apart),
+   saved in `narrator_habits` (DB v21); "Narrator is here" re-aligns with the same expectations. Jekyll 91.5% → 93.4%,
+   Dawnshard held-out 95.4% → 95.6%.
 
 ### Playback-side accuracy (these matter as much as the alignment maths)
 5. Audio output latency (Milestone 7): Bluetooth headphones add ~150–300 ms. Compensate using
@@ -290,8 +294,9 @@ highlight ✅ (design build done, 9 Nov 2026).
 - Jekyll's answer key (Step 40c) covers 1,074 of 1,123 sentences, measured with the ear check's method from Whisper DTW
   transcripts of the whole files (tools/earcheck/transcript_truth.py: Whisper − 110 ms, snapped to the voice onset, no
   calibration). Re-measure every sentence, never only the misses.
-- Dawnshard has a tuning set (`truth.tsv` + `words.tsv`, the evenly spread ear check, 486 sentences) and a held-out
-  set (`truth-heldout.tsv` + `words-heldout.tsv`, 462 sentences from fresh samples, Step 40). Tune ONLY on the tuning
+- Dawnshard has a tuning set (`truth.tsv` + `words.tsv`, the evenly spread ear check, 558 sentences) and a held-out
+  set (`truth-heldout.tsv` + `words-heldout.tsv`, 544 sentences from fresh samples), both re-measured in Step 41 with the
+  fixed ear check (dialogue now counts). Tune ONLY on the tuning
   set; judge on the held-out set and Jekyll (never tuned on). `words*.tsv`: word starts heard by Whisper, for how well the
   sweep follows the voice (PhonemeStudy). The Mac tests read CMUdict from tools/dictionary-src/
   (`tools/build-dictionary.py --fetch-only`).

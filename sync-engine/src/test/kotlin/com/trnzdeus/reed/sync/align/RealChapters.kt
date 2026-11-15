@@ -24,16 +24,27 @@ internal class RealChapters(
         val percent: Double get() = 100.0 * within / total
     }
 
-    /** Every chapter aligned, with clause starts (Step 40c), times in whole-book ms. */
-    fun alignFull(settings: AlignerSettings = AlignerSettings()): Map<Int, List<AlignedSentence<String>>> =
-        chapters.associate { c ->
-            c.index to PauseRhythmAligner.align(c.loudness, c.sentences, c.windowMs, settings).map { a ->
+    /**
+     * Every chapter aligned, with clause starts (Step 40c), times in whole-book ms. [learning] (Step 41, as the app does):
+     * each chapter learns its narrator's habits, blended with the chapters before it (in index order here; in the app, the
+     * chapters prepared so far).
+     */
+    fun alignFull(settings: AlignerSettings = AlignerSettings(), learning: Boolean = false): Map<Int, List<AlignedSentence<String>>> {
+        val learned = mutableListOf<NarratorHabits>()
+        return chapters.sortedBy { it.index }.associate { c ->
+            val aligned = if (learning) {
+                val r = PauseRhythmAligner.alignLearning(c.loudness, c.sentences, c.windowMs, settings, prior = NarratorLearning.typical(learned))
+                r.own?.let { learned += it }
+                r.aligned
+            } else PauseRhythmAligner.align(c.loudness, c.sentences, c.windowMs, settings)
+            c.index to aligned.map { a ->
                 AlignedSentence(a.id, c.startMs + a.startMs, a.clauses.map { ClauseStart(it.char, c.startMs + it.startMs) })
             }
         }
+    }
 
     /** Every chapter aligned: chapter → its sentences' starts (whole-book ms), in order. */
-    fun align(settings: AlignerSettings = AlignerSettings()): Map<Int, List<Long>> = starts(alignFull(settings))
+    fun align(settings: AlignerSettings = AlignerSettings(), learning: Boolean = false): Map<Int, List<Long>> = starts(alignFull(settings, learning))
 
     fun starts(full: Map<Int, List<AlignedSentence<String>>>): Map<Int, List<Long>> = full.mapValues { (_, l) -> l.map { it.startMs } }
 

@@ -119,6 +119,7 @@ class ChapterSyncer(
                                 r.pages,
                                 r.starts,
                                 r.clauses,
+                                r.habits?.let { NarratorHabitsMapping.toStore(audioChapter, it) },
                             )
                             Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences)"))
                             SyncStatus.Synced
@@ -157,7 +158,13 @@ class ChapterSyncer(
     }
 
     private sealed interface Computed {
-        class Done(val pages: IntRange, val starts: List<SentenceStart>, val timings: SyncTimings, val clauses: List<ClauseStart> = emptyList()) : Computed
+        class Done(
+            val pages: IntRange,
+            val starts: List<SentenceStart>,
+            val timings: SyncTimings,
+            val clauses: List<ClauseStart> = emptyList(),
+            val habits: com.trnzdeus.reed.sync.align.NarratorHabits? = null,
+        ) : Computed
         class Stopped(val status: SyncStatus) : Computed
     }
 
@@ -202,14 +209,22 @@ class ChapterSyncer(
             .map { com.trnzdeus.reed.sync.align.Anchor(indexOf.getValue(it.sentence), it.audioMs - chapter.startMs, NarratorHereRules.SLACK_MS) }
         if (anchors.isNotEmpty()) Log.i(TAG, "Audio chapter $audioChapter: keeping ${anchors.size} correction(s) as anchors")
         val length = wordLengths?.forTexts(text.sentences.map(ChapterText::spoken))
-        val aligned = withContext(dispatcher) {
-            PauseRhythmAligner.align(
+        // Step 41: the narrator habits the book's other chapters taught so far start this chapter's learning
+        val prior = com.trnzdeus.reed.sync.align.NarratorLearning.typical(
+            store.habits(bookId).filter { it.audioChapter != audioChapter }.map(NarratorHabitsMapping::fromStore),
+        )
+        val learned = withContext(dispatcher) {
+            PauseRhythmAligner.alignLearning(
                 loudness.frames,
                 ChapterText.forAligner(text.sentences, length),
                 firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter, durations.runningFold(0L) { a, d -> a + d }.dropLast(1)),
                 anchors = anchors,
+                prior = prior,
             )
         }
+        val aligned = learned.aligned
+        Log.i(TAG, "Audio chapter $audioChapter narrator: " + (learned.own?.let(NarratorHabitsMapping::describe) ?: "too few confident sentences to learn from") +
+            (if (prior != null) "; the book's other chapters: ${NarratorHabitsMapping.describe(prior)}" else ""))
         val alignMs = SystemClock.elapsedRealtime() - alignStart
         // Each correction kept: does its sentence still contain its moment? (logged, for checking re-syncs)
         for (a in anchors) {
@@ -223,7 +238,7 @@ class ChapterSyncer(
         val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
         // Step 40c: where each clause after a ; or : starts (extra time points inside sentences)
         val clauses = aligned.flatMap { a -> a.clauses.map { ClauseStart(a.id, it.char, chapter.startMs + it.startMs) } }
-        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses)
+        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses, learned.own)
     }
 
     /** The pages and sentences an audio chapter starting at EPUB page [firstPage] reads (null if the EPUB can't be read). */

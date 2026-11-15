@@ -299,3 +299,12 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Narrator is here in a long sentence.** Correct a sentence with a semicolon, then Undo. **Pass:** after Undo the
   sweep inside that sentence is exactly as before.
 
+## Step 41 – narrator learning, engine v8 (on the Redmi)
+- [ ] **Upgrade.** `install -r` over the Step 40c build (database 20 → 21). **Pass:** firstInstallTime unchanged; Dawnshard
+  opens at the same place with its bookmark, highlight and correction.
+- [ ] **Re-prepare and learn.** On the charger: logcat `ChapterSyncer` shows per chapter "narrator: sentence pause … ms,
+  … comma … ms" and its × real time. **Pass:** ≥ 12×; Michael Kramer's chapters (Prologue, 3, 7, 11, 13, 15) show
+  much shorter comma pauses (~50–150 ms) than Kate Reading's (~230–460 ms).
+- [ ] **Listen.** Play a Kramer chapter and a Reading chapter of Dawnshard, and Jekyll chapter 10. **Pass:** the highlight
+  follows as well as before (Dawnshard) or better (Jekyll's long sentences).
+
