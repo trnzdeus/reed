@@ -38,8 +38,13 @@ class NarratorStudy {
             listOf("Dawnshard tuning", "dawnshard-aligner", "truth.tsv", "words.tsv"),
             listOf("Dawnshard held-out", "dawnshard-aligner", "truth-heldout.tsv", "words-heldout.tsv"),
             listOf("Jekyll", "jekyll-aligner", "truth.tsv", "words.tsv"),
+            listOf("Call of the Wild", "cotw-aligner", "truth.tsv", "words.tsv"),
         )
-        val weights: List<Double?> = if (mode == "habits") listOf(0.0) else listOf(null, 0.0, 0.25, 0.5, 0.75)
+        val weights: List<Double?> = when (mode) {
+            "habits" -> listOf(0.0)
+            "v8" -> listOf(NarratorLearning.PRIOR_WEIGHT) // engine v8 as the app runs it
+            else -> listOf(null, 0.0, 0.25, 0.5, 0.75)
+        }
         for ((name, dir, truth, words) in sets) {
             val folder = testdata.resolve(dir)
             if (!folder.resolve(truth).exists()) continue

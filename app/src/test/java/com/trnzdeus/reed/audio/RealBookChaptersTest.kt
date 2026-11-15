@@ -93,6 +93,66 @@ class RealBookChaptersTest {
         openFirst = 5, acceptable = withinOneSecondOrSameSilence, minMedianMs = 60,
     )
 
+    // ---- The Call of the Wild (Step 41b: the final exam, then the third regression book) ----
+    private val cotwEpub = dir.resolve("cotw-one-test.epub")
+    private val cotwKey = dir.resolve("cotw-joins.json")
+
+    private fun joinsOf(key: File): List<Long> = Regex(""""start_s":\s*([0-9.]+)""").findAll(key.readText()).map { (it.groupValues[1].toDouble() * 1000).toLong() }.toList()
+
+    /** Boundary b = join b (where file b + 1 starts in the joined file): the answer key the step asked for. */
+    private fun cotwTruth(): Map<Int, Long> = joinsOf(cotwKey).withIndex().drop(1).associate { (i, join) -> i to join }
+
+    /**
+     * Where a break may fall without putting any book text in the wrong chapter: after the last book word heard in file b
+     * and before the first book sentence of file b + 1 (from the Whisper answer key, `call-of-the-wild/words-files.tsv`
+     * and `truth-files.tsv`). Each LibriVox file ends with a spoken outro ("End of chapter 3 …") and the next starts with a
+     * notice, so the text-less stretch around a join is 20–40 s; Reed's break lands in it, often before the outro.
+     */
+    private fun cotwTextless(): Map<Int, LongRange> {
+        val joins = joinsOf(cotwKey)
+        fun rows(name: String) = dir.resolve("call-of-the-wild/$name").readLines().drop(1).map { it.split("\t") }
+        val lastWord = rows("words-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() }).mapValues { it.value.max() }
+        val firstSentence = rows("truth-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() })
+            .mapValues { (_, t) -> t.filter { it > 20_000 }.min() } // after the file's notice and title
+        return (1 until joins.size).associateWith { b -> (joins[b - 1] + lastWord.getValue(b))..(joins[b] + firstSentence.getValue(b + 1)) }
+    }
+
+    private val cotw = Book(
+        "Call of the Wild one CBR file", cotwEpub, dir.resolve("cotw-one.f32"), dir.resolve("cotw-one-test.mp3"),
+        truth = ::cotwTruth,
+        openFirst = 3,
+        acceptable = { b, found, _, _ -> found in cotwTextless().getValue(b) },
+        // Today (Step 41b): median 1.2 s from the join (the break often lands before the previous file's outro, which is
+        // as right for sync); a later change may not make it worse than 2 s
+        minMedianMs = 2_000,
+    )
+
+    /** Step 41b: the third book, one CBR file, windows only. */
+    @Test
+    fun cotwWindowsOnly() = findAll(Book(cotw.label + ", windows only", cotw.epub, cotw.frames, null, cotw.truth, cotw.openFirst, cotw.acceptable, cotw.minMedianMs))
+
+    /** Step 41b: the third book with its silence map (the CBR quiet-frame rule chosen on Dawnshard, its third check). */
+    @Test
+    fun cotwSilenceMap() = findAll(Book(cotw.label + ", silence map", cotw.epub, cotw.frames, cotw.mp3, cotw.truth, cotw.openFirst, cotw.acceptable, cotw.minMedianMs))
+
+    /** Step 41b: seven files, one per chapter: each matched to its chapter, the Gutenberg pages to no audio. */
+    @Test
+    fun cotwSevenFilesMatchTheSevenChapters() {
+        assumeTrue(cotwEpub.exists() && cotwKey.exists())
+        val sections = EpubFile.open(cotwEpub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) }
+        val joins = joinsOf(cotwKey)
+        val total = Regex(""""total_samples":\s*(\d+)""").find(cotwKey.readText())!!.groupValues[1].toLong() * 1000 / 22050
+        val ends = joins.drop(1) + total
+        val titles = Regex(""""title":\s*"([^"]*)"""").findAll(cotwKey.readText()).map { it.groupValues[1] }.toList()
+        val audio = titles.mapIndexed { i, t -> AudioChapter(t, joins[i], ends[i]) }
+        val chapters = BookSections.chapters(audio, sections)
+        chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}") }
+        assertEquals(7, chapters.size)
+        val story = sections.filter { it.entry.title.startsWith("Chapter ") }.map { it.entry.title }
+        assertEquals(7, story.size)
+        chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
+    }
+
     private fun loudness(frames: File): FloatArray {
         val bytes = frames.readBytes()
         val out = FloatArray(bytes.size / 4)
@@ -181,7 +241,7 @@ class RealBookChaptersTest {
     /** Step 39b: the first guesses moved onto the silence map's best candidates (nothing decoded), as right after import. */
     @Test
     fun theFirstGuessesSnappedToTheSilenceMap() {
-        for (book in listOf(dawnshard("Dawnshard VBR", "dawnshard-mp3.f32", "dawnshard-mp3-test.mp3"), dawnshard("Dawnshard CBR", "dawnshard-cbr.f32", "dawnshard-cbr-test.mp3"), jekyll)) {
+        for (book in listOf(dawnshard("Dawnshard VBR", "dawnshard-mp3.f32", "dawnshard-mp3-test.mp3"), dawnshard("Dawnshard CBR", "dawnshard-cbr.f32", "dawnshard-cbr-test.mp3"), jekyll, cotw)) {
             val file = book.mp3!!
             if (!book.epub.exists() || !file.exists()) continue
             val (sections, title) = EpubFile.open(book.epub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) to it.metadata().title }

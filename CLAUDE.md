@@ -300,9 +300,14 @@ highlight ✅ (design build done, 9 Nov 2026).
   set; judge on the held-out set and Jekyll (never tuned on). `words*.tsv`: word starts heard by Whisper, for how well the
   sweep follows the voice (PhonemeStudy). The Mac tests read CMUdict from tools/dictionary-src/
   (`tools/build-dictionary.py --fetch-only`).
-- Third book, SEALED (Step 40b): The Call of the Wild (Gutenberg #215 + Tom Crawford's solo LibriVox reading, a low male-range voice),
-  in testdata/call-of-the-wild/. Judged ONCE, after the Jekyll fixes; never import, measure or tune on it before then.
-- Every change to the aligner or the chapter finders is judged on BOTH books on the Mac (skipped on CI, testdata/ is
+- Third book (Step 41b, no longer sealed): The Call of the Wild (Gutenberg #215 + Tom Crawford's solo LibriVox reading,
+  a low male-range voice, an UN-muted home recording with room noise). The final exam of engine v8: 68.6% of sentence
+  starts within 0.5 s (bar 90%), all chapters found. Cause: a pause is any 50 ms dip, which in a noisy recording
+  catches dips inside speech; narrator learning then learns those. See docs/results-final-exam.md and
+  docs/diagnosis-third-book.md. Its numbers have been seen, so it is now a check, not an exam; set aside a fourth
+  sealed book before fixing.
+- Every change to the aligner or the chapter finders is judged on the books on the Mac (Dawnshard, Jekyll; the third
+  book for chapter finding, RealBookChaptersTest) (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.

@@ -43,4 +43,27 @@ class AlignerTextTool {
         }
         println("AlignerTextTool: added the text of $rows sentences in $dir")
     }
+
+    /**
+     * Step 41b: every sentence of a book (ID, spoken text, title flag), in reading order, for building an answer key before
+     * the chapter finder or the aligner has run. Skipped unless `REED_SENTENCES_EPUB` and `REED_SENTENCES_OUT` are set.
+     */
+    @Test
+    fun allSentences() {
+        val epubFile = System.getenv("REED_SENTENCES_EPUB")?.let(::File)
+        val out = System.getenv("REED_SENTENCES_OUT")?.let(::File)
+        assumeTrue("set REED_SENTENCES_EPUB and REED_SENTENCES_OUT", epubFile != null && out != null)
+        val rows = StringBuilder("sentence\ttext\tis_heading\n")
+        var n = 0
+        EpubFile.open(epubFile!!).use { epub ->
+            val chapters = epub.chapters().toList()
+            val sentences = ChapterText.sentences(chapters, chapters.indices)
+            val spoken = ChapterText.forAligner(sentences)
+            for ((s, a) in sentences.zip(spoken)) {
+                rows.append("${s.id}\t${a.text.replace('\t', ' ').replace('\n', ' ')}\t${s.isHeading}\n"); n++
+            }
+        }
+        out!!.writeText(rows.toString())
+        println("AlignerTextTool: $n sentences written to $out")
+    }
 }

@@ -49,9 +49,10 @@ Made from them:
 The test copies' titles start with the real title, so the app sees the Gutenberg title page as a real import would
 ("a short page named like the book"), and end in "TEST … 39c", so they can't be confused with anything else.
 
-## Book 3: The Call of the Wild (public domain), SEALED
-Chosen 15 Nov 2026 (Step 40b) as the final, never-tuned test: judged **once**, after the fixes from
-docs/diagnosis-second-book.md. Until then, don't import, export, ear-check, measure or listen to it.
+## Book 3: The Call of the Wild (public domain), judged in Step 41b (no longer sealed)
+Chosen 15 Nov 2026 (Step 40b) as the final, never-tuned test, and judged once in Step 41b (docs/results-final-exam.md):
+68.6%, below the bar. An UN-muted home recording (room noise at −46 to −50 dB), unlike the other two books. Its numbers
+have now been seen, so it's a check from here on, not an exam.
 A low, male-range voice (median pitch 103 Hz, vs ~160 Hz for the main earlier readers), solo, one file per chapter, a different
 author and style from both other books.
 
@@ -59,6 +60,16 @@ author and style from both other books.
 |---|---|
 | `call-of-the-wild/call-of-the-wild-gutenberg.epub` | Project Gutenberg eBook #215, <https://www.gutenberg.org/ebooks/215.epub3.images> (downloaded 15 Nov 2026; public domain in the USA) |
 | `call-of-the-wild/callofthewild_1…7_london_64kb.mp3` | LibriVox, read by Tom Crawford; archive.org item `callofthewild_tc_1010_librivox`, <https://archive.org/download/callofthewild_tc_1010_librivox/> (public domain, LibriVox; 7 files, ~3 h 34 min) |
+
+Made from them (Step 41b):
+| file | made how |
+|---|---|
+| `call-of-the-wild/whisper/01…07.json` | `whisper-cli -m ggml-base.en.bin -np -t 6 --prompt "<names>" -ojf -nfa --dtw base.en` per file |
+| `call-of-the-wild/sentences.tsv` | every EPUB sentence with the app's parser: `REED_SENTENCES_EPUB=… REED_SENTENCES_OUT=… ./gradlew :app:testDebugUnitTest --tests '*AlignerTextTool.allSentences*'` |
+| `call-of-the-wild/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE any engine run: `python3 -I tools/earcheck/transcript_truth.py --book …/sentences.tsv …/whisper …/call-of-the-wild <the 7 MP3s>` (md5 46a14468… / be5673d3…) |
+| `cotw-multi-test.epub`, `cotw-one-test.epub` | `tools/make-test-epub.py` copies "The Call of the Wild - TEST multi-file 41b" / "… one-file 41b" |
+| `cotw-one-test.mp3`, `cotw-joins.json`, `cotw-one.f32` | the 7 files joined (`call-of-the-wild/concat.txt`, the Jekyll ffmpeg recipe), the joins (decoded samples), loudness |
+| `cotw-aligner/` | the app's export (`EarCheckClips#exportAlignerInput -e book "The Call of the Wild - TEST multi-file 41b"`) + `truth.tsv` / `words.tsv` (the key mapped to whole-book time with each file's start) |
 
 Not chosen: Mark F's reading (`call_ofthe_wild_1010_librivox`, a higher voice, median 125 Hz); A Christmas Carol
 (Kyle Munley, Bob Neufeld), kept in mind as a fourth book.

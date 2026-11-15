@@ -1151,3 +1151,16 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Confident sentences only:** a wrongly placed sentence measures wrong pauses; learning from it would push the next
   pass further off. Near corrections, in merged or skipped stretches, or of an unexpected length, sentences don't teach.
 
+## 15 Nov 2026 – Step 41b: the final exam on the sealed third book
+- **Result:** engine v8 on The Call of the Wild (never seen): 68.6% of sentence starts within 0.5 s (bar: pass ≥ 90%,
+  acceptable ≥ 85%); all 7 chapters found; LibriVox notices skipped; one-file breaks all inside the text-less stretch
+  (median 1.5 s from the join). The app's own sync agrees (69.0%).
+- **Why:** both earlier books were muted between phrases (digital silence); this recording has room noise. The 50 ms
+  minimum pause and the quiet threshold then catch dips inside speech (69 pauses per minute vs ~26), and narrator
+  learning learns those fake short pauses (it lowered this book from 72.2% to 68.6%).
+- **Decision:** per the rule, nothing was changed; docs/diagnosis-third-book.md proposes general fixes (a minimum
+  pause suited to the recording's noise, learning only from real pauses, a noise-aware threshold). Estimated: a 80 ms
+  minimum → ~91% here with Dawnshard unchanged, but that was seen on the exam book, so it must be chosen by principle on
+  Dawnshard's tuning set and judged on a new, fourth sealed book. Chapter-finding checks for this book were added; no
+  sentence-start floor (it would lock in an overfitted score).
+
