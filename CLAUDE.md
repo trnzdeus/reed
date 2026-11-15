@@ -87,9 +87,12 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   count heavily against a sentence end; a too-long pause hardly at all. A "speech tag" rule was
   tested and removed (no effect).
 - Second narrator (Jekyll & Hyde, LibriVox, Step 39c): ~64% within 0.5 s with syllables, 73% with phoneme lengths
-  (Step 40; median gap ~70 ms). This reader runs sentences together and pauses at commas, so the aligner falls behind in
-  long stretches (the last chapter worst, 52%). Any aligner change must raise this without lowering Dawnshard
-  (RealBookAlignmentTest). Narrator learning (Step 5 item 4) is the likely next fix.
+  (Step 40; median gap ~70 ms). Diagnosed in Step 40b (docs/diagnosis-second-book.md): she pauses at semicolons and
+  colons almost like at full stops (median 455 ms; the engine expects ~350 ms at a sentence end), in long Victorian
+  sentences; the aligner takes those pauses for sentence starts and loses its place for a few sentences. Dawnshard has
+  no semicolons. Estimated fixes (both general): semicolon/colon clauses as their own pieces (~87%) and pause lengths
+  learned per chapter (narrator learning). Any aligner change must raise Jekyll without lowering Dawnshard's held-out
+  set by more than 1 point (RealBookAlignmentTest).
 - Engine versions: older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
   keep the old timings until the new ones are saved (Step 40); the chapter you play or open is redone at once.
 - A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
@@ -274,7 +277,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   - Any native library added later (e.g. the Milestone 8 speech models) must work on phones that use 16 KB memory pages.
 
 ## Test material
-- Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits).
+- Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
+  Michael Kramer (most chapters Kate Reading).
 - Note: Dawnshard's images contain no text (chapter icons, one illustration), so they don't affect sync.
 - Second regression book (Step 39c): The Strange Case of Dr Jekyll and Mr Hyde, public domain: Project Gutenberg #43
   EPUB + LibriVox solo reading by Kristin Hughes (10 MP3s, one per chapter, 22,050 Hz mono, 2 h 50 min); also joined
@@ -285,6 +289,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   set; judge on the held-out set and Jekyll (never tuned on). `words*.tsv`: word starts heard by Whisper, for how well the
   sweep follows the voice (PhonemeStudy). The Mac tests read CMUdict from tools/dictionary-src/
   (`tools/build-dictionary.py --fetch-only`).
+- Third book, SEALED (Step 40b): The Call of the Wild (Gutenberg #215 + Tom Crawford's solo LibriVox reading, a low male-range voice),
+  in testdata/call-of-the-wild/. Judged ONCE, after the Jekyll fixes; never import, measure or tune on it before then.
 - Every change to the aligner or the chapter finders is judged on BOTH books on the Mac (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real

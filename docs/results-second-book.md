@@ -7,7 +7,7 @@ before and is identical after.
 ## Summary
 | | Dawnshard | Jekyll & Hyde |
 |---|---|---|
-| Recording | studio M4B, a man | LibriVox home recording, a woman, 22 kHz mono MPEG-2 MP3 |
+| Recording | studio M4B, two narrators (Kate Reading, Michael Kramer) | LibriVox home recording, one reader, 22 kHz mono MPEG-2 MP3 |
 | Chapters from ten files | (one file with markers) | 10 of 10 matched; Gutenberg pages skipped |
 | One file without markers: breaks found | 25 of 25 | 9 of 9 (+ no false credits) |
 | … accuracy on the emulator (median) | 16–22 ms | 13 ms (worst 285 ms, inside the same silence) |
@@ -76,7 +76,11 @@ one file, then 1.2–1.7 s of the next file's lead-in). Every found start is ins
 
 Per chapter (Jekyll, within 0.5 s): 59/66, 61/85, 19/24, 30/35, 38/52, 21/40, 15/17, 98/122, 49/64, **34/156**.
 
-**Why:** this reader often runs one sentence into the next ("…daily growing more unwelcome. It was on this side…")
+**Update (Step 40b, docs/diagnosis-second-book.md):** the explanation below was a guess and is wrong. She pauses
+*longer* than Dawnshard's narrators before sentences; the real cause is long pauses at semicolons and colons (median
+455 ms), which Dawnshard's text doesn't have.
+
+**Why (first guess):** this reader often runs one sentence into the next ("…daily growing more unwelcome. It was on this side…")
 and pauses at commas instead. The aligner, tuned on Dawnshard (engine v4: a too-short pause counts heavily against a
 sentence end), then picks comma pauses, falls behind by 20–50 s in long stretches, and catches up later. The text and
 the reading match (checked word by word), so it's not an edition difference. The old v3 settings are worse still

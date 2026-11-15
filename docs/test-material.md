@@ -4,6 +4,9 @@ Everything here lives in `testdata/` on the Mac. It is git-ignored (too big for 
 never committed. Tests that need it skip themselves when it isn't there (CI).
 
 ## Book 1: Dawnshard (the owner's own copy, copyrighted)
+Read by **two** narrators (the M4B's narrator tag: Kate Reading, Michael Kramer; found in Step 40b). By voice pitch,
+Michael Kramer reads the Prologue and chapters 3, 7, 11, 13, 15; Kate Reading most of the rest.
+
 | file | what it is | made how |
 |---|---|---|
 | (Downloads on the emulator) | the owner's EPUB and M4B (26 chapter markers) | bought copy |
@@ -17,7 +20,7 @@ never committed. Tests that need it skip themselves when it isn't there (CI).
 
 ## Book 2: The Strange Case of Dr Jekyll and Mr Hyde (public domain)
 Chosen 15 Nov 2026 (Step 39c). Short (2 h 50 min), very popular, read by ONE reader, and exactly one file per chapter, so
-the joins are a clean answer key. Different from Dawnshard in every way that matters: a woman reader instead of a man,
+the joins are a clean answer key. Different from Dawnshard in most ways that matter: one reader instead of two,
 a home recording instead of a studio, 22,050 Hz mono 64 kbit/s MPEG-2 MP3 instead of AAC, 1886 prose with long sentences.
 
 | file | source |
@@ -42,6 +45,20 @@ Made from them:
 
 The test copies' titles start with the real title, so the app sees the Gutenberg title page as a real import would
 ("a short page named like the book"), and end in "TEST … 39c", so they can't be confused with anything else.
+
+## Book 3: The Call of the Wild (public domain), SEALED
+Chosen 15 Nov 2026 (Step 40b) as the final, never-tuned test: judged **once**, after the fixes from
+docs/diagnosis-second-book.md. Until then, don't import, export, ear-check, measure or listen to it.
+A low, male-range voice (median pitch 103 Hz, vs ~160 Hz for the main earlier readers), solo, one file per chapter, a different
+author and style from both other books.
+
+| file | source |
+|---|---|
+| `call-of-the-wild/call-of-the-wild-gutenberg.epub` | Project Gutenberg eBook #215, <https://www.gutenberg.org/ebooks/215.epub3.images> (downloaded 15 Nov 2026; public domain in the USA) |
+| `call-of-the-wild/callofthewild_1…7_london_64kb.mp3` | LibriVox, read by Tom Crawford; archive.org item `callofthewild_tc_1010_librivox`, <https://archive.org/download/callofthewild_tc_1010_librivox/> (public domain, LibriVox; 7 files, ~3 h 34 min) |
+
+Not chosen: Mark F's reading (`call_ofthe_wild_1010_librivox`, a higher voice, median 125 Hz); A Christmas Carol
+(Kyle Munley, Bob Neufeld), kept in mind as a fourth book.
 
 ## CMUdict for the Mac tests (Step 40)
 `tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a

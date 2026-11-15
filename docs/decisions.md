@@ -1113,3 +1113,12 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   it by itself. Corrections ("Narrator is here") are kept as anchors.
 - **Why:** syllables treat "strength" and "a" alike. A narrator whose pauses don't mark sentence ends (Jekyll) makes the
   aligner lean on lengths, so better lengths matter most there.
+
+## 15 Nov 2026 – Step 40b: why Jekyll & Hyde syncs worse (diagnosis only)
+- **Found:** the narrator pauses at semicolons and colons almost like at full stops (median 455 ms); in long sentences
+  the aligner takes them for sentence starts and loses its place for 3–8 sentences (126 of 181 misses; 88 of those land
+  right after a clause mark). Not the recording, the pace or the sentence splitter (no wrong splits). 11 "misses" are
+  truth errors. Dawnshard has two narrators (Kate Reading, Michael Kramer), not one.
+- **Decision:** a sealed third book, The Call of the Wild (Tom Crawford, LibriVox), judged once after the fixes.
+  Proposed general fixes (Terry to choose): clause pieces at ; and :, then per-chapter pause learning. Rule:
+  Dawnshard's held-out set may not drop more than 1 point; choices are made on Dawnshard's tuning set only.
