@@ -24,9 +24,18 @@ It runs the on-phone helper `EarCheckClips` through `tools/device-test.sh` (whic
   - looks late: only the 2 s before Reed's time (late only if the sentence's first words are heard there);
   - looks early: only from Reed's time (early only if something else is heard first).
 
-## Tuning the aligner on real chapters (numbers only)
+## Tuning the aligner on real chapters
 - `EarCheckClips#exportAlignerInput` (`-e aligndata true`) exports each synced chapter's loudness per 10 ms and its
-  sentences' syllable units: no words, no sound.
+  sentences' syllable units, paragraph flags and (since Step 40) spoken text: no sound. Into git-ignored testdata/ only.
 - `earcheck.py --truth truth.tsv` writes the measured true starts.
 - `REED_TUNING_DIR=<folder> ./gradlew :sync-engine:test --tests '*RealChapterTuning*' --rerun` scores settings against
   them (`REED_TUNING_GRID=1` for the full grid).
+
+## Word starts (Step 40: how well the sweep follows the voice)
+- `WORDS=file tools/earcheck/run.sh …` (`earcheck.py --word-truth`) also writes the word starts Whisper hears inside
+  each clip's sentence: audio chapter, sentence, the character where the word starts, true ms. A word counts only in a
+  run of 3+ exactly matched words (edges left out); Whisper's ~110 ms delay is taken off.
+- `python3 -I tools/earcheck/wordtimes.py <aligner folder> <whisper folder>`: the same from whole-file transcripts (one
+  DTW transcript per audio chapter, `01.json` = chapter 0), e.g. Jekyll & Hyde.
+- `REED_PHONEMES=tune|judge|scale ./gradlew :sync-engine:test --tests '*PhonemeStudy*' -i --rerun` compares syllables
+  and phonemes (docs/results-phonemes.md). Tune only on the tuning set (`truth.tsv`, `words.tsv`).

@@ -13,6 +13,7 @@ never committed. Tests that need it skip themselves when it isn't there (CI).
 | `dawnshard-mp3-test.epub`, `dawnshard-cbr-test.epub` | EPUB copies "Dawnshard MP3 Test" / "Dawnshard CBR Test" | `tools/make-test-epub.py` |
 | `dawnshard-mp3.f32`, `dawnshard-cbr.f32` | loudness per 10 ms for the Mac tests | `tools/mp3-loudness.py` |
 | `dawnshard-aligner/` | the app's aligner input for the 24 synced chapters (numbers only: loudness, syllable units, paragraph ends) + `truth.tsv` (486 measured sentence starts) | `EarCheckClips#exportAlignerInput` (`-e aligndata true -e book "Dawnshard: From the Stormlight Archive"`); truth: `RESYNC=false BOOK=… TRUTH=… tools/earcheck/run.sh 30` (15 Nov 2026, never re-syncs Dawnshard) |
+| `dawnshard-aligner/` since Step 40 | `c<N>.tsv` also hold each sentence's spoken text (4th column, re-exported with `RESYNC=false`). **Tuning set:** `truth.tsv` + `words.tsv` (3,109 word starts heard inside those clips: `RESYNC=false … TRUTH=… WORDS=… tools/earcheck/run.sh 30`). **Held-out set** (never tune on it): `truth-heldout.tsv` (462 sentence starts) + `words-heldout.tsv` (3,017 word starts), from `OFFSET=0.5 … run.sh 20`, `OFFSET=0.75 … run.sh 10` and `OFFSET=0.37 … run.sh 13` with every tuning sentence removed (15 Nov 2026) |
 
 ## Book 2: The Strange Case of Dr Jekyll and Mr Hyde (public domain)
 Chosen 15 Nov 2026 (Step 39c). Short (2 h 50 min), very popular, read by ONE reader, and exactly one file per chapter, so
@@ -37,9 +38,15 @@ Made from them:
 | `jekyll-joins.json` | the answer key: where each file starts in the joined file (exact decoded sample counts, ffmpeg time) and each file's title tag |
 | `jekyll-one.f32` | `tools/mp3-loudness.py jekyll-one-test.mp3 jekyll-one.f32` |
 | `jekyll-aligner/` | the app's aligner input for the 10 chapters (multi-file import) + `truth.tsv`: 661 sentence starts measured from Whisper transcripts of the ten files (each sentence's first two words found in the transcript, moved to the nearest point where quiet turns into voice, aligned to the ear check's precise measurements: median offset 91 ms) |
+| `jekyll-aligner/` since Step 40 | `c<N>.tsv` also hold the spoken text (added on the Mac from `jekyll-multi-test.epub` by `AlignerTextTool`, every row checked against its exported units); `whisper/01…10.json`: Whisper DTW transcripts of the ten files (`whisper-cli -m ggml-base.en.bin -ojf -nfa --dtw base.en`); `words.tsv`: 22,334 word starts matched from them (`python3 -I tools/earcheck/wordtimes.py testdata/jekyll-aligner testdata/jekyll-aligner/whisper`). Judge-only: never used for tuning |
 
 The test copies' titles start with the real title, so the app sees the Gutenberg title page as a real import would
 ("a short page named like the book"), and end in "TEST … 39c", so they can't be confused with anything else.
+
+## CMUdict for the Mac tests (Step 40)
+`tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a
+full build). `RealBookAlignmentTest` and `PhonemeStudy` read it with the same rules as the app's dictionary and skip
+without it.
 
 ## Pushing to the emulator
 ```

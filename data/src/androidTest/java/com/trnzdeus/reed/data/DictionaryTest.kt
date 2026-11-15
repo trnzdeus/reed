@@ -52,6 +52,22 @@ class DictionaryTest {
         assertNull(spren.phonemes)
     }
 
+    /** Step 40: a chapter's words in one go, each by its own form (sentence lengths need "walked", not "walk"). */
+    @Test
+    fun manyWordsPhonemesAtOnce() = runTest {
+        val dictionary = Dictionary(context)
+        dictionary.database()
+        val words = List(1_500) { "word$it" } + listOf("walked", "reading", "didn't", "spren")
+        val began = SystemClock.elapsedRealtime()
+        val found = dictionary.phonemesFor(words)
+        val took = SystemClock.elapsedRealtime() - began
+        assertEquals("W AO1 K T", found["walked"])
+        assertEquals("R IY1 D IH0 NG", found["reading"])
+        assertEquals("D IH1 D AH0 N T", found["didn't"])
+        assertEquals(setOf("walked", "reading", "didn't"), found.keys)
+        assertTrue("1,504 words took $took ms", took < 1_000)
+    }
+
     @Test
     fun theWordIndexListsEveryPlaceInReadingOrderAndGoesWithTheBook() = runTest {
         val db = ReedDatabase.createInMemory(context)

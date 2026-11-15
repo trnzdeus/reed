@@ -38,7 +38,10 @@ import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.SettingsRepository
 import com.trnzdeus.reed.data.SyncStore
+import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.Chapter
+import com.trnzdeus.reed.sync.align.MapPronunciations
+import com.trnzdeus.reed.sync.align.SpokenLength
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.epub.TocEntry
@@ -196,7 +199,7 @@ class BookViewModel(
         val i = starts.indexOfFirst { it.id == sentence }
         if (i < 0) return ClipAnswer.Unavailable // text the narrator doesn't read (a heading, a caption)
         val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
-        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed))
+        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed, spokenLength.value))
     }
 
     /** Puts audio chapter [audioChapter] at the front of the preparing queue (the chip said "Preparing…"). */
@@ -282,6 +285,13 @@ class BookViewModel(
     fun prepareChapters(bookId: String, audioChapters: List<Int>) { appScope.launch { preparing?.prepare(bookId, audioChapters) } }
 
     fun resyncChapter(bookId: String, audioChapter: Int) { appScope.launch { preparing?.resync(bookId, audioChapter) } }
+
+    private val _spokenLength = MutableStateFlow<SpokenLength?>(null)
+    /**
+     * How long each of the open book's words takes to say (Step 40), from the dictionary's phonemes: the eye-flow sweep
+     * and the Narrator chip spread a sentence's time by it. Null until looked up (a moment after opening): syllables.
+     */
+    val spokenLength: StateFlow<SpokenLength?> = _spokenLength.asStateFlow()
 
     private val _state = MutableStateFlow<BookUiState>(BookUiState.Loading)
     val state: StateFlow<BookUiState> = _state.asStateFlow()
@@ -431,6 +441,7 @@ class BookViewModel(
                         if (chapters.size <= 2 || chapters.size - shownCount >= 5) show(loadingMore = true)
                     }
                     show(loadingMore = false)
+                    lookUpWords(chapters)
                 }
             }
         } catch (e: CancellationException) {
@@ -438,6 +449,24 @@ class BookViewModel(
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't read ${readable.epubFile}", e)
             _state.value = BookUiState.CouldNotOpen
+        }
+    }
+
+    /** The book's words → their phonemes, once per opened book (a few batched queries; logged for the phone round). */
+    private suspend fun lookUpWords(chapters: List<Chapter>) {
+        val dictionary = dictionary ?: return
+        _spokenLength.value = null
+        try {
+            val began = android.os.SystemClock.elapsedRealtime()
+            val texts = chapters.asSequence().flatMap { it.blocks.asSequence() }.mapNotNull { (it as? Block.Paragraph)?.text ?: (it as? Block.Heading)?.text }
+            val keys = SpokenLength.keysIn(texts.asIterable())
+            val found = dictionary.phonemesFor(keys)
+            _spokenLength.value = SpokenLength(MapPronunciations(found))
+            Log.i(TAG, "Word lengths: ${found.size} of ${keys.size} words have phonemes, in ${android.os.SystemClock.elapsedRealtime() - began} ms")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't look up the words' phonemes (the sweep uses syllables)", e)
         }
     }
 

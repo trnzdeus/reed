@@ -87,6 +87,8 @@ class NarratorHere(
     private val store: SyncStore,
     private val landmarks: LandmarkStore,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Sentence lengths as the chapter's sync measured them (Step 40, phonemes); null in tests: syllables. */
+    private val wordLengths: WordLengths? = null,
 ) {
     sealed interface Result {
         /** Saved as landmark [landmarkId]; [changed] sentences got new starts. */
@@ -143,8 +145,9 @@ class NarratorHere(
         val stayPut = window.map { it - window.first }.filter { it !in free }
             .map { i -> StartPreference(i, starts[window.first + i] - fromMs, NarratorHereRules.STAY_COST_PER_SECOND) }
         val anchors = corrections
+        val length = wordLengths?.forTexts(part.map(ChapterText::spoken))
         val aligned = withContext(Dispatchers.Default) {
-            PauseRhythmAligner.align(loudness.frames, ChapterText.forAligner(part), firstStartWindowMs = 300, anchors = anchors, preferences = stayPut)
+            PauseRhythmAligner.align(loudness.frames, ChapterText.forAligner(part, length), firstStartWindowMs = 300, anchors = anchors, preferences = stayPut)
         }
         // The first sentence is the window's edge: it keeps its start exactly; and only the repair around the correction is
         // kept (past the first sentences where old and new agree again, the old starts stay)

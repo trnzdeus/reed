@@ -84,6 +84,26 @@ class Dictionary(private val context: Context) {
         }
     }
 
+    /**
+     * The phonemes of many words at once (Step 40: how long each word takes to say): [keys] are exact table keys (lower
+     * case, straight apostrophes; the word itself, not its base form: "walked" has its own entry). A few batched queries
+     * on the indexed key, so a chapter's 1–3 thousand distinct words take a few milliseconds.
+     */
+    suspend fun phonemesFor(keys: Collection<String>): Map<String, String> {
+        if (keys.isEmpty()) return emptyMap()
+        val d = database()
+        return withContext(Dispatchers.IO) {
+            val out = HashMap<String, String>(keys.size)
+            for (batch in keys.distinct().chunked(500)) {
+                val marks = batch.joinToString(",") { "?" }
+                d.rawQuery("SELECT word, arpabet FROM phonemes WHERE word IN ($marks)", batch.toTypedArray()).use { c ->
+                    while (c.moveToNext()) out[c.getString(0)] = c.getString(1)
+                }
+            }
+            out
+        }
+    }
+
     private fun phonemesOf(d: SQLiteDatabase, w: String): String? =
         d.rawQuery("SELECT arpabet FROM phonemes WHERE word = ?", arrayOf(w)).use { if (it.moveToFirst()) it.getString(0) else null }
 

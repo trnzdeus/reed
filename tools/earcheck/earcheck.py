@@ -16,6 +16,9 @@ The clips folder comes from the on-phone helper EarCheckClips: every clip starts
 import argparse, csv, difflib, json, math, re, statistics, struct, subprocess, sys, wave
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
+import wordtimes
+
 MODEL = Path.home() / ".cache/whisper/ggml-base.en.bin"
 WHISPER_DELAY_MS = 110
 OFF_MS = 500
@@ -164,6 +167,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("clips")
     ap.add_argument("--truth", help="also write the measured true starts (numbers only) to this file, for tuning")
+    ap.add_argument("--word-truth", help="also write the word starts heard inside each clip's sentence (numbers only; Step 40)")
     ap.add_argument("--extra-names", default="Rysn, Lopen, Navani, Chiri-Chiri, Huio, Nikli, Cord, Rua")
     args = ap.parse_args()
     clips = Path(args.clips)
@@ -225,6 +229,20 @@ def main():
                 kind, err = results[r["clip"]]
                 if err is not None and kind in ("correct", "early", "late"):
                     out.write(f"{r['audio_chapter']}\t{r['sentence']}\t{r['start_ms']}\t{int(r['start_ms']) + err}\t{kind}\n")
+
+    if args.word_truth:
+        n = 0
+        with open(args.word_truth, "w") as out:
+            out.write("audio_chapter\tsentence\tchar\ttrue_ms\n")
+            for r in rows:
+                j = clips / (r["clip"] + ".json")
+                if not j.exists():
+                    continue
+                want = wordtimes.word_spans(r["text"])
+                clip_start = int(r["start_ms"]) - 2000
+                for k, ms in wordtimes.match(want, wordtimes.heard_words(j)):
+                    out.write(f"{r['audio_chapter']}\t{r['sentence']}\t{want[k][1]}\t{clip_start + ms}\n"); n += 1
+        print(f"{n} word starts written to {args.word_truth}")
 
     # 4. Report
     kinds = ["correct", "early", "late", "not recognised", "unreadable"]

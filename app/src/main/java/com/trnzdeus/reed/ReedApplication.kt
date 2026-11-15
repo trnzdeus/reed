@@ -117,9 +117,12 @@ class ReedApplication : Application() {
         )
     }
 
+    /** How long each word takes to say, from the dictionary's phonemes (Step 40). */
+    val wordLengths: com.trnzdeus.reed.audio.sync.WordLengths by lazy { com.trnzdeus.reed.audio.sync.WordLengths(dictionary) }
+
     /** Syncs one chapter (used by [syncQueue]; the developer screen also uses it directly). */
     val chapterSyncer: ChapterSyncer by lazy {
-        ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner)
+        ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner, wordLengths = wordLengths)
     }
 
     /** One audio file without markers (Step 39): its chapter breaks, found as they're needed. */
@@ -132,7 +135,7 @@ class ReedApplication : Application() {
 
     /** "Narrator is here" (Step 38). */
     val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere by lazy {
-        com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore)
+        com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore, wordLengths = wordLengths)
     }
 
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */

@@ -5,6 +5,7 @@ never needs the internet. Run on the Mac:
 
     python3 tools/build-dictionary.py            # downloads (once) into tools/dictionary-src/, then builds
     python3 tools/build-dictionary.py --offline  # builds from the downloads already there
+    python3 tools/build-dictionary.py --fetch-only  # only downloads (the Mac tests read cmudict.dict; Step 40)
 
 Sources (the raw downloads stay out of git, see .gitignore):
   * Open English WordNet, latest release (CC BY 4.0): headwords, their irregular forms, part of speech, definitions.
@@ -223,4 +224,6 @@ def build(version):
 
 
 if __name__ == "__main__":
-    build(download(offline="--offline" in sys.argv))
+    version = download(offline="--offline" in sys.argv)
+    if "--fetch-only" not in sys.argv:
+        build(version)

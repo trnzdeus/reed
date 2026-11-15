@@ -57,6 +57,27 @@ class PauseRhythmAlignerTest {
         assertTrue(time.inWholeMilliseconds < 5_000, "took $time")
     }
 
+    /**
+     * Step 40: the app now passes sentence lengths from phonemes. The made-up chapters' words are invented (so every one
+     * is sounded out from its letters) and their audio was made by syllables, the worst case for the new estimate: it
+     * must still reach Experiment 1's targets.
+     */
+    @Test
+    fun phonemeLengthsStillMeetTheTargetsOnMadeUpChapters() {
+        val length = SpokenLength(MapPronunciations(emptyMap()))
+        for ((label, chapter) in listOf(
+            "45 min, phoneme lengths" to SyntheticChapter(seed = 46, minutes = 45, withIntro = true, withMusicBreak = true),
+            "music break, phoneme lengths" to SyntheticChapter(seed = 4, minutes = 15, withMusicBreak = true),
+        )) {
+            val withPhonemes = chapter.sentences.map { it.copy(units = length.units(it.text)) }
+            val aligned = PauseRhythmAligner.align(chapter.loudnessDb, withPhonemes)
+            val errors = aligned.indices.map { abs(aligned[it].startMs - chapter.trueStartsMs[it]) }
+            val score = Score(errors.count { it <= 1_000 } / errors.size.toDouble(), errors.count { it <= 3_000 } / errors.size.toDouble())
+            println("%-34s %5.1f%% within 1 s  %5.1f%% within 3 s".format(label, 100 * score.within1s, 100 * score.within3s))
+            assertGood(score)
+        }
+    }
+
     @Test
     fun cleanPausesGiveExactStarts() {
         // three sentences, each followed by a clear pause: starts must be exact

@@ -86,10 +86,12 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   of 480 sentences the tuning never saw. Key lesson: a too-short pause (40–60 ms word gap) must
   count heavily against a sentence end; a too-long pause hardly at all. A "speech tag" rule was
   tested and removed (no effect).
-- Second narrator (Jekyll & Hyde, LibriVox, Step 39c): only ~64% within 0.5 s (median gap ~70 ms). This reader runs
-  sentences together and pauses at commas, so the aligner (tuned on Dawnshard) falls behind in long stretches, worst in
-  the last chapter (21%). Not tuned yet: the next aligner step must raise this without lowering Dawnshard
-  (RealBookAlignmentTest). Narrator learning (Step 5 item 4) is the likely fix.
+- Second narrator (Jekyll & Hyde, LibriVox, Step 39c): ~64% within 0.5 s with syllables, 73% with phoneme lengths
+  (Step 40; median gap ~70 ms). This reader runs sentences together and pauses at commas, so the aligner falls behind in
+  long stretches (the last chapter worst, 52%). Any aligner change must raise this without lowering Dawnshard
+  (RealBookAlignmentTest). Narrator learning (Step 5 item 4) is the likely next fix.
+- Engine versions: older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
+  keep the old timings until the new ones are saved (Step 40); the chapter you play or open is redone at once.
 - A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
   notice in every file): its first sentence may start up to 60 s in, like the book's first chapter. Chapters inside one
   file keep the 3 s window (60 s put Dawnshard's first sentences 4–13 s late).
@@ -111,8 +113,11 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    now measures at 1 ms resolution; keep that.
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
-3. Phoneme-based duration estimates (Milestone 8): replace syllable counts with phonemes
-   (dictionary-based, e.g. CMUdict) for better first-pass predictions.
+3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
+   (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
+   chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);
+   the sweep follows the voice better on both. See docs/results-phonemes.md. Engine version 6, not 5 (an uncommitted
+   engine-5 experiment left old chapters marked 5).
 4. Narrator learning (Milestone 8): after a chapter is confirmed, learn this narrator's pace
    and pause habits (comma vs full stop vs paragraph) per book and feed them back.
 
@@ -209,8 +214,8 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
 - The current sentence may carry a very faint background tint so the eye finds its place.
 - Timing source is separate from the look:
   - Now: estimated word/character timing inside each sentence, spread between the sentence's
-    start and the next sentence's start by syllables, using short pauses inside the sentence
-    (commas) as extra anchors.
+    start and the next sentence's start by each word's phoneme length (Step 40; syllables before),
+    with a fixed extra weight at commas and dashes.
   - Later (Milestone 8): true word timings from just-in-time forced alignment replace the
     estimate without changing the visual style.
 - Optional tiny lead (~100–150 ms) so the sweep sits just ahead of the voice, as eyes do.
@@ -235,7 +240,8 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    quick check ("Match the pulse", Step 37, instead of tap-along); "Narrator is here" correction (DONE in Step 38).
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
    the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
-   highlighting (just-in-time alignment), phoneme estimates, narrator learning, landmarks, OCR, image moments.
+   highlighting (just-in-time alignment), phoneme estimates (DONE, Step 40), narrator learning, landmarks, OCR, image
+   moments.
    Big screens and foldables are part of the polish, mockup first:
    - layouts for the Fold8's inside screen (the cover screen stays the phone layout);
    - folding or unfolding while reading or listening keeps the place, playback, open panel and selection;
@@ -274,6 +280,11 @@ highlight ✅ (design build done, 9 Nov 2026).
   EPUB + LibriVox solo reading by Kristin Hughes (10 MP3s, one per chapter, 22,050 Hz mono, 2 h 50 min); also joined
   into one CBR MP3 without markers. A different narrator, studio, format and writing style from Dawnshard. Where each
   file came from and how the copies are made: docs/test-material.md. Results: docs/results-second-book.md.
+- Dawnshard has a tuning set (`truth.tsv` + `words.tsv`, the evenly spread ear check, 486 sentences) and a held-out
+  set (`truth-heldout.tsv` + `words-heldout.tsv`, 462 sentences from fresh samples, Step 40). Tune ONLY on the tuning
+  set; judge on the held-out set and Jekyll (never tuned on). `words*.tsv`: word starts heard by Whisper, for how well the
+  sweep follows the voice (PhonemeStudy). The Mac tests read CMUdict from tools/dictionary-src/
+  (`tools/build-dictionary.py --fetch-only`).
 - Every change to the aligner or the chapter finders is judged on BOTH books on the Mac (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real

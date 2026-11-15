@@ -55,6 +55,8 @@ class ChapterSyncer(
     private val landmarks: com.trnzdeus.reed.data.LandmarkStore? = null,
     /** One audio file without markers (Step 39): finds a chapter's breaks before it's synced. Null in tests without it. */
     private val refiner: com.trnzdeus.reed.audio.ChapterRefiner? = null,
+    /** How long each word takes to say (Step 40, phonemes). Null in tests without the dictionary: syllables. */
+    private val wordLengths: WordLengths? = null,
 ) {
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
@@ -197,10 +199,11 @@ class ChapterSyncer(
             .filter { it.sentence in indexOf && it.audioMs in chapter.startMs..chapter.endMs }
             .map { com.trnzdeus.reed.sync.align.Anchor(indexOf.getValue(it.sentence), it.audioMs - chapter.startMs, NarratorHereRules.SLACK_MS) }
         if (anchors.isNotEmpty()) Log.i(TAG, "Audio chapter $audioChapter: keeping ${anchors.size} correction(s) as anchors")
+        val length = wordLengths?.forTexts(text.sentences.map(ChapterText::spoken))
         val aligned = withContext(dispatcher) {
             PauseRhythmAligner.align(
                 loudness.frames,
-                ChapterText.forAligner(text.sentences),
+                ChapterText.forAligner(text.sentences, length),
                 firstStartWindowMs = ChapterText.firstStartWindowMs(chapters, audioChapter, durations.runningFold(0L) { a, d -> a + d }.dropLast(1)),
                 anchors = anchors,
             )

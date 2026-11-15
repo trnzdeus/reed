@@ -7,7 +7,8 @@ import kotlin.math.ln
  * One sentence to place in the audio.
  * @param id whatever identifies it for the caller (the app uses the EPUB's SentenceId)
  * @param endsParagraph narrators pause longer at the end of a paragraph
- * @param units how long it takes to say, if already known (else counted from [text]; tuning runs pass numbers only)
+ * @param units how long it takes to say, if already known (the app passes [SpokenLength.units]; else syllables counted from
+ *   [text])
  */
 data class SentenceToAlign<K>(val id: K, val text: String, val endsParagraph: Boolean, val units: Double? = null)
 
@@ -77,7 +78,11 @@ object PauseRhythmAligner {
     // 3: no "text-less audio" before the first sentence (that's the start window's job; skipping got around it)
     // 4: a pause shorter than expected weighs more than a longer one, tuned on Dawnshard's measured sentence starts
     //    (ear check: the wrong starts sat on 40–60 ms gaps inside sentences, next to a real pause)
-    const val ENGINE_VERSION = 4
+    // 5: never released (an experiment on 6 Nov 2026 whose saved chapters are still on the emulator: skipped, so they're
+    //    redone)
+    // 6: sentence lengths from phonemes (Step 40, [SpokenLength]; the app passes them as units): Jekyll & Hyde 64% → 73%
+    //    within 0.5 s, Dawnshard's held-out set 95% → 94% (4 of 462, within noise)
+    const val ENGINE_VERSION = 6
 
     // ---- fixed settings (the tuned weights are in [AlignerSettings]) ----
     private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s: what the first sentence's pause is judged against

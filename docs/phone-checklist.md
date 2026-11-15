@@ -269,3 +269,19 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   cover. **Note:** "Audio chapter 1 ready to sync in N ms" (emulator 353 ms) and the index time (emulator 372–403 ms).
   **Pass:** ≤ about 3 s; the chapter list starts with "01 STORY OF THE DOOR".
 - [ ] Remove both test books afterwards (only them: each Remove panel must name it) and delete the pushed files.
+
+## Step 40 – phoneme lengths, engine v6 (on the Redmi)
+- [ ] **Re-prepare.** After installing (`install -r`), leave Reed open on Dawnshard in Automatic mode, on the charger.
+  `adb -s <serial> logcat -s SyncQueue ChapterSyncer WordLengths`: chapters synced by the old engine are prepared again
+  ("ahead, re-sync"), each with "N of M words have phonemes, looked up in N ms". **Note:** the lookup time (emulator
+  ~30 ms) and each chapter's "× real time" (emulator ~47× at background priority). **Pass:** ≥ 12×; the lookup under
+  ~0.5 s.
+- [ ] **Old timings until new.** While a chapter is being redone, play it. **Pass:** the highlight follows as before (no
+  "PREPARING SYNC"); when the new sync is saved the highlight stays smooth.
+- [ ] **Corrections kept.** The chapter with your "Narrator is here" correction (Dawnshard, chapter 10): logcat shows
+  "Correction in … (kept)". **Pass:** the corrected sentence still starts where you put it.
+- [ ] **Sweep by ear.** Listen to a few long sentences with mixed short and long words ("a", "strength", names).
+  **Pass:** the sweep keeps level with the voice through the sentence, not running ahead on short words and behind on
+  long ones. Long-press a long word → Define → Narrator: **Pass:** the clip holds the whole word.
+- [ ] **Battery switches.** "Only while charging" on, off the charger: **Pass:** no re-syncs ahead (the chapter you play
+  is still redone).

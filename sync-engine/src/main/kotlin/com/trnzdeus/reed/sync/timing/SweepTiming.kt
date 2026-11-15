@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.sync.timing
 
+import com.trnzdeus.reed.sync.align.SpokenLength
 import com.trnzdeus.reed.sync.align.Syllables
 
 /**
@@ -7,8 +8,9 @@ import com.trnzdeus.reed.sync.align.Syllables
  * how long it takes to say (the prototype's weights). Used by the "eye flow" highlight until true word timings
  * (Milestone 8) replace it; the look doesn't change when they do.
  *
- * Weights: a letter = its word's syllables ÷ the word's letters (so a word costs its syllables), a space 0.15,
- * , ; : — – 1.1 (a short breath), anything else 0.2.
+ * Weights: a letter = its word's length ÷ the word's letters (so a word costs its length: its syllables, or since
+ * Step 40 its sounds when [SpokenLength] knows its phonemes), a space 0.15, , ; : — – 1.1 (a short breath), anything
+ * else 0.2.
  *
  * @param cumulative weight said by the END of each character (never decreasing)
  */
@@ -69,17 +71,19 @@ class SweepTiming private constructor(private val cumulative: FloatArray) {
 
         private const val BREATHS = ",;:—–"
 
-        fun of(text: String): SweepTiming {
+        /** @param length how long each word takes to say; null = its syllables (as before Step 40) */
+        fun of(text: String, length: SpokenLength? = null): SweepTiming {
             val cumulative = FloatArray(text.length)
             var acc = 0f
             var i = 0
             while (i < text.length) {
                 if (text[i].isLetterOrDigit() || text[i] == '\'' || text[i] == '’') {
-                    // One word: its syllables spread over its letters
+                    // One word: its length spread over its letters
                     var end = i
                     while (end < text.length && (text[end].isLetterOrDigit() || text[end] == '\'' || text[end] == '’')) end++
                     val word = text.substring(i, end)
-                    val perLetter = Syllables.syllablesIn(word.lowercase()).toFloat() / word.length
+                    val units = length?.wordUnits(word) ?: Syllables.syllablesIn(word.lowercase()).toDouble()
+                    val perLetter = units.toFloat() / word.length
                     for (k in i until end) {
                         acc += perLetter
                         cumulative[k] = acc

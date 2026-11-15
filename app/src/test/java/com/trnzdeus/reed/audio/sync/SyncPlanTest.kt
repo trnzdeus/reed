@@ -46,11 +46,21 @@ class SyncPlanTest {
     }
 
     @Test
-    fun anOlderEnginesSyncIsRedoneOnlyForTheChapterYouAreIn() {
-        // 3 and 4 were synced by an older engine: kept when preparing ahead, redone when you play 3
-        val state = BookState("b", book, upToDate = setOf(1, 2, 5, 6), saved = setOf(1, 2, 3, 4, 5, 6))
+    fun anOlderEnginesSyncIsRedoneLastInTheBackgroundAndAtOnceForTheChapterYouAreIn() {
+        // Step 40: 3 and 4 were synced by an older engine: redone ahead after the chapters with no sync at all (1 has
+        // none), as re-syncs (the old sync stays in use until then); at once when you play 3
+        val state = BookState("b", book, upToDate = setOf(2, 5, 6), saved = setOf(2, 3, 4, 5, 6))
+        assertEquals(listOf(1 to Kind.AHEAD, 3 to Kind.AHEAD, 4 to Kind.AHEAD), order(state))
+        assertEquals(listOf(false, true, true), SyncPlan.order(state).map { it.resync })
+        assertEquals(listOf(3 to Kind.NOW, 1 to Kind.AHEAD, 4 to Kind.AHEAD), order(state.copy(playing = 3)))
+        assertEquals(Pick("b", 3, Kind.NOW, resync = true), SyncPlan.order(state.copy(playing = 3)).first())
+    }
+
+    @Test
+    fun illPickModeNeverRedoesOlderSyncsByItself() {
+        val state = BookState("b", book, upToDate = setOf(2, 5, 6), saved = setOf(2, 3, 4, 5, 6), mode = PrepareMode.PICK)
         assertEquals(emptyList<Pair<Int, Kind>>(), order(state))
-        assertEquals(listOf(3 to Kind.NOW), order(state.copy(playing = 3)))
+        assertEquals(listOf(3 to Kind.NOW), order(state.copy(playing = 3))) // the chapter you're in still is
     }
 
     @Test

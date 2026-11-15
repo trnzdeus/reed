@@ -135,6 +135,7 @@ import com.trnzdeus.reed.player.pillActions
 import com.trnzdeus.reed.player.rememberChapterNumbering
 import com.trnzdeus.reed.reader.ImageBlock
 import com.trnzdeus.reed.reader.TopSentence
+import com.trnzdeus.reed.sync.align.SpokenLength
 import com.trnzdeus.reed.sync.timing.SweepTiming
 import com.trnzdeus.reed.ui.ChapterTitles
 import com.trnzdeus.reed.ui.cover.FlyingCover
@@ -208,6 +209,7 @@ fun BookRoute(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val highlights by viewModel.highlights.collectAsStateWithLifecycle()
     val timing by viewModel.timing.collectAsStateWithLifecycle()
+    val spokenLength by viewModel.spokenLength.collectAsStateWithLifecycle()
     // The player's state changes 10× a second; the page itself only follows [audio], which changes with the chapter,
     // its sync or play/pause. Only the highlight, the follow loop and the pill read [live].
     val live = player.state.collectAsStateWithLifecycle()
@@ -233,6 +235,7 @@ fun BookRoute(
         theme = resolvedTheme(settings?.theme),
         audio = audio,
         live = live,
+        spokenLength = spokenLength,
         timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook }?.timeline,
         audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
         pillBook = pillBook,
@@ -489,6 +492,8 @@ private fun BookScreen(
     theme: ReadingTheme,
     audio: BookAudio,
     live: State<PlayerState>,
+    /** How long each word takes to say (Step 40: phonemes); null until the book's words are looked up = syllables. */
+    spokenLength: SpokenLength?,
     timeline: SyncTimeline?,
     audioChapters: List<BookChapter>,
     pillBook: PillBook?,
@@ -614,7 +619,7 @@ private fun BookScreen(
     }
     val currentWhere by rememberUpdatedState(where)
     // The timing estimate of the sentence being spoken (worked out once per sentence, not per frame)
-    val sweepTiming = remember(timeline, rows) { object { var index = -2; var timing: SweepTiming? = null } }
+    val sweepTiming = remember(timeline, rows, spokenLength) { object { var index = -2; var timing: SweepTiming? = null } }
     fun sweepTimingFor(i: Int): SweepTiming? {
         if (i != sweepTiming.index) {
             sweepTiming.index = i
@@ -622,7 +627,7 @@ private fun BookScreen(
                 val block = (currentRows.getOrNull(r) as? BookRow.TextBlock)?.block
                 val s = block?.sentencesOrEmpty?.getOrNull(k)
                 val text = block?.textOrNull
-                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length))) else null
+                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length)), spokenLength) else null
             }
         }
         return sweepTiming.timing

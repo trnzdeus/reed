@@ -120,9 +120,10 @@ class EarCheckClips {
     }
 
     /**
-     * For tuning the aligner on the Mac (`-e aligndata true`): numbers only, no words and no sound. For each synced
-     * chapter: its loudness per 10 ms (`c<N>.f32`) and, per sentence, what the aligner is given (`c<N>.tsv`: ID, syllable
-     * units, paragraph end) plus the chapter's start and start window (`chapters.tsv`).
+     * For tuning the aligner on the Mac (`-e aligndata true`): no sound. For each synced chapter: its loudness per 10 ms
+     * (`c<N>.f32`) and, per sentence, what the aligner is given (`c<N>.tsv`: ID, syllable units, paragraph end, and since
+     * Step 40 the spoken text, so the Mac can try other length estimates) plus the chapter's start and start window
+     * (`chapters.tsv`). Pulled into git-ignored testdata/ only.
      */
     @Test
     fun exportAlignerInput() = runBlocking {
@@ -143,9 +144,9 @@ class EarCheckClips {
             val bytes = ByteBuffer.allocate(loudness.frames.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             loudness.frames.forEach { bytes.putFloat(it) }
             File(out, "c$i.f32").writeBytes(bytes.array())
-            val rows = StringBuilder("sentence\tunits\tends_paragraph\n")
+            val rows = StringBuilder("sentence\tunits\tends_paragraph\ttext\n")
             for (s in ChapterText.forAligner(text.sentences)) {
-                rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\n")
+                rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\t${clean(s.text)}\n")
             }
             File(out, "c$i.tsv").writeText(rows.toString())
             index.append("$i\t${chapter.startMs}\t${chapter.endMs}\t${ChapterText.firstStartWindowMs(chapters, i, durations.runningFold(0L) { a, d -> a + d }.dropLast(1))}\n")

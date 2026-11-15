@@ -1095,3 +1095,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   together and pauses at commas. Left for a dedicated aligner step, so it isn't tuned to one book again.
 - **Why:** an engine tuned on one book learns that book's habits. The second book broke four assumptions in one day
   (Gutenberg pages, digital silence, intros in every file, a narrator's pause habits).
+
+## 15 Nov 2026 – Step 40: sentence and word lengths from phonemes (engine v6)
+- **Decision:** how long a word takes to say = the sum of its sounds (CMUdict phonemes from the built-in dictionary:
+  stressed vowels longest, unstressed and schwa short, a few consonant classes), scaled so a unit still means about a
+  syllable; unknown words sounded out from their letters; numbers as before; 0.9 units per , ; : — –. Used for the
+  aligner's sentence lengths AND the sweep / Narrator chip inside a sentence. :sync-engine stays pure (`Pronunciations`
+  interface; the app fills it with one batched query per chapter, the Mac tests from CMUdict read like the app's).
+- **Judged fairly:** tuned only on Dawnshard's tuning set (486 sentences); judged on a 462-sentence held-out ear check
+  (three fresh samples, tuning sentences removed) and Jekyll & Hyde (never used for tuning). Sentence starts: Jekyll
+  64.1% → 72.6% within 0.5 s, Dawnshard held-out 95.0% → 94.2% (4 sentences, under the 1-point "hurts" line). Sweep:
+  word starts closer on both (shape 106 → 98 ms and 204 → 193 ms). Details: docs/results-phonemes.md.
+- **Engine version 6, not 5:** an uncommitted engine-5 experiment (6 Nov) left six Dawnshard chapters marked 5; with 5
+  they'd count as up to date.
+- **Re-preparing:** changes Step 30's rule "the background never redoes a saved chapter". In Automatic mode older
+  engines' chapters are now redone last in the background (after all unsynced chapters), as re-syncs (old timings used until the new ones are saved), under the same battery switches; "I'll pick" never does
+  it by itself. Corrections ("Narrator is here") are kept as anchors.
+- **Why:** syllables treat "strength" and "a" alike. A narrator whose pauses don't mark sentence ends (Jekyll) makes the
+  aligner lean on lengths, so better lengths matter most there.

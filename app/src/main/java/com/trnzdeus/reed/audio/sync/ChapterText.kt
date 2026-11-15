@@ -8,6 +8,7 @@ import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.epub.TocEntry
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import com.trnzdeus.reed.sync.align.SentenceToAlign
+import com.trnzdeus.reed.sync.align.SpokenLength
 
 /** One sentence of the book with its text (for the aligner and the developer screen's list). */
 data class BookSentence(val id: SentenceId, val text: String, val endsParagraph: Boolean, val isHeading: Boolean = false)
@@ -60,13 +61,18 @@ object ChapterText {
 
     /**
      * The sentences as the aligner gets them. A heading that's only a number ("12") is read aloud as "Chapter 12", so it's
-     * counted that way (otherwise it looks like a tiny sentence and the aligner places it wrongly).
+     * counted that way (otherwise it looks like a tiny sentence and the aligner places it wrongly). [length]: how long
+     * each sentence takes to say (Step 40: from its phonemes, see [WordLengths]); null = syllables.
      */
-    fun forAligner(sentences: List<BookSentence>): List<SentenceToAlign<SentenceId>> =
+    fun forAligner(sentences: List<BookSentence>, length: SpokenLength? = null): List<SentenceToAlign<SentenceId>> =
         sentences.map { s ->
-            val spoken = if (s.isHeading && s.text.isNotEmpty() && s.text.all(Char::isDigit)) "Chapter ${s.text}" else s.text
-            SentenceToAlign(s.id, spoken, s.endsParagraph)
+            val spoken = spoken(s)
+            SentenceToAlign(s.id, spoken, s.endsParagraph, length?.units(spoken))
         }
+
+    /** What the narrator says for a sentence (a bare-number heading is "Chapter N"). */
+    fun spoken(s: BookSentence): String =
+        if (s.isHeading && s.text.isNotEmpty() && s.text.all(Char::isDigit)) "Chapter ${s.text}" else s.text
 
     /**
      * How far after the chapter's first sound its first sentence may start. Chapters inside one file (from markers or

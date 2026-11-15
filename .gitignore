@@ -17,3 +17,6 @@ captures/
 
 # Raw dictionary downloads (tools/build-dictionary.py); only the built database is committed
 tools/dictionary-src/
+
+# Python byte-code (tools/earcheck imports wordtimes.py)
+__pycache__/
