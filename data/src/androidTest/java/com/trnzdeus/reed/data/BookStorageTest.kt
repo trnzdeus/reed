@@ -11,6 +11,7 @@ import com.trnzdeus.reed.data.db.WordIndexDoneEntity
 import com.trnzdeus.reed.data.db.WordIndexEntity
 import com.trnzdeus.reed.data.db.ReaderSettingsEntity
 import com.trnzdeus.reed.data.db.ReedDatabase
+import com.trnzdeus.reed.data.db.SyncClauseEntity
 import com.trnzdeus.reed.data.db.SyncMapEntity
 import com.trnzdeus.reed.data.db.SyncedChapterEntity
 import kotlinx.coroutines.test.runTest
@@ -39,7 +40,7 @@ class BookStorageTest {
     private lateinit var cacheDir: File
     private lateinit var storage: BookStorage
 
-    private val tables = listOf("books" to "id", "audio_chapters" to "book_id", "sync_map" to "book_id", "synced_chapters" to "book_id", "bookmarks" to "book_id", "highlights" to "book_id", "word_index" to "book_id", "word_index_done" to "book_id")
+    private val tables = listOf("books" to "id", "audio_chapters" to "book_id", "sync_map" to "book_id", "sync_clauses" to "book_id", "synced_chapters" to "book_id", "bookmarks" to "book_id", "highlights" to "book_id", "word_index" to "book_id", "word_index_done" to "book_id")
 
     @Before
     fun setUp() = runTest {
@@ -73,6 +74,7 @@ class BookStorageTest {
         db.syncDao().saveChapter(
             SyncedChapterEntity(id, 0, 0, 1_000, 4, 9, 2, 10, 5), 2, 2,
             listOf(SyncMapEntity(id, 2, 0, 100), SyncMapEntity(id, 2, 1, 600)),
+            listOf(SyncClauseEntity(id, 2, 1, 14, 800)),
         )
         db.bookmarkDao().insert(BookmarkEntity(bookId = id, chapter = 2, sentence = 1, createdAt = 9L))
         db.highlightDao().insert(HighlightEntity(bookId = id, startChapter = 2, startSentence = 0, startOffset = 3, endChapter = 2,
@@ -98,7 +100,7 @@ class BookStorageTest {
 
     @Test
     fun removingABookDeletesAllItsRowsAndFiles() = runTest {
-        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1, "bookmarks" to 1, "highlights" to 1, "word_index" to 2, "word_index_done" to 1), rows("gone"))
+        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "sync_clauses" to 1, "synced_chapters" to 1, "bookmarks" to 1, "highlights" to 1, "word_index" to 2, "word_index_done" to 1), rows("gone"))
         storage.remove("gone")
         assertEquals("nothing of it left in the database", noRows(), rows("gone"))
         assertFalse("its folder is gone", File(filesDir, "books/gone").exists())
@@ -108,7 +110,7 @@ class BookStorageTest {
     @Test
     fun theOtherBookAndTheSettingsAreUntouched() = runTest {
         storage.remove("gone")
-        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "synced_chapters" to 1, "bookmarks" to 1, "highlights" to 1, "word_index" to 2, "word_index_done" to 1), rows("kept"))
+        assertEquals(mapOf("books" to 1, "audio_chapters" to 2, "sync_map" to 2, "sync_clauses" to 1, "synced_chapters" to 1, "bookmarks" to 1, "highlights" to 1, "word_index" to 2, "word_index_done" to 1), rows("kept"))
         val kept = db.bookDao().getById("kept")!!
         assertEquals(2, kept.bookmarkChapter)
         assertEquals(1.5f, kept.playbackSpeed)

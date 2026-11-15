@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.audio.sync
 
+import com.trnzdeus.reed.data.ClauseStart
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.epub.SentenceId
 
@@ -8,7 +9,7 @@ import com.trnzdeus.reed.epub.SentenceId
  * The Listen view asks this every screen frame (60 times a second), so it's a binary search: halving the list each step,
  * ~10 steps for 640 sentences, instead of checking every sentence. Pure, so it's tested on the Mac.
  */
-class SyncTimeline(starts: List<SentenceStart>) {
+class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emptyList()) {
     /** Sorted by start time (the aligner keeps reading order, so normally it already is). */
     private val sorted = starts.sortedBy { it.startMs }
     private val times = LongArray(sorted.size) { sorted[it].startMs }
@@ -43,4 +44,15 @@ class SyncTimeline(starts: List<SentenceStart>) {
 
     /** Where the sentence at [index] starts (whole-book audio ms), or null past either end. */
     fun startAt(index: Int): Long? = times.getOrNull(index)
+
+    private val clausesById = clauses.groupBy { it.id }
+
+    /**
+     * Step 40c: where clauses start inside the sentence at [index], as (character, ms after the sentence's start): anchors
+     * for the eye-flow sweep. Empty when the sentence has none (or its chapter was synced before engine v7).
+     */
+    fun clausesAt(index: Int): List<Pair<Int, Long>> {
+        val start = times.getOrNull(index) ?: return emptyList()
+        return clausesById[sorted[index].id].orEmpty().map { it.charStart to it.startMs - start }
+    }
 }

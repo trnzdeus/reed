@@ -1122,3 +1122,18 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Decision:** a sealed third book, The Call of the Wild (Tom Crawford, LibriVox), judged once after the fixes.
   Proposed general fixes (Terry to choose): clause pieces at ; and :, then per-chapter pause learning. Rule:
   Dawnshard's held-out set may not drop more than 1 point; choices are made on Dawnshard's tuning set only.
+
+## 15 Nov 2026 – Step 40c: a fair answer key, clause pieces, file-start titles (engine v7)
+- **D, answer key:** Jekyll's truth re-measured for every sentence it could find (1,074 of 1,123) with the ear check's
+  own method (tools/earcheck/transcript_truth.py), no calibration. A tool bug that dropped most dialogue (an opening
+  quote glued the next word onto the previous one) was fixed. New engine v6 baseline: 79.1%.
+- **A, clause pieces:** each clause after "; " or ": " is aligned as a piece of its own, judged exactly like a sentence
+  (no new setting, so nothing tuned to Jekyll). Sentence IDs unchanged; clause starts stored in `sync_clauses` (DB v20),
+  used as sweep / Narrator chip anchors, kept through corrections and Undo (in the existing Undo text). Jekyll +11.6
+  points, Dawnshard unchanged.
+- **C, titles at a file's start:** with an intro window, a title opening the chapter no longer decides where the text
+  starts (+0.7 points). Rejected: judging the first sound like an ordinary pause (no effect); a penalty for long pauses
+  inside a sentence (Dawnshard's tuning set couldn't choose its weight, so it would have been tuned on Jekyll).
+- **Result:** Jekyll 91.5% (target 85%), Dawnshard held-out 94.2%, word timing better on Jekyll and within 2 ms on
+  Dawnshard. Kept as engine v7; books re-prepare in the background as before.
+

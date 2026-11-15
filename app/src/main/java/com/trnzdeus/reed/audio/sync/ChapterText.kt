@@ -7,8 +7,10 @@ import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.epub.TocEntry
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
+import com.trnzdeus.reed.sync.align.Clauses
 import com.trnzdeus.reed.sync.align.SentenceToAlign
 import com.trnzdeus.reed.sync.align.SpokenLength
+import com.trnzdeus.reed.sync.align.Syllables
 
 /** One sentence of the book with its text (for the aligner and the developer screen's list). */
 data class BookSentence(val id: SentenceId, val text: String, val endsParagraph: Boolean, val isHeading: Boolean = false)
@@ -67,7 +69,9 @@ object ChapterText {
     fun forAligner(sentences: List<BookSentence>, length: SpokenLength? = null): List<SentenceToAlign<SentenceId>> =
         sentences.map { s ->
             val spoken = spoken(s)
-            SentenceToAlign(s.id, spoken, s.endsParagraph, length?.units(spoken))
+            // Step 40c: clauses after ; and : are placed as pieces of their own (sentence IDs don't change)
+            val pieces = Clauses.pieces(spoken) { part -> length?.units(part) ?: Syllables.units(part) }
+            SentenceToAlign(s.id, spoken, s.endsParagraph, length?.units(spoken), pieces, isHeading = s.isHeading)
         }
 
     /** What the narrator says for a sentence (a bare-number heading is "Chapter N"). */

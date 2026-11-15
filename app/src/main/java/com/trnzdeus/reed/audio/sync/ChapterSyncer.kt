@@ -7,6 +7,7 @@ import com.trnzdeus.reed.audio.ChapterLoader
 import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.ClauseStart
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.SyncedChapter
@@ -117,6 +118,7 @@ class ChapterSyncer(
                                 ),
                                 r.pages,
                                 r.starts,
+                                r.clauses,
                             )
                             Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences)"))
                             SyncStatus.Synced
@@ -155,7 +157,7 @@ class ChapterSyncer(
     }
 
     private sealed interface Computed {
-        class Done(val pages: IntRange, val starts: List<SentenceStart>, val timings: SyncTimings) : Computed
+        class Done(val pages: IntRange, val starts: List<SentenceStart>, val timings: SyncTimings, val clauses: List<ClauseStart> = emptyList()) : Computed
         class Stopped(val status: SyncStatus) : Computed
     }
 
@@ -219,7 +221,9 @@ class ChapterSyncer(
         }
         // 3. Audio time of the whole book = the chapter's start + where the aligner placed the sentence
         val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
-        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs))
+        // Step 40c: where each clause after a ; or : starts (extra time points inside sentences)
+        val clauses = aligned.flatMap { a -> a.clauses.map { ClauseStart(a.id, it.char, chapter.startMs + it.startMs) } }
+        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses)
     }
 
     /** The pages and sentences an audio chapter starting at EPUB page [firstPage] reads (null if the EPUB can't be read). */

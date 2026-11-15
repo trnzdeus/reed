@@ -39,3 +39,10 @@ It runs the on-phone helper `EarCheckClips` through `tools/device-test.sh` (whic
   DTW transcript per audio chapter, `01.json` = chapter 0), e.g. Jekyll & Hyde.
 - `REED_PHONEMES=tune|judge|scale ./gradlew :sync-engine:test --tests '*PhonemeStudy*' -i --rerun` compares syllables
   and phonemes (docs/results-phonemes.md). Tune only on the tuning set (`truth.tsv`, `words.tsv`).
+
+## A whole book's answer key from transcripts (Step 40c)
+`python3 -I tools/earcheck/transcript_truth.py <aligner folder> <whisper folder> <audio files…>` measures EVERY
+sentence it can find (one DTW transcript per audio file / chapter), with the same rule as the clips: Whisper − 110 ms,
+snapped to the voice onset at 1 ms, no calibration. Re-measure the whole key whenever the method changes, never only
+the sentences that look wrong.
+

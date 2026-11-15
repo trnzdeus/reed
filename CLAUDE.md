@@ -86,14 +86,17 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   of 480 sentences the tuning never saw. Key lesson: a too-short pause (40–60 ms word gap) must
   count heavily against a sentence end; a too-long pause hardly at all. A "speech tag" rule was
   tested and removed (no effect).
-- Second narrator (Jekyll & Hyde, LibriVox, Step 39c): ~64% within 0.5 s with syllables, 73% with phoneme lengths
-  (Step 40; median gap ~70 ms). Diagnosed in Step 40b (docs/diagnosis-second-book.md): she pauses at semicolons and
-  colons almost like at full stops (median 455 ms; the engine expects ~350 ms at a sentence end), in long Victorian
-  sentences; the aligner takes those pauses for sentence starts and loses its place for a few sentences. Dawnshard has
-  no semicolons. Estimated fixes (both general): semicolon/colon clauses as their own pieces (~87%) and pause lengths
-  learned per chapter (narrator learning). Any aligner change must raise Jekyll without lowering Dawnshard's held-out
-  set by more than 1 point (RealBookAlignmentTest).
-- Engine versions: older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
+- Second narrator (Jekyll & Hyde, LibriVox): she pauses at semicolons and colons almost like at full stops (Step 40b,
+  docs/diagnosis-second-book.md). Engine v7 (Step 40c, docs/results-semicolons.md) places each clause after "; " or
+  ": " as an alignment piece of its own (no new setting): 79.1% → 91.5% within 0.5 s on the re-measured key; Dawnshard
+  unchanged (94.2% held-out). Sentence IDs never change: clause starts are extra time points (table `sync_clauses`)
+  that anchor the sweep and the Narrator chip inside long sentences, kept through corrections and Undo. Any aligner
+  change must raise Jekyll without lowering Dawnshard's held-out set by more than 1 point (RealBookAlignmentTest).
+  Narrator learning (pause lengths per chapter) is Step 41.
+- Titles at a file's start (Step 40c): where an intro is allowed (60 s window), a title that opens the chapter doesn't
+  decide where the text starts (narrators often read it inside the announcement); the text is placed first and the
+  title just before it.
+- Engine versions (now 7): older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
   keep the old timings until the new ones are saved (Step 40); the chapter you play or open is redone at once.
 - A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
   notice in every file): its first sentence may start up to 60 s in, like the book's first chapter. Chapters inside one
@@ -284,6 +287,9 @@ highlight ✅ (design build done, 9 Nov 2026).
   EPUB + LibriVox solo reading by Kristin Hughes (10 MP3s, one per chapter, 22,050 Hz mono, 2 h 50 min); also joined
   into one CBR MP3 without markers. A different narrator, studio, format and writing style from Dawnshard. Where each
   file came from and how the copies are made: docs/test-material.md. Results: docs/results-second-book.md.
+- Jekyll's answer key (Step 40c) covers 1,074 of 1,123 sentences, measured with the ear check's method from Whisper DTW
+  transcripts of the whole files (tools/earcheck/transcript_truth.py: Whisper − 110 ms, snapped to the voice onset, no
+  calibration). Re-measure every sentence, never only the misses.
 - Dawnshard has a tuning set (`truth.tsv` + `words.tsv`, the evenly spread ear check, 486 sentences) and a held-out
   set (`truth-heldout.tsv` + `words-heldout.tsv`, 462 sentences from fresh samples, Step 40). Tune ONLY on the tuning
   set; judge on the held-out set and Jekyll (never tuned on). `words*.tsv`: word starts heard by Whisper, for how well the

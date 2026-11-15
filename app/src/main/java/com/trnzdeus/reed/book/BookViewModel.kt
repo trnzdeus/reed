@@ -199,7 +199,9 @@ class BookViewModel(
         val i = starts.indexOfFirst { it.id == sentence }
         if (i < 0) return ClipAnswer.Unavailable // text the narrator doesn't read (a heading, a caption)
         val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
-        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed, spokenLength.value))
+        val clauses = syncStore.clauseStarts(bookId, sentence.chapter..sentence.chapter).filter { it.id == sentence }
+            .map { it.charStart to it.startMs - starts[i].startMs }
+        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed, spokenLength.value, clauses))
     }
 
     /** Puts audio chapter [audioChapter] at the front of the preparing queue (the chip said "Preparing…"). */
@@ -364,7 +366,8 @@ class BookViewModel(
         viewModelScope.launch {
             val pages = ChapterSync.spineRangeFor(chapters, audioChapter)
             val starts = if (pages == null) emptyList() else syncStore.sentenceStarts(bookId, pages)
-            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts))
+            val clauses = if (pages == null) emptyList() else syncStore.clauseStarts(bookId, pages)
+            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses))
         }
     }
 

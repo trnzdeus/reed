@@ -543,4 +543,28 @@ class MigrationTest {
         db.query("SELECT audio_ms FROM landmarks").use { c -> c.moveToFirst(); assertEquals(4720564, c.getInt(0)) }
         db.query("SELECT bookmark_sentence FROM books").use { c -> c.moveToFirst(); assertEquals(279, c.getInt(0)) }
     }
+
+    @Test
+    fun version19To20AddsAnEmptyClauseTableAndKeepsEverything() {
+        val name = "migration-test-20.db"
+        helper.createDatabase(name, 19).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 10, 305, 0, 4809081, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 10, 287, 4700157)")
+            execSQL("INSERT INTO landmarks (book_id, chapter, sentence, audio_ms, source, created_at, replaced) VALUES ('b1', 10, 287, 4701295, 'user', 5, '10:225=4528817')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 20, true, MIGRATION_19_20)
+        db.query("SELECT COUNT(*) FROM sync_clauses").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(4700157, c.getInt(0)) }
+        db.query("SELECT audio_ms, replaced FROM landmarks").use { c ->
+            c.moveToFirst(); assertEquals(4701295, c.getInt(0)); assertEquals("10:225=4528817", c.getString(1))
+        }
+        db.query("SELECT bookmark_sentence, playback_speed FROM books").use { c ->
+            c.moveToFirst(); assertEquals(305, c.getInt(0)); assertEquals(1.75f, c.getFloat(1))
+        }
+    }
 }

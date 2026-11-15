@@ -59,18 +59,47 @@ abstract class LandmarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun putStarts(starts: List<SyncMapEntity>)
 
-    /** Saves a landmark with its re-aligned rows, and removes the older ones it replaces: all or nothing. */
+    @Query("DELETE FROM sync_clauses WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence")
+    protected abstract suspend fun deleteClausesOf(bookId: String, chapter: Int, sentence: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun putClauses(clauses: List<SyncClauseEntity>)
+
+    /** The clause rows of [sentences] ([SyncMapEntity] used as a key; its start is ignored) replaced by [clauses]. */
+    private suspend fun replaceClauses(sentences: List<SyncMapEntity>, clauses: List<SyncClauseEntity>) {
+        for (s in sentences) deleteClausesOf(s.bookId, s.chapter, s.sentence)
+        if (clauses.isNotEmpty()) putClauses(clauses)
+    }
+
+    /**
+     * Saves a landmark with its re-aligned rows, and removes the older ones it replaces: all or nothing. Step 40c: the
+     * clause rows of [clauseSentences] are replaced by [newClauses].
+     */
     @Transaction
-    open suspend fun add(landmark: LandmarkEntity, newStarts: List<SyncMapEntity>, removeIds: List<Long>): Long {
+    open suspend fun add(
+        landmark: LandmarkEntity,
+        newStarts: List<SyncMapEntity>,
+        removeIds: List<Long>,
+        clauseSentences: List<SyncMapEntity> = emptyList(),
+        newClauses: List<SyncClauseEntity> = emptyList(),
+    ): Long {
         if (removeIds.isNotEmpty()) delete(removeIds)
         putStarts(newStarts)
+        replaceClauses(clauseSentences, newClauses)
         return insert(landmark)
     }
 
-    /** Undoes a landmark: its old rows back (if [oldStarts] isn't empty), it removed, the ones it replaced back. */
+    /** Undoes a landmark: its old rows back (if [oldStarts] isn't empty; clauses too), it removed, the ones it replaced back. */
     @Transaction
-    open suspend fun undo(id: Long, oldStarts: List<SyncMapEntity>, restore: List<LandmarkEntity>) {
+    open suspend fun undo(
+        id: Long,
+        oldStarts: List<SyncMapEntity>,
+        restore: List<LandmarkEntity>,
+        clauseSentences: List<SyncMapEntity> = emptyList(),
+        oldClauses: List<SyncClauseEntity> = emptyList(),
+    ) {
         putStarts(oldStarts)
+        replaceClauses(clauseSentences, oldClauses)
         delete(listOf(id))
         if (restore.isNotEmpty()) insertAll(restore)
     }

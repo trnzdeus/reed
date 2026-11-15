@@ -37,16 +37,21 @@ def word_spans(text):
 def heard_words(json_file):
     """[(word, ms)] from a Whisper DTW transcript (pieces of one word joined), normalised like word_spans."""
     heard = []
+    fresh = True  # the next piece starts a new word
     for seg in json.load(open(json_file, encoding="utf-8", errors="replace"))["transcription"]:
         for t in seg["tokens"]:
             if t["text"].startswith("[") or t.get("t_dtw", -1) < 0:
                 continue
             piece = re.sub(r"[^a-z0-9']", "", t["text"].lower().replace("’", "'"))
             if t["text"].startswith(" ") or not heard:
-                if piece.strip("'"):
-                    heard.append([piece, t["t_dtw"] * 10])
-            elif heard:
+                fresh = True
+            if not piece.strip("'"):
+                continue  # punctuation only (an opening quote is often its own piece): the word after it is new
+            if fresh:
+                heard.append([piece, t["t_dtw"] * 10])
+            else:
                 heard[-1][0] += piece
+            fresh = False
     return [(NUM.get(w.strip("'"), w.strip("'")), ms) for w, ms in heard if w.strip("'")]
 
 

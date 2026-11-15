@@ -144,9 +144,9 @@ class EarCheckClips {
             val bytes = ByteBuffer.allocate(loudness.frames.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             loudness.frames.forEach { bytes.putFloat(it) }
             File(out, "c$i.f32").writeBytes(bytes.array())
-            val rows = StringBuilder("sentence\tunits\tends_paragraph\ttext\n")
+            val rows = StringBuilder("sentence\tunits\tends_paragraph\ttext\tis_heading\n")
             for (s in ChapterText.forAligner(text.sentences)) {
-                rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\t${clean(s.text)}\n")
+                rows.append("${s.id}\t${Syllables.units(s.text)}\t${s.endsParagraph}\t${clean(s.text)}\t${s.isHeading}\n")
             }
             File(out, "c$i.tsv").writeText(rows.toString())
             index.append("$i\t${chapter.startMs}\t${chapter.endMs}\t${ChapterText.firstStartWindowMs(chapters, i, durations.runningFold(0L) { a, d -> a + d }.dropLast(1))}\n")

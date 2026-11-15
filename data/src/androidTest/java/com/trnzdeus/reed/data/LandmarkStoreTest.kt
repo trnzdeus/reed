@@ -64,6 +64,36 @@ class LandmarkStoreTest {
         assertEquals(emptyList<Landmark>(), store.forBook("b1"))
     }
 
+    /** Step 40c: clause starts inside the moved sentences change with a correction and come back exactly with Undo. */
+    @Test
+    fun clauseStartsChangeWithACorrectionAndComeBackWithUndo() = runTest {
+        val oldClauses = listOf(ClauseStart(SentenceId(10, 2), 14, 24_000), ClauseStart(SentenceId(10, 2), 40, 27_000))
+        sync.save("b1", chapter, 10..10, original, oldClauses)
+        val moved = setOf(SentenceId(10, 2), SentenceId(10, 3))
+        val now = rows().associateBy { it.id.sentence }
+        val newClauses = listOf(ClauseStart(SentenceId(10, 2), 14, 25_000), ClauseStart(SentenceId(10, 3), 9, 35_000))
+        val id = store.addUser(
+            "b1", SentenceId(10, 2), 21_500, 5, listOf(now.getValue(2), now.getValue(3)),
+            listOf(SentenceStart(SentenceId(10, 2), 21_000), SentenceStart(SentenceId(10, 3), 32_000)), emptyList(), chapter.syncedAt,
+            moved, oldClauses, newClauses,
+        )
+        assertEquals(newClauses, sync.clauseStarts("b1", 10..10))
+        store.undo(id, chapterSyncedNow = 777)
+        assertEquals(original, rows())
+        assertEquals(oldClauses, sync.clauseStarts("b1", 10..10))
+    }
+
+    @Test
+    fun theUndoTextReadsOldAndNewForms() {
+        val clauses = listOf(ClauseStart(SentenceId(10, 2), 14, 24_000))
+        val text = LandmarkText.starts(listOf(SentenceStart(SentenceId(10, 2), 20_000))) + "," +
+            LandmarkText.clauses(setOf(SentenceId(10, 2), SentenceId(10, 3)), clauses)
+        assertEquals(listOf(SentenceStart(SentenceId(10, 2), 20_000)), LandmarkText.parseStarts(text))
+        assertEquals(setOf(SentenceId(10, 2), SentenceId(10, 3)) to clauses, LandmarkText.parseClauses(text))
+        // A correction saved before Step 40c has no clause entries
+        assertEquals(emptySet<SentenceId>() to emptyList<ClauseStart>(), LandmarkText.parseClauses("10:225=4528817,10:226=4535007"))
+    }
+
     @Test
     fun undoingOneThatReplacedAnOlderCorrectionBringsTheOlderOneBack() = runTest {
         correct(1, 12_000, 5, mapOf(1 to 11_000L))

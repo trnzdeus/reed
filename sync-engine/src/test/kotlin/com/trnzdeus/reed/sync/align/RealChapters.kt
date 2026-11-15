@@ -24,9 +24,18 @@ internal class RealChapters(
         val percent: Double get() = 100.0 * within / total
     }
 
+    /** Every chapter aligned, with clause starts (Step 40c), times in whole-book ms. */
+    fun alignFull(settings: AlignerSettings = AlignerSettings()): Map<Int, List<AlignedSentence<String>>> =
+        chapters.associate { c ->
+            c.index to PauseRhythmAligner.align(c.loudness, c.sentences, c.windowMs, settings).map { a ->
+                AlignedSentence(a.id, c.startMs + a.startMs, a.clauses.map { ClauseStart(it.char, c.startMs + it.startMs) })
+            }
+        }
+
     /** Every chapter aligned: chapter → its sentences' starts (whole-book ms), in order. */
-    fun align(settings: AlignerSettings = AlignerSettings()): Map<Int, List<Long>> =
-        chapters.associate { c -> c.index to PauseRhythmAligner.align(c.loudness, c.sentences, c.windowMs, settings).map { c.startMs + it.startMs } }
+    fun align(settings: AlignerSettings = AlignerSettings()): Map<Int, List<Long>> = starts(alignFull(settings))
+
+    fun starts(full: Map<Int, List<AlignedSentence<String>>>): Map<Int, List<Long>> = full.mapValues { (_, l) -> l.map { it.startMs } }
 
     /** How many measured starts [settings] gets within 0.5 s (and 0.1 s), overall and per chapter, and the median gap. */
     fun score(settings: AlignerSettings = AlignerSettings(), aligned: Map<Int, List<Long>> = align(settings)): Score {
@@ -55,7 +64,7 @@ internal class RealChapters(
      */
     class WordErrors(val following: List<Long>, val shape: List<Long>)
 
-    fun wordErrors(aligned: Map<Int, List<Long>>, length: SpokenLength?): WordErrors {
+    fun wordErrors(aligned: Map<Int, List<Long>>, length: SpokenLength?, full: Map<Int, List<AlignedSentence<String>>>? = null): WordErrors {
         val following = mutableListOf<Long>()
         val shape = mutableListOf<Long>()
         for (c in chapters) {
@@ -63,7 +72,8 @@ internal class RealChapters(
             val heardIn = words[c.index] ?: continue
             for ((k, s) in c.sentences.withIndex()) {
                 val heard = heardIn[s.id]?.sortedBy { it.first } ?: continue
-                val timing = SweepTiming.of(s.text, length)
+                val anchors = full?.get(c.index)?.get(k)?.clauses.orEmpty().map { it.char to it.startMs - starts[k] }
+                val timing = SweepTiming.of(s.text, length, anchors)
                 val firstChar = s.text.indexOfFirst { it.isLetterOrDigit() }
                 val spanEnd = if (k + 1 < starts.size) starts[k + 1] else c.endMs
                 val span = spanEnd - starts[k]
@@ -72,8 +82,9 @@ internal class RealChapters(
                     following += abs(starts[k] + timing.startMsOf(char, span) - trueMs)
                 }
                 if (heard.size >= 3) {
-                    // Where each word sits in the sweep (any span works: it's linear), pinned to the first and last heard
-                    val at = { char: Int -> timing.startMsOf(char, 1_000_000L).toDouble() }
+                    // Where each word sits in the sweep over the sentence's real span (with clause anchors it isn't linear),
+                    // pinned to the first and last heard word
+                    val at = { char: Int -> timing.startMsOf(char, span).toDouble() }
                     val (c0, t0) = heard.first(); val (cL, tL) = heard.last()
                     val width = at(cL) - at(c0)
                     if (width <= 0.0) continue
@@ -95,7 +106,11 @@ internal class RealChapters(
          * @param wordsFile the heard word starts, if any
          * @param length how sentence lengths are estimated from their text; null = the exported syllable units
          */
-        fun load(dir: File, truthFile: String = "truth.tsv", wordsFile: String? = null, length: SpokenLength? = null): RealChapters {
+        /**
+         * @param clauses place ; and : clauses as pieces of their own (Step 40c), as the app does
+         * @param headings tell the aligner which sentences are titles (Step 40c, from the export's 5th column), as the app does
+         */
+        fun load(dir: File, truthFile: String = "truth.tsv", wordsFile: String? = null, length: SpokenLength? = null, clauses: Boolean = false, headings: Boolean = clauses): RealChapters {
             val chapters = File(dir, "chapters.tsv").readLines().drop(1).map { line ->
                 val (i, start, end, window) = line.split("\t")
                 val bytes = ByteBuffer.wrap(File(dir, "c$i.f32").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
@@ -104,7 +119,8 @@ internal class RealChapters(
                     val cols = it.split("\t")
                     val text = cols.getOrElse(3) { "" }
                     require(length == null || text.isNotEmpty()) { "c$i.tsv has no text column (export it again; Step 40)" }
-                    SentenceToAlign(cols[0], text, cols[2].toBoolean(), length?.units(text) ?: cols[1].toDouble())
+                    val pieces = if (clauses) Clauses.pieces(text) { t -> length?.units(t) ?: Syllables.units(t) } else null
+                    SentenceToAlign(cols[0], text, cols[2].toBoolean(), length?.units(text) ?: cols[1].toDouble(), pieces, isHeading = headings && cols.getOrElse(4) { "false" }.toBoolean())
                 }
                 Chapter(i.toInt(), start.toLong(), end.toLong(), window.toLong(), loudness, sentences)
             }

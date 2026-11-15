@@ -55,17 +55,21 @@ def whisper(files, prompt, dtw):
 def heard_words(json_file):
     """[(word, ms)] from a DTW transcript (pieces of one word joined)."""
     heard = []
+    fresh = True  # the next piece starts a new word
     for seg in json.load(open(json_file, encoding="utf-8", errors="replace"))["transcription"]:
         for t in seg["tokens"]:
             if t["text"].startswith("[") or t.get("t_dtw", -1) < 0:
                 continue
+            if t["text"].startswith(" ") or not heard:
+                fresh = True
             ws = words(t["text"])
             if not ws:
-                continue
-            if t["text"].startswith(" ") or not heard:
+                continue  # punctuation only (an opening quote is often its own piece): the word after it is new
+            if fresh:
                 heard.append([ws[0], t["t_dtw"] * 10])
             else:
                 heard[-1][0] += ws[0]
+            fresh = False
     return [tuple(h) for h in heard]
 
 

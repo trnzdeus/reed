@@ -4,6 +4,7 @@ import com.trnzdeus.reed.data.db.PrepareRequestEntity
 import com.trnzdeus.reed.data.db.SyncDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.trnzdeus.reed.data.db.SyncClauseEntity
 import com.trnzdeus.reed.data.db.SyncMapEntity
 import com.trnzdeus.reed.data.db.SyncedChapterEntity
 import com.trnzdeus.reed.epub.SentenceId
@@ -22,6 +23,9 @@ data class SyncedChapter(
 
 /** One entry of the sync map: a sentence and where it starts (ms of whole-book audio time). */
 data class SentenceStart(val id: SentenceId, val startMs: Long)
+
+/** Step 40c: where a clause inside sentence [id] starts: at character [charStart] of its text, at [startMs] (whole-book). */
+data class ClauseStart(val id: SentenceId, val charStart: Int, val startMs: Long)
 
 /** Saves and loads the sync map (and which chapters are synced). */
 class SyncStore internal constructor(private val dao: SyncDao) {
@@ -66,11 +70,15 @@ class SyncStore internal constructor(private val dao: SyncDao) {
     suspend fun sentenceStarts(bookId: String, pages: IntRange): List<SentenceStart> =
         dao.sentenceStarts(bookId, pages.first, pages.last).map { SentenceStart(SentenceId(it.chapter, it.sentence), it.startMs) }
 
-    /** Saves the sync of one audio chapter covering [pages], replacing any older sync of those pages. */
-    suspend fun save(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>) = saveChapter(bookId, chapter, pages, starts)
-        .also { changed() }
+    /** Where clauses start inside the sentences of [pages] (Step 40c), in reading order. */
+    suspend fun clauseStarts(bookId: String, pages: IntRange): List<ClauseStart> =
+        dao.clauseStarts(bookId, pages.first, pages.last).map { ClauseStart(SentenceId(it.chapter, it.sentence), it.charStart, it.startMs) }
 
-    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>) = dao.saveChapter(
+    /** Saves the sync of one audio chapter covering [pages] (with its clause starts), replacing any older sync of those pages. */
+    suspend fun save(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart> = emptyList()) =
+        saveChapter(bookId, chapter, pages, starts, clauses).also { changed() }
+
+    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart>) = dao.saveChapter(
         SyncedChapterEntity(
             bookId, chapter.audioChapter, chapter.startMs, chapter.endMs, chapter.engineVersion, chapter.syncedAt,
             chapter.sentenceCount, chapter.loudnessMs, chapter.alignMs,
@@ -78,5 +86,6 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         pages.first,
         pages.last,
         starts.map { SyncMapEntity(bookId, it.id.chapter, it.id.sentence, it.startMs) },
+        clauses.map { SyncClauseEntity(bookId, it.id.chapter, it.id.sentence, it.charStart, it.startMs) },
     )
 }

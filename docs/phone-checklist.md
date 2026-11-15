@@ -285,3 +285,17 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   long ones. Long-press a long word → Define → Narrator: **Pass:** the clip holds the whole word.
 - [ ] **Battery switches.** "Only while charging" on, off the charger: **Pass:** no re-syncs ahead (the chapter you play
   is still redone).
+
+## Step 40c – clause pieces and titles, engine v7 (on the Redmi)
+- [ ] **Upgrade.** `install -r` over the Step 40 build (database 19 → 20). **Pass:** firstInstallTime unchanged; Dawnshard
+  opens at the same place, with its bookmark, highlight and correction.
+- [ ] **Re-prepare.** On the charger, Automatic mode: logcat `SyncQueue` / `ChapterSyncer` shows each chapter "re-sync"
+  and its × real time. **Pass:** ≥ 12×.
+- [ ] **Sweep in long sentences.** Import Jekyll & Hyde (docs/test-material.md), play chapter 10 around 40:00–46:00 (long
+  sentences with semicolons). **Pass:** the sweep keeps pace through each clause; after a semicolon pause it carries on
+  with the voice instead of drifting ahead or lagging; the highlight never jumps to the next sentence early.
+- [ ] **Chapter 10's start.** Play chapter 10 from its start. **Pass:** nothing is highlighted during the LibriVox notice;
+  the title is highlighted around 0:27 and "I was born in the year 18—" around 0:31.
+- [ ] **Narrator is here in a long sentence.** Correct a sentence with a semicolon, then Undo. **Pass:** after Undo the
+  sweep inside that sentence is exactly as before.
+

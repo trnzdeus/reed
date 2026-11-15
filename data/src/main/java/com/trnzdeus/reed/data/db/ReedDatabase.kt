@@ -33,12 +33,13 @@ import androidx.room.TypeConverters
  *       + reader_settings.asked_bluetooth
  *  18 = + landmarks table ("Narrator is here" corrections; later automatic landmarks too)
  *  19 = + audio_chapters.start_found (one audio file without markers: chapter starts found as they're needed)
+ *  20 = + sync_clauses table (where clauses after ; and : start inside a sentence, engine v7)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
-        WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class],
-    version = 19,
+        WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class],
+    version = 20,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

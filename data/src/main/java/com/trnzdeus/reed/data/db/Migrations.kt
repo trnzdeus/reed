@@ -213,8 +213,20 @@ internal val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
+/** 19 → 20: the sync_clauses table (clause start times inside sentences, Step 40c). Nothing else changes. */
+internal val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_clauses` (`book_id` TEXT NOT NULL, `chapter` INTEGER NOT NULL, `sentence` INTEGER NOT NULL, " +
+                "`char_start` INTEGER NOT NULL, `start_ms` INTEGER NOT NULL, PRIMARY KEY(`book_id`, `chapter`, `sentence`, `char_start`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_clauses_book_id` ON `sync_clauses` (`book_id`)")
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
 )

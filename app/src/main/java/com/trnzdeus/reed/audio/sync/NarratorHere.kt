@@ -8,6 +8,7 @@ import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.data.Landmark
 import com.trnzdeus.reed.data.LandmarkStore
 import com.trnzdeus.reed.data.LibraryRepository
+import com.trnzdeus.reed.data.ClauseStart
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.epub.SentenceId
@@ -159,13 +160,20 @@ class NarratorHere(
         val changedNew = newStarts.filterIndexed { i, s -> s.startMs != oldStarts[i].startMs }
         val changedOld = oldStarts.filterIndexed { i, s -> s.startMs != newStarts[i].startMs }
         val replaces = dropped.mapNotNull { it.item }
-        val id = landmarks.addUser(bookId, sentence, atMs, now(), changedOld, changedNew, replaces, synced.syncedAt)
-        val moved = changedNew.zip(changedOld).maxOfOrNull { (n, o) -> abs(n.startMs - o.startMs) } ?: 0
+        // Step 40c: a sentence that moved gets the clause starts the re-align found for it (old ones kept for Undo)
+        val moved = changedNew.map { it.id }.toSet()
+        val newClauses = part.indices.filter { part[it].id in moved }.flatMap { i ->
+            val until = keptMs.getOrNull(i + 1) ?: toMs
+            aligned[i].clauses.map { ClauseStart(part[i].id, it.char, fromMs + it.startMs) }.filter { it.startMs > keptMs[i] && it.startMs < until }
+        }
+        val oldClauses = store.clauseStarts(bookId, text.pages).filter { it.id in moved }
+        val id = landmarks.addUser(bookId, sentence, atMs, now(), changedOld, changedNew, replaces, synced.syncedAt, moved, oldClauses, newClauses)
+        val movedBy = changedNew.zip(changedOld).maxOfOrNull { (n, o) -> abs(n.startMs - o.startMs) } ?: 0
         Log.i(
             TAG,
             "Narrator is here: $sentence at $atMs ms (was starting at ${starts[k]} ms). Re-aligned sentences " +
                 "${window.first}–${window.last} (${(toMs - fromMs) / 1000} s of audio, ${corrections.size} correction(s)): " +
-                "${changedNew.size} moved, by up to $moved ms; ${replaces.size} older correction(s) replaced. " +
+                "${changedNew.size} moved, by up to $movedBy ms; ${replaces.size} older correction(s) replaced. " +
                 "Took ${SystemClock.elapsedRealtime() - began} ms (decoding ${loudness.decodeMs} ms)",
         )
         return Result.Applied(id, changedNew.size)

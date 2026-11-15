@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -22,6 +23,26 @@ data class SyncMapEntity(
     @ColumnInfo(name = "book_id") val bookId: String,
     val chapter: Int,
     val sentence: Int,
+    @ColumnInfo(name = "start_ms") val startMs: Long,
+)
+
+/**
+ * Step 40c: where a clause inside a sentence starts (after a ; or :), in the same audio time as the sync map. Extra time
+ * points only: a sentence's ID and start stay in [SyncMapEntity]; the eye-flow sweep and the Narrator chip use these as
+ * anchors inside long sentences. [charStart] = where the clause begins in the sentence's text. Table "sync_clauses",
+ * version 20.
+ */
+@Entity(
+    tableName = "sync_clauses",
+    primaryKeys = ["book_id", "chapter", "sentence", "char_start"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("book_id")],
+)
+data class SyncClauseEntity(
+    @ColumnInfo(name = "book_id") val bookId: String,
+    val chapter: Int,
+    val sentence: Int,
+    @ColumnInfo(name = "char_start") val charStart: Int,
     @ColumnInfo(name = "start_ms") val startMs: Long,
 )
 
@@ -103,11 +124,24 @@ interface SyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChapter(chapter: SyncedChapterEntity)
 
-    /** Saves one chapter's sync in one go (all or nothing), replacing what was there for those pages. */
+    @Query(
+        "SELECT * FROM sync_clauses WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter ORDER BY chapter, sentence, char_start",
+    )
+    suspend fun clauseStarts(bookId: String, firstChapter: Int, lastChapter: Int): List<SyncClauseEntity>
+
+    @Query("DELETE FROM sync_clauses WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter")
+    suspend fun deleteClauses(bookId: String, firstChapter: Int, lastChapter: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertClauses(clauses: List<SyncClauseEntity>)
+
+    /** Saves one chapter's sync in one go (all or nothing), replacing what was there for those pages (clauses too). */
     @Transaction
-    suspend fun saveChapter(chapter: SyncedChapterEntity, firstPage: Int, lastPage: Int, starts: List<SyncMapEntity>) {
+    suspend fun saveChapter(chapter: SyncedChapterEntity, firstPage: Int, lastPage: Int, starts: List<SyncMapEntity>, clauses: List<SyncClauseEntity>) {
         deleteStarts(chapter.bookId, firstPage, lastPage)
         insertStarts(starts)
+        deleteClauses(chapter.bookId, firstPage, lastPage)
+        insertClauses(clauses)
         upsertChapter(chapter)
     }
 }

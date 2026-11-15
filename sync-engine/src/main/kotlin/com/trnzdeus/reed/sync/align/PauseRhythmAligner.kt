@@ -10,7 +10,26 @@ import kotlin.math.ln
  * @param units how long it takes to say, if already known (the app passes [SpokenLength.units]; else syllables counted from
  *   [text])
  */
-data class SentenceToAlign<K>(val id: K, val text: String, val endsParagraph: Boolean, val units: Double? = null)
+data class SentenceToAlign<K>(
+    val id: K,
+    val text: String,
+    val endsParagraph: Boolean,
+    val units: Double? = null,
+    /**
+     * Step 40c: the sentence's clauses (split at ; and :, see [Clauses]), each placed in the audio like a sentence of its
+     * own, so a narrator's pause at a semicolon has somewhere to go instead of being taken for the next sentence's start.
+     * Null or one piece = the sentence is one piece (as before). The sentence still starts where its first piece starts.
+     */
+    val pieces: List<Piece>? = null,
+    /** A chapter title (Step 40c): at the start of a file it's often read inside the intro (or not at all) */
+    val isHeading: Boolean = false,
+)
+
+/** One clause of a sentence: where it starts in the sentence's text, and how long it takes to say. */
+data class Piece(val charStart: Int, val units: Double)
+
+/** Where a clause after the first starts: [char] in the sentence's text, [startMs] in the audio (like the sentence's start). */
+data class ClauseStart(val char: Int, val startMs: Long)
 
 /** The aligner's weights. The defaults are the tuned ones (see [PauseRhythmAligner.ENGINE_VERSION]); tuning runs try others. */
 data class AlignerSettings(
@@ -38,7 +57,7 @@ data class AlignerSettings(
 data class StartPreference(val sentenceIndex: Int, val startMs: Long, val costPerSecond: Double = 2.0, val freeMs: Long = 150)
 
 /** Where a sentence starts, in ms from the start of the chapter's audio (audio time, not clock time). */
-data class AlignedSentence<K>(val id: K, val startMs: Long)
+data class AlignedSentence<K>(val id: K, val startMs: Long, val clauses: List<ClauseStart> = emptyList())
 
 /**
  * A fixed point (Step 38, "Narrator is here"; later also Milestone 8's landmarks): the narrator was inside sentence
@@ -82,12 +101,18 @@ object PauseRhythmAligner {
     //    redone)
     // 6: sentence lengths from phonemes (Step 40, [SpokenLength]; the app passes them as units): Jekyll & Hyde 64% → 73%
     //    within 0.5 s, Dawnshard's held-out set 95% → 94% (4 of 462, within noise)
-    const val ENGINE_VERSION = 6
+    // 7: clauses split at ; and : are placed as pieces of their own (Step 40c, [SentenceToAlign.pieces]); where a file
+    //    may start with an intro, a title at its start no longer decides where the text starts
+    const val ENGINE_VERSION = 7
 
     // ---- fixed settings (the tuned weights are in [AlignerSettings]) ----
     private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s: what the first sentence's pause is judged against
     private const val MAX_MERGED = 3
     private const val START_PAUSE_WEIGHT = 3.0 // after an intro there's a clear pause
+    /** A start window longer than this allows an intro (the book's first chapter, a chapter that starts its own file). */
+    private const val INTRO_WINDOW_MS = 10_000L
+    /** A title read just before the text's first pause starts at most this long before that pause. */
+    private const val TITLE_MAX_FRAMES = 600
     /** By default the first sentence may start anywhere in the first 60 s (a narrator's intro at the start of a book). */
     const val DEFAULT_FIRST_START_WINDOW_MS = 60_000L
     private const val BEAM = 25.0
@@ -123,16 +148,48 @@ object PauseRhythmAligner {
     ): List<AlignedSentence<K>> {
         val window = (firstStartWindowMs / FRAME_MS).toInt()
         if (sentences.isEmpty()) return emptyList()
+        // Step 40c: where a file may start with an intro, a title at the very start doesn't decide where the text starts.
+        // Narrators often read it as part of the announcement ("…by Robert Louis Stevenson. Chapter 10, Henry Jekyll's
+        // Full Statement of the Case.") with no pause before it, so it would make the intro look like text. The text
+        // after it is placed first; the title then goes just before that text's first pause-free stretch.
+        val anchoredTitle = anchors.any { it.sentenceIndex == 0 } || preferences.any { it.sentenceIndex == 0 }
+        if (firstStartWindowMs > INTRO_WINDOW_MS && sentences.size > 2 && sentences[0].isHeading && !anchoredTitle) {
+            val rest = align(
+                loudnessDb, sentences.drop(1), firstStartWindowMs, settings,
+                anchors.map { it.copy(sentenceIndex = it.sentenceIndex - 1) },
+                preferences.map { it.copy(sentenceIndex = it.sentenceIndex - 1) },
+            )
+            return listOf(AlignedSentence(sentences[0].id, titleStart(Pauses.detect(loudnessDb), rest[0].startMs))) + rest
+        }
+        // Every sentence becomes one or more pieces (its clauses); the search places pieces, exactly as it placed sentences
+        val firstPiece = IntArray(sentences.size + 1)
+        val pieceUnits = ArrayList<Double>()
+        val pieceWanted = ArrayList<Double>()
+        val pieceChar = ArrayList<Int>()
+        for ((k, sentence) in sentences.withIndex()) {
+            firstPiece[k] = pieceUnits.size
+            val parts = sentence.pieces?.takeIf { it.size > 1 }
+                ?: listOf(Piece(0, sentence.units ?: Syllables.units(sentence.text)))
+            for ((p, part) in parts.withIndex()) {
+                pieceUnits += part.units
+                pieceChar += part.charStart
+                // A clause ends like a sentence; only the sentence's last clause can end a paragraph
+                val last = p == parts.lastIndex
+                pieceWanted += if (last && sentence.endsParagraph) settings.paragraphPauseFrames else settings.sentencePauseFrames
+            }
+        }
+        firstPiece[sentences.size] = pieceUnits.size
+        val n = pieceUnits.size
+        // Anchors and preferences are about sentences: sentence k runs from its first piece to the next sentence's first
         val limits = Limits.of(
-            anchors.filter { it.sentenceIndex in sentences.indices },
-            preferences.filter { it.sentenceIndex in sentences.indices },
-            sentences.size,
+            anchors.filter { it.sentenceIndex in sentences.indices }.map { it to firstPiece[it.sentenceIndex] },
+            firstPiece,
+            preferences.filter { it.sentenceIndex in sentences.indices }.map { it.copy(sentenceIndex = firstPiece[it.sentenceIndex]) },
+            n,
         )
         val map = Pauses.detect(loudnessDb)
-        val units = DoubleArray(sentences.size) { sentences[it].units ?: Syllables.units(sentences[it].text) }
-        val wanted = DoubleArray(sentences.size) {
-            if (sentences[it].endsParagraph) settings.paragraphPauseFrames else settings.sentencePauseFrames
-        }
+        val units = pieceUnits.toDoubleArray()
+        val wanted = pieceWanted.toDoubleArray()
         fun expectedAt(framesPerUnit: Double) = DoubleArray(units.size) { units[it] * framesPerUnit }
 
         // Pass 1 with the pace of the whole chapter; pass 2 with the pace measured from where the text really starts
@@ -140,7 +197,21 @@ object PauseRhythmAligner {
         val first = search(settings, map, expectedAt(framesPerUnit(map, units, map.firstSpeech)), wanted, window, limits)
         val starts = first?.let { search(settings, map, expectedAt(framesPerUnit(map, units, it.first())), wanted, window, limits) ?: it }
             ?: expectedAt(framesPerUnit(map, units, map.firstSpeech)).let { spreadEvenly(map, it, limits) }
-        return sentences.mapIndexed { i, s -> AlignedSentence(s.id, starts[i] * FRAME_MS) }
+        return sentences.mapIndexed { k, s ->
+            val clauses = (firstPiece[k] + 1 until firstPiece[k + 1]).map { ClauseStart(pieceChar[it], starts[it] * FRAME_MS) }
+            AlignedSentence(s.id, starts[firstPiece[k]] * FRAME_MS, clauses)
+        }
+    }
+
+    /**
+     * Where a title read just before the text starts (ms): the start of the stretch of speech before the pause in front of
+     * the text's first sentence ([textStartMs]), but no more than [TITLE_MAX_FRAMES] before that pause.
+     */
+    private fun titleStart(map: PauseMap, textStartMs: Long): Long {
+        val textFrame = (textStartMs / FRAME_MS).toInt()
+        val pause = map.pauses.lastOrNull { it.end <= textFrame } ?: return textStartMs
+        val speechBefore = map.candidates.lastOrNull { it.frame < pause.start }?.frame ?: map.firstSpeech
+        return maxOf(speechBefore, pause.start - TITLE_MAX_FRAMES, 0) * FRAME_MS
     }
 
     /**
@@ -205,20 +276,26 @@ object PauseRhythmAligner {
         fun constrained(i: Int) = any && (latestStart[i] != Int.MAX_VALUE || earliestStart[i] != Int.MIN_VALUE)
 
         companion object {
-            fun of(anchors: List<Anchor>, preferences: List<StartPreference>, n: Int): Limits {
+            /**
+             * [anchors]: each with the piece where its sentence starts; [firstPiece]: per sentence, its first piece (the
+             * sentence after an anchored one must not start before the moment). [n]: the number of pieces.
+             */
+            fun of(anchors: List<Pair<Anchor, Int>>, firstPiece: IntArray, preferences: List<StartPreference>, n: Int): Limits {
                 val latest = IntArray(n + 1) { Int.MAX_VALUE }
                 val earliest = IntArray(n + 1) { Int.MIN_VALUE }
                 val moment = IntArray(n) { -1 }
                 val previous = IntArray(n + 1) { -1 }
                 val perFrame = DoubleArray(n + 1)
                 // One anchor per sentence: the strongest (a listener's correction beats a gentle preference)
-                for (a in anchors.groupBy { it.sentenceIndex }.values.map { g -> g.maxBy { it.costPerSecond } }) {
-                    val k = a.sentenceIndex
+                for ((a, k) in anchors.groupBy { it.first.sentenceIndex }.values.map { g -> g.maxBy { it.first.costPerSecond } }) {
+                    val next = firstPiece[a.sentenceIndex + 1]
                     latest[k] = minOf(latest[k], ((a.atMs + a.slackMs) / FRAME_MS).toInt())
-                    earliest[k + 1] = maxOf(earliest[k + 1], ((a.atMs - a.slackMs) / FRAME_MS).toInt())
+                    earliest[next] = maxOf(earliest[next], ((a.atMs - a.slackMs) / FRAME_MS).toInt())
                     moment[k] = (a.atMs / FRAME_MS).toInt()
-                    previous[k + 1] = moment[k]
+                    previous[next] = moment[k]
                     perFrame[k] = a.costPerSecond * FRAME_MS / 1000.0
+                    // The anchor's cost applies where its sentence ends too (previousMoment reads perFrame[next − 1])
+                    if (next - 1 != k) perFrame[next - 1] = perFrame[k]
                 }
                 val preferred = IntArray(n) { -1 }
                 val free = IntArray(n)

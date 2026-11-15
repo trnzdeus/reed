@@ -627,7 +627,8 @@ private fun BookScreen(
                 val block = (currentRows.getOrNull(r) as? BookRow.TextBlock)?.block
                 val s = block?.sentencesOrEmpty?.getOrNull(k)
                 val text = block?.textOrNull
-                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length)), spokenLength) else null
+                // Step 40c: clause starts measured inside the sentence anchor the sweep
+                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length)), spokenLength, timeline?.clausesAt(i).orEmpty()) else null
             }
         }
         return sweepTiming.timing

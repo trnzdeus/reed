@@ -27,9 +27,11 @@ object WordClipMath {
         speed: Float,
         /** How long each word takes to say (Step 40: phonemes); null = syllables */
         length: SpokenLength? = null,
+        /** Step 40c: clause starts inside the sentence, (character, ms after the sentence's start) */
+        clauses: List<Pair<Int, Long>> = emptyList(),
     ): WordClip {
         val span = (nextSentenceStartMs - sentenceStartMs).coerceAtLeast(1)
-        val timing = SweepTiming.of(sentenceText, length)
+        val timing = SweepTiming.of(sentenceText, length, clauses)
         val start = sentenceStartMs + timing.startMsOf(wordStart, span)
         val end = sentenceStartMs + timing.endMsOf(wordEnd, span)
         // Real-time padding becomes more audio at a faster speed: 0.25 s of listening at 2× is 0.5 s of audio
