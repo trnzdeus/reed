@@ -28,7 +28,13 @@ object BookSections {
      * One section with the words it covers.
      * @param range its sentences (from its start, up to where the next section starts)
      */
-    class Section(val entry: TocEntry, val section: TextSection, val range: TextRange) {
+    class Section(
+        val entry: TocEntry,
+        val section: TextSection,
+        val range: TextRange,
+        /** Step 41h: the name shown (Chapters panel, top bar): from the chapter's own heading, see [nameOf]. */
+        val name: String = entry.title,
+    ) {
         /** The first file (spine index) after its text, if it ends at a file's start; else the file it ends in. Null = the book's end. */
         val endPage: Int? get() = range.end?.chapter
     }
@@ -65,8 +71,73 @@ object BookSections {
             // No narrator reads past Project Gutenberg's "*** END OF …" line: a section running over it stops there
             if (gutenbergEnd != null && start < gutenbergEnd && (end == null || end > gutenbergEnd)) end = gutenbergEnd
             val range = if (sameAsEarlier) TextRange(start, start) else TextRange(start, end)
-            Section(entry, TextSection(entry.title, if (sameAsEarlier) 0 else wordCount(chapters, range), isListed, range.wholeFiles), range)
+            // The matcher keeps the contents label as it is (its title rules were judged on it); only the shown name changes
+            Section(entry, TextSection(entry.title, if (sameAsEarlier) 0 else wordCount(chapters, range), isListed, range.wholeFiles), range,
+                nameOf(byIndex[start.chapter], start, entry.title))
         }
+    }
+
+    /**
+     * Step 41h: a section's name from its own heading, not from the contents link's text (which can carry a picture
+     * caption that only sits next to it: "I hope Mr. Bingley will like it. CHAPTER II." → "Chapter II").
+     * - The first heading at the section's start (pictures before it don't matter), without its captions, plus a
+     *   subtitle heading straight after it ("STAVE ONE." + "MARLEY'S GHOST." → "Stave One: Marley's Ghost").
+     * - Tidied by [tidyName]. No heading where the section starts: the contents label, tidied the same way.
+     */
+    fun nameOf(chapter: Chapter?, start: SentenceId, label: String): String {
+        val blocks = chapter?.blocks.orEmpty()
+        var sentence = 0
+        var first = blocks.size
+        for ((i, b) in blocks.withIndex()) {
+            if (sentence >= start.sentence && b.sentencesOrEmpty.isNotEmpty()) { first = i; break }
+            sentence += b.sentencesOrEmpty.size
+        }
+        val after = blocks.drop(first).filter { it !is Block.Image && it != Block.SceneBreak }
+        val heading = after.firstOrNull() as? Block.Heading ?: return tidyName(label)
+        val base = (heading.name ?: heading.text).trim()
+        // Only a heading the contents label is made of (the label = the heading plus text next to it, like a caption);
+        // otherwise the label stays (Dawnshard's "Title Page" isn't renamed after the book title on that page)
+        if (letters(base).isEmpty() || letters(base) !in letters(label)) return tidyName(label)
+        // A subtitle only after a chapter's own label ("STAVE ONE." + "MARLEY'S GHOST."), never on a title page
+        val sub = (after.getOrNull(1) as? Block.Heading)
+            ?.takeIf { looksLikeChapter(base) && base.split(' ').size <= 4 && it.level >= heading.level }
+            ?.let { (it.name ?: it.text).trim() }
+            ?.takeIf { !looksLikeChapter(it) && it.length <= 80 }
+        return if (sub != null) "${tidyName(base)}: ${tidyName(sub)}" else tidyName(base)
+    }
+
+    /** Just the letters and digits, in lower case: "“On the Stairs.” CHAPTERXXVII." → "onthestairschapterxxvii". */
+    private fun letters(text: String) = text.filter(Char::isLetterOrDigit).lowercase()
+
+    private val LABELS = setOf("chapter", "stave", "book", "part", "letter", "volume", "act", "canto", "section")
+    private val SMALL = setOf("a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with")
+    private val ROMAN = Regex("^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+
+    /**
+     * A name as shown: one line, no full stop at the end, a label stuck to its number split ("CHAPTERXXVII" →
+     * "CHAPTER XXVII"), and ALL CAPITALS in title case ("STORY OF THE DOOR" → "Story of the Door"), keeping a roman
+     * numeral after a label ("Chapter XIV"). Names in mixed case are kept as the book has them.
+     */
+    fun tidyName(raw: String): String {
+        var t = raw.replace(Regex("\\s+"), " ").trim().trimEnd('.', ' ')
+        t = t.replace(Regex("(?i)^(${LABELS.joinToString("|")})(?=[ivxlcdm]+$|\\d)"), "$1 ")
+        val letters = t.filter(Char::isLetter)
+        if (letters.length < 2 || letters.any(Char::isLowerCase)) return t
+        val words = t.split(' ')
+        return words.mapIndexed { i, w ->
+            val bare = w.trim { !it.isLetterOrDigit() }
+            val afterLabel = i > 0 && words[i - 1].trim { !it.isLetter() }.lowercase() in LABELS
+            when {
+                bare.isEmpty() -> w
+                (afterLabel || words.size == 1) && ROMAN.matches(bare) -> w
+                i > 0 && bare.lowercase() in SMALL && !words[i - 1].endsWith(":") -> w.lowercase()
+                else -> {
+                    val lower = w.lowercase()
+                    val k = lower.indexOfFirst(Char::isLetter)
+                    if (k < 0) lower else lower.substring(0, k) + lower[k].uppercaseChar() + lower.substring(k + 1)
+                }
+            }
+        }.joinToString(" ")
     }
 
     /** The first sentence of Project Gutenberg's "*** END OF THE PROJECT GUTENBERG EBOOK …" line, if the book has one. */
@@ -124,7 +195,7 @@ object BookSections {
 
     /** The saved form of an audio chapter that reads section [s]. */
     fun bookChapter(audioTitle: String?, startMs: Long, endMs: Long, s: Section, startFound: Boolean = true) = BookChapter(
-        audioTitle, startMs, endMs, s.range.start.chapter, s.entry.title, s.range.end?.chapter, startFound,
+        audioTitle, startMs, endMs, s.range.start.chapter, s.name, s.range.end?.chapter, startFound,
         startSentence = s.range.start.sentence, endSentence = s.range.end?.sentence?.takeIf { it != 0 },
     )
 

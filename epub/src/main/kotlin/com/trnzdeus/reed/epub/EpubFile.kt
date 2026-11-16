@@ -103,8 +103,9 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         return pkg.spinePaths.asSequence().mapIndexed { index, path ->
             val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
             val anchors = HashMap<String, Int>()
+            val notes = mutableListOf<String>()
             val blocks = body?.let {
-                ChapterTextReader.read(it, index, path.substringBeforeLast('/', ""), { p -> sizes.getOrPut(p) { imageSize(p) } }, anchors)
+                ChapterTextReader.read(it, index, path.substringBeforeLast('/', ""), { p -> sizes.getOrPut(p) { imageSize(p) } }, anchors, notes)
             }.orEmpty()
             Chapter(
                 index = index,
@@ -112,6 +113,7 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
                 blocks = blocks,
                 label = PageLabel.guess(body, path, blocks, path?.let { landmarks[it] }),
                 anchors = anchors,
+                notes = notes,
             )
         }
     }

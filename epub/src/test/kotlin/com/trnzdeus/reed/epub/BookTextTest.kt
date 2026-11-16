@@ -162,6 +162,70 @@ class BookTextTest {
         assertEquals(SentenceId(1, 1), blocks[2].sentencesOrEmpty.single().id) // the break has no sentence
     }
 
+    // ---- Step 41h: decorated first letters and captions inside headings ----
+
+    @Test
+    fun `a drop cap picture with a letter as alt text puts the letter back and is not shown again`() {
+        val blocks = chapters(bookWithNav(
+            """<h2>CHAPTER XXXIV.</h2><p class="nind"><span class="letra">
+               <img alt="W" src="../images/i_264_b.png"/></span>HEN they were gone, Elizabeth read. It was late.</p>"""))[1].blocks
+        val p = blocks.filterIsInstance<Block.Paragraph>().single()
+        assertEquals("WHEN they were gone, Elizabeth read. It was late.", p.text)
+        assertEquals(1, p.restored)
+        assertTrue(blocks.none { it is Block.Image }, "the picture is the letter: not shown again")
+        assertEquals(listOf(SentenceId(1, 1), SentenceId(1, 2)), p.sentences.map { it.id }, "sentence numbering unchanged")
+    }
+
+    @Test
+    fun `a drop cap followed by a space keeps it, and an empty alt text leaves the picture`() {
+        val spaced = chapters(bookWithNav("""<p><span class="letra"><img alt="A" src="../images/i_451_b.png"/></span> FEW days after.</p>"""))[1].blocks
+        assertEquals("A FEW days after.", spaced.filterIsInstance<Block.Paragraph>().single().text)
+        // Pride and Prejudice's one picture with alt="": its text already reads "ELIZABETH", so nothing is added
+        val empty = chapters(bookWithNav("""<p><span class="letra"><img alt="" src="../images/i_300_b.png"/></span>ELIZABETH was glad.</p>"""))[1]
+        assertEquals("ELIZABETH was glad.", empty.blocks.filterIsInstance<Block.Paragraph>().single().text)
+        assertEquals(1, empty.blocks.count { it is Block.Image }, "no letter found: the picture stays")
+        assertEquals(listOf("drop cap without a letter: OEBPS/images/i_300_b.png"), empty.notes)
+    }
+
+    @Test
+    fun `a drop cap after an opening quote mark goes after the quote, and sentence breaks stay where they were`() {
+        val q = chapters(bookWithNav("""<p><span class="letra">“<img alt="M" src="../images/i_486_b.png"/></span>Y dear Lizzy, I am glad.” She smiled.</p>"""))[1]
+            .blocks.filterIsInstance<Block.Paragraph>().single()
+        assertEquals("“MY dear Lizzy, I am glad.” She smiled.", q.text)
+        // The quote mark was a sentence of its own before Step 41h (it was flushed before the picture): it stays one
+        assertEquals(listOf("“", "MY dear Lizzy, I am glad.”", "She smiled."), q.sentences.map { q.text.substring(it.start, it.end) })
+        assertEquals(q.sentences[1], q.restoredSentence)
+        // Chapter II: the picture is "“I" and the text goes on " hope, my dear"
+        val i = chapters(bookWithNav("""<p><span class="letra"><img alt="“I" src="../images/i_x_b.png"/></span>
+            hope, my dear,” said Mr. Bennet.</p>"""))[1].blocks.filterIsInstance<Block.Paragraph>().single()
+        assertEquals("“I hope, my dear,” said Mr. Bennet.", i.text)
+        assertEquals(3, i.restored, "“, I and the space: offsets saved in the sentence before move by 3")
+        // Pride and Prejudice's "RS. GARDINER’S caution…": split after "RS." before Step 41h, so after "MRS." still
+        val mrs = chapters(bookWithNav("""<p><span class="letra"><img alt="M" src="../images/i_x_b.png"/></span>RS. GARDINER’S caution was kind. It came.</p>"""))[1]
+            .blocks.filterIsInstance<Block.Paragraph>().single()
+        assertEquals(listOf("MRS.", "GARDINER’S caution was kind.", "It came."), mrs.sentences.map { mrs.text.substring(it.start, it.end) })
+    }
+
+    @Test
+    fun `a drop cap letter can come from a clear file name, and an ordinary picture stays a picture`() {
+        val named = chapters(bookWithNav("""<p><img alt="" src="../images/dropcap-T.png"/>HE night was cold.</p>"""))[1].blocks
+        assertEquals("THE night was cold.", named.filterIsInstance<Block.Paragraph>().single().text)
+        val photo = chapters(bookWithNav("""<p><img alt="A map" src="../images/map.png"/>the map shows the coast.</p>"""))[1].blocks
+        assertEquals("the map shows the coast.", photo.filterIsInstance<Block.Paragraph>().single().text)
+        assertEquals(1, photo.count { it is Block.Image })
+    }
+
+    @Test
+    fun `a caption inside a heading is left out of its name but kept in its text`() {
+        val h = chapters(bookWithNav(
+            """<h2 id="c2"><img alt="" src="../images/i_035_a.jpg"/><span class="caption">I hope Mr. Bingley will like it.</span><br/><br/>CHAPTER II.</h2><p>Mr. Bennet was among the earliest.</p>"""))[1]
+            .blocks.filterIsInstance<Block.Heading>().single()
+        assertEquals("I hope Mr. Bingley will like it. CHAPTER II.", h.text, "the text (and its sentences) unchanged")
+        assertEquals("CHAPTER II.", h.name)
+        val plain = chapters(bookWithNav())[1].blocks.filterIsInstance<Block.Heading>().single()
+        assertEquals(null, plain.name)
+    }
+
     @Test
     fun `EPUB 2 chapter titles come from toc ncx`() {
         val book = TestEpubBuilder.epub2Calibre()

@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.8, 16 Nov 2026)
+# Reed – UI design spec (v4.9, 16 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -127,6 +127,19 @@ Chapters panel:
 - **Tone:** quiet and informative, never a warning colour, an icon or a toast. Playback, chapters, bookmarks and
   "Play from here" work as usual.
 - **The log** says why: "Audio chapter 3: sync unsure: 26,146 words in 36.9 min = 708 wpm (narrators: 75–320)".
+
+## Couldn't prepare (v4.9, Step 41h)
+- **When:** preparing a chapter failed (e.g. its audio file couldn't be decoded). Reed tries again by itself, a little
+  later each time: after 30 s, 2 min and 10 min. Meanwhile the chapter keeps its "not ready" dot, and other chapters
+  carry on. Only when the last try fails too does the panel say so. An app restart forgets failures and tries afresh.
+- **Chapters panel:** under that chapter's name, where its progress line would be, a mono label "COULDN'T PREPARE"
+  (10.5 sp, 0.14 em caps, secondary colour #A08B77) and, at the right, a "Retry" text button (Manrope SemiBold 15 sp,
+  cream, 48 dp tall). No dot after the duration. "Retry" tries it at once, then the row looks as any chapter being
+  prepared. The chapter can't be chosen in "Prepare…" (Retry is the way).
+- **Playing it:** as before, the pill's line says "Couldn't sync this chapter" and the page follows at chapter level.
+- **Tone:** like "Sync unsure": quiet and plain, never a warning colour, an icon or a toast.
+- **The log** says each try: "Audio chapter 4 of … failed (try 1 of 4): <reason>; trying again in 30 s", then
+  "… gave up until Retry".
 
 ## Earphone profiles (v4.5, Step 36)
 - Reed remembers the Timing value for each audio output: the phone speaker, wired earphones, and each Bluetooth device

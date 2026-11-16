@@ -7,6 +7,8 @@ import com.trnzdeus.reed.data.db.WordIndexDao
 import com.trnzdeus.reed.data.db.WordIndexDoneEntity
 import com.trnzdeus.reed.data.db.WordIndexEntity
 import com.trnzdeus.reed.data.db.WordPlace
+import com.trnzdeus.reed.data.db.TextShift
+import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.epub.sentencesOrEmpty
@@ -44,6 +46,8 @@ class WordIndex internal constructor(
     suspend fun buildIfNeeded(bookId: String) = lock.withLock {
         if (isBuilt(bookId)) return@withLock
         val file = epubOf(bookId) ?: return@withLock
+        // Built before Step 41h's reader: saved offsets in sentences that now start with their decorated letter move along
+        val readBeforeLetters = dao.done(bookId)?.version?.let { it < LETTERS_PUT_BACK } == true
         withContext(Dispatchers.IO) {
             val priority = Process.getThreadPriority(Process.myTid())
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
@@ -51,9 +55,14 @@ class WordIndex internal constructor(
                 val began = SystemClock.elapsedRealtime()
                 val base: BaseForm = dictionary.fastBaseForm()
                 val rows = ArrayList<WordIndexEntity>(100_000)
+                val shifts = mutableListOf<TextShift>()
                 EpubFile.open(file).use { epub ->
                     epub.chapters().forEach { chapter ->
+                        chapter.notes.forEach { Log.i(TAG, "$bookId: $it") }
                         chapter.blocks.forEach { block ->
+                            if (block is Block.Paragraph) block.restoredSentence?.let {
+                                shifts += TextShift(it.id.chapter, it.id.sentence, block.restored)
+                            }
                             val text = block.textOrNull ?: return@forEach
                             block.sentencesOrEmpty.forEach { s ->
                                 val sentence = text.substring(s.start, s.end.coerceAtMost(text.length))
@@ -66,8 +75,10 @@ class WordIndex internal constructor(
                     }
                 }
                 val took = SystemClock.elapsedRealtime() - began
-                dao.replace(bookId, rows, WordIndexDoneEntity(bookId, VERSION, rows.size, took))
-                Log.i(TAG, "Indexed ${rows.size} words of $bookId in $took ms (saved after ${SystemClock.elapsedRealtime() - began} ms)")
+                dao.replace(bookId, rows, WordIndexDoneEntity(bookId, VERSION, rows.size, took), if (readBeforeLetters) shifts else emptyList())
+                Log.i(TAG, "Indexed ${rows.size} words of $bookId in $took ms (saved after ${SystemClock.elapsedRealtime() - began} ms)" +
+                    if (shifts.isEmpty()) "" else "; ${shifts.size} decorated first letters put back" +
+                        if (readBeforeLetters) ", saved places in them moved along" else "")
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't index $bookId", e)
             } finally {
@@ -79,6 +90,9 @@ class WordIndex internal constructor(
     companion object {
         private const val TAG = "WordIndex"
         /** Bump when the way words are keyed changes: every book is indexed again. */
-        const val VERSION = 2
+        // 3: decorated first letters ("drop caps") put back in the text (Step 41h)
+        const val VERSION = 3
+        /** The first version whose text has its decorated first letters (older indexes = older offsets). */
+        const val LETTERS_PUT_BACK = 3
     }
 }

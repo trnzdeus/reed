@@ -255,6 +255,7 @@ fun BookRoute(
         onPrepareMode = { viewModel.setPrepareMode(bookId, it) },
         onPrepareChapters = { viewModel.prepareChapters(bookId, it) },
         onResync = { viewModel.resyncChapter(bookId, it) },
+        onRetry = { viewModel.retryChapter(bookId, it) },
         bookmarks = bookmarks,
         bookmarkEvents = viewModel.bookmarkEvents,
         onAddBookmark = { id, createdAt, announce -> viewModel.addBookmark(bookId, id, createdAt, announce) },
@@ -513,6 +514,7 @@ private fun BookScreen(
     onPrepareMode: (PrepareMode) -> Unit = {},
     onPrepareChapters: (List<Int>) -> Unit = {},
     onResync: (Int) -> Unit = {},
+    onRetry: (Int) -> Unit = {},
     bookmarks: List<BookmarkInfo> = emptyList(),
     bookmarkEvents: Flow<Pair<BookmarkEvent, BookmarkInfo>> = emptyFlow(),
     onAddBookmark: (id: SentenceId, createdAt: Long?, announce: Boolean) -> Unit = { _, _, _ -> },
@@ -963,7 +965,7 @@ private fun BookScreen(
             val page = ready?.chapters?.firstOrNull { it.index == index }
             val own = page?.label?.takeIf { toc.none { e -> e.chapterIndex == index } && page.sentenceCount > 0 }
             // Step 41e: the section you're in, by sentence (a file can hold several chapters)
-            val section = currentPlace?.let { at -> sections.lastOrNull { it.range.start <= at }?.entry?.title }
+            val section = currentPlace?.let { at -> sections.lastOrNull { it.range.start <= at }?.name } // Step 41h: its own heading
             (own ?: section ?: TableOfContents.current(toc, index)?.title)?.let { ChapterTitles.display(it, numbered) }
         }.orEmpty()
         TopBar(
@@ -1212,7 +1214,9 @@ private fun BookScreen(
                 } else {
                     val current = currentChapter?.let { TableOfContents.current(toc, it) }
                     toc.mapIndexed { i, e ->
-                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(e.title, numbered), null, 0f, e == current, null, e.chapterIndex)
+                        // Step 41h: an entry that starts a chapter is named by that chapter's own heading
+                        val name = sections.firstOrNull { it.entry == e }?.name ?: com.trnzdeus.reed.audio.BookSections.tidyName(e.title)
+                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(name, numbered), null, 0f, e == current, null, e.chapterIndex)
                     }
                 }
             }
@@ -1223,6 +1227,7 @@ private fun BookScreen(
                     estimate = { lengths -> PrepareEstimate.label(PrepareEstimate.millis(lengths, r.timesRealTime)) },
                     onPrepare = onPrepareChapters,
                     onResync = onResync,
+                    onRetry = onRetry,
                 )
             }
             val bookmarkLines = remember(bookmarks, rows, where) {
@@ -1656,10 +1661,15 @@ private fun CouldNotOpen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 /** How long you stay on a chapter before it counts as "the one you're reading" (it then goes first in the sync queue). */
 private const val READING_SETTLES_MS = 600L
 
-/** A Chapters-panel line with its preparing state (Step 31): ready, not ready (a dot), or being prepared (a thin line). */
+/** A Chapters-panel line with its preparing state (Step 31): ready, not ready (a dot), being prepared (a thin line), or couldn't be prepared (Step 41h). */
 private fun ChapterLine.withReadiness(chapters: List<BookChapter>, readiness: Readiness?): ChapterLine {
     val i = audioIndex ?: return this
     if (readiness == null || !SyncPlan.hasText(chapters, i)) return this // audio only, or no audio for its text
-    return copy(ready = i in readiness.ready, preparing = readiness.progress.takeIf { readiness.working == i })
+    val working = readiness.working == i
+    return copy(
+        ready = i in readiness.ready,
+        preparing = readiness.progress.takeIf { working },
+        failed = i in readiness.failed && !working && i !in readiness.ready,
+    )
 }
 

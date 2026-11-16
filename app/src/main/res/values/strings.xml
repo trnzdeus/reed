@@ -179,6 +179,8 @@
     </plurals>
     <string name="chapters_choose_some">Choose chapters to prepare</string>
     <string name="chapters_resync">Re-sync this chapter</string>
+    <string name="chapters_couldnt_prepare">Couldn\'t prepare</string>
+    <string name="chapters_retry">Retry</string>
 
     <!-- Step 32: selection, the long-press menu, bookmarks -->
     <string name="menu_define">Define</string>

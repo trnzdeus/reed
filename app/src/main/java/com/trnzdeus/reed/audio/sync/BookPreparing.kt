@@ -21,6 +21,8 @@ data class Readiness(
     val progress: Float,
     val mode: PrepareMode,
     val timesRealTime: Double,
+    /** Step 41h: chapters whose every try failed (the panel shows "Couldn't prepare" and "Retry"). */
+    val failed: Set<Int> = emptySet(),
 )
 
 /** What the Book screen does with preparing: watch a book's readiness, change its mode, pick chapters, re-sync one. */
@@ -44,9 +46,10 @@ class BookPreparing(
                 .map { it.audioChapter }.toSet()
             ready to PrepareEstimate.timesRealTime(store.latestSynced(PrepareEstimate.RECENT))
         }
-        return combine(saved, mode, queue.working) { (ready, speed), m, w ->
+        val failed = queue.failed.map { all -> all.filter { it.first == bookId }.map { it.second }.toSet() }.distinctUntilChanged()
+        return combine(saved, mode, queue.working, failed) { (ready, speed), m, w, f ->
             val mine = w?.takeIf { it.bookId == bookId }
-            Readiness(ready, mine?.audioChapter, mine?.progress ?: 0f, m, speed)
+            Readiness(ready, mine?.audioChapter, mine?.progress ?: 0f, m, speed, f)
         }
     }
 
@@ -60,6 +63,12 @@ class BookPreparing(
     suspend fun prepare(bookId: String, audioChapters: List<Int>) {
         store.request(bookId, audioChapters, resync = false)
         queue.kick()
+        schedule()
+    }
+
+    /** Step 41h: "Retry" on a chapter that couldn't be prepared: tried again now. */
+    fun retry(bookId: String, audioChapter: Int) {
+        queue.retry(bookId, audioChapter)
         schedule()
     }
 

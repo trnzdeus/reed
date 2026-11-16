@@ -1262,3 +1262,24 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   - (b) chapter names carry picture captions;
   - (c) decorated first letters are pictures ("HEN they were gone");
   - (d) the one-file finder counts an unread front section.
+
+## 16 Nov 2026 – Step 41h: after-exam fixes (retries, chapter names, decorated first letters)
+- **Failed chapters:**
+  - **Decision:** retried after 30 s, 2 min and 10 min; then "COULDN'T PREPARE" with Retry in the Chapters panel
+    (design.md v4.9). The background worker stays for a coming retry.
+  - **Why:** a chapter that failed once (a decoder hiccup on a busy phone) stayed unprepared until the app restarted,
+    and the reader didn't know. Each wait is longer than the last: a short hiccup is over in seconds, and a real problem
+    shouldn't be retried over and over.
+- **Chapter names:**
+  - **Decision:** names from the chapter's own heading, without picture captions, plus a subtitle after a chapter label
+    ("Stave One: Marley’s Ghost"), tidied. The matcher still gets the contents label, so matching is identical.
+  - **Why:** Pride and Prejudice's contents links carry picture captions ("I hope Mr. Bingley will like it. CHAPTER II.").
+- **Decorated first letters:**
+  - **Decision:** a drop-cap picture's letter (from alt text or a clear file name) goes back in front of the text, and
+    the picture is left out.
+  - **How saved data is kept:** sentence breaks are found as before (no ID changes); saved offsets in those sentences
+    move along once, with the word-index rebuild (version 3).
+  - **Why:** the text read "HEN they were gone", which search, the word card and the aligner all saw.
+- **Emulator memory:** 3 GB isn't possible (this system image needs 4 GB). Instead, `./gradlew --stop` after builds and
+  a cold restart before long tests.
+- **Results:** sync scores unchanged on all five books; Dawnshard identical. docs/results-after-exam-fixes.md.

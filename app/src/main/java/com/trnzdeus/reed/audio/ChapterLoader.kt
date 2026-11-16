@@ -139,7 +139,8 @@ class ChapterLoader(
         /** Raise this when the finder or matcher improves: books are then looked at again. */
         // 4: text after the audio (omnibus), where each chapter's text ends
         // 5: chapters are table-of-contents sections, which can start and end inside a file (Step 41e)
-        const val FINDER_VERSION = 5
+        // 6: chapter names from the chapter's own heading, without picture captions (Step 41h; matching unchanged)
+        const val FINDER_VERSION = 6
         private const val TAG = "ChapterLoader"
     }
 }

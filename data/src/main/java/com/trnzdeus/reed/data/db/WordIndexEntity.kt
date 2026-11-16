@@ -43,6 +43,9 @@ data class WordIndexDoneEntity(
     @ColumnInfo(name = "took_ms") val tookMs: Long,
 )
 
+/** Step 41h: sentence ([chapter], [sentence]) gained [by] letters at its start. */
+data class TextShift(val chapter: Int, val sentence: Int, val by: Int)
+
 /** One place a word appears. */
 data class WordPlace(val chapter: Int, val sentence: Int, val start: Int, val length: Int)
 
@@ -65,11 +68,30 @@ interface WordIndexDao {
     @Query("DELETE FROM word_index WHERE book_id = :bookId")
     suspend fun clear(bookId: String)
 
-    /** Replaces the book's whole index in one go (a half-built index is never seen). */
+    /**
+     * Replaces the book's whole index in one go (a half-built index is never seen). Step 41h: [shifts] = sentences whose
+     * text gained letters at its start (a decorated first letter put back); offsets saved inside them before move along,
+     * in the same transaction, so highlights, notes and clause starts stay on the same words.
+     */
     @Transaction
-    suspend fun replace(bookId: String, words: List<WordIndexEntity>, done: WordIndexDoneEntity) {
+    suspend fun replace(bookId: String, words: List<WordIndexEntity>, done: WordIndexDoneEntity, shifts: List<TextShift> = emptyList()) {
+        for (t in shifts) {
+            shiftHighlightStarts(bookId, t.chapter, t.sentence, t.by)
+            shiftHighlightEnds(bookId, t.chapter, t.sentence, t.by)
+            shiftClauses(bookId, t.chapter, t.sentence, t.by)
+        }
         clear(bookId)
         words.chunked(2_000).forEach { insertAll(it) }
         markDone(done)
     }
+
+    @Query("UPDATE highlights SET start_offset = start_offset + :by WHERE book_id = :bookId AND start_chapter = :chapter AND start_sentence = :sentence")
+    suspend fun shiftHighlightStarts(bookId: String, chapter: Int, sentence: Int, by: Int)
+
+    @Query("UPDATE highlights SET end_offset = end_offset + :by WHERE book_id = :bookId AND end_chapter = :chapter AND end_sentence = :sentence")
+    suspend fun shiftHighlightEnds(bookId: String, chapter: Int, sentence: Int, by: Int)
+
+    // (Clause starts in one sentence are whole words apart, so moving them all by a letter never makes two the same)
+    @Query("UPDATE sync_clauses SET char_start = char_start + :by WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence")
+    suspend fun shiftClauses(bookId: String, chapter: Int, sentence: Int, by: Int)
 }

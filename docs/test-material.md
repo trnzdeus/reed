@@ -139,6 +139,7 @@ Made from them (Step 41g):
 | `pride-and-prejudice/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE any engine run: `transcript_truth.py --book` (5,625 sentences; md5 cc0bfaf1… / 15256ec0…) |
 | `pp-multi-41g.epub`, `pp-one-test.epub` | `tools/make-test-epub.py` copies "Pride and Prejudice - TEST multi-file 41g" / "… one-file 41g" |
 | `pp-one-test.mp3`, `pp-joins.json`, `pp-one.f32` | the 61 files joined (`pride-and-prejudice/concat.txt`, 64 kbit/s CBR, 22,050 Hz mono, 10.8 h), the joins (decoded sample counts), loudness |
+| `pp-aligner-41h/` | Step 41h: `pp-aligner` with the 59 sentences whose decorated first letters were put back given their new text (for checking the score is unchanged) |
 | `pp-aligner/` | Step 41g's export (61 audio chapters, each its own table-of-contents section) + `truth.tsv` / `words.tsv` (the key mapped by the export's chapter starts; 5,623 measured starts) |
 
 **Other EPUBs checked** for several chapters in one file: Moby Dick also qualifies but is very long. Treasure Island,

@@ -30,13 +30,30 @@ sealed interface Block {
         val text: String,
         val sentences: List<Sentence>,
         val styles: List<StyleSpan>,
+        /**
+         * Step 41h: the heading as a chapter's name, without the picture caption that some books put inside it
+         * (Pride and Prejudice: "I hope Mr. Bingley will like it. CHAPTER II." → "CHAPTER II."). Null = [text] itself.
+         * The text and its sentences are untouched, so sentence IDs don't change.
+         */
+        val name: String? = null,
     ) : Block
 
     data class Paragraph(
         val text: String,
         val sentences: List<Sentence>,
         val styles: List<StyleSpan>,
-    ) : Block
+        /**
+         * Step 41h: letters put back in front of the text from a decorated first letter drawn as a picture (a "drop
+         * cap": "HEN they were gone" → "WHEN they were gone"). Offsets saved in the paragraph's first sentence before
+         * this existed are this much too small.
+         */
+        val restored: Int = 0,
+        /** Where the letters went: 0, or after an opening quote mark ("“MY dear Lizzy"); in the sentence holding it. */
+        val restoredAt: Int = 0,
+    ) : Block {
+        /** The sentence the restored letters are in (null if none). */
+        val restoredSentence: Sentence? get() = if (restored == 0) null else sentences.firstOrNull { restoredAt >= it.start && restoredAt < it.end }
+    }
 
     /** A break between scenes (an <hr> in the book). Has no text. */
     data object SceneBreak : Block
@@ -73,6 +90,7 @@ val Block.sentencesOrEmpty: List<Sentence> get() = when (this) {
  * @param label a guessed name for what the page is ("Dedication"), from the page itself (see [PageLabel]); null if unknown
  * @param anchors every element id in the file → the sentence number where it is (the first sentence after it; the
  *   chapter's sentence count if no text follows). For links that point inside the file ("#part2", Step 41e).
+ * @param notes Step 41h: what's worth logging while reading it (e.g. "drop cap without a letter: OEBPS/i_12.png").
  */
 data class Chapter(
     val index: Int,
@@ -80,6 +98,8 @@ data class Chapter(
     val blocks: List<Block>,
     val label: String? = null,
     val anchors: Map<String, Int> = emptyMap(),
+    /** Step 41h: things worth logging while reading it (a decorated first letter whose letter couldn't be told). */
+    val notes: List<String> = emptyList(),
 ) {
     val sentenceCount: Int get() = blocks.sumOf { it.sentencesOrEmpty.size }
 }

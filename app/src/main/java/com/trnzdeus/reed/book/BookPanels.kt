@@ -441,6 +441,8 @@ data class ChapterLine(
     val audioIndex: Int? = null,
     val ready: Boolean? = null,
     val preparing: Float? = null,
+    /** Step 41h: every try to prepare it failed ("Couldn't prepare" + "Retry"). */
+    val failed: Boolean = false,
     val audioMs: Long = 0,
     /** Step 41e: where its text starts (a chapter can start inside a file); the panel opens the book there. */
     val at: com.trnzdeus.reed.epub.SentenceId? = null,
@@ -454,13 +456,16 @@ class ChapterPreparing(
     val estimate: (List<Long>) -> String,
     val onPrepare: (List<Int>) -> Unit,
     val onResync: (Int) -> Unit,
+    /** Step 41h: "Retry" on a chapter that couldn't be prepared. */
+    val onRetry: (Int) -> Unit = {},
 )
 
 /**
  * The Chapters panel: mono number, name, mono length, a thin progress line; the current chapter in cream.
  * Step 31: a dot after the length = not ready yet; a short thin line instead = being prepared. Below: the book's mode
  * and "Prepare…", which turns the list into a selection (checkboxes, quick chips, "Prepare 6 chapters · ~2 min").
- * Long-press a ready chapter: "Re-sync this chapter".
+ * Long-press a ready chapter: "Re-sync this chapter". Step 41h: a chapter whose every try failed shows a mono
+ * "COULDN'T PREPARE" with a "Retry" text button under its name, instead of the dot.
  */
 @Composable
 fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? = null, onPick: (ChapterLine) -> Unit) {
@@ -469,11 +474,13 @@ fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? 
     val playingNow = stringResource(R.string.reader_current_chapter)
     val notReadyText = stringResource(R.string.chapters_not_ready)
     val beingPrepared = stringResource(R.string.chapters_being_prepared)
+    val couldntPrepare = stringResource(R.string.chapters_couldnt_prepare)
+    val retryText = stringResource(R.string.chapters_retry)
     var selecting by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<Int>()) }
     var menu by remember { mutableStateOf<Pair<Int, Offset>?>(null) }
     // The lines that can be chosen: not ready yet (and not being prepared already)
-    val choosable = lines.filter { it.ready == false && it.preparing == null && it.audioIndex != null }
+    val choosable = lines.filter { it.ready == false && it.preparing == null && !it.failed && it.audioIndex != null }
     LazyColumn(state = listState, modifier = Modifier.heightIn(max = if (selecting) 330.dp else 380.dp)) {
         itemsIndexed(lines, key = { i, _ -> i }) { _, line ->
             val canChoose = selecting && line in choosable
@@ -502,6 +509,7 @@ fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? 
                     .semantics {
                         val state = when {
                             line.preparing != null -> beingPrepared
+                            line.failed -> couldntPrepare
                             line.ready == false -> notReadyText
                             else -> null
                         }
@@ -533,9 +541,16 @@ fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? 
                                     Modifier.testTag(PREPARING_LINE_TAG).fillMaxWidth().height(1.5.dp).clip(RoundedCornerShape(1.dp))
                                         .background(Track).drawBehind { drawRect(Key, size = Size(size.width * p, size.height)) },
                                 )
-                                line.ready == false -> Box(Modifier.testTag(NOT_READY_DOT_TAG).size(5.dp).background(Key, CircleShape))
+                                line.ready == false && !line.failed -> Box(Modifier.testTag(NOT_READY_DOT_TAG).size(5.dp).background(Key, CircleShape))
                             }
                         }
+                    }
+                }
+                // Step 41h: every try failed. Said plainly, in the quiet mono label (no warning colour), with a way out
+                if (line.failed && preparing != null && !selecting && line.audioIndex != null) {
+                    Row(Modifier.padding(start = 44.dp, top = 2.dp).testTag(COULDNT_PREPARE_TAG), verticalAlignment = Alignment.CenterVertically) {
+                        MonoLabel(couldntPrepare, Modifier.weight(1f))
+                        PanelTextButton(retryText, onClick = { preparing.onRetry(line.audioIndex) }, modifier = Modifier.testTag(RETRY_TAG))
                     }
                 }
                 if (line.startMs != null) {
@@ -631,6 +646,8 @@ internal class PrepareChips(val fromHere: Set<Int>, val next3: Set<Int>, val all
 
 const val NOT_READY_DOT_TAG = "chapter-not-ready"
 const val PREPARING_LINE_TAG = "chapter-preparing"
+const val COULDNT_PREPARE_TAG = "chapter-couldnt-prepare"
+const val RETRY_TAG = "chapter-retry"
 
 /** The Chapters panel's lines from the audio's chapters: lengths, and progress from where the audio is. */
 fun chapterLines(

@@ -11,6 +11,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -24,13 +26,16 @@ class SyncQueueTest {
     /** 0 opening credits (audio only), 1…5 chapters, each a minute of audio. */
     private val chapters = List(6) { i -> BookChapter("Part $i", i * 60_000L, (i + 1) * 60_000L, if (i == 0) null else i + 1, null) }
 
-    private inner class FakeLibrary(val books: List<Book>) : SyncQueue.Source {
+    private inner class FakeLibrary(val books: List<Book>, val clock: () -> Long = { 0L }) : SyncQueue.Source {
         val saved = mutableMapOf<String, MutableList<SyncedChapter>>()
         /** Every chapter synced, in order, with whether it was waited for. */
         val synced = mutableListOf<Triple<String, Int, Boolean>>()
         /** Set to make syncing a chapter hang until cancelled (to test stopping it). */
         var hangOn: Pair<String, Int>? = null
         val started = mutableListOf<Pair<String, Int>>()
+        /** Step 41h: how many more times syncing a chapter fails (a damaged file); when (virtual time) each try was. */
+        val failing = mutableMapOf<Pair<String, Int>, Int>()
+        val tries = mutableListOf<Pair<Int, Long>>()
 
         override suspend fun books() = books
         override suspend fun chapters(bookId: String) = chapters
@@ -44,7 +49,13 @@ class SyncQueueTest {
 
         override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
             started += bookId to audioChapter
+            tries += audioChapter to clock()
             if (force) forced += audioChapter
+            val left = failing[bookId to audioChapter] ?: 0
+            if (left > 0) {
+                failing[bookId to audioChapter] = left - 1
+                return SyncStatus.Failed("damaged file")
+            }
             post(SyncStatus.Syncing(0.5f))
             if (hangOn == bookId to audioChapter) awaitCancellation()
             delay(1_000) // a second per chapter
@@ -73,6 +84,77 @@ class SyncQueueTest {
         library.synced.clear()
         queue.prepareAhead()
         assertEquals("nothing is ever redone", emptyList<Triple<String, Int, Boolean>>(), library.synced)
+    }
+
+    // ---- Step 41h: a chapter that fails is tried again, a little later each time ----
+
+    private fun FakeLibrary.triesOf(chapter: Int) = tries.filter { it.first == chapter }.map { it.second }
+
+    @Test
+    fun aFailedChapterIsTriedAgainAfter30s2minAnd10minThenWaitsForRetry() = runTest {
+        val library = FakeLibrary(listOf(book("a"))) { currentTime }
+        library.failing["a" to 2] = Int.MAX_VALUE
+        val queue = queue(library)
+        queue.playing("a", 2)
+        advanceUntilIdle()
+        val at = library.triesOf(2)
+        assertEquals("four tries in all", 4, at.size)
+        assertEquals(listOf(30_000L, 120_000L, 600_000L), at.zipWithNext { x, y -> y - x })
+        assertEquals("gave up: the panel shows Couldn't prepare", setOf("a" to 2), queue.failed.value)
+        assertTrue("playing it still says it couldn't be synced", queue.state.value?.status is SyncStatus.Failed)
+        assertTrue("the next chapter was prepared meanwhile", library.synced.any { it.second == 3 })
+
+        advanceTimeBy(3_600_000)
+        assertEquals("no more tries on its own after giving up", 4, library.triesOf(2).size)
+    }
+
+    @Test
+    fun aChapterThatWorksOnALaterTryIsSavedAndForgotten() = runTest {
+        val library = FakeLibrary(listOf(book("a"))) { currentTime }
+        library.failing["a" to 2] = 2 // fails twice, works on the 3rd try (2 min 30 s later)
+        val queue = queue(library)
+        queue.playing("a", 2)
+        advanceUntilIdle()
+        assertEquals(listOf(0L, 30_000L, 150_000L), library.triesOf(2))
+        assertTrue(library.saved["a"]!!.any { it.audioChapter == 2 })
+        assertEquals(emptySet<Pair<String, Int>>(), queue.failed.value)
+        assertEquals(ChapterSyncState("a", 2, SyncStatus.Synced), queue.state.value)
+    }
+
+    @Test
+    fun retryTriesAChapterThatGaveUpStraightAway() = runTest {
+        val library = FakeLibrary(listOf(book("a"))) { currentTime }
+        library.failing["a" to 2] = 4 // every automatic try fails
+        val queue = queue(library)
+        queue.playing("a", 2)
+        advanceUntilIdle()
+        assertEquals(setOf("a" to 2), queue.failed.value)
+        val before = currentTime
+        queue.retry("a", 2) // the file was fixed; "Retry" in the Chapters panel
+        advanceUntilIdle()
+        assertEquals(before, library.triesOf(2).last())
+        assertTrue(library.saved["a"]!!.any { it.audioChapter == 2 })
+        assertEquals(emptySet<Pair<String, Int>>(), queue.failed.value)
+    }
+
+    @Test
+    fun theBackgroundWorkStaysForATryStillToCome() = runTest {
+        val library = FakeLibrary(listOf(book("a"))) { currentTime }
+        library.failing["a" to 2] = 2 // fails twice; the 3rd try (2 min 30 s later) works
+        val queue = queue(library)
+        assertEquals(true, queue.prepareAhead()) // returns only when nothing is left, retries included
+        assertEquals("the other chapters went on meanwhile, then 2 on its 3rd try", listOf(1, 3, 4, 5, 2), library.synced.map { it.second })
+        assertEquals(listOf(0L, 30_000L, 150_000L), library.triesOf(2).map { it - library.triesOf(2).first() })
+    }
+
+    @Test
+    fun theBackgroundWorkFinishesWhenAChapterGaveUp() = runTest {
+        val library = FakeLibrary(listOf(book("a"))) { currentTime }
+        library.failing["a" to 2] = Int.MAX_VALUE
+        val queue = queue(library)
+        assertEquals(true, queue.prepareAhead())
+        assertEquals(4, library.triesOf(2).size)
+        assertEquals(setOf("a" to 2), queue.failed.value)
     }
 
     @Test

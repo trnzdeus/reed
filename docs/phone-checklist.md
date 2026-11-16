@@ -341,3 +341,13 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   emulator, starved by the Mac's memory, gave 4–53×). Note any "Couldn't sync" with its time and the exception.
 - [ ] **A chapter that failed.** If one fails: what does the reader see in the Chapters panel and the pill, and does it
   get prepared later without restarting the app? (Today: not retried until a restart; told only when playing it.)
+
+## Step 41h: retries, chapter names, decorated first letters
+- [ ] **Retry.** If a chapter ever fails to prepare on the phone, logcat `SyncQueue` should show "trying again in 30 s",
+  then 120 s, then 600 s. **Pass:** it either syncs on a later try, or the Chapters panel shows "COULDN'T PREPARE" with
+  Retry, and Retry prepares it.
+- [ ] **Names.** Import Pride and Prejudice. **Pass:** the Chapters panel and top bar say "Chapter II", not "I hope
+  Mr. Bingley will like it. CHAPTER II."; A Christmas Carol says "Stave One: Marley’s Ghost".
+- [ ] **Decorated letters and saved places.** On the phone that had books before this version: logcat `WordIndex`
+  "decorated first letters put back" only for books that have them; Dawnshard's highlights, notes and bookmarks are on
+  the same words as before. In Pride and Prejudice, Chapter 34 starts "WHEN they were gone".

@@ -291,12 +291,23 @@ highlight ✅ (design build done, 9 Nov 2026).
   the phone round can compare. For syncing chapters ahead that means ≥ 12× real time on the emulator (the phone must
   finish a chapter before it's reached even at 3×). Measured Step 30: ~80× (40× at background priority); decoding is
   ~90% of the time. Time a chapter without saving: the debug-only TimeSyncReceiver (see its file).
+- Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it refuses less). The Mac (16 GB) was swapping, which made
+  speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
+  (`-no-snapshot-load`) before long tests.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):
     for big-screen layouts, folding and unfolding, and Samsung's own behaviour.
   - Each phone keeps its own library (no syncing between them).
   - Any native library added later (e.g. the Milestone 8 speech models) must work on phones that use 16 KB memory pages.
+
+## After-exam fixes (Step 41h, docs/results-after-exam-fixes.md)
+- A chapter that fails to prepare is retried after 30 s, 2 min and 10 min, then shows "COULDN'T PREPARE" + Retry in the
+  Chapters panel (design.md v4.9).
+- Chapter names come from the chapter's own heading (captions left out; "Stave One: Marley’s Ghost"); the matcher still
+  gets the contents label. Finder version 6.
+- Decorated first letters drawn as pictures go back into the text ("WHEN they were gone"; the picture is left out). Sentence
+  breaks are found as before, so IDs never change; saved offsets in those sentences move along once (word index v3).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

@@ -38,12 +38,14 @@ class ChaptersPrepareTest {
     private val prepared = mutableListOf<List<Int>>()
     private val resynced = mutableListOf<Int>()
     private val estimated = mutableListOf<List<Long>>()
+    private val retried = mutableListOf<Int>()
+    private var failedChapter: Int? = null
 
     /** 6 chapters of 10 min (all fit on screen): 0–1 ready, 2 being prepared (40%), 3–5 not ready; current = 1. */
     private fun lines() = List(6) { i ->
         ChapterLine(
             "%02d".format(i + 1), "Chapter ${i + 1}", "10:00", 0f, current = i == 1, startMs = i * 600_000L, page = i + 1,
-            audioIndex = i, ready = i < 2, preparing = if (i == 2) 0.4f else null, audioMs = 600_000,
+            audioIndex = i, ready = i < 2, preparing = if (i == 2) 0.4f else null, audioMs = 600_000, failed = i == failedChapter,
         )
     }
 
@@ -59,6 +61,7 @@ class ChaptersPrepareTest {
                             estimate = { lengths -> estimated += lengths; "~${lengths.size} min" },
                             onPrepare = { prepared += it },
                             onResync = { resynced += it },
+                            onRetry = { retried += it },
                         ),
                     ) {}
                 }
@@ -73,6 +76,19 @@ class ChaptersPrepareTest {
         assertEquals(3, compose.onAllNodesWithTag(NOT_READY_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(1, compose.onAllNodesWithTag(PREPARING_LINE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("PREPARING · AUTOMATIC").assertExists()
+    }
+
+    /** Step 41h: a chapter whose every try failed says so (no dot) and offers Retry. */
+    @Test
+    fun aChapterThatCouldntBePreparedShowsItAndRetries() {
+        failedChapter = 4
+        show()
+        compose.onNodeWithText("COULDN'T PREPARE").assertExists()
+        assertEquals("chapters 3 and 5 still have their dot; 4 doesn't", 2,
+            compose.onAllNodesWithTag(NOT_READY_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Retry").assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(4), retried)
     }
 
     @Test

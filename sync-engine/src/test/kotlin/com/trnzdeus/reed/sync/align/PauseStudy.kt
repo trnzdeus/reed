@@ -19,6 +19,7 @@ class PauseStudy {
         listOf("Call of the Wild", "cotw-aligner", "truth.tsv", "words.tsv"),
         listOf("Christmas Carol", "carol-aligner", "truth.tsv", "words.tsv"), // Step 41d's exam
         listOf("Pride and Prejudice", "pp-aligner", "truth.tsv", "words.tsv"), // Step 41g: the third exam
+        listOf("P&P new text 41h", "pp-aligner-41h", "truth.tsv", "words.tsv"), // Step 41h: drop-cap letters put back
     )
 
     private fun variants(): List<Pair<String, PauseRules>> {

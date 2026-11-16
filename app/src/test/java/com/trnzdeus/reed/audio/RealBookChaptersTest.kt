@@ -204,7 +204,9 @@ class RealBookChaptersTest {
         val chapters = BookSections.chapters(audio, sections)
         chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}  (epub chapter ${it.epubChapter}…${it.epubEnd})") }
         assertEquals(5, chapters.size)
-        val staves = listOf("STAVE ONE.", "STAVE TWO.", "STAVE THREE.", "STAVE FOUR.", "STAVE FIVE.")
+        // Step 41h: named by their own headings (stave + title), no longer the contents label "STAVE ONE."
+        val staves = listOf("Stave One: Marley’s Ghost", "Stave Two: The First of the Three Spirits", "Stave Three: The Second of the Three Spirits",
+            "Stave Four: The Last of the Spirits", "Stave Five: The End of It")
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", staves[i], c.epubTitle) }
     }
 
@@ -257,7 +259,7 @@ class RealBookChaptersTest {
         println("Sections: " + sections.joinToString { "${it.entry.title} (${it.section.words})" })
         chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}  (epub chapter ${it.epubChapter}…${it.epubEnd})") }
         assertEquals(61, chapters.size)
-        val story = sections.filter { it.entry.title.contains("CHAPTER", ignoreCase = true) }.map { it.entry.title }
+        val story = sections.filter { it.entry.title.contains("CHAPTER", ignoreCase = true) }.map { it.name } // Step 41h: names from headings
         assertEquals(61, story.size)
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
     }
@@ -302,7 +304,7 @@ class RealBookChaptersTest {
         println("Sections: " + sections.joinToString { "${it.entry.title} (${it.section.words})" })
         chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}") }
         assertEquals(10, chapters.size)
-        val story = sections.filter { it.entry.title.uppercase() == it.entry.title && "GUTENBERG" !in it.entry.title }.map { it.entry.title }
+        val story = sections.filter { it.entry.title.uppercase() == it.entry.title && "GUTENBERG" !in it.entry.title }.map { it.name }
         assertEquals(10, story.size)
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
     }

@@ -288,6 +288,9 @@ class BookViewModel(
 
     fun resyncChapter(bookId: String, audioChapter: Int) { appScope.launch { preparing?.resync(bookId, audioChapter) } }
 
+    /** Step 41h: "Retry" on a chapter that couldn't be prepared. */
+    fun retryChapter(bookId: String, audioChapter: Int) { preparing?.retry(bookId, audioChapter) }
+
     private val _spokenLength = MutableStateFlow<SpokenLength?>(null)
     /**
      * How long each of the open book's words takes to say (Step 40), from the dictionary's phonemes: the eye-flow sweep

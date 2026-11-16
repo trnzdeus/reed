@@ -92,7 +92,8 @@ class TocSectionsTest {
         // Matched with three audio files, each chapter reads only its own sentences
         val matched = listOf(BookSections.chapters(audio(1_000), sections).first()) +
             BookSections.chapters(audio(400_000, 500_000, 320_000), sections)
-        assertEquals(listOf("CHAPTER I.", "CHAPTER II.", "CHAPTER III."), matched.drop(1).map { it.epubTitle })
+        // Step 41h: saved under the chapter's own heading (with its subtitle), tidied; the matcher still saw the labels above
+        assertEquals(listOf("Chapter I: The Road", "Chapter II", "Chapter III"), matched.drop(1).map { it.epubTitle })
         val two = ChapterText.sentences(chapters(book), matched[2].text!!)
         assertEquals(41, two.size)
         assertEquals("CHAPTER II.", two.first().text)

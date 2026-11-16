@@ -12,11 +12,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -27,6 +29,8 @@ import kotlinx.coroutines.launch
  * - The rest only while the background work ([PrepareSyncWorker]) runs: it pauses on low battery and keeps going when
  *   the app is closed. Those use low-priority threads and fewer decoders at once, so playback keeps its room.
  * - A new chapter to wait for stops a chapter in progress that isn't it (that one is simply done again later).
+ * - Step 41h: a chapter that fails is tried again after [RETRY_WAITS_MS] (30 s, 2 min, 10 min); if the last try fails
+ *   too it waits for "Retry" in the Chapters panel ([failed], [retry]). An app restart forgets failures, as before.
  */
 class SyncQueue(
     private val source: Source,
@@ -65,7 +69,14 @@ class SyncQueue(
     private var again = false // something changed while the loop was deciding it was done
     private var running: Pair<SyncPlan.Pick, Deferred<SyncStatus>>? = null
     private var aheadRunners = 0
-    private val skip = mutableSetOf<Pair<String, Int>>()
+    private val skip = mutableSetOf<Pair<String, Int>>() // no text, or "still unsynced after syncing": not this session
+    /** Step 41h: chapters that failed; [Failure.waiting] = its next try isn't due yet (or it gave up). */
+    private val failures = mutableMapOf<Pair<String, Int>, Failure>()
+    private val retryTimers = mutableMapOf<Pair<String, Int>, Job>()
+
+    private class Failure(val tries: Int, val waiting: Boolean) {
+        val gaveUp get() = tries > RETRY_WAITS_MS.size
+    }
     private val removed = mutableSetOf<String>()
     private var lastFinished: SyncPlan.Pick? = null
     @Volatile private var posts = 0 // how many statuses a running sync has posted (newer than a worked-out guess)
@@ -81,6 +92,10 @@ class SyncQueue(
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** How the sync of the chapter playing stands (what the player pill shows). */
     val state: StateFlow<ChapterSyncState?> = _state.asStateFlow()
+
+    private val _failed = MutableStateFlow<Set<Pair<String, Int>>>(emptySet())
+    /** Step 41h: chapters (book, audio chapter) whose every try failed: the Chapters panel shows "Couldn't prepare". */
+    val failed: StateFlow<Set<Pair<String, Int>>> = _failed.asStateFlow()
 
     private val _idle = MutableStateFlow(true)
     /** True when nothing is left to do (for the background work: then it can finish). */
@@ -98,6 +113,54 @@ class SyncQueue(
             removed += bookId
             if (focusBook == bookId) { focusBook = null; playing = null; reading = null }
             running?.takeIf { it.first.bookId == bookId }?.second?.cancel()
+            failures.keys.filter { it.first == bookId }.forEach { forget(it) }
+            publishFailed()
+        }
+    }
+
+    /** Step 41h: "Retry" in the Chapters panel: tries a chapter that gave up (or is waiting for its next try) now. */
+    fun retry(bookId: String, audioChapter: Int) {
+        synchronized(lock) {
+            forget(bookId to audioChapter)
+            publishFailed()
+        }
+        log("Retry asked for audio chapter $audioChapter of $bookId")
+        postPlayingStatus()
+        kick()
+    }
+
+    private fun forget(key: Pair<String, Int>) { // (under [lock])
+        failures.remove(key)
+        retryTimers.remove(key)?.cancel()
+    }
+
+    private fun publishFailed() { // (under [lock])
+        _failed.value = failures.filterValues { it.gaveUp }.keys.toSet()
+    }
+
+    /** A try failed: wait a little longer each time before the next one, and give up after the last. */
+    private fun failedOnce(pick: SyncPlan.Pick, reason: String) {
+        val key = pick.bookId to pick.audioChapter
+        synchronized(lock) {
+            val tries = (failures[key]?.tries ?: 0) + 1
+            failures[key] = Failure(tries, waiting = true)
+            retryTimers.remove(key)?.cancel()
+            val wait = RETRY_WAITS_MS.getOrNull(tries - 1)
+            if (wait == null) {
+                log("Audio chapter ${pick.audioChapter} of ${pick.bookId} failed again (try $tries of $MAX_TRIES): $reason; gave up until Retry")
+            } else {
+                log("Audio chapter ${pick.audioChapter} of ${pick.bookId} failed (try $tries of $MAX_TRIES): $reason; trying again in ${wait / 1000} s")
+                retryTimers[key] = scope.launch {
+                    delay(wait)
+                    synchronized(lock) {
+                        if (failures[key]?.tries == tries) failures[key] = Failure(tries, waiting = false)
+                        retryTimers.remove(key)
+                    }
+                    log("Trying audio chapter ${pick.audioChapter} of ${pick.bookId} again (try ${tries + 1} of $MAX_TRIES)")
+                    kick()
+                }
+            }
+            publishFailed()
         }
     }
 
@@ -115,12 +178,20 @@ class SyncQueue(
      * Used by [PrepareSyncWorker]: also prepares the chapters ahead until nothing is left, or until the caller is stopped
      * (Android's constraints or time limit): then a chapter in progress that was only being prepared ahead is stopped too.
      * Returns false if chapters ahead are still waiting for the battery switches (then the worker tries again later).
+     * Step 41h: it also waits for a failed chapter's next try, so tries 30 s and 2 min later happen while the work runs.
      */
     suspend fun prepareAhead(): Boolean {
         synchronized(lock) { aheadRunners++; heldBack = false }
         try {
-            kick()
-            idle.first { it }
+            while (true) {
+                kick()
+                idle.first { it }
+                // Step 41h: a failed chapter has a try to come (30 s, 2 min, 10 min): stay for it, then carry on. (If
+                // Android's time limit stops the work first, WorkManager runs it again and the try happens then.)
+                val waits = synchronized(lock) { retryTimers.values.toList() }
+                if (waits.isEmpty()) break
+                waits.joinAll()
+            }
             return !synchronized(lock) { heldBack }
         } finally {
             synchronized(lock) {
@@ -168,7 +239,7 @@ class SyncQueue(
             if (r != null && r.first.bookId == bookId && r.first.audioChapter == chapter) return@launch // it posts itself
             val seen = posts // if a sync posts meanwhile, its news is newer than what's worked out here
             val chapters = source.chapters(bookId)
-            val failed = synchronized(lock) { (bookId to chapter) in skip }
+            val failed = synchronized(lock) { (bookId to chapter).let { it in skip || it in failures } }
             val status = when {
                 !SyncPlan.hasText(chapters, chapter) -> SyncStatus.NoText
                 failed -> SyncStatus.Failed("Couldn't sync this chapter")
@@ -218,7 +289,9 @@ class SyncQueue(
     private suspend fun nextPick(): SyncPlan.Pick? {
         val now = synchronized(lock) {
             again = false
-            Snapshot(focusBook, playing, reading, aheadRunners > 0, skip.toSet(), removed.toSet())
+            // A failed chapter waits for its next try (or for Retry, once it gave up)
+            val notNow = skip + failures.filterValues { it.waiting }.keys
+            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet())
         }
         val ahead = now.ahead && source.aheadAllowed()
         val books = source.books()
@@ -291,13 +364,21 @@ class SyncQueue(
                 log("Couldn't clear the request for audio chapter ${pick.audioChapter}: $e")
             }
             _finished.value++
+            synchronized(lock) { forget(pick.bookId to pick.audioChapter); publishFailed() } // (it worked on a later try)
         }
         when (status) {
-            // Not tried again this session (an unreadable chapter mustn't loop forever)
-            is SyncStatus.Failed, SyncStatus.NoText -> synchronized(lock) { skip += pick.bookId to pick.audioChapter }
+            is SyncStatus.Failed -> failedOnce(pick, status.reason)
+            // Not tried again this session (nothing to sync)
+            SyncStatus.NoText -> synchronized(lock) { skip += pick.bookId to pick.audioChapter }
             null -> if (isPlaying()) postPlayingStatus()
             else -> {}
         }
-        lastFinished = if (status == null) null else pick
+        lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
+    }
+
+    companion object {
+        /** Step 41h: the waits before the 2nd, 3rd and 4th try of a chapter that failed (then: "Retry"). */
+        val RETRY_WAITS_MS = listOf(30_000L, 120_000L, 600_000L)
+        val MAX_TRIES = RETRY_WAITS_MS.size + 1
     }
 }
