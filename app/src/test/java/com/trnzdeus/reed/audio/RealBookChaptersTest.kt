@@ -8,7 +8,6 @@ import com.trnzdeus.reed.sync.chapters.SingleFileChapters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Ignore
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -154,7 +153,8 @@ class RealBookChaptersTest {
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
     }
 
-    // ---- A Christmas Carol (Step 41d: the second final exam; failed, see docs/diagnosis-fourth-book.md) ----
+    // ---- A Christmas Carol (Step 41d: the second final exam, failed: docs/diagnosis-fourth-book.md; Step 41e: its
+    // EPUB puts staves 1–4 in one file, now read as table-of-contents sections) ----
     private val carolEpub = dir.resolve("carol-one-test.epub")
     private val carolKey = dir.resolve("carol-joins.json")
 
@@ -180,12 +180,10 @@ class RealBookChaptersTest {
     )
 
     /** Step 41d: the fourth book, one CBR file, windows only. */
-    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
     @Test
     fun carolWindowsOnly() = findAll(Book(carol.label + ", windows only", carol.epub, carol.frames, null, carol.truth, carol.openFirst, carol.acceptable, carol.minMedianMs))
 
     /** Step 41d: the fourth book with its silence map. */
-    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
     @Test
     fun carolSilenceMap() = findAll(Book(carol.label + ", silence map", carol.epub, carol.frames, carol.mp3, carol.truth, carol.openFirst, carol.acceptable, carol.minMedianMs))
 
@@ -193,7 +191,6 @@ class RealBookChaptersTest {
      * Step 41d: five files, one per stave, but the EPUB has staves 1–4 in ONE file and the end of stave 4 plus stave 5 in
      * another. Each audio file should be matched to its own stave.
      */
-    @Ignore("Fails today (Step 41d, docs/diagnosis-fourth-book.md): the EPUB puts several staves in one file. The target for the fix.")
     @Test
     fun carolFiveFilesMatchTheFiveStaves() {
         assumeTrue(carolEpub.exists() && carolKey.exists())

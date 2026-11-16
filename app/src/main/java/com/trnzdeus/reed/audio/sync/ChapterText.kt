@@ -2,6 +2,7 @@ package com.trnzdeus.reed.audio.sync
 
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.data.TextRange
 import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.SentenceId
@@ -11,6 +12,7 @@ import com.trnzdeus.reed.sync.align.Clauses
 import com.trnzdeus.reed.sync.align.SentenceToAlign
 import com.trnzdeus.reed.sync.align.SpokenLength
 import com.trnzdeus.reed.sync.align.Syllables
+import com.trnzdeus.reed.sync.chapters.SectionCheck
 
 /** One sentence of the book with its text (for the aligner and the developer screen's list). */
 data class BookSentence(val id: SentenceId, val text: String, val endsParagraph: Boolean, val isHeading: Boolean = false)
@@ -27,25 +29,12 @@ object ChapterText {
         return chapters.filter { it.index !in listed && it.label != null && it.sentenceCount > 0 }
     }
 
-    /** The pages where a section starts: contents entries + named unlisted pages. */
-    fun sectionStarts(chapters: List<Chapter>, toc: List<TocEntry>): Set<Int> =
-        toc.map { it.chapterIndex }.toSet() + unlistedNamedPages(chapters, toc).map { it.index }
-
     /**
-     * The pages an audio chapter reads: its own page, plus the pages after it that are only a continuation (no section of
-     * their own), e.g. a Prologue split over two files. Stops at the next section, so "Also by" or a copyright page never
-     * gets mixed into the narrated text.
+     * The sentences of [range] in reading order (Step 41e: a chapter's text can start and end inside a file). The last
+     * sentence of each paragraph or heading "ends a paragraph" (narrators pause longer there, and after a heading).
      */
-    fun pagesFor(firstPage: Int, sectionStarts: Set<Int>, pageCount: Int): IntRange {
-        val next = sectionStarts.filter { it > firstPage }.minOrNull() ?: pageCount
-        return firstPage..(next - 1).coerceAtLeast(firstPage)
-    }
-
-    /**
-     * The sentences of [pages] in reading order. The last sentence of each paragraph or heading "ends a paragraph"
-     * (narrators pause longer there, and after a heading).
-     */
-    fun sentences(chapters: List<Chapter>, pages: IntRange): List<BookSentence> = buildList {
+    fun sentences(chapters: List<Chapter>, range: TextRange): List<BookSentence> = buildList {
+        val pages = range.pages
         for (chapter in chapters) {
             if (chapter.index !in pages) continue
             for (block in chapter.blocks) {
@@ -55,7 +44,7 @@ object ChapterText {
                     else -> continue
                 }
                 sentences.forEachIndexed { i, s ->
-                    add(BookSentence(s.id, text.substring(s.start, s.end).trim(), endsParagraph = i == sentences.lastIndex, isHeading = block is Block.Heading))
+                    if (s.id in range) add(BookSentence(s.id, text.substring(s.start, s.end).trim(), endsParagraph = i == sentences.lastIndex, isHeading = block is Block.Heading))
                 }
             }
         }
@@ -96,9 +85,37 @@ object ChapterText {
     const val CHAPTER_START_WINDOW_MS = 3_000L
 
     /**
-     * Is this chapter's saved sync still good? Only if it was made by the current engine version and for the same stretch
-     * of audio (if the chapter finder later moves a chapter, its old times no longer fit).
+     * Is this chapter's saved sync still good? Only if it was made by the current engine version, for the same stretch
+     * of audio (if the chapter finder later moves a chapter, its old times no longer fit) and the same text ([text]: the
+     * range it reads, Step 41e).
      */
-    fun isUpToDate(synced: SyncedChapter?, chapter: BookChapter, engineVersion: Int = PauseRhythmAligner.ENGINE_VERSION): Boolean =
-        synced != null && synced.engineVersion == engineVersion && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs
+    fun isUpToDate(
+        synced: SyncedChapter?,
+        chapter: BookChapter,
+        engineVersion: Int = PauseRhythmAligner.ENGINE_VERSION,
+        text: TextRange? = chapter.text,
+    ): Boolean =
+        synced != null && synced.engineVersion == engineVersion && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs &&
+            sameText(synced.text, text)
+
+    /** The words of [sentences] (Step 41e: the "Sync unsure" check compares them with the chapter's audio). */
+    fun words(sentences: List<BookSentence>): Int = sentences.sumOf { s -> s.text.split(WHITESPACE).count { it.isNotEmpty() } }
+
+    private val WHITESPACE = Regex("\\s+")
+
+    /**
+     * What a synced, up-to-date chapter's status is: [SyncStatus.Synced], or [SyncStatus.Unsure] when its text and audio
+     * don't fit at any narrator's pace (Step 41e, SectionCheck). A sync saved before database 22 (no word count) is Synced.
+     */
+    fun statusOf(synced: SyncedChapter?, chapter: BookChapter): SyncStatus {
+        val words = synced?.words ?: return SyncStatus.Synced
+        val check = SectionCheck.check(words, chapter.endMs - chapter.startMs)
+        return if (check.unsure) SyncStatus.Unsure(check.describe()) else SyncStatus.Synced
+    }
+
+    /**
+     * Was a sync made for [current]'s text? A sync saved before database version 22 has no range ([saved] null): back
+     * then every chapter read whole files, so it still fits a chapter that reads whole files.
+     */
+    fun sameText(saved: TextRange?, current: TextRange?): Boolean = if (saved == null) current == null || current.wholeFiles else saved == current
 }

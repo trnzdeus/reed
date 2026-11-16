@@ -161,6 +161,7 @@ fun DevLoudnessScreen(
                         add("Status" to when (status) {
                             is SyncStatus.Syncing -> "syncing… ${(status.progress * 100).toInt()}%"
                             SyncStatus.Synced -> "synced"
+                            is SyncStatus.Unsure -> "synced, but unsure: ${status.reason}"
                             SyncStatus.NoText -> "no text (audio only)"
                             is SyncStatus.Failed -> "failed: ${status.reason}"
                             null -> if (saved != null) "synced" else "not synced"
@@ -171,7 +172,7 @@ fun DevLoudnessScreen(
                             add("Sentences" to "%,d".format(saved.sentenceCount))
                             add("Loudness + aligning" to "%.1f s + %.2f s".format(saved.loudnessMs / 1000.0, saved.alignMs / 1000.0))
                         }
-                        sync?.pages?.let { add("EPUB pages" to "${it.first}–${it.last}") }
+                        sync?.range?.let { add("Text" to it.toString()) }
                     }
                     lines.forEach { (label, value) -> InfoRow(label, value) }
                     OutlinedButton(

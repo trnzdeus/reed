@@ -316,3 +316,13 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **A home recording.** Import a LibriVox book read with room noise (e.g. The Call of the Wild, Tom Crawford) and play
   a chapter. **Pass:** its log shows a noise floor around −50 dB and a shortest pause of ~100 ms; the highlight stays on
   the spoken sentence (no long stretches seconds off).
+
+## Step 41e: chapters are table-of-contents sections
+- [ ] **Upgrade.** `install -r` over the Step 41d build (database 21 → 22). **Pass:** firstInstallTime unchanged; Dawnshard
+  opens at the same place with its bookmark, highlight and correction; logcat shows no re-sync of Dawnshard ("nothing left").
+- [ ] **Several chapters in one file.** Import A Christmas Carol (Gutenberg EPUB + Jeff Robinson's 5 MP3s). **Pass:** the
+  Chapters panel lists STAVE ONE … STAVE FIVE; tapping a stave opens at its own heading with its own audio ("Ch 3"); the
+  top bar names the stave you're reading; preparing a stave logs "text 1:838–1:1227" (its own sentences only).
+- [ ] **Sync unsure.** Import an EPUB with a deliberately wrong audio file for one chapter (e.g. stave 5's MP3 renamed as
+  stave 2). **Pass:** that chapter's pill line reads "SYNC UNSURE" in the quiet mono label, the page shows no sentence
+  highlight, and logcat explains it in words per minute.

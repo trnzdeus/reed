@@ -23,7 +23,7 @@ class AlignerTextTool {
         assumeTrue("set REED_TEXT_DIR and REED_TEXT_EPUB", dir != null && epubFile != null)
         val (all, headings) = EpubFile.open(epubFile!!).use { epub ->
             val chapters = epub.chapters().toList()
-            val sentences = ChapterText.sentences(chapters, chapters.indices)
+            val sentences = ChapterText.sentences(chapters, com.trnzdeus.reed.data.TextRange.ofPages(0, null))
             ChapterText.forAligner(sentences).associateBy { it.id.toString() } to sentences.filter { it.isHeading }.map { it.id.toString() }.toSet()
         }
         var rows = 0
@@ -57,7 +57,7 @@ class AlignerTextTool {
         var n = 0
         EpubFile.open(epubFile!!).use { epub ->
             val chapters = epub.chapters().toList()
-            val sentences = ChapterText.sentences(chapters, chapters.indices)
+            val sentences = ChapterText.sentences(chapters, com.trnzdeus.reed.data.TextRange.ofPages(0, null))
             val spoken = ChapterText.forAligner(sentences)
             for ((s, a) in sentences.zip(spoken)) {
                 rows.append("${s.id}\t${a.text.replace('\t', ' ').replace('\n', ' ')}\t${s.isHeading}\n"); n++

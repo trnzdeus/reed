@@ -11,9 +11,10 @@ import com.trnzdeus.reed.data.ClauseStart
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.data.SyncStore
 import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.data.TextRange
 import com.trnzdeus.reed.epub.EpubFile
-import com.trnzdeus.reed.epub.TableOfContents
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
+import com.trnzdeus.reed.sync.chapters.SectionCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,11 @@ sealed interface SyncStatus {
     /** Measuring + aligning; [progress] 0…1. */
     data class Syncing(val progress: Float) : SyncStatus
     data object Synced : SyncStatus
+    /**
+     * Step 41e: synced, but its text and audio don't fit at any narrator's pace ([reason], see SectionCheck): the page
+     * follows at chapter level, with no sentence highlight, and the pill says "Sync unsure".
+     */
+    data class Unsure(val reason: String) : SyncStatus
     /** Nothing to sync: an audio-only chapter (credits, intro). */
     data object NoText : SyncStatus
     data class Failed(val reason: String) : SyncStatus
@@ -40,7 +46,8 @@ sealed interface SyncStatus {
 data class ChapterSyncState(val bookId: String, val audioChapter: Int, val status: SyncStatus)
 
 /** An audio chapter's text: the pages it reads and their sentences. */
-class ChapterSentences(val pages: IntRange, val sentences: List<BookSentence>)
+/** The text an audio chapter reads (Step 41e: a range of sentences) and its sentences. */
+class ChapterSentences(val range: TextRange, val sentences: List<BookSentence>)
 
 /**
  * Syncs one audio chapter at a time: measures its loudness (Step 19), aligns its sentences to the pauses (Step 18) and
@@ -105,7 +112,8 @@ class ChapterSyncer(
             val chapter = chapters.getOrNull(audioChapter)
             when {
                 chapter == null || chapter.epubChapter == null -> SyncStatus.NoText
-                !force && ChapterText.isUpToDate(store.syncedChapter(bookId, audioChapter), chapter) -> SyncStatus.Synced
+                !force && ChapterText.isUpToDate(store.syncedChapter(bookId, audioChapter), chapter) ->
+                    ChapterText.statusOf(store.syncedChapter(bookId, audioChapter), chapter)
                 else -> {
                     post(SyncStatus.Syncing(0f))
                     when (val r = compute(bookId, chapters, audioChapter, dispatcher, decodeDispatcher, maxDecoders, post)) {
@@ -114,15 +122,22 @@ class ChapterSyncer(
                                 bookId,
                                 SyncedChapter(
                                     audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION,
-                                    System.currentTimeMillis(), r.starts.size, r.timings.decodeMs, r.timings.alignMs,
+                                    System.currentTimeMillis(), r.starts.size, r.timings.decodeMs, r.timings.alignMs, words = r.words,
                                 ),
-                                r.pages,
+                                r.range,
                                 r.starts,
                                 r.clauses,
                                 r.habits?.let { NarratorHabitsMapping.toStore(audioChapter, it) },
                             )
-                            Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences)"))
-                            SyncStatus.Synced
+                            Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (text ${r.range}, ${r.starts.size} sentences)"))
+                            val check = SectionCheck.check(r.words, chapter.endMs - chapter.startMs)
+                            if (check.unsure) {
+                                Log.w(TAG, "Audio chapter $audioChapter: sync unsure: ${check.describe()}; following at chapter level")
+                                SyncStatus.Unsure(check.describe())
+                            } else {
+                                Log.i(TAG, "Audio chapter $audioChapter: ${check.describe()}")
+                                SyncStatus.Synced
+                            }
                         }
                         is Computed.Stopped -> r.status
                     }
@@ -153,13 +168,15 @@ class ChapterSyncer(
         val chapters = chapterLoader.chapters(bookId)
         if (chapters.getOrNull(audioChapter)?.epubChapter == null) return null
         val r = compute(bookId, chapters, audioChapter, dispatcher, decodeDispatcher, maxDecoders) {} as? Computed.Done ?: return null
-        Log.i(TAG, r.timings.logLine("$label, audio chapter $audioChapter (pages ${r.pages}, ${r.starts.size} sentences, not saved)"))
+        Log.i(TAG, r.timings.logLine("$label, audio chapter $audioChapter (text ${r.range}, ${r.starts.size} sentences, not saved)"))
         return r.timings
     }
 
     private sealed interface Computed {
         class Done(
-            val pages: IntRange,
+            /** The words of its text (Step 41e: for the "Sync unsure" check) */
+            val words: Int,
+            val range: TextRange,
             val starts: List<SentenceStart>,
             val timings: SyncTimings,
             val clauses: List<ClauseStart> = emptyList(),
@@ -180,7 +197,7 @@ class ChapterSyncer(
     ): Computed {
         val chapter = chapters[audioChapter]
         val textStart = SystemClock.elapsedRealtime()
-        val text = chapterSentences(bookId, chapter.epubChapter!!) ?: return Computed.Stopped(SyncStatus.Failed("Couldn't read the book"))
+        val text = chapterSentences(bookId, chapter) ?: return Computed.Stopped(SyncStatus.Failed("Couldn't read the book"))
         if (text.sentences.isEmpty()) return Computed.Stopped(SyncStatus.NoText)
         val book = repository.bookForListening(bookId) ?: return Computed.Stopped(SyncStatus.Failed("Book not found"))
         val durations = withContext(Dispatchers.IO) {
@@ -204,7 +221,7 @@ class ChapterSyncer(
         // 2. Sentences ↔ pauses, keeping the listener's corrections (and later automatic landmarks) as anchors
         val alignStart = SystemClock.elapsedRealtime()
         val indexOf = text.sentences.withIndex().associate { it.value.id to it.index }
-        val anchors = landmarks?.forPages(bookId, text.pages).orEmpty()
+        val anchors = landmarks?.forRange(bookId, text.range).orEmpty()
             .filter { it.sentence in indexOf && it.audioMs in chapter.startMs..chapter.endMs }
             .map { com.trnzdeus.reed.sync.align.Anchor(indexOf.getValue(it.sentence), it.audioMs - chapter.startMs, NarratorHereRules.SLACK_MS) }
         if (anchors.isNotEmpty()) Log.i(TAG, "Audio chapter $audioChapter: keeping ${anchors.size} correction(s) as anchors")
@@ -242,18 +259,17 @@ class ChapterSyncer(
         val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
         // Step 40c: where each clause after a ; or : starts (extra time points inside sentences)
         val clauses = aligned.flatMap { a -> a.clauses.map { ClauseStart(a.id, it.char, chapter.startMs + it.startMs) } }
-        return Computed.Done(text.pages, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses, learned.own)
+        return Computed.Done(ChapterText.words(text.sentences), text.range, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses, learned.own)
     }
 
-    /** The pages and sentences an audio chapter starting at EPUB page [firstPage] reads (null if the EPUB can't be read). */
-    suspend fun chapterSentences(bookId: String, firstPage: Int): ChapterSentences? = withContext(Dispatchers.IO) {
+    /**
+     * The text [chapter] reads (Step 41e: its section, from its table-of-contents entry to the next; part of a file, a
+     * file, or several) and its sentences. Null if it's audio only or the EPUB can't be read.
+     */
+    suspend fun chapterSentences(bookId: String, chapter: BookChapter): ChapterSentences? = withContext(Dispatchers.IO) {
+        val range = chapter.text ?: return@withContext null
         val epubFile = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists) ?: return@withContext null
-        EpubFile.open(epubFile).use { epub ->
-            val chapters = epub.chapters().toList()
-            val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }
-            val pages = ChapterText.pagesFor(firstPage, ChapterText.sectionStarts(chapters, toc), chapters.size)
-            ChapterSentences(pages, ChapterText.sentences(chapters, pages))
-        }
+        EpubFile.open(epubFile).use { epub -> ChapterSentences(range, ChapterText.sentences(epub.chapters().toList(), range)) }
     }
 
     private companion object {

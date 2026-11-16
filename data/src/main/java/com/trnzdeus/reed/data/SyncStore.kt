@@ -20,6 +20,10 @@ data class SyncedChapter(
     val sentenceCount: Int,
     val loudnessMs: Long,
     val alignMs: Long,
+    /** Step 41e: the text it was synced with; null = synced before database version 22 (whole files). */
+    val text: TextRange? = null,
+    /** Step 41e: the words of that text (for the "Sync unsure" check); null = synced before database version 22. */
+    val words: Int? = null,
 )
 
 /** One entry of the sync map: a sentence and where it starts (ms of whole-book audio time). */
@@ -78,16 +82,32 @@ class SyncStore internal constructor(private val dao: SyncDao) {
 
     suspend fun clearRequest(bookId: String, audioChapter: Int) = dao.deleteRequest(bookId, audioChapter)
 
-    private fun toSynced(it: SyncedChapterEntity) =
-        SyncedChapter(it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs)
+    private fun toSynced(it: SyncedChapterEntity) = SyncedChapter(
+        it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs,
+        it.firstChapter?.let { c -> TextRange(SentenceId(c, it.firstSentence ?: 0), it.endChapter?.let { e -> SentenceId(e, it.endSentence ?: 0) }) },
+        it.words,
+    )
 
-    /** The sentences of [pages] (spine indexes) that have a start, in reading order. */
-    suspend fun sentenceStarts(bookId: String, pages: IntRange): List<SentenceStart> =
-        dao.sentenceStarts(bookId, pages.first, pages.last).map { SentenceStart(SentenceId(it.chapter, it.sentence), it.startMs) }
+    /** The sentences of [range] that have a start, in reading order. */
+    suspend fun sentenceStarts(bookId: String, range: TextRange): List<SentenceStart> = range.bounds().let { (c0, s0, c1, s1) ->
+        dao.sentenceStarts(bookId, c0, s0, c1, s1).map { SentenceStart(SentenceId(it.chapter, it.sentence), it.startMs) }
+    }
 
-    /** Where clauses start inside the sentences of [pages] (Step 40c), in reading order. */
-    suspend fun clauseStarts(bookId: String, pages: IntRange): List<ClauseStart> =
-        dao.clauseStarts(bookId, pages.first, pages.last).map { ClauseStart(SentenceId(it.chapter, it.sentence), it.charStart, it.startMs) }
+    /** Where clauses start inside the sentences of [range] (Step 40c), in reading order. */
+    suspend fun clauseStarts(bookId: String, range: TextRange): List<ClauseStart> = range.bounds().let { (c0, s0, c1, s1) ->
+        dao.clauseStarts(bookId, c0, s0, c1, s1).map { ClauseStart(SentenceId(it.chapter, it.sentence), it.charStart, it.startMs) }
+    }
+
+    /** The sentences of whole files [pages] that have a start (e.g. one file, to look up one sentence). */
+    suspend fun sentenceStarts(bookId: String, pages: IntRange): List<SentenceStart> = sentenceStarts(bookId, pages.asRange())
+
+    /** Where clauses start inside the sentences of whole files [pages]. */
+    suspend fun clauseStarts(bookId: String, pages: IntRange): List<ClauseStart> = clauseStarts(bookId, pages.asRange())
+
+    private fun IntRange.asRange() = TextRange.ofPages(first, if (last == Int.MAX_VALUE) null else last + 1)
+
+    /** (first chapter, first sentence, end chapter, end sentence) for the queries; the book's end = a chapter no book reaches. */
+    private fun TextRange.bounds(): List<Int> = listOf(start.chapter, start.sentence, end?.chapter ?: Int.MAX_VALUE, end?.sentence ?: 0)
 
     /** The narrator habits learned in each of the book's synced chapters (Step 41). */
     suspend fun habits(bookId: String): List<ChapterHabits> = dao.habits(bookId).map {
@@ -95,9 +115,20 @@ class SyncStore internal constructor(private val dao: SyncDao) {
     }
 
     /**
-     * Saves the sync of one audio chapter covering [pages] (with its clause starts and learned narrator habits), replacing
-     * any older sync of those pages.
+     * Saves the sync of one audio chapter covering [range] (with its clause starts and learned narrator habits), replacing
+     * any older sync of those sentences (and only those: Step 41e, two chapters can share a file). The range is saved with
+     * the chapter, so a later change to the chapter's text is noticed.
      */
+    suspend fun save(
+        bookId: String,
+        chapter: SyncedChapter,
+        range: TextRange,
+        starts: List<SentenceStart>,
+        clauses: List<ClauseStart> = emptyList(),
+        habits: ChapterHabits? = null,
+    ) = saveChapter(bookId, chapter, range, starts, clauses, habits).also { changed() }
+
+    /** [save] for a chapter that reads whole files [pages] (what every chapter was before Step 41e). */
     suspend fun save(
         bookId: String,
         chapter: SyncedChapter,
@@ -105,15 +136,18 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         starts: List<SentenceStart>,
         clauses: List<ClauseStart> = emptyList(),
         habits: ChapterHabits? = null,
-    ) = saveChapter(bookId, chapter, pages, starts, clauses, habits).also { changed() }
+    ) = save(bookId, chapter, pages.asRange(), starts, clauses, habits)
 
-    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, pages: IntRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) = dao.saveChapter(
+    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, range: TextRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) = dao.saveChapter(
         SyncedChapterEntity(
             bookId, chapter.audioChapter, chapter.startMs, chapter.endMs, chapter.engineVersion, chapter.syncedAt,
             chapter.sentenceCount, chapter.loudnessMs, chapter.alignMs,
+            range.start.chapter, range.start.sentence, range.end?.chapter, range.end?.sentence, chapter.words,
         ),
-        pages.first,
-        pages.last,
+        range.start.chapter,
+        range.start.sentence,
+        range.end?.chapter ?: Int.MAX_VALUE,
+        range.end?.sentence ?: 0,
         starts.map { SyncMapEntity(bookId, it.id.chapter, it.id.sentence, it.startMs) },
         clauses.map { SyncClauseEntity(bookId, it.id.chapter, it.id.sentence, it.charStart, it.startMs) },
         habits?.let {

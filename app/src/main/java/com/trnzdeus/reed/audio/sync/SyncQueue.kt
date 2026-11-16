@@ -172,7 +172,9 @@ class SyncQueue(
             val status = when {
                 !SyncPlan.hasText(chapters, chapter) -> SyncStatus.NoText
                 failed -> SyncStatus.Failed("Couldn't sync this chapter")
-                !needsSync(bookId, chapter) -> SyncStatus.Synced
+                !needsSync(bookId, chapter) -> chapters.getOrNull(chapter)?.let { c ->
+                    ChapterText.statusOf(source.synced(bookId).firstOrNull { it.audioChapter == chapter }, c)
+                } ?: SyncStatus.Synced
                 else -> SyncStatus.Syncing(0f)
             }
             synchronized(lock) {
@@ -234,7 +236,7 @@ class SyncQueue(
                 saved = matching.map { it.audioChapter }.toSet(),
                 playing = if (inIt) now.playing else null,
                 reading = if (inIt) now.reading else null,
-                bookmark = book.bookmark?.let { ChapterSync.audioChapterFor(chapters, it.chapter) },
+                bookmark = book.bookmark?.let { ChapterSync.audioChapterFor(chapters, it) },
                 mode = book.prepareMode,
                 requests = source.requests(book.id),
             )
@@ -281,7 +283,7 @@ class SyncQueue(
             }
         }
         status?.let(post) // how it ended (also if the sync itself didn't say)
-        if (status == SyncStatus.Synced || status == SyncStatus.NoText) {
+        if (status == SyncStatus.Synced || status == SyncStatus.NoText || status is SyncStatus.Unsure) {
             try {
                 source.clearRequest(pick.bookId, pick.audioChapter)
             } catch (e: Exception) {

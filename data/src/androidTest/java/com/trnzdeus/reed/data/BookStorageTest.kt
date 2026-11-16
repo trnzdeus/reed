@@ -73,7 +73,7 @@ class BookStorageTest {
         )
         db.audioChapterDao().replace(id, 3, listOf(AudioChapterEntity(id, 0, "1", 0, 1_000, 2, "One"), AudioChapterEntity(id, 1, "2", 1_000, 2_000, 3, "Two")))
         db.syncDao().saveChapter(
-            SyncedChapterEntity(id, 0, 0, 1_000, 4, 9, 2, 10, 5), 2, 2,
+            SyncedChapterEntity(id, 0, 0, 1_000, 4, 9, 2, 10, 5), 2, 0, 3, 0,
             listOf(SyncMapEntity(id, 2, 0, 100), SyncMapEntity(id, 2, 1, 600)),
             listOf(SyncClauseEntity(id, 2, 1, 14, 800)),
             NarratorHabitsEntity(id, 0, 62.0, 106.0, null, 38.0, 23.0, 40),

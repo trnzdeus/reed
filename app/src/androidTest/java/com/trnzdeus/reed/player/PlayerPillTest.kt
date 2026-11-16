@@ -88,6 +88,16 @@ class PlayerPillTest {
         compose.onNodeWithText("Ch 2", substring = true).assertExists()
     }
 
+    /** Step 41e: a sync whose text and audio don't fit says so, in the same quiet label (design.md "Sync unsure"). */
+    @Test
+    fun anUnsureSyncSaysSoQuietly() {
+        show(sync = SyncStatus.Unsure("26,146 words in 36.9 min = 708 wpm (narrators: 75–320)"))
+        compose.onNodeWithText("Ch 2 · SYNC UNSURE").assertExists() // instead of the time left
+        compose.onNodeWithText("Salt and Starlight").performClick()
+        settle()
+        compose.onNodeWithText("SYNC UNSURE").assertExists() // the sheet's line
+    }
+
     @Test
     fun theTitleIsShortenedAtTheColonAndTapOpensAndCloses() {
         show()

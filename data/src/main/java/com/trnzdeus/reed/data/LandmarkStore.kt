@@ -37,7 +37,7 @@ class LandmarkStore internal constructor(private val dao: LandmarkDao, private v
     fun observe(bookId: String): Flow<List<Landmark>> = dao.observe(bookId).map { rows -> rows.map(::toLandmark) }
 
     /** The landmarks on [pages] (spine indexes). */
-    suspend fun forPages(bookId: String, pages: IntRange): List<Landmark> = forBook(bookId).filter { it.sentence.chapter in pages }
+    suspend fun forRange(bookId: String, range: TextRange): List<Landmark> = forBook(bookId).filter { it.sentence in range }
 
     /**
      * Saves a user landmark: the re-aligned [newStarts] (and [oldStarts] = those rows as they were, for Undo), removing

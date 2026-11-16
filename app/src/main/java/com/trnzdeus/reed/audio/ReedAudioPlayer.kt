@@ -153,14 +153,14 @@ class ReedAudioPlayer(
     }
 
     /**
-     * Listen from the Reader: plays [bookId] from the start of the audio chapter for the page you're reading ([spineIndex]),
+     * Listen from the Reader: plays [bookId] from the start of the audio chapter for the place you're reading ([at]),
      * unless you were already listening inside that chapter (then it carries on from there). Without known chapters:
      * a plain resume, like [load].
      */
-    fun listenFrom(bookId: String, spineIndex: Int) {
+    fun listenFrom(bookId: String, at: SentenceId) {
         mainScope.launch {
             val chapters = chapterLoader.chapters(bookId)
-            val target = ChapterSync.audioChapterFor(chapters, spineIndex)?.let(chapters::get)
+            val target = ChapterSync.audioChapterFor(chapters, at)?.let(chapters::get)
             val book = repository.bookForListening(bookId)
             if (target == null || book == null) return@launch load(bookId)
             val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
@@ -192,7 +192,7 @@ class ReedAudioPlayer(
     fun listenFromSentence(bookId: String, sentence: SentenceId) {
         mainScope.launch {
             val start = syncStore.sentenceStarts(bookId, sentence.chapter..sentence.chapter).firstOrNull { it.id == sentence }?.startMs
-                ?: return@launch listenFrom(bookId, sentence.chapter)
+                ?: return@launch listenFrom(bookId, sentence)
             val book = repository.bookForListening(bookId) ?: return@launch
             val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
             val c = controller.await()

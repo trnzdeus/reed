@@ -1,59 +1,60 @@
 package com.trnzdeus.reed.audio
 
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.TextRange
 import com.trnzdeus.reed.epub.SentenceId
 
 /**
- * Chapter-level sync: the link between a page of the book (its spine index) and an audio chapter.
- * Pure, so it's tested on the Mac.
+ * Chapter-level sync: the link between a place in the book (a sentence) and an audio chapter. Pure, so it's tested on
+ * the Mac. Step 41e: by sentence, not by EPUB file, because a file can hold several chapters (and a chapter several files).
  */
 object ChapterSync {
 
     /**
-     * The audio chapter for the page you're reading: the matched chapter that starts at or before that page (so the later
-     * files of a chapter split over several files still count as that chapter). Before the first narrated page
-     * (cover, title page) → the start of the audio. Null without chapters, and for pages after the audio stops
-     * covering the book ([hasAudio]): those have no audio chapter, so nothing plays "pretending" to read them.
+     * The audio chapter for the sentence you're at: the matched chapter whose text starts at or before it (so the later
+     * files of a chapter split over several files still count as that chapter). Before the first narrated text (cover,
+     * title page) → the start of the audio. Null without chapters, and for text after the audio stops covering the book
+     * ([hasAudio]): it has no audio chapter, so nothing plays "pretending" to read it.
      */
-    fun audioChapterFor(chapters: List<BookChapter>, spineIndex: Int): Int? {
-        if (chapters.isEmpty() || !hasAudio(chapters, spineIndex)) return null
-        val atOrBefore = chapters.withIndex().filter { (_, c) -> c.epubChapter != null && c.epubChapter!! <= spineIndex }
-        return atOrBefore.maxByOrNull { it.value.epubChapter!! }?.index ?: 0
+    fun audioChapterFor(chapters: List<BookChapter>, at: SentenceId): Int? {
+        if (chapters.isEmpty() || !hasAudio(chapters, at)) return null
+        val atOrBefore = chapters.withIndex().mapNotNull { (i, c) -> c.text?.start?.takeIf { it <= at }?.let { i to it } }
+        return atOrBefore.maxByOrNull { it.second }?.first ?: 0
     }
 
     /**
-     * The pages an audio chapter reads: from its page up to the page before the next matched chapter.
+     * The text an audio chapter reads: from its start up to where the next matched chapter starts (or its own end).
      * Audio-only chapters borrow a neighbour: opening credits → the first narrated chapter, end credits → the last one.
      * Null if nothing is matched.
      */
-    fun spineRangeFor(chapters: List<BookChapter>, audioIndex: Int): IntRange? {
+    fun textFor(chapters: List<BookChapter>, audioIndex: Int): TextRange? {
         if (audioIndex !in chapters.indices) return null
-        val matched = chapters.withIndex().filter { it.value.epubChapter != null }
-        val anchor = if (chapters[audioIndex].epubChapter != null) audioIndex
+        val matched = chapters.withIndex().filter { it.value.text != null }
+        val anchor = if (chapters[audioIndex].text != null) audioIndex
             else matched.firstOrNull { it.index > audioIndex }?.index ?: matched.lastOrNull()?.index ?: return null
-        val first = chapters[anchor].epubChapter!!
-        val next = matched.mapNotNull { it.value.epubChapter }.filter { it > first }.minOrNull()
-            ?: chapters[anchor].epubEnd // the last narrated chapter ends where its text ends (null = unknown: the book's end)
-        return first..((next ?: Int.MAX_VALUE) - 1)
+        val own = chapters[anchor].text!!
+        val next = matched.mapNotNull { it.value.text?.start }.filter { it > own.start }.minOrNull()
+        // Up to the next matched chapter (as before Step 41e); the last narrated chapter ends where its text ends (null =
+        // the book's end)
+        return TextRange(own.start, next ?: own.end)
     }
 
     /**
-     * The first page the audio no longer covers: where the text after the last narrated chapter starts (the other books
-     * of an omnibus, "Also by"). Null = the audio reads on to the end, or it isn't known (chapters found by an older
-     * finder, or no chapters at all).
+     * Where the text the audio no longer covers starts: after the last narrated chapter (the other books of an omnibus,
+     * "Also by"). Null = the audio reads on to the end, or it isn't known (no chapters).
      */
-    fun audioEndsAt(chapters: List<BookChapter>): Int? =
-        chapters.filter { it.epubChapter != null }.maxByOrNull { it.epubChapter!! }?.epubEnd
+    fun audioEndsAt(chapters: List<BookChapter>): SentenceId? =
+        chapters.mapNotNull { it.text }.maxByOrNull { it.start }?.end
 
-    /** Does the audio read [spineIndex]? False only for pages after the audio stops covering the book. */
-    fun hasAudio(chapters: List<BookChapter>, spineIndex: Int): Boolean {
+    /** Does the audio read [at]? False only for text after the audio stops covering the book. */
+    fun hasAudio(chapters: List<BookChapter>, at: SentenceId): Boolean {
         val end = audioEndsAt(chapters) ?: return true
-        return spineIndex < end
+        return at < end
     }
 
     /** Is [positionMs] (whole-book audio time) inside [chapter]? */
     fun contains(chapter: BookChapter, positionMs: Long): Boolean = positionMs >= chapter.startMs && positionMs < chapter.endMs
 
-    /** Is the reading position already on one of [pages]? Then the Reader keeps it (it's more precise than a chapter start). */
-    fun keepsReadingPosition(position: SentenceId?, pages: IntRange): Boolean = position != null && position.chapter in pages
+    /** Is the reading position already inside [range]? Then the Reader keeps it (it's more precise than a chapter start). */
+    fun keepsReadingPosition(position: SentenceId?, range: TextRange): Boolean = position != null && position in range
 }

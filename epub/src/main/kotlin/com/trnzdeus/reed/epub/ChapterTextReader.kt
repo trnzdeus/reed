@@ -27,12 +27,16 @@ internal object ChapterTextReader {
     /**
      * @param chapterFolder the chapter file's folder inside the EPUB (picture links are relative to it)
      * @param imageSize looks up a picture's size in pixels by its path inside the EPUB (null if unknown)
+     * @param anchors if given, filled with every element id → the number of the first sentence at or after it (Step 41e).
+     *   An id on a block (or before one) points at that block's first sentence; an id inside a paragraph points at the
+     *   paragraph's first sentence (sentences are numbered per paragraph). Never changes the numbering itself.
      */
     fun read(
         body: Element,
         chapterIndex: Int,
         chapterFolder: String = "",
         imageSize: (path: String) -> ImageSize.Size? = { null },
+        anchors: MutableMap<String, Int>? = null,
     ): List<Block> {
         val builder = Builder(chapterIndex)
         fun addImage(src: String, alt: String) {
@@ -66,6 +70,8 @@ internal object ChapterTextReader {
                             tag in ITALIC_TAGS -> builder.openStyle(TextStyle.ITALIC)
                             tag in BOLD_TAGS -> builder.openStyle(TextStyle.BOLD)
                         }
+                        // After a block tag's flush, so the id points at the text that follows it
+                        if (anchors != null) node.id().takeIf { it.isNotEmpty() }?.let(builder::anchor)
                     }
                 }
                 return FilterResult.CONTINUE
@@ -84,6 +90,7 @@ internal object ChapterTextReader {
             }
         })
         builder.flush()
+        anchors?.putAll(builder.anchors())
         return builder.blocks
     }
 
@@ -100,6 +107,20 @@ internal object ChapterTextReader {
         private val styles = mutableListOf<StyleSpan>()
         /** Styles currently open, with where they started in [text]. */
         private val openStyles = mutableListOf<Pair<TextStyle, Int>>()
+        private val resolved = LinkedHashMap<String, Int>()
+        /** Ids seen since the last paragraph was numbered: they point at the next sentence to be numbered. */
+        private val pending = mutableListOf<String>()
+
+        fun anchor(id: String) {
+            if (id !in resolved && id !in pending) pending += id
+        }
+
+        /** Every id → its sentence number; ids after the last text point just past the end. */
+        fun anchors(): Map<String, Int> {
+            pending.forEach { resolved.putIfAbsent(it, nextSentence) }
+            pending.clear()
+            return resolved
+        }
 
         fun append(raw: String) {
             for (c in raw) {
@@ -160,6 +181,8 @@ internal object ChapterTextReader {
 
             val content = text.toString()
             if (content.isNotEmpty()) {
+                pending.forEach { resolved.putIfAbsent(it, nextSentence) }
+                pending.clear()
                 val sentences = SentenceSplitter.split(content).map { range ->
                     Sentence(SentenceId(chapterIndex, nextSentence++), range.start, range.end)
                 }

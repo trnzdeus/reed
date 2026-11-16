@@ -588,4 +588,44 @@ class MigrationTest {
         db.query("SELECT audio_ms FROM landmarks").use { c -> c.moveToFirst(); assertEquals(4701295, c.getInt(0)) }
         db.query("SELECT bookmark_sentence FROM books").use { c -> c.moveToFirst(); assertEquals(305, c.getInt(0)) }
     }
+
+    /** Step 41e: only new columns; every chapter keeps reading whole files, every saved place stays exactly as it was. */
+    @Test
+    fun version21To22AddsTextRangesAndKeepsEverything() {
+        val name = "migration-test-22.db"
+        helper.createDatabase(name, 21).apply {
+            execSQL(
+                """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, bookmark_chapter,
+                   bookmark_sentence, audio_file_index, audio_position_ms, playback_speed, chapters_version, prepare_mode)
+                   VALUES ('b1', 'Kept', 'A', NULL, 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.25, 2, 10, 305, 0, 4809081, 1.75, 4, 'AUTOMATIC')""",
+            )
+            execSQL("INSERT INTO audio_chapters (book_id, position, title, start_ms, end_ms, epub_chapter, epub_title, epub_end, start_found) VALUES ('b1', 0, '1', 0, 900, 10, 'One', 12, 1)")
+            execSQL(
+                "INSERT INTO synced_chapters (book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count, loudness_ms, align_ms) " +
+                    "VALUES ('b1', 0, 0, 900, 9, 7, 300, 10, 5)",
+            )
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('b1', 10, 287, 4700157)")
+            execSQL("INSERT INTO sync_clauses (book_id, chapter, sentence, char_start, start_ms) VALUES ('b1', 10, 287, 14, 4701000)")
+            execSQL("INSERT INTO landmarks (book_id, chapter, sentence, audio_ms, source, created_at) VALUES ('b1', 10, 287, 4701295, 'user', 5)")
+            execSQL(
+                "INSERT INTO narrator_habits (book_id, audio_chapter, sentence_pause, paragraph_pause, clause_pause, breath_pause, frames_per_unit, learned_from) " +
+                    "VALUES ('b1', 0, 62.0, 106.0, NULL, 30.0, 23.0, 40)",
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 22, true, MIGRATION_21_22)
+        db.query("SELECT epub_chapter, epub_end, start_sentence, end_sentence FROM audio_chapters").use { c ->
+            c.moveToFirst()
+            assertEquals(10, c.getInt(0)); assertEquals(12, c.getInt(1)); assertEquals(0, c.getInt(2)); assertTrue(c.isNull(3))
+        }
+        db.query("SELECT engine_version, first_chapter, end_chapter, words FROM synced_chapters").use { c ->
+            c.moveToFirst()
+            assertEquals(9, c.getInt(0)); assertTrue(c.isNull(1)); assertTrue(c.isNull(2)); assertTrue(c.isNull(3)) // synced before 22: whole files, words unknown
+        }
+        db.query("SELECT start_ms FROM sync_map").use { c -> c.moveToFirst(); assertEquals(4700157, c.getInt(0)) }
+        db.query("SELECT start_ms FROM sync_clauses").use { c -> c.moveToFirst(); assertEquals(4701000, c.getInt(0)) }
+        db.query("SELECT audio_ms FROM landmarks").use { c -> c.moveToFirst(); assertEquals(4701295, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM narrator_habits").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT bookmark_chapter, bookmark_sentence FROM books").use { c -> c.moveToFirst(); assertEquals(10, c.getInt(0)); assertEquals(305, c.getInt(1)) }
+    }
 }

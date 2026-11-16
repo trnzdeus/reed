@@ -102,14 +102,16 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         val landmarks = landmarks(pkg)
         return pkg.spinePaths.asSequence().mapIndexed { index, path ->
             val body = path?.let { readXml(it) }?.let { doc -> doc.firstByName("body") ?: doc }
+            val anchors = HashMap<String, Int>()
             val blocks = body?.let {
-                ChapterTextReader.read(it, index, path.substringBeforeLast('/', "")) { p -> sizes.getOrPut(p) { imageSize(p) } }
+                ChapterTextReader.read(it, index, path.substringBeforeLast('/', ""), { p -> sizes.getOrPut(p) { imageSize(p) } }, anchors)
             }.orEmpty()
             Chapter(
                 index = index,
                 title = path?.let { titles[it] },
                 blocks = blocks,
                 label = PageLabel.guess(body, path, blocks, path?.let { landmarks[it] }),
+                anchors = anchors,
             )
         }
     }
@@ -133,7 +135,7 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
             .groupBy({ it.value!! }, { it.index })
             .mapValues { it.value.first() }
         return rawTableOfContents(pkg).mapNotNull { raw ->
-            spineIndexByPath[raw.path]?.let { TocEntry(raw.title, it, raw.depth) }
+            spineIndexByPath[raw.path]?.let { TocEntry(raw.title, it, raw.depth, raw.anchor) }
         }
     }
 
@@ -186,12 +188,12 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         return result
     }
 
-    private data class RawTocEntry(val title: String, val path: String, val depth: Int)
+    private data class RawTocEntry(val title: String, val path: String, val depth: Int, val anchor: String? = null)
 
     /**
      * Every table-of-contents entry, in order: name, file path, nesting depth.
      * EPUB 3 uses a "nav" page; EPUB 2 uses a toc.ncx file. Empty if the book has neither.
-     * Links to a place inside a file ("chapter1.xhtml#part2") count as the whole file.
+     * A link to a place inside a file ("chapter1.xhtml#part2") keeps that place as [RawTocEntry.anchor] (Step 41e).
      */
     private fun rawTableOfContents(pkg: Package): List<RawTocEntry> {
         fun clean(label: String) = label.replace(Regex("\\s+"), " ").trim()
@@ -206,12 +208,13 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
             }
             val entries = tocNav?.allByName("a").orEmpty().mapNotNull { a ->
                 val href = a.attr("href").substringBefore('#')
+                val anchor = a.attr("href").substringAfter('#', "").takeIf { it.isNotEmpty() }
                 val title = clean(a.text())
                 if (href.isEmpty() || title.isEmpty()) return@mapNotNull null
                 // Depth = how many lists this link sits inside, minus the outer one
                 val depth = (a.parents().takeWhile { it != tocNav }.count { it.localName == "ol" || it.localName == "ul" } - 1)
                     .coerceAtLeast(0)
-                RawTocEntry(title, resolve(navFolder, href), depth)
+                RawTocEntry(title, resolve(navFolder, href), depth, anchor)
             }
             if (entries.isNotEmpty()) return entries
         }
@@ -224,10 +227,12 @@ class EpubFile private constructor(private val zip: ZipFile) : Closeable {
         val ncxFolder = ncxPath.substringBeforeLast('/', "")
         return readXml(ncxPath)?.allByName("navPoint").orEmpty().mapNotNull { point ->
             val title = clean(point.childrenByName("navLabel").firstOrNull()?.allByName("text")?.firstOrNull()?.text().orEmpty())
-            val src = point.childrenByName("content").firstOrNull()?.attr("src")?.substringBefore('#').orEmpty()
+            val fullSrc = point.childrenByName("content").firstOrNull()?.attr("src").orEmpty()
+            val src = fullSrc.substringBefore('#')
+            val anchor = fullSrc.substringAfter('#', "").takeIf { it.isNotEmpty() }
             if (title.isEmpty() || src.isEmpty()) return@mapNotNull null
             val depth = point.parents().count { it.localName == "navPoint" }
-            RawTocEntry(title, resolve(ncxFolder, src), depth)
+            RawTocEntry(title, resolve(ncxFolder, src), depth, anchor)
         }
     }
 

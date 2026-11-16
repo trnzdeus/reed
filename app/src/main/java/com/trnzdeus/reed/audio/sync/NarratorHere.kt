@@ -109,13 +109,13 @@ class NarratorHere(
         fun notReady(why: String): Result = Result.NotReady.also { Log.i(TAG, "Narrator is here: $sentence not ready ($why)") }
         val chapter = chapters.getOrNull(audioChapter)?.takeIf { it.epubChapter != null } ?: return notReady("audio chapter $audioChapter has no text")
         val synced = store.syncedChapter(bookId, audioChapter) ?: return notReady("audio chapter $audioChapter isn't synced")
-        val text = syncer.chapterSentences(bookId, chapter.epubChapter!!) ?: return notReady("couldn't read the book")
-        val startOf = store.sentenceStarts(bookId, text.pages).associate { it.id to it.startMs }
+        val text = syncer.chapterSentences(bookId, chapter) ?: return notReady("couldn't read the book")
+        val startOf = store.sentenceStarts(bookId, text.range).associate { it.id to it.startMs }
         // The chapter's sentences that have a start, in reading order
         val sentences = text.sentences.filter { it.id in startOf }
         val starts = sentences.map { startOf.getValue(it.id) }
         val k = sentences.indexOfFirst { it.id == sentence }.takeIf { it >= 0 }
-            ?: return notReady("not in audio chapter $audioChapter (pages ${text.pages}, ${sentences.size} timed sentences)")
+            ?: return notReady("not in audio chapter $audioChapter (text ${text.range}, ${sentences.size} timed sentences)")
         val away = NarratorHereRules.distance(starts, k, atMs, chapter.endMs)
         if (away > NarratorHereRules.MAX_AWAY_MS) {
             Log.i(TAG, "Narrator is here: $sentence is ${away / 1000} s from the narrator's ${atMs} ms; nothing changed")
@@ -124,7 +124,7 @@ class NarratorHere(
 
         // The other corrections on these pages: a newer one (this) beats an older one it contradicts
         val indexOf = sentences.withIndex().associate { it.value.id to it.index }
-        val existing = landmarks.forPages(bookId, text.pages).filter { it.sentence in indexOf }
+        val existing = landmarks.forRange(bookId, text.range).filter { it.sentence in indexOf }
         val points = existing.map { Anchors.Point<Landmark?>(it, indexOf.getValue(it.sentence).toLong(), it.audioMs, it.createdAt) } +
             Anchors.Point<Landmark?>(null, k.toLong(), atMs, Long.MAX_VALUE)
         val (kept, dropped) = Anchors.consistent(points)
@@ -176,7 +176,7 @@ class NarratorHere(
             val until = keptMs.getOrNull(i + 1) ?: toMs
             aligned[i].clauses.map { ClauseStart(part[i].id, it.char, fromMs + it.startMs) }.filter { it.startMs > keptMs[i] && it.startMs < until }
         }
-        val oldClauses = store.clauseStarts(bookId, text.pages).filter { it.id in moved }
+        val oldClauses = store.clauseStarts(bookId, text.range).filter { it.id in moved }
         val id = landmarks.addUser(bookId, sentence, atMs, now(), changedOld, changedNew, replaces, synced.syncedAt, moved, oldClauses, newClauses)
         val movedBy = changedNew.zip(changedOld).maxOfOrNull { (n, o) -> abs(n.startMs - o.startMs) } ?: 0
         Log.i(

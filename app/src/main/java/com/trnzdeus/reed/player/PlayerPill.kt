@@ -340,6 +340,8 @@ private data class MiniInfo(
     val playing: Boolean,
     /** The chapter playing has no sentence sync yet (it's being prepared): the line says so, quietly. */
     val preparing: Boolean = false,
+    /** Step 41e: the chapter playing is synced but its text and audio don't fit: "SYNC UNSURE", quietly. */
+    val unsure: Boolean = false,
 )
 
 @Composable
@@ -353,6 +355,7 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
                 PillText.percent(s.positionMs, s.durationMs),
                 s.isPlaying,
                 preparing = s.sync is SyncStatus.Syncing, // only changes with the status, never per percent
+                unsure = s.sync is SyncStatus.Unsure,
             ) else MiniInfo(book.chapterShort, book.timeLeft, book.percent, playing = false)
         }
     }
@@ -363,10 +366,13 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
             Text(title, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             val preparing = stringResource(R.string.player_preparing_sync)
+            val unsure = stringResource(R.string.player_sync_unsure)
             val line = when {
                 noAudioHere -> AnnotatedString(stringResource(R.string.player_no_audio_here))
                 // "Ch 7 · PREPARING SYNC": a mono caps label (design.md: technical labels) instead of the time left
                 info.preparing -> preparingLine(info.chapter, preparing)
+                // Step 41e, the same quiet label: "Ch 3 · SYNC UNSURE" (design.md "Sync unsure")
+                info.unsure -> preparingLine(info.chapter, unsure)
                 else -> AnnotatedString(
                     listOfNotNull(info.chapter, info.left?.let { stringResource(R.string.mini_player_left, it) }).joinToString(" · "),
                 )
@@ -518,6 +524,7 @@ private fun DarkSyncLine(sync: SyncStatus?, noAudioHere: Boolean) {
         else -> when (sync) {
         is SyncStatus.Syncing -> stringResource(R.string.sync_syncing, (sync.progress * 100).toInt()).uppercase()
         is SyncStatus.Failed -> stringResource(R.string.sync_failed)
+        is SyncStatus.Unsure -> stringResource(R.string.player_sync_unsure).uppercase()
         else -> return // synced (the usual case) or nothing to sync: no line, keeps the sheet calm
         }
     }

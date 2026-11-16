@@ -442,6 +442,8 @@ data class ChapterLine(
     val ready: Boolean? = null,
     val preparing: Float? = null,
     val audioMs: Long = 0,
+    /** Step 41e: where its text starts (a chapter can start inside a file); the panel opens the book there. */
+    val at: com.trnzdeus.reed.epub.SentenceId? = null,
 )
 
 /** The Chapters panel's preparing controls (Step 31). Null = the book has no audio chapters to prepare. */
@@ -650,6 +652,6 @@ fun chapterLines(
             positionMs <= c.startMs -> 0f
             else -> ((positionMs - c.startMs).toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
         }
-        ChapterLine("%02d".format(place), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter, audioIndex = i, audioMs = length)
+        ChapterLine("%02d".format(place), name(i), formatTime(length), progress, i == current, c.startMs, c.epubChapter, audioIndex = i, audioMs = length, at = c.text?.start)
     }
 }

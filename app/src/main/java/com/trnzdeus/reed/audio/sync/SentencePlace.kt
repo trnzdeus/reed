@@ -17,18 +17,18 @@ object SentencePlace {
      */
     fun audioFor(sentence: SentenceId, chapters: List<BookChapter>, timeline: SyncTimeline?): Long? {
         timeline?.startOf(sentence)?.let { return it }
-        val index = ChapterSync.audioChapterFor(chapters, sentence.chapter) ?: return null
+        val index = ChapterSync.audioChapterFor(chapters, sentence) ?: return null
         return chapters[index].startMs
     }
 
     /**
      * Where to read for [positionMs]: the sentence being spoken (from [timeline], the map of the audio chapter playing),
-     * or, before its first sentence or when it isn't synced, the first sentence of that chapter's first page.
+     * or, before its first sentence or when it isn't synced, that chapter's first sentence (Step 41e: where its text
+     * starts, which can be inside a file).
      */
     fun sentenceFor(positionMs: Long, chapters: List<BookChapter>, timeline: SyncTimeline?): SentenceId? {
         timeline?.sentenceAt(positionMs)?.let { return it }
         val audioIndex = BookChapters.indexAt(chapters, positionMs) ?: 0
-        val pages = ChapterSync.spineRangeFor(chapters, audioIndex) ?: return null
-        return SentenceId(pages.first, 0)
+        return ChapterSync.textFor(chapters, audioIndex)?.start
     }
 }

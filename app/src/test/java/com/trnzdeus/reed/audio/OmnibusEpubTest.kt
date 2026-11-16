@@ -1,5 +1,9 @@
 package com.trnzdeus.reed.audio
 
+import com.trnzdeus.reed.data.TextRange
+
+import com.trnzdeus.reed.epub.SentenceId
+
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.sync.chapters.AudioChapter
 import org.junit.Assert.assertEquals
@@ -99,13 +103,13 @@ class OmnibusEpubTest {
         assertEquals("book 1's last chapter ends where book 2 starts", pageOf(1, 0), chapters[3].epubEnd)
 
         // The player's side
-        assertEquals(pageOf(1, 0), ChapterSync.audioEndsAt(chapters))
-        assertTrue(ChapterSync.hasAudio(chapters, pageOf(0, 3)))
-        assertEquals(3, ChapterSync.audioChapterFor(chapters, pageOf(0, 3)))
+        assertEquals(SentenceId(pageOf(1, 0), 0), ChapterSync.audioEndsAt(chapters))
+        assertTrue(ChapterSync.hasAudio(chapters, SentenceId(pageOf(0, 3), 0)))
+        assertEquals(3, ChapterSync.audioChapterFor(chapters, SentenceId(pageOf(0, 3), 5)))
         for (page in pageOf(1, 0)..14) {
-            assertFalse("page $page (books 2–3, Also by) has no audio", ChapterSync.hasAudio(chapters, page))
-            assertNull(ChapterSync.audioChapterFor(chapters, page))
+            assertFalse("page $page (books 2–3, Also by) has no audio", ChapterSync.hasAudio(chapters, SentenceId(page, 0)))
+            assertNull(ChapterSync.audioChapterFor(chapters, SentenceId(page, 0)))
         }
-        assertEquals(pageOf(0, 3)..pageOf(0, 3), ChapterSync.spineRangeFor(chapters, 3))
+        assertEquals(TextRange.ofPages(pageOf(0, 3), pageOf(1, 0)), ChapterSync.textFor(chapters, 3))
     }
 }

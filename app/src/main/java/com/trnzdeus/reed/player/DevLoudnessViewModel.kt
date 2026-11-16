@@ -45,7 +45,7 @@ data class DevLoudnessState(
 data class DevSentence(val id: SentenceId, val text: String, val startMs: Long?)
 
 /** The sync of the chapter on the developer screen: its saved details and every sentence with its time. */
-data class DevSync(val chapter: SyncedChapter?, val sentences: List<DevSentence>, val pages: IntRange?)
+data class DevSync(val chapter: SyncedChapter?, val sentences: List<DevSentence>, val range: com.trnzdeus.reed.data.TextRange?)
 
 /** Runs the loudness measurement for the developer screen, in the background; it can be cancelled. */
 class DevLoudnessViewModel(
@@ -88,13 +88,13 @@ class DevLoudnessViewModel(
     /** Loads the saved sync of [audioChapter] (its details and the sentences with their times). */
     fun loadSync(bookId: String, audioChapter: Int, chapter: BookChapter) {
         viewModelScope.launch {
-            val first = chapter.epubChapter ?: return@launch run { _sync.value = DevSync(null, emptyList(), null) }
-            val text = syncer.chapterSentences(bookId, first)
-            val starts = text?.let { syncStore.sentenceStarts(bookId, it.pages) }.orEmpty().associate { it.id to it.startMs }
+            if (chapter.text == null) return@launch run { _sync.value = DevSync(null, emptyList(), null) }
+            val text = syncer.chapterSentences(bookId, chapter)
+            val starts = text?.let { syncStore.sentenceStarts(bookId, it.range) }.orEmpty().associate { it.id to it.startMs }
             _sync.value = DevSync(
                 syncStore.syncedChapter(bookId, audioChapter),
                 text?.sentences.orEmpty().map { DevSentence(it.id, it.text, starts[it.id]) },
-                text?.pages,
+                text?.range,
             )
         }
     }

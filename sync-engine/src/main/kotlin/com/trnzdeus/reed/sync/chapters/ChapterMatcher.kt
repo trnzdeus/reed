@@ -10,7 +10,13 @@ import kotlin.math.min
  * @param listed false for a page the table of contents doesn't list, named from the page itself (a Dedication page):
  *   it only matches an audio chapter with an agreeing title, never by length alone
  */
-data class TextSection(val title: String, val words: Int, val listed: Boolean = true)
+data class TextSection(
+    val title: String,
+    val words: Int,
+    val listed: Boolean = true,
+    /** Step 41e: false = it shares an EPUB file with other sections (it starts or ends inside a file) */
+    val wholeFiles: Boolean = true,
+)
 
 /**
  * The matcher's answer for one audio chapter: the text section it reads ([textIndex]), or null if it's

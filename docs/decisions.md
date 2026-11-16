@@ -1200,3 +1200,25 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   A fifth sealed book comes first.
 - **Lesson:** a setting kept "by principle" while it cost points on the one noisy book we had was a warning; the sealed
   book confirmed it.
+
+## 16 Nov 2026 – Step 41e: sync by the book's real chapters (table-of-contents sections)
+- **First:** a fifth book was sealed before any code: Pride and Prejudice (Gutenberg #1342, 61 chapters in 7 files, contents
+  links with anchors) + Karen Savage's solo LibriVox reading (room noise −60 dB, 211 Hz). Not to be touched until judged.
+- **Decision:** a chapter is a section, a range of sentences from one table-of-contents link (its #anchor) to the next.
+  It can be part of a file, a whole file or several files.
+  - **Fallbacks:** chapter-like headings inside a file, then whole files.
+  - **Nesting:** nested entries that don't look like chapters (subtitles, picture captions) stay inside their chapter.
+  - **Who uses sections:** sync, the Chapters panel, the top bar, all three chapter finders, "No audio for this part" and
+    following all work by sentence.
+- **Sentence IDs stay exactly as they were** (file + sentence number); sections sit on top as ranges. No saved place
+  needed a migration. Database v22 only adds columns (where a chapter starts and ends inside a file; the text range and
+  word count a sync was made with). Finder version 5; engine stays 9.
+- **"Sync unsure":** words per minute outside 75–320 (more than ~2× off any narrator's pace; by principle). The page
+  follows at chapter level and the pill says "SYNC UNSURE" instead of showing a highlight that can't be right.
+- **Result:**
+  - A Christmas Carol: chapter checks pass (five staves; 4 of 4 breaks in one joined file); sentence starts 0% → 48.0%,
+    the rest being the pause rule (Step 41f).
+  - The Call of the Wild: unchanged (91.9%).
+  - Dawnshard: identical, not re-synced.
+- **Why:** an EPUB's files are a technical split (often by size); the table of contents is the author's chapters. Reed had
+  used the files everywhere except the Chapters panel.

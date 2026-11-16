@@ -55,6 +55,8 @@ import com.trnzdeus.reed.ui.theme.FrauncesDisplay
 import com.trnzdeus.reed.ui.theme.FrauncesTitle
 import com.trnzdeus.reed.ui.theme.Manrope
 import com.trnzdeus.reed.ui.theme.ReedText
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.sentencesOrEmpty
 import com.trnzdeus.reed.epub.TextStyle as BookTextStyle
 
 /** One row of the Book screen's list. */
@@ -63,15 +65,23 @@ sealed interface BookRow {
     /** The EPUB chapter (spine index) it belongs to; −1 for the cover. */
     val chapter: Int
 
+    /**
+     * The first sentence at or after this row (Step 41e: a file can hold several chapters, so "which chapter is this?" is
+     * asked by sentence, not by file). The cover: before the first file.
+     */
+    val at: SentenceId
+
     /** The book's cover page, always first: a new book opens here. */
     data object Cover : BookRow {
         override val key get() = "cover"
         override val chapter get() = -1
+        override val at get() = SentenceId(-1, 0)
     }
 
     /** A chapter name from the table of contents, used only when the chapter has no heading of its own. */
     data class ChapterTitle(override val chapter: Int, val title: String) : BookRow {
         override val key get() = "t$chapter"
+        override val at get() = SentenceId(chapter, 0)
     }
 
     /** @param headingIcon a picture right next to a heading at the start of a chapter (a chapter icon) */
@@ -81,8 +91,11 @@ sealed interface BookRow {
         val block: Block,
         val firstInChapter: Boolean,
         val headingIcon: Boolean = false,
+        /** The number (in its file) of the first sentence at or after this block. */
+        val sentence: Int = 0,
     ) : BookRow {
         override val key get() = "b$chapter-$index"
+        override val at get() = SentenceId(chapter, sentence)
     }
 }
 
@@ -94,10 +107,12 @@ fun bookRows(chapters: List<Chapter>): List<BookRow> = buildList {
         val hasOwnHeading = chapter.blocks.take(3).any { it is Block.Heading }
         val title = chapter.title
         if (!hasOwnHeading && title != null) add(BookRow.ChapterTitle(chapter.index, title))
+        var sentence = 0
         chapter.blocks.forEachIndexed { i, block ->
             val nextToHeading = block is Block.Image && i < 4 &&
                 (chapter.blocks.getOrNull(i - 1) is Block.Heading || chapter.blocks.getOrNull(i + 1) is Block.Heading)
-            add(BookRow.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null), headingIcon = nextToHeading))
+            add(BookRow.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null), headingIcon = nextToHeading, sentence = sentence))
+            sentence += block.sentencesOrEmpty.size
         }
     }
 }

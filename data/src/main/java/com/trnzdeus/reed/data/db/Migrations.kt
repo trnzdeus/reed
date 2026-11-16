@@ -237,8 +237,24 @@ internal val MIGRATION_20_21 = object : Migration(20, 21) {
     }
 }
 
+/**
+ * 21 → 22 (Step 41e): a chapter's text can start and end inside an EPUB file. audio_chapters + start_sentence (0 = the
+ * file's start, as before) and end_sentence (null = the end file's start, as before); synced_chapters + the text range it
+ * was synced with (null = before this version: whole files) and its word count (for the "Sync unsure" check). Only new columns: no saved place (bookmarks, highlights,
+ * notes, reading place, corrections, sync rows) changes, because sentence IDs don't change.
+ */
+internal val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `audio_chapters` ADD COLUMN `start_sentence` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `audio_chapters` ADD COLUMN `end_sentence` INTEGER")
+        for (column in listOf("first_chapter", "first_sentence", "end_chapter", "end_sentence", "words")) {
+            db.execSQL("ALTER TABLE `synced_chapters` ADD COLUMN `$column` INTEGER")
+        }
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
+    MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
 )

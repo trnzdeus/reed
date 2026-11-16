@@ -72,12 +72,12 @@ class EarCheckClips {
                 app.chapterSyncer.ensureSynced(book.id, index)
                 withTimeout(15 * 60_000L) {
                     app.chapterSyncer.state.first {
-                        it?.audioChapter == index && (it.status is SyncStatus.Synced || it.status is SyncStatus.Failed)
+                        it?.audioChapter == index && (it.status is SyncStatus.Synced || it.status is SyncStatus.Unsure || it.status is SyncStatus.Failed)
                     }
                 }
             }
-            val text = app.chapterSyncer.chapterSentences(book.id, chapter.epubChapter!!)!!
-            val starts = app.syncStore.sentenceStarts(book.id, text.pages).associate { it.id to it.startMs }
+            val text = app.chapterSyncer.chapterSentences(book.id, chapter)!!
+            val starts = app.syncStore.sentenceStarts(book.id, text.range).associate { it.id to it.startMs }
             val sentences = text.sentences.filter { it.id in starts }
             allText += text.sentences.map { it.text }
             val previous = text.sentences.zipWithNext().associate { (a, b) -> b.id to a.text }
@@ -138,8 +138,8 @@ class EarCheckClips {
         val index = StringBuilder("audio_chapter\tstart_ms\tend_ms\twindow_ms\n")
         for ((i, chapter) in chapters.withIndex()) {
             app.syncStore.syncedChapter(book.id, i) ?: continue
-            val first = chapter.epubChapter ?: continue
-            val text = app.chapterSyncer.chapterSentences(book.id, first)!!
+            if (chapter.text == null) continue
+            val text = app.chapterSyncer.chapterSentences(book.id, chapter)!!
             val loudness = LoudnessMeter().measure(listenable.audioFiles, durations, chapter.startMs, chapter.endMs)
             val bytes = ByteBuffer.allocate(loudness.frames.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             loudness.frames.forEach { bytes.putFloat(it) }

@@ -60,7 +60,7 @@ class NavigationTest {
             listOf(
                 TocEntry("Part One", 1, 0),
                 TocEntry("1. The Road", 2, 1),
-                TocEntry("A Later Bit", 2, 1), // a link to a place inside a chapter opens that chapter
+                TocEntry("A Later Bit", 2, 1, anchor = "later"), // a link inside a file: that file, and the place (Step 41e)
                 TocEntry("2. The Town", 3, 1),
             ),
             toc, // "Not In The Spine" is dropped
@@ -95,5 +95,51 @@ class NavigationTest {
         assertEquals(0.25f, BookProgress.fraction(counts, SentenceId(2, 15)))
         assertEquals(0.99f, BookProgress.fraction(counts, SentenceId(3, 59)))
         assertEquals(0f, BookProgress.fraction(emptyList(), SentenceId(0, 0)))
+    }
+
+    // ---- Step 41e: links to a place inside a file ----
+
+    /** One file with three chapters (ids on the headings and on a picture before one), and a nav linking to each. */
+    private fun threeInOne(): File = TestEpubBuilder()
+        .container("OEBPS/content.opf")
+        .file(
+            "OEBPS/content.opf",
+            """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title></metadata>
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="all" href="all.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine><itemref idref="all"/></spine>
+            </package>
+            """.trimIndent(),
+        )
+        .file("OEBPS/nav.xhtml", page("""<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol>
+            <li><a href="all.xhtml#c1">Chapter I.</a></li>
+            <li><a href="all.xhtml#pic2">Chapter II.</a></li>
+            <li><a href="all.xhtml#c3">Chapter III.</a></li></ol></nav>"""))
+        .file("OEBPS/all.xhtml", page(
+            """<h2 id="c1">Chapter I.</h2><p>One. Two.</p>""" +
+                """<div id="pic2"><img src="p.png"/></div><h2>Chapter II.</h2><p>Three <span id="inline">four</span>. Five.</p>""" +
+                """<h2 id="c3">Chapter III.</h2><p>Six.</p><p id="end"></p>"""))
+        .writeTo(folder)
+
+    @Test
+    fun `links inside a file keep their anchor`() {
+        val toc = EpubFile.open(threeInOne()).use { it.tableOfContents() }
+        assertEquals(listOf(TocEntry("Chapter I.", 0, 0, "c1"), TocEntry("Chapter II.", 0, 0, "pic2"), TocEntry("Chapter III.", 0, 0, "c3")), toc)
+    }
+
+    @Test
+    fun `every id points at the first sentence at or after it`() {
+        val chapter = EpubFile.open(threeInOne()).use { it.chapters().single() }
+        // Sentences: 0 "Chapter I." 1 "One." 2 "Two." 3 "Chapter II." 4 "Three four." 5 "Five." 6 "Chapter III." 7 "Six."
+        assertEquals(8, chapter.sentenceCount)
+        assertEquals(0, chapter.anchors["c1"])
+        assertEquals(3, chapter.anchors["pic2"]) // a picture has no sentence: the heading after it
+        assertEquals(4, chapter.anchors["inline"]) // inside a paragraph: that paragraph's first sentence
+        assertEquals(6, chapter.anchors["c3"])
+        assertEquals(8, chapter.anchors["end"]) // nothing after it: just past the end
     }
 }

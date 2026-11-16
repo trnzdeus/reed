@@ -4,8 +4,10 @@ package com.trnzdeus.reed.epub
  * One line of the chapter list.
  * @param chapterIndex the spine item it opens (the "chapter" part of a [SentenceId])
  * @param depth 0 for top-level entries, 1 for entries nested one level inside (e.g. chapters inside a part), …
+ * @param anchor the place inside the file the entry links to ("chapter1.xhtml#part2" → "part2"); null = the file's start.
+ *   Step 41e: several chapters can live in one file, so a chapter starts at its anchor ([Chapter.anchors]).
  */
-data class TocEntry(val title: String, val chapterIndex: Int, val depth: Int = 0)
+data class TocEntry(val title: String, val chapterIndex: Int, val depth: Int = 0, val anchor: String? = null)
 
 object TableOfContents {
 

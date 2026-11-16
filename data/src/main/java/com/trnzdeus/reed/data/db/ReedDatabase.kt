@@ -35,12 +35,14 @@ import androidx.room.TypeConverters
  *  19 = + audio_chapters.start_found (one audio file without markers: chapter starts found as they're needed)
  *  20 = + sync_clauses table (where clauses after ; and : start inside a sentence, engine v7)
  *  21 = + narrator_habits table (each chapter's learned narrator habits, engine v8)
+ *  22 = + audio_chapters.start_sentence / end_sentence, synced_chapters.first_* / end_* (a chapter's text can start and
+ *       end inside an EPUB file: table-of-contents sections, Step 41e)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class],
-    version = 21,
+    version = 22,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

@@ -173,7 +173,8 @@ object SingleFileChapters {
     /**
      * Which of the book's [sections] are read aloud (their indexes), for a book whose audio has no chapter markers:
      * not the known extras (title page, contents, copyright, "Also by"…), not a short page named like the book itself
-     * (its title page), not empty pages, and nothing of the back matter: after the story, from the first extra on.
+     * (its title page), not empty pages, not a short piece inside a file shared with other sections (Step 41e), and
+     * nothing of the back matter: after the story, from the first extra on.
      */
     fun narrated(sections: List<TextSection>, bookTitle: String?): List<Int> {
         fun words(t: String?) = t.orEmpty().lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
@@ -185,6 +186,10 @@ object SingleFileChapters {
             val extra = ChapterMatcher.isExtra(s.title) || (s.words < TITLE_PAGE_WORDS && titlePage(s.title))
             if (extra && i > storyEnd) break // the back matter has begun
             if (extra || s.words == 0) continue
+            // Step 41e: a short section inside a file shared with others is front matter there (Gutenberg's title page
+            // split into "IN PROSE", "A Ghost Story of Christmas"…, a note, a list of pictures), never a chapter break
+            // you could hear. A short section with a file of its own (Dawnshard's Dedication) is read aloud, as before.
+            if (!s.wholeFiles && s.words < TITLE_PAGE_WORDS) continue
             result += i
         }
         return result

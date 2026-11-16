@@ -36,6 +36,10 @@ data class AudioChapterEntity(
      * guess (one file without markers, before its break has been listened for: Step 39). Version 19.
      */
     @ColumnInfo(name = "start_found", defaultValue = "1") val startFound: Boolean = true,
+    /** Where in [epubChapter] its text starts (sentence number; a chapter can start inside a file). Version 22. */
+    @ColumnInfo(name = "start_sentence", defaultValue = "0") val startSentence: Int = 0,
+    /** Where in [epubEnd] the next text starts (sentence number); null = that file's start. Version 22. */
+    @ColumnInfo(name = "end_sentence") val endSentence: Int? = null,
 )
 
 @Dao

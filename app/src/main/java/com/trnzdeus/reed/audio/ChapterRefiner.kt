@@ -96,7 +96,7 @@ class ChapterRefiner(
             return buildList {
                 add(BookChapter("Opening Credits", 0, boundaries[0]))
                 sections.forEachIndexed { k, s ->
-                    add(BookChapter(s.entry.title, boundaries[k], boundaries[k + 1], s.entry.chapterIndex, s.entry.title, s.endPage, startFound = k in found))
+                    add(BookSections.bookChapter(s.entry.title, boundaries[k], boundaries[k + 1], s, startFound = k in found))
                 }
                 add(BookChapter("End Credits", boundaries[n], totalMs, startFound = n in found))
             }

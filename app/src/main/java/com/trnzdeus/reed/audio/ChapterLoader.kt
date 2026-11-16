@@ -126,17 +126,20 @@ class ChapterLoader(
         chapters.forEach { c ->
             Log.d(TAG, "  ${formatTime(c.startMs)}  ${c.audioTitle}  →  ${c.epubTitle ?: "(audio only)"}")
         }
-        val read = chapters.mapNotNull { it.epubChapter }.toSet()
-        toc.filter { it.entry.chapterIndex !in read }.forEach {
-            Log.d(TAG, "  not narrated: ${it.entry.title} (page ${it.entry.chapterIndex}, ${it.section.words} words)")
+        val read = chapters.mapNotNull { it.text }.toSet()
+        chapters.forEach { c -> c.text?.let { Log.d(TAG, "  ${c.epubTitle}: text $it") } }
+        toc.filter { it.range !in read }.forEach {
+            Log.d(TAG, "  not narrated: ${it.entry.title} (text ${it.range}, ${it.section.words} words)")
         }
         val end = ChapterSync.audioEndsAt(chapters)
-        Log.d(TAG, if (end == null) "  the audio covers the whole book" else "  the audio stops covering the book at page $end")
+        Log.d(TAG, if (end == null) "  the audio covers the whole book" else "  the audio stops covering the book at sentence $end")
     }
 
     companion object {
         /** Raise this when the finder or matcher improves: books are then looked at again. */
-        const val FINDER_VERSION = 4 // 4: text after the audio (omnibus), where each chapter's text ends
+        // 4: text after the audio (omnibus), where each chapter's text ends
+        // 5: chapters are table-of-contents sections, which can start and end inside a file (Step 41e)
+        const val FINDER_VERSION = 5
         private const val TAG = "ChapterLoader"
     }
 }

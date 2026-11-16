@@ -98,7 +98,41 @@ Made from them (Step 41d):
 | `christmas-carol/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE any engine run: `transcript_truth.py --book` (md5 bbe8d460… / 3780d360…) |
 | `carol-multi-test.epub`, `carol-one-test.epub` | `tools/make-test-epub.py` copies "A Christmas Carol - TEST multi-file 41d" / "… one-file 41d" |
 | `carol-one-test.mp3`, `carol-joins.json`, `carol-one.f32` | the 5 files joined (`christmas-carol/concat.txt`, 64 kbit/s CBR, 22,050 Hz mono), the joins, loudness |
-| `carol-aligner/` | the app's export + `truth.tsv` / `words.tsv` (the key in whole-book time; a sentence counts only in the audio chapter whose text has it) |
+| `carol-aligner-41d/` | Step 41d's export (staves 1–4 each given the whole first file) + its mapped key, kept for the record |
+| `carol-aligner/` | Step 41e's export (each stave its own table-of-contents section) + `truth.tsv` / `words.tsv` (the same key, mapped the same way; 1,672 measured starts) |
+| `carol-mismatch-41e/`, `carol-mismatch-41e.epub` | Step 41e's "Sync unsure" check: stave 1's MP3 and stave 5's MP3 retagged "Stave 02" (`ffmpeg -c copy -metadata title=…`) |
+
+## Book 5: Pride and Prejudice (public domain), SEALED (Step 41e)
+Set aside 16 Nov 2026, before any Step 41e code change, as the next never-seen exam. Do NOT import, transcribe,
+measure or listen to it until the step that judges it.
+
+**How it was chosen** (only these checks were made):
+- **EPUB layout:** 61 chapters in 7 XHTML files, a flat table of contents whose links point at anchors inside the files
+  (e.g. "I hope Mr. Bingley will like it. CHAPTER II." → `…-h-0.htm.xhtml#pgepubid00028`).
+- **The first 20 s of ONE audio file** (chapter 2):
+  - room noise, not muted: the quietest tenth sits at −60 dB, with no digital silence;
+  - a solo voice at a median pitch of about 211 Hz, the highest so far (Tom Crawford 103 Hz, Jeff Robinson 131 Hz, the
+    earlier main readers about 160 Hz).
+
+A different author (Austen) from all four other books.
+
+| file | source |
+|---|---|
+| `pride-and-prejudice/pride-and-prejudice-gutenberg.epub` | Project Gutenberg eBook #1342, <https://www.gutenberg.org/ebooks/1342.epub3.images> (downloaded 16 Nov 2026; public domain in the USA) |
+| `pride-and-prejudice/pride_and_prejudice_01…61_austen_64kb.mp3` | LibriVox, read by Karen Savage; archive.org item `pride_prejudice_krs_librivox`, <https://archive.org/download/pride_prejudice_krs_librivox/> (public domain, LibriVox; 61 files, one per chapter) |
+
+**Fingerprints:** one md5 per file in `testdata/pride-and-prejudice.md5`, made at sealing. That list's own md5 is
+`8bcdea427d018b61b4217dcd0c78682d`; check with `cd testdata/pride-and-prejudice && md5 -r * | sort -k2 | diff - ../pride-and-prejudice.md5`.
+
+**Not chosen** (same 20 s check):
+- Elizabeth Klett (version 4; −57 dB, 190 Hz), kept as a reserve;
+- Annie Coleman (version 2), two chapters per file;
+- Micah Sheppard and Linda Lee Paquet (version 5), two readers;
+- version 1, a group reading.
+
+**Other EPUBs checked** for several chapters in one file: Moby Dick also qualifies but is very long. Treasure Island,
+The War of the Worlds, A Tale of Two Cities and A Study in Scarlet share a file only between a part title and its first
+chapter. Most others have one chapter per file.
 
 ## CMUdict for the Mac tests (Step 40)
 `tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a

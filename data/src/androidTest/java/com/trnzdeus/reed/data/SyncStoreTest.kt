@@ -58,7 +58,8 @@ class SyncStoreTest {
     @Test
     fun aSavedChapterComesBackInReadingOrder() = runTest {
         store.save("b1", chapter(), 7..8, starts.reversed())
-        assertEquals(chapter(), store.syncedChapter("b1", 3))
+        // Step 41e: the chapter comes back with the text it was synced with
+        assertEquals(chapter().copy(text = TextRange.ofPages(7, 9)), store.syncedChapter("b1", 3))
         assertEquals(starts, store.sentenceStarts("b1", 7..8))
         assertEquals(starts.take(2), store.sentenceStarts("b1", 7..7))
     }
@@ -79,7 +80,27 @@ class SyncStoreTest {
         val later = chapter().copy(audioChapter = 5, startMs = 900_000, endMs = 1_200_000)
         store.save("b1", later, 10..10, listOf(SentenceStart(SentenceId(10, 0), 900_100)))
         store.save("b1", chapter(), 7..8, starts)
-        assertEquals(listOf(chapter(), later), store.syncedChapters("b1"))
+        assertEquals(listOf(chapter().copy(text = TextRange.ofPages(7, 9)), later.copy(text = TextRange.ofPages(10, 11))), store.syncedChapters("b1"))
+    }
+
+    /** Step 41e: two chapters in one file (A Christmas Carol's staves): saving one never wipes the other's sync. */
+    @Test
+    fun twoChaptersInOneFileKeepEachOthersSync() = runTest {
+        val one = TextRange(SentenceId(1, 56), SentenceId(1, 459))
+        val two = TextRange(SentenceId(1, 459), SentenceId(1, 838))
+        val first = listOf(SentenceStart(SentenceId(1, 56), 10_000), SentenceStart(SentenceId(1, 458), 2_000_000))
+        val second = listOf(SentenceStart(SentenceId(1, 459), 2_215_500), SentenceStart(SentenceId(1, 837), 4_200_000))
+        store.save("b1", chapter().copy(audioChapter = 0, words = 6_418), one, first)
+        store.save("b1", chapter().copy(audioChapter = 1, words = 6_160), two, second)
+        assertEquals(first, store.sentenceStarts("b1", one))
+        assertEquals(second, store.sentenceStarts("b1", two))
+        assertEquals(first + second, store.sentenceStarts("b1", 1..1))
+        // Re-syncing the first replaces only its own sentences
+        val again = listOf(SentenceStart(SentenceId(1, 56), 11_000))
+        store.save("b1", chapter().copy(audioChapter = 0, words = 6_418), one, again)
+        assertEquals(again + second, store.sentenceStarts("b1", 1..1))
+        assertEquals(one, store.syncedChapter("b1", 0)!!.text)
+        assertEquals(6_160, store.syncedChapter("b1", 1)!!.words)
     }
 
     @Test

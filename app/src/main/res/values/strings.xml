@@ -91,6 +91,8 @@
     <string name="sync_syncing">Preparing sync · %1$d%%</string>
     <!-- The pill while the chapter playing is being prepared (shown in capitals) -->
     <string name="player_preparing_sync">Preparing sync</string>
+    <!-- Step 41e: the chapter's text and audio don't fit at any narrator's pace; the page follows at chapter level -->
+    <string name="player_sync_unsure">Sync unsure</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>
     <!-- The page you're reading isn't covered by the audiobook (e.g. the later books of an omnibus) -->
     <string name="player_no_audio_here">No audio for this part</string>

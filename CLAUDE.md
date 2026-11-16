@@ -40,7 +40,8 @@ The owner (Terry) is a complete beginner at app development and is using this pr
 - docs/decisions.md: one short entry per big decision (date, decision, why).
 
 ## Core concept: the sync map
-- Text is split into sentences, each with a stable ID (chapter index + sentence index).
+- Text is split into sentences, each with a stable ID (EPUB file index + sentence index). It never changes (Step 41e kept
+  it: a chapter is a range of these IDs on top, so no saved place ever needs migrating when chapters are re-found).
 - The sync map stores, for each sentence, its start time in AUDIO time (position in the file),
   never in real-world time.
 - One shared bookmark per book: a sentence ID. It converts to an audio position and back.
@@ -62,6 +63,14 @@ One shared engine. Only the first step (finding where chapters are) differs by f
   of the book's words, then decode a few minutes around the guess and pick the long pause
   (optionally confirm the spoken "Chapter X" later with landmarks).
 All adapters output the same thing: a list of (chapter, audio start, audio end).
+- A "chapter" of text is a table-of-contents SECTION (Step 41e, docs/results-toc-sections.md): the sentences from one
+  contents link (its #anchor) to the next. It can be part of an EPUB file (A Christmas Carol: staves 1–4 in one file), a
+  whole file, or several. Fallbacks: chapter-like headings inside a file, then whole files. Nested entries that don't look
+  like chapters (subtitles, picture captions) stay inside their chapter. Sync, the Chapters panel, the top bar, all
+  three adapters, "No audio for this part" and following all work by sentence, never by file.
+- "Sync unsure" (Step 41e): a chapter whose words per minute of audio is outside 75–320 (no narrator reads like that: the
+  wrong text was matched) gets no sentence highlight; the page follows at chapter level and the pill says
+  "SYNC UNSURE" (docs/design.md).
 
 ### Step 2 – Per-chapter processing, lazily
 - Process the chapter the user opens first (target: a few seconds), then the next chapters
@@ -316,9 +325,16 @@ highlight ✅ (design build done, 9 Nov 2026).
     every stave's audio got four staves of text;
   - given the right text, v9 still scores only 48.0%, because Step 41c's "within 6 dB of the noise floor" rule chops
     this narrator's pauses (without it: 96.3%).
-  Its chapter checks wait in RealBookChaptersTest as @Ignore'd targets. Set aside a fifth sealed book before fixing.
+  Its chapter checks waited in RealBookChaptersTest as @Ignore'd targets until Step 41e fixed cause 1.
+- Fifth book (Step 41e), SEALED: Pride and Prejudice (Gutenberg #1342: 61 chapters in 7 files, contents links with
+  anchors; Karen Savage's solo LibriVox reading, 61 files, room noise, ~211 Hz voice), in testdata/pride-and-prejudice/
+  (docs/test-material.md, fingerprints in testdata/pride-and-prejudice.md5). Don't import, transcribe, measure or
+  listen to it until the step that judges it.
+- A Christmas Carol after Step 41e (sync by contents sections): its chapter checks pass (no longer @Ignore'd); 48.0% of
+  sentence starts (the pause rule is next: Step 41f). Its aligner export is testdata/carol-aligner (the 41d one:
+  carol-aligner-41d).
 - Every change to the aligner or the chapter finders is judged on the books on the Mac (Dawnshard, Jekyll, The Call of the
-  Wild; never the sealed fourth book) (skipped on CI, testdata/ is
+  Wild, A Christmas Carol; never the sealed fifth book) (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.

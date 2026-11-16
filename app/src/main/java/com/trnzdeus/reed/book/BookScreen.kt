@@ -166,7 +166,10 @@ private data class BookAudio(
     val playing: Boolean,
     val audioChapter: Int?,
     val synced: Boolean,
-    val chapterPage: Int?,
+    /** Where the chapter playing starts (Step 41e: a sentence, as a chapter can start inside a file) */
+    val chapterStart: SentenceId?,
+    /** Step 41e: its sync is "unsure" (its text and audio don't fit): no sentence highlight, chapter-level following */
+    val unsure: Boolean = false,
 ) {
     companion object {
         fun of(s: PlayerState, bookId: String): BookAudio {
@@ -174,7 +177,7 @@ private data class BookAudio(
             val index = if (mine) s.currentChapterIndex else null
             // (A single word played for the word card isn't "playing": nothing follows it or saves it)
             return BookAudio(mine, mine && s.isPlaying && !s.wordClip, index, mine && s.sync is SyncStatus.Synced,
-                index?.let { s.chapters.getOrNull(it)?.epubChapter })
+                index?.let { s.chapters.getOrNull(it)?.text?.start }, unsure = mine && s.sync is SyncStatus.Unsure)
         }
     }
 }
@@ -236,7 +239,8 @@ fun BookRoute(
         audio = audio,
         live = live,
         spokenLength = spokenLength,
-        timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook }?.timeline,
+        // (Step 41e: none for a chapter whose sync is unsure: its sentence times can't be trusted)
+        timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.timeline,
         audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
         pillBook = pillBook,
         player = player,
@@ -391,7 +395,7 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
         }
         val mentionLines = remember(w.mentions, page, audioChapters) {
             w.mentions?.map { m ->
-                val audioIndex = ChapterSync.audioChapterFor(audioChapters, m.sentence.chapter)
+                val audioIndex = ChapterSync.audioChapterFor(audioChapters, m.sentence)
                 MentionLine(
                     m.sentence,
                     audioIndex?.let { com.trnzdeus.reed.player.PillText.chapterLabel(audioChapters, it) { n -> context.getString(R.string.bookmark_row_chapter, n) } }.orEmpty(),
@@ -583,8 +587,8 @@ private fun BookScreen(
     // instead of pretending (Play there carries on from where the audio is)
     val noAudioHere by remember(rows, audioChapters) {
         derivedStateOf {
-            val page = rows.getOrNull(listState.firstVisibleItemIndex)?.chapter ?: -1
-            page >= 0 && !ChapterSync.hasAudio(audioChapters, page)
+            val row = rows.getOrNull(listState.firstVisibleItemIndex)
+            row != null && row.chapter >= 0 && !ChapterSync.hasAudio(audioChapters, row.at)
         }
     }
     // ---- The audio chapter you're reading: once you settle there (opened the book, jumped), it's prepared first.
@@ -592,8 +596,8 @@ private fun BookScreen(
     // chapter before, because the spoken line sits 40% down)
     val readingChapter by remember(rows, audioChapters, audio.playing) {
         derivedStateOf {
-            val page = rows.getOrNull(listState.firstVisibleItemIndex)?.chapter ?: -1
-            if (page < 0 || ready == null || audio.playing) null else ChapterSync.audioChapterFor(audioChapters, page)
+            val row = rows.getOrNull(listState.firstVisibleItemIndex)
+            if (row == null || row.chapter < 0 || ready == null || audio.playing) null else ChapterSync.audioChapterFor(audioChapters, row.at)
         }
     }
     LaunchedEffect(readingChapter) {
@@ -763,6 +767,13 @@ private fun BookScreen(
     val toc = remember(ready?.toc, ready?.chapters) {
         ready?.toc.orEmpty().ifEmpty { TableOfContents.fromSpine(ready?.chapters.orEmpty()) { context.getString(R.string.reader_section, it) } }
     }
+    // Step 41e: the book's chapters as sections (from a table-of-contents entry to the next), for the top bar's label.
+    // Only with a table of contents (without one, the label stays as before: by file)
+    val sections = remember(ready?.toc, ready?.chapters) {
+        val chapters = ready?.chapters.orEmpty()
+        val entries = ready?.toc.orEmpty()
+        if (entries.isEmpty()) emptyList() else com.trnzdeus.reed.audio.BookSections.of(chapters, entries)
+    }
 
     // Back: an open panel closes first, then a selection; otherwise it goes back to the Library (MainActivity), with
     // the player sheet open or not
@@ -891,6 +902,7 @@ private fun BookScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportPx = with(density) { maxHeight.toPx() }
         val currentChapter by remember(rows) { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.chapter } }
+        val currentPlace by remember(rows) { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.at } }
         // The page (with its background): while a book opens it fades in and rises from 22 dp below; closing reverses it.
         // The cover overlay, the player pill and the panels stay out of this layer.
         Box(
@@ -940,7 +952,7 @@ private fun BookScreen(
             layouts = displayed,
             styleKey = textSizeSp,
             visibleHeightPx = { viewportPx - with(density) { statusTop.toPx() } - sheet.coveredDp(navDp) * density.density },
-            chapterPage = audio.chapterPage.takeIf { timeline == null || timeline.isEmpty },
+            chapterStart = audio.chapterStart.takeIf { timeline == null || timeline.isEmpty },
         )
 
         // The status bar area keeps the page colour, so text never runs under the clock
@@ -950,7 +962,9 @@ private fun BookScreen(
         val label = currentChapter?.takeIf { it >= 0 }?.let { index ->
             val page = ready?.chapters?.firstOrNull { it.index == index }
             val own = page?.label?.takeIf { toc.none { e -> e.chapterIndex == index } && page.sentenceCount > 0 }
-            (own ?: TableOfContents.current(toc, index)?.title)?.let { ChapterTitles.display(it, numbered) }
+            // Step 41e: the section you're in, by sentence (a file can hold several chapters)
+            val section = currentPlace?.let { at -> sections.lastOrNull { it.range.start <= at }?.entry?.title }
+            (own ?: section ?: TableOfContents.current(toc, index)?.title)?.let { ChapterTitles.display(it, numbered) }
         }.orEmpty()
         TopBar(
             shown = bar.shown && ready != null,
@@ -1021,7 +1035,7 @@ private fun BookScreen(
                         SelectionMenuItem(stringResource(R.string.menu_remove), R.drawable.ic_close) { removeHighlight(tapped) },
                     ),
                     second = listOf(
-                        if (!ChapterSync.hasAudio(audioChapters, first.chapter)) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {}
+                        if (!ChapterSync.hasAudio(audioChapters, first)) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {}
                         else SelectionMenuItem(stringResource(R.string.book_play_from_here), R.drawable.ic_play) {
                             following = true
                             val start = timeline?.startOf(first)
@@ -1034,7 +1048,7 @@ private fun BookScreen(
             } else if (anchor != null && selection != null && id != null && marks.menuFor == null) {
                 val marked = id in marks.bookmarked
                 val single = SelectionMath.isSingleWord(selection) { r -> (rows.getOrNull(r) as? BookRow.TextBlock)?.block?.textOrNull }
-                val hasAudio = ChapterSync.hasAudio(audioChapters, id.chapter)
+                val hasAudio = ChapterSync.hasAudio(audioChapters, id)
                 SelectionMenu(
                     anchor = anchor,
                     topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
@@ -1244,7 +1258,7 @@ private fun BookScreen(
                     panel = OpenPanel.NONE
                     // Page and audio together: the page to the sentence, the audio (if this book is loaded) to its start
                     jumpRequests.value = JumpRequest(line.id.chapter, line.id)
-                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.id.chapter)?.let { audioChapters[it].startMs }
+                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.id)?.let { audioChapters[it].startMs }
                     if (start != null && audio.thisBook) {
                         following = true
                         player.seekToBookPosition(start)
@@ -1256,7 +1270,7 @@ private fun BookScreen(
                     panel = OpenPanel.NONE
                     // Page and audio together, as for a bookmark: to the highlight's first sentence
                     jumpRequests.value = JumpRequest(line.start.chapter, line.start)
-                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.start.chapter)?.let { audioChapters[it].startMs }
+                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.start)?.let { audioChapters[it].startMs }
                     if (start != null && audio.thisBook) {
                         following = true
                         player.seekToBookPosition(start)
@@ -1266,8 +1280,9 @@ private fun BookScreen(
             ) {
                 ChaptersPanelContent(lines, prep) { line ->
                     panel = OpenPanel.NONE
-                    // Text and audio move together: the text to the chapter's page, the audio (if this book is loaded) to its start
-                    line.page?.let { jumpRequests.value = JumpRequest(it) }
+                    // Text and audio move together: the text to the chapter's first sentence (Step 41e: it can start inside a
+                    // file), the audio (if this book is loaded) to its start
+                    line.at?.let { jumpRequests.value = JumpRequest(it.chapter, it) } ?: line.page?.let { jumpRequests.value = JumpRequest(it) }
                     if (line.startMs != null && audio.thisBook) {
                         following = true
                         player.seekToBookPosition(line.startMs)
@@ -1488,7 +1503,7 @@ private fun BookPage(
 
 /**
  * Keeps the spoken line about 40% down the visible page, moving a share of the way every frame (FollowMath). Far away
- * (a seek): jumps. Not synced yet: once per audio chapter, to the chapter's first page ([chapterPage]).
+ * (a seek): jumps. Not synced yet (or its sync is unsure): once per audio chapter, to where the chapter starts ([chapterStart]).
  */
 @Composable
 private fun FollowNarrator(
@@ -1500,7 +1515,7 @@ private fun FollowNarrator(
     layouts: Map<String, DisplayedText>,
     styleKey: Any,
     visibleHeightPx: () -> Float,
-    chapterPage: Int?,
+    chapterStart: SentenceId?,
 ) {
     val density = LocalDensity.current
     val currentRows by rememberUpdatedState(rows)
@@ -1538,11 +1553,13 @@ private fun FollowNarrator(
             }
         }
     }
-    // Not synced: follow at chapter level (the chapter's first page, once each time the chapter changes)
-    LaunchedEffect(active, chapterPage) {
-        if (chapterPage != null) justSynced = true // when the sync arrives, glide to the narrator instead of jumping
-        if (!active || chapterPage == null) return@LaunchedEffect
-        val index = currentRows.indexOfFirst { it.chapter >= chapterPage }
+    // Not synced: follow at chapter level (where the chapter starts, once each time the chapter changes)
+    LaunchedEffect(active, chapterStart) {
+        if (chapterStart != null) justSynced = true // when the sync arrives, glide to the narrator instead of jumping
+        if (!active || chapterStart == null) return@LaunchedEffect
+        // The row holding the chapter's first sentence (Step 41e: it can be in the middle of a file)
+        val index = currentRows.indexOfLast { it.chapter >= 0 && it.at <= chapterStart }.takeIf { it >= 0 }
+            ?: currentRows.indexOfFirst { it.chapter >= chapterStart.chapter }
         if (index >= 0) listState.scrollToItem(index)
     }
 }

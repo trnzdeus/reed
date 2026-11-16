@@ -48,8 +48,8 @@ object SyncPlan {
 
     /** Can this chapter be synced at all? Not audio-only chapters (credits), not text the audio doesn't cover. */
     fun hasText(chapters: List<BookChapter>, index: Int): Boolean {
-        val page = chapters.getOrNull(index)?.epubChapter ?: return false
-        return ChapterSync.hasAudio(chapters, page)
+        val start = chapters.getOrNull(index)?.text?.start ?: return false
+        return ChapterSync.hasAudio(chapters, start)
     }
 
     /** The chapters of one book in the order to prepare them, each with its kind. */

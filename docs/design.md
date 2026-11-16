@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.7, 13 Nov 2026)
+# Reed – UI design spec (v4.8, 16 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -115,6 +115,18 @@ Chapters panel:
   "Prepare 6 chapters · ~2 min" (the estimate from this phone's own measured syncing speed), and Cancel back to the list.
 - Long-press a ready chapter → the small dark menu: "Re-sync this chapter". The old sync is used until the new one is done.
 - Progress shows in the Chapters panel, and for the chapter playing as the pill's "PREPARING SYNC". No notification.
+
+## Sync unsure (v4.8, Step 41e)
+- **When:** a chapter's text and audio don't fit at any narrator's pace (its words per minute of audio below 75 or above
+  320; only judged for chapters of ≥ 2 min and ≥ 200 words). It usually means the wrong text was matched to the audio.
+  Reed doesn't pretend.
+- **The page:** follows at chapter level, as while a chapter is being prepared. It scrolls once to where the chapter
+  starts, with no sentence highlight and no sweep.
+- **The pill:** its line reads "Ch 3 · SYNC UNSURE", in the same place and style as "PREPARING SYNC" (a mono caps label,
+  10.5 sp, 0.14 em, eyebrow colour), instead of the time left. The sheet's line says "SYNC UNSURE".
+- **Tone:** quiet and informative, never a warning colour, an icon or a toast. Playback, chapters, bookmarks and
+  "Play from here" work as usual.
+- **The log** says why: "Audio chapter 3: sync unsure: 26,146 words in 36.9 min = 708 wpm (narrators: 75–320)".
 
 ## Earphone profiles (v4.5, Step 36)
 - Reed remembers the Timing value for each audio output: the phone speaker, wired earphones, and each Bluetooth device

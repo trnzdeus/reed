@@ -88,6 +88,17 @@ data class SyncedChapterEntity(
     /** How long measuring the loudness and aligning took, in ms (to keep an eye on speed). */
     @ColumnInfo(name = "loudness_ms") val loudnessMs: Long,
     @ColumnInfo(name = "align_ms") val alignMs: Long,
+    /**
+     * Version 22 (Step 41e): the text it was synced with, from sentence (first_chapter, first_sentence) up to (end_chapter,
+     * end_sentence). first_chapter null = synced before version 22, when a chapter was always whole files; end_chapter
+     * null = up to the book's end.
+     */
+    @ColumnInfo(name = "first_chapter") val firstChapter: Int? = null,
+    @ColumnInfo(name = "first_sentence") val firstSentence: Int? = null,
+    @ColumnInfo(name = "end_chapter") val endChapter: Int? = null,
+    @ColumnInfo(name = "end_sentence") val endSentence: Int? = null,
+    /** Version 22: the words of that text (for the "Sync unsure" check, Step 41e); null = synced before version 22. */
+    val words: Int? = null,
 )
 
 /**
@@ -131,13 +142,20 @@ interface SyncDao {
     @Query("DELETE FROM prepare_requests WHERE book_id = :bookId AND audio_chapter = :audioChapter")
     suspend fun deleteRequest(bookId: String, audioChapter: Int)
 
-    @Query(
-        "SELECT * FROM sync_map WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter ORDER BY chapter, sentence",
-    )
-    suspend fun sentenceStarts(bookId: String, firstChapter: Int, lastChapter: Int): List<SyncMapEntity>
+    // Step 41e: a chapter is a range of sentences (part of a file, a file, or several), so rows are read and replaced by
+    // sentence range: from (c0, s0) included to (c1, s1) not included.
 
-    @Query("DELETE FROM sync_map WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter")
-    suspend fun deleteStarts(bookId: String, firstChapter: Int, lastChapter: Int)
+    @Query(
+        "SELECT * FROM sync_map WHERE book_id = :bookId AND (chapter > :c0 OR (chapter = :c0 AND sentence >= :s0)) " +
+            "AND (chapter < :c1 OR (chapter = :c1 AND sentence < :s1)) ORDER BY chapter, sentence",
+    )
+    suspend fun sentenceStarts(bookId: String, c0: Int, s0: Int, c1: Int, s1: Int): List<SyncMapEntity>
+
+    @Query(
+        "DELETE FROM sync_map WHERE book_id = :bookId AND (chapter > :c0 OR (chapter = :c0 AND sentence >= :s0)) " +
+            "AND (chapter < :c1 OR (chapter = :c1 AND sentence < :s1))",
+    )
+    suspend fun deleteStarts(bookId: String, c0: Int, s0: Int, c1: Int, s1: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStarts(starts: List<SyncMapEntity>)
@@ -146,12 +164,16 @@ interface SyncDao {
     suspend fun upsertChapter(chapter: SyncedChapterEntity)
 
     @Query(
-        "SELECT * FROM sync_clauses WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter ORDER BY chapter, sentence, char_start",
+        "SELECT * FROM sync_clauses WHERE book_id = :bookId AND (chapter > :c0 OR (chapter = :c0 AND sentence >= :s0)) " +
+            "AND (chapter < :c1 OR (chapter = :c1 AND sentence < :s1)) ORDER BY chapter, sentence, char_start",
     )
-    suspend fun clauseStarts(bookId: String, firstChapter: Int, lastChapter: Int): List<SyncClauseEntity>
+    suspend fun clauseStarts(bookId: String, c0: Int, s0: Int, c1: Int, s1: Int): List<SyncClauseEntity>
 
-    @Query("DELETE FROM sync_clauses WHERE book_id = :bookId AND chapter BETWEEN :firstChapter AND :lastChapter")
-    suspend fun deleteClauses(bookId: String, firstChapter: Int, lastChapter: Int)
+    @Query(
+        "DELETE FROM sync_clauses WHERE book_id = :bookId AND (chapter > :c0 OR (chapter = :c0 AND sentence >= :s0)) " +
+            "AND (chapter < :c1 OR (chapter = :c1 AND sentence < :s1))",
+    )
+    suspend fun deleteClauses(bookId: String, c0: Int, s0: Int, c1: Int, s1: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClauses(clauses: List<SyncClauseEntity>)
@@ -166,21 +188,23 @@ interface SyncDao {
     suspend fun deleteHabits(bookId: String, audioChapter: Int)
 
     /**
-     * Saves one chapter's sync in one go (all or nothing), replacing what was there for those pages (clauses too) and the
-     * chapter's learned narrator habits (Step 41; none learned = none kept).
+     * Saves one chapter's sync in one go (all or nothing), replacing what was there for its sentences, from (c0, s0) up to
+     * (c1, s1) (clauses too), and the chapter's learned narrator habits (Step 41; none learned = none kept).
      */
     @Transaction
     suspend fun saveChapter(
         chapter: SyncedChapterEntity,
-        firstPage: Int,
-        lastPage: Int,
+        c0: Int,
+        s0: Int,
+        c1: Int,
+        s1: Int,
         starts: List<SyncMapEntity>,
         clauses: List<SyncClauseEntity>,
         habits: NarratorHabitsEntity? = null,
     ) {
-        deleteStarts(chapter.bookId, firstPage, lastPage)
+        deleteStarts(chapter.bookId, c0, s0, c1, s1)
         insertStarts(starts)
-        deleteClauses(chapter.bookId, firstPage, lastPage)
+        deleteClauses(chapter.bookId, c0, s0, c1, s1)
         insertClauses(clauses)
         deleteHabits(chapter.bookId, chapter.audioChapter)
         habits?.let { upsertHabits(it) }

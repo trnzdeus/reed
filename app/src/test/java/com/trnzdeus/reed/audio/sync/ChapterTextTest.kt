@@ -1,7 +1,9 @@
 package com.trnzdeus.reed.audio.sync
 
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.audio.BookSections
 import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.data.TextRange
 import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.Chapter
 import com.trnzdeus.reed.epub.Sentence
@@ -36,17 +38,19 @@ class ChapterTextTest {
 
     @Test
     fun aChapterIsItsPagePlusContinuationPages() {
-        val starts = ChapterText.sectionStarts(chapters, toc)
-        assertEquals(setOf(0, 2, 7, 9, 30), starts)
-        assertEquals(7..8, ChapterText.pagesFor(7, starts, chapters.size)) // the Prologue's second file belongs to it
-        assertEquals(9..29, ChapterText.pagesFor(9, starts, chapters.size)) // stops before the named "Also by" page
-        assertEquals(2..6, ChapterText.pagesFor(2, starts, chapters.size))
-        assertEquals(30..31, ChapterText.pagesFor(30, starts, chapters.size)) // the last section runs to the end
+        // Step 41e: sections are sentence ranges; with a contents list of whole files they are exactly the old page ranges
+        val sections = BookSections.of(chapters, toc).associate { it.entry.title to it.range }
+        assertEquals(listOf("Title Page", "Dedication", "Prologue", "1", "Also By"), BookSections.of(chapters, toc).map { it.entry.title })
+        assertEquals(TextRange.ofPages(7, 9), sections["Prologue"]) // the Prologue's second file belongs to it
+        assertEquals(TextRange.ofPages(9, 30), sections["1"]) // stops before the named "Also by" page
+        assertEquals(TextRange.ofPages(2, 7), sections["Dedication"])
+        assertEquals(TextRange.ofPages(30, null), sections["Also By"]) // the last section runs to the end
+        assertTrue(sections.values.all { it.wholeFiles })
     }
 
     @Test
     fun sentencesInReadingOrderWithParagraphEnds() {
-        val sentences = ChapterText.sentences(chapters, 7..8)
+        val sentences = ChapterText.sentences(chapters, TextRange.ofPages(7, 9))
         assertEquals(
             listOf(SentenceId(7, 0), SentenceId(7, 1), SentenceId(7, 2), SentenceId(8, 0), SentenceId(8, 1)),
             sentences.map { it.id },
@@ -63,6 +67,13 @@ class ChapterTextTest {
         assertFalse(ChapterText.isUpToDate(null, chapter, engineVersion = 1)) // never synced
         assertFalse(ChapterText.isUpToDate(synced, chapter, engineVersion = 2)) // the aligner improved since
         assertFalse(ChapterText.isUpToDate(synced, chapter.copy(startMs = 250_000), engineVersion = 1)) // the chapter moved
+        // Step 41e: a sync saved before database 22 (no text range) still fits a chapter of whole files, not a part of a file
+        assertTrue(ChapterText.isUpToDate(synced, chapter.copy(epubEnd = 9), engineVersion = 1))
+        assertFalse(ChapterText.isUpToDate(synced, chapter.copy(startSentence = 40, epubEnd = 9), engineVersion = 1))
+        // ...and one saved with a range fits only that range
+        val ranged = synced.copy(text = TextRange(SentenceId(7, 40), SentenceId(9, 0)))
+        assertTrue(ChapterText.isUpToDate(ranged, chapter.copy(startSentence = 40, epubEnd = 9), engineVersion = 1))
+        assertFalse(ChapterText.isUpToDate(ranged, chapter.copy(startSentence = 41, epubEnd = 9), engineVersion = 1))
     }
 
     @Test

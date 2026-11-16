@@ -1,0 +1,205 @@
+package com.trnzdeus.reed.audio
+
+import com.trnzdeus.reed.audio.sync.ChapterText
+import com.trnzdeus.reed.data.TextRange
+import com.trnzdeus.reed.epub.EpubFile
+import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.epub.TableOfContents
+import com.trnzdeus.reed.sync.chapters.AudioChapter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Step 41e: chapters are table-of-contents sections, not EPUB files. Made-up EPUBs (built here as real files and read with
+ * the app's own code), and the real test books where they're on this Mac.
+ */
+class TocSectionsTest {
+
+    @get:Rule val folder = TemporaryFolder()
+
+    /** [pages]: file name → body; [nav]: the <ol> of the table of contents (null = no table of contents). */
+    private fun epub(pages: List<Pair<String, String>>, nav: String?): File {
+        val manifest = pages.joinToString("") { (n, _) -> """<item id="${n.substringBefore('.')}" href="$n" media-type="application/xhtml+xml"/>""" }
+        val spine = pages.joinToString("") { (n, _) -> """<itemref idref="${n.substringBefore('.')}"/>""" }
+        val navItem = if (nav != null) """<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>""" else ""
+        val files = linkedMapOf(
+            "META-INF/container.xml" to """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
+            "OEBPS/content.opf" to """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="id">reed-toc-test</dc:identifier><dc:title>Toc Test</dc:title><dc:language>en</dc:language></metadata>
+<manifest>$navItem$manifest</manifest><spine>$spine</spine></package>""",
+        )
+        if (nav != null) files["OEBPS/nav.xhtml"] =
+            """<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>$nav</ol></nav></body></html>"""
+        pages.forEach { (n, body) -> files["OEBPS/$n"] = """<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>$body</body></html>""" }
+        val out = File(folder.root, "book${folder.root.list()!!.size}.epub")
+        ZipOutputStream(out.outputStream()).use { zip ->
+            val mimetype = "application/epub+zip".toByteArray()
+            zip.putNextEntry(ZipEntry("mimetype").apply {
+                method = ZipEntry.STORED; size = mimetype.size.toLong(); compressedSize = size; crc = CRC32().apply { update(mimetype) }.value
+            })
+            zip.write(mimetype)
+            files.forEach { (path, text) -> zip.putNextEntry(ZipEntry(path)); zip.write(text.toByteArray()); zip.closeEntry() }
+        }
+        return out
+    }
+
+    /** [n] sentences of about ten words each. */
+    private fun text(name: String, n: Int) = (1..n).joinToString(" ") { "$name walks on along the quiet road, sentence number $it." }
+
+    private fun sections(file: File) = EpubFile.open(file).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) }
+
+    private fun chapters(file: File) = EpubFile.open(file).use { it.chapters().toList() }
+
+    /** Audio files in a row, [ms] long each. */
+    private fun audio(vararg ms: Long): List<AudioChapter> {
+        var start = 0L
+        return ms.mapIndexed { i, len -> AudioChapter("${i + 1}", start, start + len).also { start += len } }
+    }
+
+    /** (a) Three chapters in one file (A Christmas Carol's layout), with a subtitle and a picture caption nested inside. */
+    @Test
+    fun severalChaptersInOneFileAreSectionsOfTheirOwn() {
+        val book = epub(
+            listOf(
+                "front.xhtml" to "<h1>Toc Test</h1>",
+                "all.xhtml" to """<h2 id="c1">CHAPTER I.</h2><h4 id="s1">The Road.</h4><p>${text("One", 30)}</p>""" +
+                    """<div id="p1"><img src="p.png"/></div><p>A caption.</p><p>${text("Uno", 20)}</p>""" +
+                    """<h2 id="c2">CHAPTER II.</h2><p>${text("Two", 40)}</p><h2 id="c3">CHAPTER III.</h2><p>${text("Three", 25)}</p>""",
+            ),
+            """<li><a href="front.xhtml">Title</a></li>
+               <li><a href="all.xhtml#c1">CHAPTER I.</a><ol><li><a href="all.xhtml#s1">The Road.</a></li><li><a href="all.xhtml#p1">A caption</a></li></ol></li>
+               <li><a href="all.xhtml#c2">CHAPTER II.</a></li><li><a href="all.xhtml#c3">CHAPTER III.</a></li>""",
+        )
+        val sections = sections(book)
+        // The nested subtitle and caption stay inside Chapter I
+        assertEquals(listOf("Title", "CHAPTER I.", "CHAPTER II.", "CHAPTER III."), sections.map { it.entry.title })
+        // Chapter I: "CHAPTER I.", "The Road.", 30, "A caption.", 20 = sentences 0–52; II: 53 (heading) + 40; III: 94…
+        assertEquals(TextRange(SentenceId(1, 0), SentenceId(1, 53)), sections[1].range)
+        assertEquals(TextRange(SentenceId(1, 53), SentenceId(1, 94)), sections[2].range)
+        assertEquals(TextRange(SentenceId(1, 94), null), sections[3].range)
+        assertFalse(sections[2].section.wholeFiles)
+
+        // Matched with three audio files, each chapter reads only its own sentences
+        val matched = listOf(BookSections.chapters(audio(1_000), sections).first()) +
+            BookSections.chapters(audio(400_000, 500_000, 320_000), sections)
+        assertEquals(listOf("CHAPTER I.", "CHAPTER II.", "CHAPTER III."), matched.drop(1).map { it.epubTitle })
+        val two = ChapterText.sentences(chapters(book), matched[2].text!!)
+        assertEquals(41, two.size)
+        assertEquals("CHAPTER II.", two.first().text)
+        assertTrue(two.all { it.text.startsWith("Two") || it.text == "CHAPTER II." })
+        // A sentence leads to its own chapter, though all three share a file
+        assertEquals(1, ChapterSync.audioChapterFor(matched, SentenceId(1, 52)))
+        assertEquals(2, ChapterSync.audioChapterFor(matched, SentenceId(1, 53)))
+        assertEquals(3, ChapterSync.audioChapterFor(matched, SentenceId(1, 120)))
+        // The Chapters panel opens each at its own first sentence
+        assertEquals(SentenceId(1, 53), matched[2].text!!.start)
+    }
+
+    /** (b) A chapter spread over two files: one that starts mid-file and runs on into the next (Carol's Stave Four). */
+    @Test
+    fun aChapterCanRunAcrossFiles() {
+        val book = epub(
+            listOf(
+                "a.xhtml" to """<h2 id="c1">CHAPTER I.</h2><p>${text("One", 30)}</p><h2 id="c2">CHAPTER II.</h2><p>${text("Two", 30)}</p>""",
+                "b.xhtml" to """<p>${text("More two", 15)}</p><h2 id="c3">CHAPTER III.</h2><p>${text("Three", 30)}</p>""",
+                "c.xhtml" to """<p>${text("Still three", 10)}</p>""", // not in the contents: a continuation file
+            ),
+            """<li><a href="a.xhtml#c1">CHAPTER I.</a></li><li><a href="a.xhtml#c2">CHAPTER II.</a></li><li><a href="b.xhtml#c3">CHAPTER III.</a></li>""",
+        )
+        val sections = sections(book)
+        assertEquals(TextRange(SentenceId(0, 31), SentenceId(1, 15)), sections[1].range) // a.xhtml's second half + b's start
+        assertEquals(TextRange(SentenceId(1, 15), null), sections[2].range) // b's rest + all of c
+        val two = ChapterText.sentences(chapters(book), sections[1].range)
+        assertEquals(46, two.size)
+        assertEquals("CHAPTER II.", two.first().text)
+        assertTrue(two.last().text.startsWith("More two"))
+        val three = ChapterText.sentences(chapters(book), sections[2].range)
+        assertTrue(three.last().text.startsWith("Still three"))
+    }
+
+    /** (c) No table of contents: a file with several "Chapter" headings is split at them. */
+    @Test
+    fun withoutContentsAFileIsSplitAtItsChapterHeadings() {
+        val book = epub(
+            listOf(
+                "title.xhtml" to "<h1>Toc Test</h1><p>By Nobody.</p>",
+                "all.xhtml" to """<p>A short note first.</p><h2>Chapter 1</h2><p>${text("One", 20)}</p><h3>A scene</h3><p>${text("Scene", 5)}</p>""" +
+                    """<h2>Chapter 2</h2><p>${text("Two", 20)}</p>""",
+            ),
+            nav = null,
+        )
+        val sections = sections(book)
+        assertEquals(listOf("Toc Test", "A short note first.", "Chapter 1", "Chapter 2"), sections.map { it.entry.title })
+        assertEquals(TextRange(SentenceId(1, 0), SentenceId(1, 1)), sections[1].range) // the note before the first chapter
+        assertEquals(TextRange(SentenceId(1, 1), SentenceId(1, 28)), sections[2].range) // its h3 scene stays inside
+        assertEquals(TextRange(SentenceId(1, 28), null), sections[3].range)
+        // Only one chapter-like heading in a file: it isn't split (as before)
+        val single = sections(epub(listOf("one.xhtml" to "<h2>Chapter 1</h2><p>${text("One", 5)}</p><h2>Notes</h2><p>Few.</p>"), nav = null))
+        assertEquals(1, single.size)
+        assertTrue(single.single().range.wholeFiles)
+    }
+
+    /** (d) A contents list of whole files (with or without an anchor at each file's top): exactly the old whole files. */
+    @Test
+    fun wholeFileContentsGiveWholeFileSections() {
+        val book = epub(
+            listOf(
+                "one.xhtml" to """<div id="top"><h2>Chapter 1</h2><p>${text("One", 10)}</p></div>""",
+                "one-b.xhtml" to "<p>${text("One more", 5)}</p>",
+                "two.xhtml" to """<h2 id="t">Chapter 2</h2><p>${text("Two", 10)}</p>""",
+            ),
+            """<li><a href="one.xhtml#top">Chapter 1</a></li><li><a href="two.xhtml">Chapter 2</a></li>""",
+        )
+        val sections = sections(book)
+        assertEquals(listOf(TextRange.ofPages(0, 2), TextRange.ofPages(2, null)), sections.map { it.range })
+        assertTrue(sections.all { it.range.wholeFiles && it.section.wholeFiles })
+    }
+
+    /** The old rule (before Step 41e): sections start at the contents' files (+ named unlisted pages), whole files. */
+    private fun oldRanges(file: File): List<TextRange> = EpubFile.open(file).use { epub ->
+        val chapters = epub.chapters().toList()
+        val toc = epub.tableOfContents().ifEmpty { TableOfContents.fromSpine(chapters) }
+        val starts = (toc.map { it.chapterIndex } + ChapterText.unlistedNamedPages(chapters, toc).map { it.index }).toSortedSet().toList()
+        starts.mapIndexed { i, s -> TextRange.ofPages(s, starts.getOrNull(i + 1)) }
+    }
+
+    /**
+     * The real books whose contents list whole files: Dawnshard's sections are exactly the old ones (so its chapters and
+     * saved syncs stay as they are). In the Gutenberg books (Jekyll, The Call of the Wild) every story chapter is exactly
+     * the old one; only the front page's and licence's links point a few sentences into their files now (after
+     * Gutenberg's header), and the last chapter stops at Gutenberg's "*** END OF" line.
+     */
+    @Test
+    fun theRealBooksWithWholeFileContentsAreUnchanged() {
+        val dir = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
+        var checked = 0
+        for (name in listOf("dawnshard-mp3-test.epub", "jekyll-multi-test.epub", "cotw-multi-test.epub")) {
+            val file = dir.resolve(name).takeIf(File::exists) ?: continue
+            val new = sections(file).filter { it.range.start != it.range.end }
+            val old = oldRanges(file)
+            if (name.startsWith("dawnshard")) {
+                assertEquals(name, old, new.map { it.range })
+            } else {
+                val story = new.filter { it.section.words >= 500 }
+                assertTrue(name, story.size >= 7)
+                for (s in story) {
+                    val o = old.single { it.start == s.range.start }
+                    assertTrue("$name: ${s.entry.title} ${s.range} vs $o", s.range == o || (s.range.end!! < (o.end ?: SentenceId(Int.MAX_VALUE, 0))))
+                }
+            }
+            println("$name: ${new.size} sections; chapters as before")
+            checked++
+        }
+        assumeTrue("needs testdata/", checked > 0)
+    }
+}

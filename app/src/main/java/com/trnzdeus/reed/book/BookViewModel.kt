@@ -192,10 +192,10 @@ class BookViewModel(
 
     suspend fun wordClip(bookId: String, sentence: SentenceId, sentenceText: String, wordStart: Int, wordEnd: Int, speed: Float): ClipAnswer {
         val chapters = audioChapters.value.ifEmpty { loadChapters(bookId) }
-        val audioChapter = ChapterSync.audioChapterFor(chapters, sentence.chapter) ?: return ClipAnswer.Unavailable
+        val audioChapter = ChapterSync.audioChapterFor(chapters, sentence) ?: return ClipAnswer.Unavailable
         if (syncStore.syncedChapter(bookId, audioChapter) == null) return ClipAnswer.NotPrepared(audioChapter)
-        val pages = ChapterSync.spineRangeFor(chapters, audioChapter) ?: return ClipAnswer.Unavailable
-        val starts = syncStore.sentenceStarts(bookId, pages).sortedBy { it.startMs }
+        val range = ChapterSync.textFor(chapters, audioChapter) ?: return ClipAnswer.Unavailable
+        val starts = syncStore.sentenceStarts(bookId, range).sortedBy { it.startMs }
         val i = starts.indexOfFirst { it.id == sentence }
         if (i < 0) return ClipAnswer.Unavailable // text the narrator doesn't read (a heading, a caption)
         val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
@@ -271,7 +271,7 @@ class BookViewModel(
         val id = bookmark.id
         val start = runCatching { syncStore.sentenceStarts(bookId, id.chapter..id.chapter).firstOrNull { it.id == id }?.startMs }.getOrNull()
         // Numbered as the player pill numbers them ("Ch 2" for "Chapter 2", even after opening credits and a prologue)
-        val number = ChapterSync.audioChapterFor(chapters, id.chapter)?.let { PillText.number(chapters, it) }
+        val number = ChapterSync.audioChapterFor(chapters, id)?.let { PillText.number(chapters, it) }
         return BookmarkInfo(id, bookmark.createdAt, number, start)
     }
 
@@ -364,9 +364,9 @@ class BookViewModel(
         if (key == mapKey) return
         mapKey = key
         viewModelScope.launch {
-            val pages = ChapterSync.spineRangeFor(chapters, audioChapter)
-            val starts = if (pages == null) emptyList() else syncStore.sentenceStarts(bookId, pages)
-            val clauses = if (pages == null) emptyList() else syncStore.clauseStarts(bookId, pages)
+            val range = ChapterSync.textFor(chapters, audioChapter)
+            val starts = if (range == null) emptyList() else syncStore.sentenceStarts(bookId, range)
+            val clauses = if (range == null) emptyList() else syncStore.clauseStarts(bookId, range)
             if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses))
         }
     }
