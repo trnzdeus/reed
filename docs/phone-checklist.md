@@ -326,3 +326,11 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Sync unsure.** Import an EPUB with a deliberately wrong audio file for one chapter (e.g. stave 5's MP3 renamed as
   stave 2). **Pass:** that chapter's pill line reads "SYNC UNSURE" in the quiet mono label, the page shows no sentence
   highlight, and logcat explains it in words per minute.
+
+## Step 41f: engine v10 (the noise-floor margin dropped)
+- [ ] **Re-prepare.** After `install -r`, Dawnshard's chapters are redone as engine 10 in the background. **Pass:** logcat
+  `ChapterSyncer` shows "noise floor none (muted)" and ≥ 12× real time per chapter; the correction at 10:287 is "(kept)";
+  bookmarks, highlights and the reading place unchanged.
+- [ ] **A home recording's start.** Import A Christmas Carol (5 MP3s) and play Stave Three from its start. **Pass:** after
+  LibriVox's spoken notice, the highlight arrives on "Awaking in the middle of…" as the narrator says it (not seconds
+  early inside the notice); logcat shows the narrator's habits learned ("sentence pause ~550 ms, comma ~220 ms").

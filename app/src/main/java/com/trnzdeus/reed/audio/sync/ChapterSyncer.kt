@@ -241,7 +241,7 @@ class ChapterSyncer(
         }
         val aligned = learned.aligned
         learned.pauses?.let { m ->
-            Log.i(TAG, "Audio chapter $audioChapter pauses: noise floor " + (m.noiseFloorDb?.let { "%.0f dB".format(it) } ?: "none (muted)") +
+            Log.i(TAG, "Audio chapter $audioChapter pauses: noise floor " + (m.noiseFloorDb?.let { "%.0f dB (measured, not used for quiet)".format(it) } ?: "none (muted)") +
                 ", quiet below %.0f dB, shortest pause %d ms, %d pauses".format(m.thresholdDb, m.minPauseFrames * 10, m.pauses.size))
         }
         Log.i(TAG, "Audio chapter $audioChapter narrator: " + (learned.own?.let(NarratorHabitsMapping::describe) ?: "too few confident sentences to learn from") +

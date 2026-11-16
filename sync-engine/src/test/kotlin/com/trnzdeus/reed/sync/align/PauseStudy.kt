@@ -21,14 +21,19 @@ class PauseStudy {
     )
 
     private fun variants(): List<Pair<String, PauseRules>> {
-        if (System.getenv("REED_PAUSES") == "exam") return listOf("v9" to PauseRules())
+        if (System.getenv("REED_PAUSES") == "exam") return listOf("default" to PauseRules())
+        if (System.getenv("REED_PAUSES") == "41f") return listOf(
+            "v9 (a+b+c)" to PauseRules.V9,
+            "b+c (41f default)" to PauseRules(),
+            "b+c + pause level" to PauseRules(pauseLevel = true),
+        )
         val only = System.getenv("REED_PAUSES_CAPS")?.split(",")?.map { it.trim().toInt() }
         if (only != null) return only.map { "a+b+c, cap ${it * 10} ms" to PauseRules(maxMinimumFrames = it) }
         return listOf(
             "v8" to PauseRules.V8,
             "a: noise-relative quiet" to PauseRules(adaptiveMinimum = false),
             "b+c: minimum from the recording" to PauseRules(noiseMarginDb = null),
-            "a+b+c" to PauseRules(),
+            "a+b+c" to PauseRules.V9,
         )
     }
 

@@ -115,7 +115,10 @@ object PauseRhythmAligner {
     //    and the shortest pause is the split between short gaps and real pauses in the chapter itself (50–120 ms);
     //    narrator learning learns from real pauses only. The Call of the Wild 68.6% → 91.9%, Jekyll 93.4% → 94.5%,
     //    Dawnshard unchanged
-    const val ENGINE_VERSION = 9
+    // 10: Step 41c's fix (a) dropped (Step 41f): quiet is the 25% rule again; the noise floor is only measured. Fix (a)
+    //     chopped real pauses where a narrator's pauses aren't flat: A Christmas Carol 48.0% → 96.3%, The Call of the
+    //     Wild 91.9% → 93.1%, Dawnshard and Jekyll unchanged. The "level inside real pauses" alternative hurt every book.
+    const val ENGINE_VERSION = 10
 
     // ---- fixed settings (the tuned weights are in [AlignerSettings]) ----
     private const val PARAGRAPH_PAUSE_FRAMES = 90.0 // 0.9 s: what the first sentence's pause is judged against

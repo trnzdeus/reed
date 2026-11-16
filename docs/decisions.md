@@ -1222,3 +1222,21 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   - Dawnshard: identical, not re-synced.
 - **Why:** an EPUB's files are a technical split (often by size); the table of contents is the author's chapters. Reed had
   used the files everywhere except the Chapters panel.
+
+## 16 Nov 2026 – Step 41f: drop the noise-floor margin (engine v10)
+- **Decision:** remove Step 41c's fix (a) ("quiet = within 6 dB of the measured noise floor"). Keep (b), the shortest
+  pause from the recording, and (c), learning from real pauses only. The noise floor is still measured and logged.
+- **Why:** (a) chopped real pauses into short pieces where a narrator's pauses aren't flat (A Christmas Carol: 52 fake
+  pauses a minute instead of 29), and it never acted on the muted books. With it removed:
+  - A Christmas Carol 48.0% → 96.3%;
+  - The Call of the Wild 91.9% → 93.1%;
+  - Dawnshard and Jekyll unchanged, word timing too.
+- **Replacement tried:** one principled alternative, quiet = as quiet as the inside of unmistakable pauses (≥ 300 ms,
+  90th percentile). It hurt every book (Carol 78.8%, The Call of the Wild 87.6%, Jekyll 89.7%, Dawnshard 93.0%), so
+  nothing replaces (a).
+- **LibriVox start:** the "8 s early" first sentences were a symptom of (a), and are fixed by removing it (Carol staves
+  2–5 within 0.1 s). Carol's Stave One starts 4–5 s early, because the preface read before it can't be told from the
+  title by pauses alone. Left for landmarks; no rule fitted to one file.
+- **Narrator learning** now learns Carol's habits (it learned nothing in 41d).
+- **Floors:** The Call of the Wild raised to 91.1%; A Christmas Carol added at 94.3%. Dawnshard re-synced in the
+  background with its correction kept; every saved place identical.

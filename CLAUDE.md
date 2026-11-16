@@ -80,11 +80,12 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   (a 64-hour book would need ~15 GB).
 
 ### Step 3 – Pause-rhythm alignment (proven in Experiment 1)
-- Detect pauses from the loudness frames (engine v9, Step 41c, docs/results-room-noise.md): quiet = below 25% of the way
-  from the quietest tenth to speech AND, in a recording with room noise, within 6 dB of the measured noise floor (a
-  recording muted to digital silence keeps the old rule); a pause = a quiet run at least as long as the chapter's own
-  split between short gaps inside speech and real pauses (Otsu's method on the runs' lengths, kept within 50–120 ms).
-  Never a fixed loudness or length: recordings differ (studio silence vs room noise).
+- Detect pauses from the loudness frames (engine v10, Step 41f, docs/results-pause-rule.md): quiet = below 25% of the way
+  from the quietest tenth to speech; a pause = a quiet run at least as long as the chapter's own split between short
+  gaps inside speech and real pauses (Otsu's method on the runs' lengths, kept within 50–120 ms; Step 41c). The noise
+  floor is measured and logged but NOT used for quiet: Step 41c's "within 6 dB of the noise floor" rule chopped real
+  pauses on A Christmas Carol (96.3% without it, 48.0% with it) and never helped any book; the "level inside real
+  pauses" alternative hurt every book. Never a fixed loudness or length.
 - Estimate each sentence's length from syllable count (+ small extra for commas/dashes).
 - Dynamic-programming match of pauses ↔ sentence boundaries. Must include:
   - "merge" transition for sentences spoken with no pause between them,
@@ -109,7 +110,7 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
 - Titles at a file's start (Step 40c): where an intro is allowed (60 s window), a title that opens the chapter doesn't
   decide where the text starts (narrators often read it inside the announcement); the text is placed first and the
   title just before it.
-- Engine versions (now 9): older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
+- Engine versions (now 10): older engines' chapters are redone in the background last (Automatic mode only), as re-syncs that
   keep the old timings until the new ones are saved (Step 40); the chapter you play or open is redone at once.
 - A chapter that starts its own audio file (one file per chapter) may begin with an intro (LibriVox reads a ~25 s
   notice in every file): its first sentence may start up to 60 s in, like the book's first chapter. Chapters inside one
@@ -142,7 +143,8 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    sentences only, blended half-and-half with the book's other chapters (w = 0.5, chosen on Dawnshard's tuning set) and
    used for a third alignment pass. Learned per chapter (Dawnshard alternates two narrators; learning tells them apart),
    saved in `narrator_habits` (DB v21); "Narrator is here" re-aligns with the same expectations. Jekyll 91.5% → 93.4%,
-   Dawnshard held-out 95.4% → 95.6%. Since Step 41c it learns from real pauses only (never the short dips).
+   Dawnshard held-out 95.4% → 95.6%. Since Step 41c it learns from real pauses only (never the short dips); since
+  Step 41f it also learns A Christmas Carol's narrator (sentence ~560 ms, comma ~225 ms, pace ~17.6).
 
 ### Playback-side accuracy (these matter as much as the alignment maths)
 5. Audio output latency (Milestone 7): Bluetooth headphones add ~150–300 ms. Compensate using
@@ -316,8 +318,8 @@ highlight ✅ (design build done, 9 Nov 2026).
 - Third book (Step 41b, no longer sealed): The Call of the Wild (Gutenberg #215 + Tom Crawford's solo LibriVox reading,
   a low male-range voice, an UN-muted home recording with room noise). The final exam of engine v8 failed (68.6%, bar
   90%: a 50 ms dip inside noisy speech counted as a pause; docs/results-final-exam.md, docs/diagnosis-third-book.md).
-  Engine v9 (Step 41c, pauses relative to the noise floor and the recording's own shortest pause): 91.9%. Now a
-  regression check (floor 89.9%), not an exam.
+  Engine v9 (Step 41c, pauses relative to the noise floor and the recording's own shortest pause): 91.9%; engine v10
+  (Step 41f, the noise-floor margin dropped): 93.1%. Now a regression check (floor 91.1%), not an exam.
 - Fourth book (Step 41d, no longer sealed): A Christmas Carol (Gutenberg #46 + Jeff Robinson's solo LibriVox reading,
   room noise, ~131 Hz voice), in testdata/christmas-carol/. The second final exam FAILED (0.0%,
   docs/results-final-exam-2.md, docs/diagnosis-fourth-book.md):
@@ -330,9 +332,10 @@ highlight ✅ (design build done, 9 Nov 2026).
   anchors; Karen Savage's solo LibriVox reading, 61 files, room noise, ~211 Hz voice), in testdata/pride-and-prejudice/
   (docs/test-material.md, fingerprints in testdata/pride-and-prejudice.md5). Don't import, transcribe, measure or
   listen to it until the step that judges it.
-- A Christmas Carol after Step 41e (sync by contents sections): its chapter checks pass (no longer @Ignore'd); 48.0% of
-  sentence starts (the pause rule is next: Step 41f). Its aligner export is testdata/carol-aligner (the 41d one:
-  carol-aligner-41d).
+- A Christmas Carol after Steps 41e (sync by contents sections) and 41f (fix (a) dropped): 96.3% of sentence starts,
+  chapter checks pass; a regression check now (floor 94.3%). Its aligner export is testdata/carol-aligner (the 41d one:
+  carol-aligner-41d). Stave One's first sentences start 4–5 s early: the preface read before it can't be told from the
+  title by pauses alone (a job for landmarks).
 - Every change to the aligner or the chapter finders is judged on the books on the Mac (Dawnshard, Jekyll, The Call of the
   Wild, A Christmas Carol; never the sealed fifth book) (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),

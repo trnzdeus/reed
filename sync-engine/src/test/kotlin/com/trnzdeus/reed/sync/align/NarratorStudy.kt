@@ -39,6 +39,7 @@ class NarratorStudy {
             listOf("Dawnshard held-out", "dawnshard-aligner", "truth-heldout.tsv", "words-heldout.tsv"),
             listOf("Jekyll", "jekyll-aligner", "truth.tsv", "words.tsv"),
             listOf("Call of the Wild", "cotw-aligner", "truth.tsv", "words.tsv"),
+            listOf("Christmas Carol", "carol-aligner", "truth.tsv", "words.tsv"),
         )
         val weights: List<Double?> = when (mode) {
             "habits" -> listOf(0.0)

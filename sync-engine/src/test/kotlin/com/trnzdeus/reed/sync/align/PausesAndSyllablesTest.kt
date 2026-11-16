@@ -56,10 +56,13 @@ class PausesAndSyllablesTest {
         val v8 = Pauses.detect(audio, PauseRules.V8)
         assertEquals(79, v8.pauses.size)
         val now = Pauses.detect(audio)
-        assertEquals(-48f, now.noiseFloorDb)
-        assertEquals(-42f, now.thresholdDb) // 6 dB above the noise (v8: 25% of the way to speech, −41 dB)
+        assertEquals(-48f, now.noiseFloorDb) // measured (and logged), but no longer used for quiet (Step 41f)
+        assertEquals(-41f, now.thresholdDb) // 25% of the way from the quietest tenth to speech, as in v8
+        // The dips are quiet, but the shortest pause is the split between the short dips and the real pauses
         assertEquals(39, now.pauses.size)
         assertTrue(now.pauses.all { it.frames == 30 })
+        // Step 41c's fix (a), dropped in 41f, reached the same here by a 6 dB margin (on real recordings it chopped pauses)
+        assertEquals(-42f, Pauses.detect(audio, PauseRules.V9).thresholdDb)
     }
 
     @Test

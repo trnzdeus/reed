@@ -36,20 +36,27 @@ class PauseMap(
 
 /**
  * How [Pauses.detect] decides what a pause is (Step 41c). The defaults are the app's.
- * @param noiseMarginDb in a recording with background noise, quiet = no more than this far above the noise floor; null =
- *   the noise isn't looked at (engine v8's rule only)
+ * @param noiseMarginDb Step 41c's fix (a): in a recording with background noise, quiet = no more than this far above the
+ *   noise floor. Dropped in Step 41f (null): it chopped real pauses into pieces where a narrator's pauses aren't flat
+ *   (A Christmas Carol 96% → 48%). Kept as an option for studies only.
+ * @param pauseLevel a candidate replacement studied in Step 41f: quiet = no louder than 90% of the frames inside
+ *   unmistakable pauses (≥ 300 ms by the 25% rule), measured per chapter
  * @param adaptiveMinimum the shortest pause follows from the recording (the split between short gaps inside speech and
  *   real pauses); false = always [Pauses.MIN_PAUSE_FRAMES]
  * @param maxMinimumFrames the adaptive minimum never goes above this
  */
 data class PauseRules(
-    val noiseMarginDb: Float? = 6f,
+    val noiseMarginDb: Float? = null,
     val adaptiveMinimum: Boolean = true,
     val maxMinimumFrames: Int = 12,
+    val pauseLevel: Boolean = false,
 ) {
     companion object {
         /** Engine v8's rules (Step 41b's exam ran with these) */
         val V8 = PauseRules(noiseMarginDb = null, adaptiveMinimum = false)
+
+        /** Engine v9's rules (Step 41c: fixes a, b and c) */
+        val V9 = PauseRules(noiseMarginDb = 6f)
     }
 }
 
@@ -109,8 +116,32 @@ object Pauses {
         val p10 = sorted[(sorted.size * 0.10).toInt().coerceAtMost(sorted.lastIndex)]
         val p90 = sorted[(sorted.size * 0.90).toInt().coerceAtMost(sorted.lastIndex)]
         val classic = p10 + 0.25f * (p90 - p10)
+        if (rules.pauseLevel) return pauseLevel(loudnessDb, classic)?.let { minOf(classic, it) } ?: classic
         val margin = rules.noiseMarginDb ?: return classic
         return if (noise == null) classic else minOf(classic, noise + margin)
+    }
+
+    /** A pause this long (300 ms) is unmistakably a pause: no word gap lasts that long. */
+    private const val SURE_PAUSE_FRAMES = 30
+
+    /**
+     * Step 41f study: how loud a real pause is in this chapter: the level 90% of the frames inside its unmistakable pauses
+     * (quiet runs of ≥ 300 ms by [classic]) stay below. Null when there are too few of them to tell.
+     */
+    private fun pauseLevel(loudnessDb: FloatArray, classic: Float): Float? {
+        val inside = ArrayList<Float>()
+        var start = -1
+        for (f in 0..loudnessDb.size) {
+            val quiet = f < loudnessDb.size && loudnessDb[f] < classic
+            if (quiet && start < 0) start = f
+            if (!quiet && start >= 0) {
+                if (f - start >= SURE_PAUSE_FRAMES) for (k in start until f) inside += loudnessDb[k]
+                start = -1
+            }
+        }
+        if (inside.size < 10 * SURE_PAUSE_FRAMES) return null
+        inside.sort()
+        return inside[(inside.size * 0.9).toInt().coerceAtMost(inside.lastIndex)]
     }
 
     /**

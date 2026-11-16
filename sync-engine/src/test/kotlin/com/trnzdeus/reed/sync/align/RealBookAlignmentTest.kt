@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * As in the app: sentence lengths from phonemes (engine v6, Step 40; CMUdict read like the app's dictionary, [CmuDict]),
  * clauses at ; and : as pieces of their own and titles at a file's start handled (engine v7, Step 40c), narrator learning
  * (engine v8, Step 41), pauses that work with room noise (engine v9, Step 41c). The floors are the results when each was
- * last raised (engine v8 or v9, 15 Nov 2026) minus 2 points: a change may not make any book worse. When a change makes a book clearly better, raise its floor.
+ * last raised (engine v8, v9 or v10, 15–16 Nov 2026) minus 2 points: a change may not make any book worse. When a change makes a book clearly better, raise its floor.
  */
 class RealBookAlignmentTest {
     private val testdata = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
@@ -40,12 +40,20 @@ class RealBookAlignmentTest {
 
     /**
      * The Call of the Wild (LibriVox, read by Tom Crawford, an UN-muted home recording with room noise): the final exam of
-     * Step 41b (68.6%, never seen before then), fixed in Step 41c (engine v9: 91.9%). Its numbers have been seen, so it is
+     * Step 41b (68.6%, never seen before then), fixed in Step 41c (engine v9: 91.9%; v10, fix (a) dropped: 93.1%). Its numbers have been seen, so it is
      * a check now, not an exam. Truth: the same method as Jekyll's, built before the engine ever ran on it (1,534
      * sentences).
      */
     @Test
-    fun theCallOfTheWildStaysAsGoodAsItIs() = check("cotw-aligner", "truth.tsv", floorPercent = 91.9 - 2)
+    fun theCallOfTheWildStaysAsGoodAsItIs() = check("cotw-aligner", "truth.tsv", floorPercent = 93.1 - 2)
+
+    /**
+     * A Christmas Carol (LibriVox, read by Jeff Robinson, room noise): the second final exam (Step 41d, 0%: four staves in
+     * one EPUB file); Step 41e synced by contents sections (48.0%); Step 41f dropped fix (a) (engine v10: 96.3%). Truth: the
+     * same method, built before the engine ran on it (1,672 sentences in their own staves).
+     */
+    @Test
+    fun aChristmasCarolStaysAsGoodAsItIs() = check("carol-aligner", "truth.tsv", floorPercent = 96.3 - 2)
 
     private fun check(folder: String, truth: String, floorPercent: Double) {
         val dir = testdata.resolve(folder)
