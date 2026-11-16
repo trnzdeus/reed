@@ -8,6 +8,7 @@ import com.trnzdeus.reed.sync.chapters.SingleFileChapters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Ignore
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -205,6 +206,60 @@ class RealBookChaptersTest {
         assertEquals(5, chapters.size)
         val staves = listOf("STAVE ONE.", "STAVE TWO.", "STAVE THREE.", "STAVE FOUR.", "STAVE FIVE.")
         chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", staves[i], c.epubTitle) }
+    }
+
+    // ---- Pride and Prejudice (Step 41g: the third final exam; 61 chapters in 7 EPUB files, contents links with anchors) ----
+    private val ppEpub = dir.resolve("pp-one-test.epub")
+    private val ppKey = dir.resolve("pp-joins.json")
+
+    /** Boundary b = join b (where file b + 1 starts in the joined file). */
+    private fun ppTruth(): Map<Int, Long> = joinsOf(ppKey).withIndex().drop(1).associate { (i, join) -> i to join }
+
+    /** As [carolTextless]: after the last book word of file b, before the first book sentence of file b + 1 (after its notice). */
+    private fun ppTextless(): Map<Int, LongRange> {
+        val joins = joinsOf(ppKey)
+        fun rows(name: String) = dir.resolve("pride-and-prejudice/$name").readLines().drop(1).map { it.split("\t") }
+        val lastWord = rows("words-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() }).mapValues { it.value.max() }
+        val firstSentence = rows("truth-files.tsv").groupBy({ it[0].toInt() }, { it[3].toLong() })
+            .mapValues { (_, t) -> t.filter { it > 20_000 }.min() }
+        return (1 until joins.size).associateWith { b -> (joins[b - 1] + lastWord.getValue(b))..(joins[b] + firstSentence.getValue(b + 1)) }
+    }
+
+    private val pp = Book(
+        "Pride and Prejudice one CBR file", ppEpub, dir.resolve("pp-one.f32"), dir.resolve("pp-one-test.mp3"),
+        truth = ::ppTruth,
+        openFirst = 30,
+        acceptable = { b, found, _, _ -> found in ppTextless().getValue(b) },
+        minMedianMs = 2_000, // the same rule as the third and fourth books'
+    )
+
+    /** Step 41g: the fifth book, one CBR file of 10.8 h, windows only. */
+    @Ignore("Step 41g target: the one-file finder counts the unread 4,893-word preface section as narrated, so every guess starts ~20 min early (12 of 60 breaks within 1 s); docs/results-final-exam-3.md")
+    @Test
+    fun prideAndPrejudiceWindowsOnly() = findAll(Book(pp.label + ", windows only", pp.epub, pp.frames, null, pp.truth, pp.openFirst, pp.acceptable, pp.minMedianMs))
+
+    /** Step 41g: the fifth book with its silence map. */
+    @Ignore("Step 41g target: the one-file finder counts the unread 4,893-word preface section as narrated, so every guess starts ~20 min early (12 of 60 breaks within 1 s); docs/results-final-exam-3.md")
+    @Test
+    fun prideAndPrejudiceSilenceMap() = findAll(Book(pp.label + ", silence map", pp.epub, pp.frames, pp.mp3, pp.truth, pp.openFirst, pp.acceptable, pp.minMedianMs))
+
+    /** Step 41g: 61 files, one per chapter, matched to the 61 chapters that share 7 EPUB files. */
+    @Test
+    fun prideAndPrejudice61FilesMatchThe61Chapters() {
+        assumeTrue(ppEpub.exists() && ppKey.exists())
+        val sections = EpubFile.open(ppEpub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) }
+        val joins = joinsOf(ppKey)
+        val total = Regex(""""total_samples":\s*(\d+)""").find(ppKey.readText())!!.groupValues[1].toLong() * 1000 / 22050
+        val ends = joins.drop(1) + total
+        val titles = Regex(""""title":\s*"([^"]*)"""").findAll(ppKey.readText()).map { it.groupValues[1] }.toList()
+        val audio = titles.mapIndexed { i, t -> AudioChapter(t, joins[i], ends[i]) }
+        val chapters = BookSections.chapters(audio, sections)
+        println("Sections: " + sections.joinToString { "${it.entry.title} (${it.section.words})" })
+        chapters.forEach { println("${it.audioTitle}  →  ${it.epubTitle}  (epub chapter ${it.epubChapter}…${it.epubEnd})") }
+        assertEquals(61, chapters.size)
+        val story = sections.filter { it.entry.title.contains("CHAPTER", ignoreCase = true) }.map { it.entry.title }
+        assertEquals(61, story.size)
+        chapters.forEachIndexed { i, c -> assertEquals("audio file ${i + 1}", story[i], c.epubTitle) }
     }
 
     private fun loudness(frames: File): FloatArray {

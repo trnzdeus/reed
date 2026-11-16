@@ -102,9 +102,10 @@ Made from them (Step 41d):
 | `carol-aligner/` | Step 41e's export (each stave its own table-of-contents section) + `truth.tsv` / `words.tsv` (the same key, mapped the same way; 1,672 measured starts) |
 | `carol-mismatch-41e/`, `carol-mismatch-41e.epub` | Step 41e's "Sync unsure" check: stave 1's MP3 and stave 5's MP3 retagged "Stave 02" (`ffmpeg -c copy -metadata title=…`) |
 
-## Book 5: Pride and Prejudice (public domain), SEALED (Step 41e)
-Set aside 16 Nov 2026, before any Step 41e code change, as the next never-seen exam. Do NOT import, transcribe,
-measure or listen to it until the step that judges it.
+## Book 5: Pride and Prejudice (public domain), sealed in Step 41e, judged in Step 41g (no longer sealed)
+Set aside 16 Nov 2026, before any Step 41e code change, as the next never-seen exam. Judged once in Step 41g
+(docs/results-final-exam-3.md): 93.0% of sentence starts within 0.5 s. Its fingerprints were checked unchanged before and
+after that step.
 
 **How it was chosen** (only these checks were made):
 - **EPUB layout:** 61 chapters in 7 XHTML files, a flat table of contents whose links point at anchors inside the files
@@ -129,6 +130,16 @@ A different author (Austen) from all four other books.
 - Annie Coleman (version 2), two chapters per file;
 - Micah Sheppard and Linda Lee Paquet (version 5), two readers;
 - version 1, a group reading.
+
+Made from them (Step 41g):
+| file | made how |
+|---|---|
+| `pride-and-prejudice/whisper/01…61.json` | `whisper-cli -m ggml-base.en.bin -np -t 6 --prompt "Elizabeth, Darcy, Bingley, Bennet, Wickham, Collins, Lydia, Jane, Kitty, Charlotte Lucas, Netherfield, Longbourn, Pemberley, Rosings, Gardiner, Lady Catherine de Bourgh, Fitzwilliam, Meryton." -ojf -nfa --dtw base.en` per file (16 kHz WAV) |
+| `pride-and-prejudice/sentences.tsv` | every EPUB sentence with the app's parser (`AlignerTextTool#allSentences`; 6,464) |
+| `pride-and-prejudice/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE any engine run: `transcript_truth.py --book` (5,625 sentences; md5 cc0bfaf1… / 15256ec0…) |
+| `pp-multi-41g.epub`, `pp-one-test.epub` | `tools/make-test-epub.py` copies "Pride and Prejudice - TEST multi-file 41g" / "… one-file 41g" |
+| `pp-one-test.mp3`, `pp-joins.json`, `pp-one.f32` | the 61 files joined (`pride-and-prejudice/concat.txt`, 64 kbit/s CBR, 22,050 Hz mono, 10.8 h), the joins (decoded sample counts), loudness |
+| `pp-aligner/` | Step 41g's export (61 audio chapters, each its own table-of-contents section) + `truth.tsv` / `words.tsv` (the key mapped by the export's chapter starts; 5,623 measured starts) |
 
 **Other EPUBs checked** for several chapters in one file: Moby Dick also qualifies but is very long. Treasure Island,
 The War of the Worlds, A Tale of Two Cities and A Study in Scarlet share a file only between a part title and its first

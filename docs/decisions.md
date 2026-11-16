@@ -1240,3 +1240,25 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Narrator learning** now learns Carol's habits (it learned nothing in 41d).
 - **Floors:** The Call of the Wild raised to 91.1%; A Christmas Carol added at 94.3%. Dawnshard re-synced in the
   background with its correction kept; every saved place identical.
+
+## 16 Nov 2026 – Step 41g: the third final exam (Pride and Prejudice): passed, two chapters failed to prepare
+- **Result:** engine v10, unchanged, scored **92.98%** of sentence starts within 0.5 s over all 61 chapters (5,228 of
+  5,623). That is a PASS, just under GOOD (93%). Every chapter was found, no chapter was SYNC UNSURE, and word timing
+  was 238 / 110 ms. docs/results-final-exam-3.md.
+- **Not met:** two chapters (36, 47) failed to prepare on the first run (a decoder error) and synced only after the app
+  restarted. They count against "every chapter synced". One joined file with no markers fails chapter finding (12 of
+  60 breaks): the unread 4,893-word preface is counted as narrated.
+- **Decision:**
+  - added as a permanent regression check (floor 91.0%);
+  - the one-file checks kept as `@Ignore`d targets;
+  - no engine or app change in this step.
+- **Cause of the failures and the slow preparing (median 11.9×):** the Mac's memory (6.4 GB in swap; the emulator had
+  0.5 GB of its 9 GB in real memory), not Reed and not the files:
+  - no leak: decoders released, files and memory flat;
+  - a long-running app was faster than a fresh one;
+  - the files are byte-identical and always decode.
+- **Findings to fix after the exam:**
+  - (a) a failed chapter isn't retried until the app restarts, and the reader is told only if they play it;
+  - (b) chapter names carry picture captions;
+  - (c) decorated first letters are pictures ("HEN they were gone");
+  - (d) the one-file finder counts an unread front section.

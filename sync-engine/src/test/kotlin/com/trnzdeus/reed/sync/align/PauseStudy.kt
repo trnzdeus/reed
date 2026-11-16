@@ -18,6 +18,7 @@ class PauseStudy {
         listOf("Jekyll", "jekyll-aligner", "truth.tsv", "words.tsv"),
         listOf("Call of the Wild", "cotw-aligner", "truth.tsv", "words.tsv"),
         listOf("Christmas Carol", "carol-aligner", "truth.tsv", "words.tsv"), // Step 41d's exam
+        listOf("Pride and Prejudice", "pp-aligner", "truth.tsv", "words.tsv"), // Step 41g: the third exam
     )
 
     private fun variants(): List<Pair<String, PauseRules>> {

@@ -55,6 +55,14 @@ class RealBookAlignmentTest {
     @Test
     fun aChristmasCarolStaysAsGoodAsItIs() = check("carol-aligner", "truth.tsv", floorPercent = 96.3 - 2)
 
+    /**
+     * Pride and Prejudice (LibriVox, read by Karen Savage, room noise; 61 chapters in 7 EPUB files): the third final exam
+     * (Step 41g, engine v10 untouched: 93.0%, 5,228 of 5,623 sentences in all 61 chapters). Truth: the same method, built
+     * and fingerprinted before the engine ran on it.
+     */
+    @Test
+    fun prideAndPrejudiceStaysAsGoodAsItIs() = check("pp-aligner", "truth.tsv", floorPercent = 93.0 - 2)
+
     private fun check(folder: String, truth: String, floorPercent: Double) {
         val dir = testdata.resolve(folder)
         if (!dir.resolve(truth).exists()) return println("$folder/$truth: not there, skipped")

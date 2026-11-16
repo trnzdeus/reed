@@ -328,16 +328,22 @@ highlight ✅ (design build done, 9 Nov 2026).
   - given the right text, v9 still scores only 48.0%, because Step 41c's "within 6 dB of the noise floor" rule chops
     this narrator's pauses (without it: 96.3%).
   Its chapter checks waited in RealBookChaptersTest as @Ignore'd targets until Step 41e fixed cause 1.
-- Fifth book (Step 41e), SEALED: Pride and Prejudice (Gutenberg #1342: 61 chapters in 7 files, contents links with
-  anchors; Karen Savage's solo LibriVox reading, 61 files, room noise, ~211 Hz voice), in testdata/pride-and-prejudice/
-  (docs/test-material.md, fingerprints in testdata/pride-and-prejudice.md5). Don't import, transcribe, measure or
-  listen to it until the step that judges it.
+- Fifth book (Step 41e, no longer sealed): Pride and Prejudice (Gutenberg #1342: 61 chapters in 7 files, contents links
+  with anchors; Karen Savage's solo LibriVox reading, 61 files, room noise, ~211 Hz voice), in testdata/pride-and-prejudice/
+  (docs/test-material.md). The third final exam (Step 41g, engine v10 untouched) PASSED: 92.98% of sentence starts
+  (just under GOOD), all 61 chapters found; a regression check now (floor 91.0%). Not met: chapters 36 and 47 failed to
+  prepare on the first run (decoder error while the Mac was out of memory; synced after an app restart), and one joined
+  file fails chapter finding (the unread 4,893-word preface counts as narrated; @Ignore'd targets). App findings to fix
+  after the exam: a failed chapter isn't retried until restart and the reader is told only when playing it; chapter
+  names carry picture captions; decorated first letters are pictures ("HEN they were gone"). docs/results-final-exam-3.md.
+- Stopping rule for exams (Step 41g): below 85%, write a diagnosis (causes + proposed general fixes), record it and stop
+  there; move on to Steps 42–43 and re-test at the end.
 - A Christmas Carol after Steps 41e (sync by contents sections) and 41f (fix (a) dropped): 96.3% of sentence starts,
   chapter checks pass; a regression check now (floor 94.3%). Its aligner export is testdata/carol-aligner (the 41d one:
   carol-aligner-41d). Stave One's first sentences start 4–5 s early: the preface read before it can't be told from the
   title by pauses alone (a job for landmarks).
 - Every change to the aligner or the chapter finders is judged on the books on the Mac (Dawnshard, Jekyll, The Call of the
-  Wild, A Christmas Carol; never the sealed fifth book) (skipped on CI, testdata/ is
+  Wild, A Christmas Carol, Pride and Prejudice) (skipped on CI, testdata/ is
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.

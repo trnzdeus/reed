@@ -334,3 +334,10 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **A home recording's start.** Import A Christmas Carol (5 MP3s) and play Stave Three from its start. **Pass:** after
   LibriVox's spoken notice, the highlight arrives on "Awaking in the middle of…" as the narrator says it (not seconds
   early inside the notice); logcat shows the narrator's habits learned ("sentence pause ~550 ms, comma ~220 ms").
+
+## Step 41g: a 61-file book (Pride and Prejudice)
+- [ ] **Preparing a long many-file book.** Import Pride and Prejudice (61 MP3s), Automatic, book open, screen on.
+  **Pass:** logcat `ChapterSyncer` shows every chapter "Synced", none "Couldn't sync"; each ≥ 12× on the Redmi (the
+  emulator, starved by the Mac's memory, gave 4–53×). Note any "Couldn't sync" with its time and the exception.
+- [ ] **A chapter that failed.** If one fails: what does the reader see in the Chapters panel and the pill, and does it
+  get prepared later without restarting the app? (Today: not retried until a restart; told only when playing it.)
