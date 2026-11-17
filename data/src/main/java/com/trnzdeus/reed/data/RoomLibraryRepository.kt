@@ -21,7 +21,7 @@ class RoomLibraryRepository(
         bookDao.observeAll().map { rows -> rows.map { it.toBook(filesDir) } }
 
     override suspend fun bookForReading(bookId: String): ReadableBook? =
-        bookDao.getById(bookId)?.let { ReadableBook(it.id, it.title, File(filesDir, it.epubPath), it.bookmark()) }
+        bookDao.getById(bookId)?.let { row -> row.epubPath?.let { ReadableBook(row.id, row.title, File(filesDir, it), row.bookmark()) } }
 
     override suspend fun saveReadingPosition(bookId: String, position: SentenceId, progress: Float?) =
         bookDao.saveBookmark(bookId, position.chapter, position.sentence, progress?.coerceIn(0f, 1f), now())
@@ -67,4 +67,5 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     speed = playbackSpeed.takeIf { it in 0.25f..4f } ?: 1f,
     audioFileCount = audioPaths.size,
     prepareMode = PrepareMode.entries.firstOrNull { it.name == prepareMode } ?: PrepareMode.AUTOMATIC,
+    hasEbook = epubPath != null,
 )

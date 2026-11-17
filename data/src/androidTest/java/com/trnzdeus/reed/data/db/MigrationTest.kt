@@ -1,10 +1,13 @@
 package com.trnzdeus.reed.data.db
 
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -627,5 +630,109 @@ class MigrationTest {
         db.query("SELECT audio_ms FROM landmarks").use { c -> c.moveToFirst(); assertEquals(4701295, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM narrator_habits").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
         db.query("SELECT bookmark_chapter, bookmark_sentence FROM books").use { c -> c.moveToFirst(); assertEquals(10, c.getInt(0)); assertEquals(305, c.getInt(1)) }
+    }
+
+    /** Step 42: two books with a row in every table that points at books, as on a phone with Dawnshard. */
+    private fun fillVersion22(db: SupportSQLiteDatabase) = db.apply {
+        execSQL(
+            """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, epub_identifier, epub_sha256,
+               bookmark_chapter, bookmark_sentence, bookmark_updated_at, audio_file_index, audio_position_ms, audio_updated_at,
+               playback_speed, chapters_version, prepare_mode)
+               VALUES ('b1', 'Dawnshard', 'Brandon Sanderson', 'books/b1/cover.jpg', 'books/b1/book.epub', 'books/b1/audio-001.m4b', 0.18, 2,
+               'urn:isbn:1', 'abc', 10, 305, 77, 0, 4809081, 78, 1.75, 6, 'AUTOMATIC')""",
+        )
+        execSQL(
+            """INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at)
+               VALUES ('b2', 'Second', '', NULL, 'books/b2/book.epub', 'books/b2/audio-001.mp3' || char(10) || 'books/b2/audio-002.mp3', 0.0, 3)""",
+        )
+        execSQL("INSERT INTO reader_settings (id, text_size_sp, theme, highlight_style, import_help_seen, prepare_asked) VALUES (0, 18, 'NIGHT', 'FLOW', 1, 1)")
+        execSQL("INSERT INTO output_profiles (key, offset_ms, name, last_used_at) VALUES ('bluetooth', 0, NULL, 4)")
+        for (book in listOf("b1", "b2")) {
+            execSQL("INSERT INTO audio_chapters (book_id, position, title, start_ms, end_ms, epub_chapter, epub_title, epub_end, start_found, start_sentence, end_sentence) VALUES ('$book', 0, '1', 0, 900, 10, 'One', 12, 1, 0, NULL)")
+            execSQL("INSERT INTO synced_chapters (book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count, loudness_ms, align_ms) VALUES ('$book', 0, 0, 900, 10, 7, 300, 10, 5)")
+            execSQL("INSERT INTO prepare_requests (book_id, audio_chapter, resync) VALUES ('$book', 3, 0)")
+            execSQL("INSERT INTO sync_map (book_id, chapter, sentence, start_ms) VALUES ('$book', 10, 287, 4700157)")
+            execSQL("INSERT INTO sync_clauses (book_id, chapter, sentence, char_start, start_ms) VALUES ('$book', 10, 287, 14, 4701000)")
+            execSQL("INSERT INTO landmarks (book_id, chapter, sentence, audio_ms, source, created_at) VALUES ('$book', 10, 287, 4701295, 'user', 5)")
+            execSQL("INSERT INTO narrator_habits (book_id, audio_chapter, sentence_pause, paragraph_pause, clause_pause, breath_pause, frames_per_unit, learned_from) VALUES ('$book', 0, 62.0, 106.0, NULL, 30.0, 23.0, 40)")
+            execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at) VALUES ('$book', 10, 290, 6)")
+            execSQL("INSERT INTO highlights (book_id, start_chapter, start_sentence, start_offset, end_chapter, end_sentence, end_offset, note, created_at, updated_at) VALUES ('$book', 10, 290, 6, 10, 290, 16, 'a note', 6, 7)")
+            execSQL("INSERT INTO word_index (book_id, word, chapter, sentence, start, length) VALUES ('$book', 'ledger', 10, 290, 6, 6)")
+            execSQL("INSERT INTO word_index_done (book_id, version, words, took_ms) VALUES ('$book', 3, 56182, 900)")
+        }
+    }
+
+    private val tables = listOf(
+        "books", "reader_settings", "output_profiles", "audio_chapters", "synced_chapters", "prepare_requests", "sync_map",
+        "sync_clauses", "landmarks", "narrator_habits", "bookmarks", "highlights", "word_index", "word_index_done",
+    )
+
+    private fun counts(db: SupportSQLiteDatabase) = tables.associateWith { t -> db.query("SELECT COUNT(*) FROM `$t`").use { it.moveToFirst(); it.getInt(0) } }
+
+    /** Every value of every book row, as text, for an exact before/after comparison. */
+    private fun bookRows(db: SupportSQLiteDatabase) = db.query("SELECT ${BOOK_COLUMNS_22.joinToString { "`$it`" }} FROM books ORDER BY id").use { c ->
+        buildList { while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }) }
+    }
+
+    @Test
+    fun version22To23LetsTheEpubBeMissingAndKeepsEveryRow() {
+        val name = "migration-test-23.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        helper.createDatabase(name, 22).apply {
+            fillVersion22(this)
+            countsBefore = counts(this); rowsBefore = bookRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 23, true, MIGRATION_22_23)
+        assertEquals(countsBefore, counts(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(2, countsBefore["books"]); assertEquals(2, countsBefore["highlights"]) // the test really filled them
+        // An EPUB can now be missing (an audiobook-only book, Step 42b)
+        db.execSQL("INSERT INTO books (id, title, author, epub_path, audio_paths, progress, added_at) VALUES ('b3', 'Only audio', '', NULL, 'books/b3/a.mp3', 0, 9)")
+        db.query("SELECT epub_path FROM books WHERE id = 'b3'").use { c -> c.moveToFirst(); assertTrue(c.isNull(0)) }
+    }
+
+    @Test
+    fun version22To23RefusesToRebuildWhileForeignKeysAreOn() {
+        val name = "migration-test-23-fk.db"
+        helper.createDatabase(name, 22).apply {
+            fillVersion22(this)
+            execSQL("PRAGMA foreign_keys = ON")
+            val failed = runCatching { MIGRATION_22_23.migrate(this) }.isFailure
+            assertTrue("the guard stops it", failed)
+            assertEquals(2, counts(this)["highlights"]) // nothing was dropped
+            assertEquals(2, counts(this)["books"])
+            close()
+        }
+    }
+
+    /**
+     * The way the app really opens it (Room's own builder, with every migration), from a version-22 file: every row is
+     * kept, and foreign keys are on afterwards (Room switches them on after migrating, which the guard relies on).
+     */
+    @Test
+    fun theAppOpeningAVersion22DatabaseKeepsEveryRow() {
+        val name = "migration-test-23-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        helper.createDatabase(name, 22).apply {
+            fillVersion22(this)
+            countsBefore = counts(this); rowsBefore = bookRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts(db))
+            assertEquals(rowsBefore, bookRows(db))
+            db.query("PRAGMA foreign_keys").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
     }
 }

@@ -253,8 +253,50 @@ internal val MIGRATION_21_22 = object : Migration(21, 22) {
     }
 }
 
+/**
+ * 22 → 23 (Step 42): a book may have no EPUB (an audiobook-only book, Step 42b). SQLite can't loosen `epub_path`'s
+ * NOT NULL in place, so the books table is rebuilt: a new table, every row copied column by column, the old one dropped,
+ * the new one renamed. Nothing else changes; every other table keeps its rows (they point at books by id).
+ *
+ * The danger in a rebuild: if foreign keys were switched on, dropping the old table would delete every bookmark,
+ * highlight, note, sync row and correction with it (ON DELETE CASCADE). So it refuses to run unless they're off (Room
+ * switches them on only after migrating), and checks every book was copied before dropping anything.
+ */
+internal val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val foreignKeysOn = db.query("PRAGMA foreign_keys").use { it.moveToFirst() && it.getInt(0) != 0 }
+        check(!foreignKeysOn) { "Not rebuilding books while foreign keys are on: dropping it would delete its bookmarks" }
+        val before = count(db, "books")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `books_new` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT NOT NULL, " +
+                "`cover_path` TEXT, `epub_path` TEXT, `audio_paths` TEXT NOT NULL, `progress` REAL NOT NULL, `added_at` INTEGER NOT NULL, " +
+                "`epub_identifier` TEXT, `epub_sha256` TEXT, `bookmark_chapter` INTEGER, `bookmark_sentence` INTEGER, " +
+                "`bookmark_updated_at` INTEGER, `audio_file_index` INTEGER, `audio_position_ms` INTEGER, `audio_updated_at` INTEGER, " +
+                "`playback_speed` REAL NOT NULL DEFAULT 1.0, `chapters_version` INTEGER NOT NULL DEFAULT 0, " +
+                "`prepare_mode` TEXT NOT NULL DEFAULT 'AUTOMATIC', PRIMARY KEY(`id`))",
+        )
+        val columns = BOOK_COLUMNS_22.joinToString(", ") { "`$it`" }
+        db.execSQL("INSERT INTO `books_new` ($columns) SELECT $columns FROM `books`")
+        val copied = count(db, "books_new")
+        check(copied == before) { "Copied $copied of $before books: not dropping the old table" }
+        db.execSQL("DROP TABLE `books`")
+        db.execSQL("ALTER TABLE `books_new` RENAME TO `books`")
+    }
+
+    private fun count(db: SupportSQLiteDatabase, table: String): Long =
+        db.query("SELECT COUNT(*) FROM `$table`").use { it.moveToFirst(); it.getLong(0) }
+}
+
+/** Every column of books in version 22, so the rebuild copies all of them (a column left out would be lost). */
+internal val BOOK_COLUMNS_22 = listOf(
+    "id", "title", "author", "cover_path", "epub_path", "audio_paths", "progress", "added_at", "epub_identifier", "epub_sha256",
+    "bookmark_chapter", "bookmark_sentence", "bookmark_updated_at", "audio_file_index", "audio_position_ms", "audio_updated_at",
+    "playback_speed", "chapters_version", "prepare_mode",
+)
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
+    MIGRATION_22_23,
 )

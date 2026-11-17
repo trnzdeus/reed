@@ -24,6 +24,7 @@ enum class PrepareMode { AUTOMATIC, PICK }
  * @param speed the book's listening speed (1.0 = normal)
  * @param audioFileCount how many audio files the book has
  * @param prepareMode how its chapters are prepared (Step 31)
+ * @param hasEbook whether it has its EPUB (Step 42: an audiobook-only book has none); see [kind]
  */
 data class Book(
     val id: String,
@@ -39,7 +40,11 @@ data class Book(
     val speed: Float = 1f,
     val audioFileCount: Int = 0,
     val prepareMode: PrepareMode = PrepareMode.AUTOMATIC,
+    val hasEbook: Boolean = true,
 ) {
+    /** Ebook, audiobook or both: from its files, never saved (Step 42). A book always has at least one half. */
+    val kind: BookKind get() = BookKind.of(hasEbook, audioFileCount > 0) ?: BookKind.EBOOK
+
     init {
         require(progress in 0f..1f) { "progress must be between 0 and 1, was $progress" }
     }

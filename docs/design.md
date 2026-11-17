@@ -1,4 +1,4 @@
-# Reed – UI design spec (v4.9, 16 Nov 2026)
+# Reed – UI design spec (v5.0, 17 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -46,6 +46,7 @@ Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows
   small "?" (a thin ring, 48 dp target) that switches the panel to "Which files work": same book and edition,
   unabridged, DRM-free, select every part, an omnibus with only Part 1's audio is fine. It opens by itself the first time.
 - Long-press a book (deck card or shelf tile) → the small dark menu (as on the Book screen): "Remove" (Step 31 adds "Prepare for listening…"). Remove → the dark slide-up panel "Remove <title>?" saying what goes (Reed's copies of the book and audio with their size, the reading place, the sync data) and that the originals in Downloads aren't touched; Remove (cream pill) / Cancel. Then "Removed <title> · Undo" above the pill for 5 s; the files are only deleted once that time is up (or Reed is left). Removing the book in the player stops it and its pill goes.
+- Every cover (shelf and deck) carries a small kind badge, and the Shelf row has a kind filter: see 'More kinds of books'.
 
 ## Opening a book ("into the pill", chosen 9 Nov 2026; replaces the window-open transition)
 - Open (~460 ms, the prototype's ease-out curve, cubic-bezier(.22,1,.36,1)): the tapped cover (deck card or shelf tile) flies straight from its place into the mini cover slot of the player pill, shrinking and keeping its corners (6 dp → 5 dp). At the same moment the Library fades and scales to 0.97, and the Book page fades up from 22 dp below. No full-screen cover, no labels, no hold.
@@ -229,6 +230,46 @@ and Note are hidden slots in the menu; "Narrator is here" stays hidden until Mil
   highlights.
 - While audio is paused, the page never pulls itself back to the narrator; it only moves after a jump (seek, chapter,
   bookmark, mention) or to keep the current sentence in place when the text size changes.
+
+## More kinds of books (prototype v10, 17 Nov 2026)
+A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", the normal case). The kind always follows from which files the book has; it is never a separate setting.
+
+**Kind badge.** On every cover in the shelf and the Continue deck, top-right, 6 dp in: a small dark pill (22 dp tall, ~6 dp side padding, fully rounded; #1C1214 at ~74% with a light blur, soft shadow) holding cream line icons (13 dp, ~1.9 dp stroke): an open book = Ebook, headphones = Audiobook, both icons side by side (3 dp gap) = Ebook + audiobook. TalkBack names: "Ebook", "Audiobook", "Ebook and audiobook". No words on covers. The badge is hidden with the cover while the cover is flying.
+
+**Kind filter.** The Shelf label row: mono "SHELF · 7" on the left; on the right a small segmented control on a faint ink track (7%): "All" (text) · book icon · headphones icon · both icons. Segments 36 dp tall with 48 dp touch targets; the active one ink-filled with background-coloured text/icons. It filters the Shelf only (the Continue deck always shows the three latest books) and combines with the chips (Reading / Finished / To start). It is a filter, not separate sections, because a book's kind changes when its other half is added and most books are both. Empty result: one plain sentence ("No ebooks here yet." / "No audiobooks here yet." / "No ebook + audiobook pairs here yet."). Resets to All after an import.
+
+**+ Import.** Tapping "+ Import" opens a dark bottom panel "Add a book" (replaces the old first import screens):
+- Two rows (night background, 18 dp corners): book icon · "Ebook" · mono "EPUB" · "Choose" outline pill; headphones icon · "Audiobook" · mono "MP3 · M4A · M4B" · "Choose" (several files allowed). Choose opens Android's file picker. Once picked, the row gets a cream outline, the mono line shows the file name (several files: "12 files · 6 h 12 m"), and the button becomes "Remove".
+- A "?" circle top-right shows the existing import help (same book and edition, unabridged, DRM-free, choose all audio files; an omnibus EPUB with only one part's audio is fine).
+- Plain note: "Add one or both. You can add the other half any time, and Reed will sync them."
+- Bottom row: on the left the kind in mono after its line icons (book + "EBOOK", headphones + "AUDIOBOOK", both + "BOTH"); on the right a cream "Add to Library" (disabled until something is picked).
+- After adding: the panel closes, the filter resets to All, the new book appears first on the Shelf (fades and rises 12 dp), toast "Added to your Library · preparing sync / ready to read / ready to listen".
+- The one-time "How should Reed prepare your books?" question appears after the first import that includes an audiobook (an ebook alone has nothing to prepare).
+
+**Ebook only.** The same Book screen, with no player.
+- Opening: no pill to fly into, so the cover stays in its spot and the page fades up from 22 dp below while the Library fades and scales to 0.97 (~460 ms). Close: the reverse (~420 ms). The player pill is hidden while this book is open (fades out/in ~300 ms); back in the Library it shows the last-played book with audio again, or nothing if there is none.
+- No narrator tint or sweep; every sentence in full ink. Aa panel: Size and Theme only (no Narrator, no Timing).
+- Long-press menu: Define · Highlight · Note · Bookmark (no Play from here, no Narrator is here). Word card: no Narrator chip; mentions jump the page only.
+- Chapters panel: mono reading time per chapter ("19 MIN", from word count at ~230 words a minute) instead of durations; no preparing dots; bottom row mono "NO AUDIOBOOK YET" with a text button "Add audiobook…" (pair later).
+- Bookmarks and highlights work as in a both-book; labels and toasts drop the time ("CH 07", "Bookmarked · Ch 7").
+- Continue deck card: a thin progress bar instead of the waveform, "CH 14 · 73%", and the reading time left in Doto with a small "TO READ".
+- Place = sentence ID (the shared bookmark), as today.
+
+**Audiobook only.** The Book screen becomes a listening view.
+- Title, author and cover come from the audio's own tags (MP3 ID3 / M4B atoms). No cover → a generated cover in the palette (oxblood or cream, title in Fraunces, author in mono). Chapters from M4B markers, else one per file (names from tags, else cleaned file names), else one chapter for the whole file.
+- Layout: the page colour; the cover centred (2:3, 6 dp corners, soft shadow) taking the height left above the player, between 96 and 264 dp tall; under it the title (Fraunces 22 sp, max 2 lines, balanced), the author (secondary), and an outlined pill "+ Add the ebook to read along" (accent "+" disc). The whole group is centred vertically in the space above the player.
+- The player sheet opens expanded when this book opens. Dragging it down to the mini pill makes the cover grow live (the space above the player drives the cover size every frame).
+- Opening: the tapped cover flies into the big listening cover (not into the pill), the page fades up, the sheet springs open (~540 ms). Close: the cover flies back to its spot while the sheet settles to the mini pill. Tapping the background toggles the top bar.
+- Top bar as usual (back, chapter label, Aa, Chapters). Aa panel: Theme only. Chapters panel: durations, bottom row mono "AUDIOBOOK ONLY" with "Add ebook…".
+- Bookmarks are audio times: the player's ribbon chip and the notification button add them; Bookmarks tab rows show the chapter name (Literata) and mono "CH 03 · 41:26"; tap → the audio jumps there. Highlights tab: "Highlights need the text. Add the ebook (Chapters › Add ebook…) to highlight passages and add notes."
+- No sync, no "PREPARING SYNC", no sync question. Speed per book, sleep timer, background play, notification controls as usual. Place = audio position.
+
+**Pair later.** Adding the missing half to an open book joins them into one book.
+- Entry points: "+ Add the ebook to read along" (listening view) and "Add ebook…" / "Add audiobook…" in the Chapters panel's bottom row. Android's file picker opens first; then a dark confirm panel: title "Add the audiobook" / "Add the ebook", the picked file as a row with a cream check (tap the row to choose again), one plain sentence (ebook gaining audio: "Reed checks it's the same book, then syncs the two on your phone. Your place, bookmarks, highlights and notes stay where they are." / audiobook gaining text: "Reed finds your listening place in the text, so you carry on from the same spot. Your bookmarks come along too."), "Cancel" and a cream "Join".
+- Ebook gains audio: the player pill rises up from below the screen into place (spring), the pill reads "SYNCING…" while the current chapter is prepared, then the toast "Synced · chapter 14 ready"; the rest prepares in the background per the book's preparing mode.
+- Audiobook gains text: the sheet settles to the mini pill, the big cover shrinks into the pill's cover slot while the listening view fades out (~440 ms), revealing the page at the narrator's place; "SYNCING…" then "Synced". Toast at join: "Ebook added · place + bookmarks kept". Audio-time bookmarks become sentence bookmarks through the sync map.
+- The badge, filter and Continue card update at once. The book keeps its place in the Library.
+- If the halves don't match (different book or edition), the existing "No audio for this part" / SYNC UNSURE rules apply; nothing already saved is lost.
 
 ## Listening highlight ("eye flow")
 - Past sentences in full ink; the current sentence has a faint rounded tint behind its lines (tint at ~34% in light themes, ~55% in Night; fades 250 ms); inside it a continuous sweep moves letter by letter: spoken characters at full ink, characters ahead at 60% ink, joined by a soft edge ~4 characters wide. Upcoming sentences at 70% ink.

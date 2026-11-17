@@ -1303,3 +1303,14 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   ~0.1 s mark isn't met. It's one constant from Dawnshard's markers, and the sentence aligner places the first sentence on
   the voice anyway.
 - **Results:** docs/results-front-matter.md.
+
+## 17 Nov 2026 – Book kinds: icon badges and a Shelf filter, not separate sections
+- **Decision:** a book is an ebook, an audiobook, or both, and the kind always follows from which files it has (never a
+  setting). Every cover in the shelf and the Continue deck shows a small icon badge (open book, headphones, or both; no
+  words). The Shelf row gets a kind filter (All · book · headphones · both) that combines with the Reading / Finished /
+  To start chips. A new "Add a book" panel takes an ebook, an audiobook, or both (prototype v10, design.md v5.0).
+- **Why a filter and not sections:** a book's kind changes when its other half is added, so a section would make books
+  jump around the Library; and most books are both, so sections would mostly hold one big group. Icons, not words, keep
+  the covers clean and read the same in every language.
+- **Build split:** Step 42 (this panel, kinds in the database, badges, filter, ebook-only reading, a simple Find), 42b
+  (audiobook-only), 43 (pair later).

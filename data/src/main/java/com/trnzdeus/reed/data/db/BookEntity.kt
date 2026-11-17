@@ -19,9 +19,9 @@ data class BookEntity(
     val author: String,
     /** Cover image inside the app's storage, or null if the book has none (then a cover is generated). */
     @ColumnInfo(name = "cover_path") val coverPath: String?,
-    /** The EPUB file inside the app's storage. */
-    @ColumnInfo(name = "epub_path") val epubPath: String,
-    /** One or more audio files, in playing order (one file, or one per chapter). */
+    /** The EPUB file inside the app's storage; null = an audiobook-only book (Step 42, version 23: may be missing). */
+    @ColumnInfo(name = "epub_path") val epubPath: String?,
+    /** The audio files, in playing order (one file, or one per chapter); empty = an ebook-only book (Step 42). */
     @ColumnInfo(name = "audio_paths") val audioPaths: List<String>,
     /** How far through the book the shared bookmark is: 0 = not started, 1 = finished. */
     val progress: Float,

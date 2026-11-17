@@ -203,7 +203,7 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   sparingly (current-sentence highlight, play button, progress) so reading stays comfortable.
 
 ## Design
-All UI work follows docs/design.md (v4.3.2) and the interactive prototype it references. Fonts are
+All UI work follows docs/design.md (v5.0) and the interactive prototype it references. Fonts are
 bundled: Fraunces (display), Literata (reading), Manrope (UI), IBM Plex Mono (labels), Doto
 (dot-matrix numerals). Library and Book share one theme (Paper / Sepia / Night).
 
@@ -315,6 +315,18 @@ highlight ✅ (design build done, 9 Nov 2026).
   gets the contents label. Finder version 6.
 - Decorated first letters drawn as pictures go back into the text ("WHEN they were gone"; the picture is left out). Sentence
   breaks are found as before, so IDs never change; saved offsets in those sentences move along once (word index v3).
+
+## More kinds of books (decided 16–17 Nov 2026)
+- A book can be an ebook only, an audiobook only, or both, and the missing half can be added later.
+- Order: Step 42 (import panel + kinds + badges + filter + ebook-only reading, plus a simple "Find in this book") →
+  42b (audiobook-only) → 43 (pair later).
+- Look confirmed 17 Nov in prototype v10 (docs/design.md 'More kinds of books'): the kind is never a setting, it follows
+  from which files a book has. Every cover shows a small icon badge (open book = Ebook, headphones = Audiobook, both =
+  Ebook + audiobook; no words). The Shelf row has a kind FILTER (All · book · headphones · both), not separate sections
+  (a book's kind changes when paired; most books are both). New 'Add a book' import panel: choose an ebook, an
+  audiobook, or both.
+  - Build split: 42 import panel + kinds in the database + badges + filter + ebook-only reading; 42b audiobook-only
+    (tags, chapters, listening view, audio-time bookmarks); 43 pair later.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
