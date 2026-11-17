@@ -43,7 +43,7 @@ class PreparePanelsTest {
                     ),
                     importState = ImportUiState.Idle,
                     snackbarHostState = SnackbarHostState(),
-                    onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {},
+                    onImportClick = {}, onCancelCopy = {},
                     onOpenBook = { _, _ -> }, onFilter = {}, onDeckBringForward = {}, onDeckSwiped = {},
                     askPrepare = ask,
                     preparing = settings,

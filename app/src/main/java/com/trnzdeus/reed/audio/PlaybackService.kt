@@ -211,7 +211,12 @@ class PlaybackService : MediaSessionService() {
         run {
             val book = app.libraryRepository.bookForListening(bookId)
             val queue = book?.let { PlaybackQueue.from(it.copy(audioFiles = it.audioFiles.filter(File::exists))) }
-                ?: throw IllegalArgumentException("Book $bookId has no audio to play")
+            if (queue == null) {
+                // Step 42: a book with no audio (an ebook alone) has nothing to play: an empty queue, not a crash. The
+                // screens never ask (no pill, no Play from here), so this is only a safety net.
+                Log.w(TAG, "Book $bookId has no audio to play")
+                return MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+            }
             val metadata = MediaMetadata.Builder()
                 .setTitle(book.title)
                 .setArtist(book.author.ifBlank { null })

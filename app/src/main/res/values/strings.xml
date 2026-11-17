@@ -6,7 +6,7 @@
     <!-- Library screen -->
     <string name="library_import">Import</string>
     <string name="library_empty_title">Your shelf is empty</string>
-    <string name="library_empty_body">Tap Import to add an EPUB and its audiobook.</string>
+    <string name="library_empty_body">Tap Import to add an ebook, its audiobook, or both.</string>
     <!-- The two-tone title: "Your" in ink, "Library" lighter, on two lines -->
     <string name="library_title_your">Your</string>
     <string name="library_title_library">Library</string>
@@ -32,6 +32,8 @@
         <item quantity="other">%d books</item>
     </plurals>
     <string name="library_time_left">Left</string>
+    <!-- Step 42: the reading time left, on the card of a book that is only an ebook -->
+    <string name="library_time_to_read">To read</string>
     <!-- TalkBack: "Salt and Starlight, 3 of 3 in the Continue deck. Double-tap to bring it forward" -->
     <string name="library_deck_position">%1$s, %2$d of %3$d in the Continue deck</string>
     <string name="library_deck_bring_forward">Bring forward</string>
@@ -102,11 +104,40 @@
     <string name="notifications_ask_continue">Continue</string>
     <string name="notifications_ask_not_now">Not now</string>
 
-    <!-- Import: step 2 dialog -->
-    <string name="import_choose_audio_title">Now choose the audiobook</string>
-    <string name="import_choose_audio_body">Book chosen: “%1$s” by %2$s.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
-    <string name="import_choose_audio_body_no_author">Book chosen: “%1$s”.\n\nNext, pick its audio: one file, or several (one per chapter). Reed can use MP3, M4A and M4B.</string>
-    <string name="import_choose_audio_button">Choose audio</string>
+    <!-- Import: the "Add a book" panel (Step 42, design.md "More kinds of books") -->
+    <string name="import_add_title">Add a book</string>
+    <string name="import_ebook">Ebook</string>
+    <string name="import_ebook_types">EPUB</string>
+    <string name="import_audiobook">Audiobook</string>
+    <string name="import_audio_types">MP3 · M4A · M4B</string>
+    <string name="import_choose">Choose</string>
+    <string name="import_remove">Remove</string>
+    <string name="import_checking">Checking…</string>
+    <!-- Several audio files picked: "12 files · 6 h 12 m" -->
+    <string name="import_audio_files">%1$d files · %2$s</string>
+    <string name="import_audio_files_no_length">%1$d files</string>
+    <string name="import_hours_minutes">%1$d h %2$d m</string>
+    <string name="import_minutes">%1$d m</string>
+    <string name="import_note">Add one or both. You can add the other half any time, and Reed will sync them.</string>
+    <string name="import_audio_only_later">Audiobook-only books arrive in the next update.</string>
+    <string name="import_add_button">Add to Library</string>
+    <string name="import_choose_ebook">Choose the ebook</string>
+    <string name="import_choose_audiobook">Choose the audiobook</string>
+    <!-- A book's kind (Step 42): mono labels in the panel, and what TalkBack says for the badge -->
+    <string name="kind_ebook_mono">Ebook</string>
+    <string name="kind_audiobook_mono">Audiobook</string>
+    <string name="kind_both_mono">Both</string>
+    <string name="kind_ebook">Ebook</string>
+    <string name="kind_audiobook">Audiobook</string>
+    <string name="kind_both">Ebook and audiobook</string>
+    <!-- The Shelf's kind filter -->
+    <string name="kind_filter">Show on the shelf</string>
+    <string name="kind_filter_all">All</string>
+    <string name="kind_filter_all_books">All books</string>
+    <string name="shelf_empty_ebook">No ebooks here yet.</string>
+    <string name="shelf_empty_audiobook">No audiobooks here yet.</string>
+    <string name="shelf_empty_both">No ebook + audiobook pairs here yet.</string>
+    <string name="shelf_empty_filter">No books here yet.</string>
     <string name="import_cancel">Cancel</string>
     <!-- The import help ("?"): which files work together -->
     <string name="import_help_open">Which files work?</string>
@@ -127,6 +158,9 @@
 
     <!-- Import: results (snackbar) -->
     <string name="import_added">Added “%1$s”</string>
+    <!-- Step 42: the toast after "Add to Library" (an ebook alone has nothing to prepare) -->
+    <string name="import_added_ready">Added to your Library · ready to read</string>
+    <string name="import_added_preparing">Added to your Library · preparing sync</string>
     <string name="import_cancelled">Import cancelled. Nothing was added.</string>
     <string name="import_not_an_epub">“%1$s” doesn’t look like an EPUB book. Please choose an .epub file.</string>
     <string name="import_already_in_library">“%1$s” is already in your library.</string>
@@ -181,6 +215,19 @@
     <string name="chapters_resync">Re-sync this chapter</string>
     <string name="chapters_couldnt_prepare">Couldn\'t prepare</string>
     <string name="chapters_retry">Retry</string>
+    <!-- Step 42: "Find in this book" (the magnifier in the top bar) -->
+    <string name="find_title">Find in this book</string>
+    <string name="find_open">Find in this book</string>
+    <string name="find_placeholder">Words to find…</string>
+    <string name="find_none">Nothing found</string>
+    <plurals name="find_count">
+        <item quantity="one">%d sentence</item>
+        <item quantity="other">%d sentences</item>
+    </plurals>
+    <string name="find_first">first %d shown</string>
+    <!-- Step 42: a book with no audio: each chapter's reading time, and the bottom row -->
+    <string name="chapters_reading_minutes">%1$d min</string>
+    <string name="chapters_no_audiobook">No audiobook yet</string>
 
     <!-- Step 32: selection, the long-press menu, bookmarks -->
     <string name="menu_define">Define</string>

@@ -56,7 +56,7 @@ class LibraryRemoveTest {
                     ui = ui,
                     importState = ImportUiState.Idle,
                     snackbarHostState = SnackbarHostState(),
-                    onImportClick = {}, onChooseAudio = {}, onCancelChooseAudio = {}, onCancelCopy = {},
+                    onImportClick = {}, onCancelCopy = {},
                     onOpenBook = { _, _ -> opened++ },
                     onFilter = {}, onDeckBringForward = {}, onDeckSwiped = {},
                     removeAsk = ask,

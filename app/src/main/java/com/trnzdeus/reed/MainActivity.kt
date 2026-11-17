@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -394,7 +395,8 @@ private fun BoxScope.LibraryPill(
 ) {
     val loadedId = live.value.bookId
     // While a book opens, the pill already shows it (so nothing swaps when the book's own pill takes over)
-    val opening = transition.book?.id?.takeIf { transition.running }
+    // (Step 42: not a book without audio: it has no pill, so the pill fades out with the Library instead)
+    val opening = transition.book?.takeIf { transition.running && it.kind.hasAudio }?.id
     val bookId = opening ?: loadedId?.takeIf { it in ui.pillBooks } ?: ui.lastPlayedId ?: return
     val all = remember(ui) { (ui.deck + ui.shelfRows.flatten()).associateBy { it.id } }
     val pillBook = ui.pillBooks[bookId] ?: all[bookId]?.let { PillBook(it.book, null, null, it.percent, it.progress) } ?: return
@@ -412,7 +414,10 @@ private fun BoxScope.LibraryPill(
             onChapters = { if (loaded) chapters = true else all[bookId]?.let(onOpenBook) },
             onTapIdle = { all[bookId]?.let(onOpenBook) },
         ),
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
+            // Opening or closing an ebook-only book: the pill fades out and back in with the Library (it has no pill)
+            if (transition.withoutPill) alpha = transition.libraryAlpha.value
+        },
     )
     val numbered = rememberChapterNumbering()
     Panel(chapters, stringResource(R.string.chapters), onDismiss = { chapters = false }) {

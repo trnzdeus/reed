@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
+import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import android.util.Log
 import com.trnzdeus.reed.data.db.BookDao
@@ -35,6 +36,7 @@ class BookImporter internal constructor(
     private val bookDao: BookDao,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    private val appContext: Context = context.applicationContext ?: context
     private val resolver: ContentResolver = context.contentResolver
     private val filesDir: File = context.filesDir
     private val booksDir: File get() = File(filesDir, BOOKS_FOLDER)
@@ -94,10 +96,38 @@ class BookImporter internal constructor(
         epub.tempFile.delete()
     }
 
+    /**
+     * Step 42: what the picked audio files are, for the "Add a book" panel's row ("12 files · 6 h 12 m"), before anything
+     * is copied. Only reads their names, sizes and lengths. [AudioChoice.unsupported] names the first file that isn't
+     * MP3 / M4A / M4B.
+     */
+    suspend fun describeAudio(uris: List<Uri>): AudioChoice = withContext(Dispatchers.IO) {
+        val files = uris.map { describe(it) ?: PickedFile(it.lastPathSegment ?: "file", null, null) }
+        val unsupported = files.firstOrNull { !ImportRules.isSupportedAudio(it.name, it.mimeType) }?.name
+        val lengths = if (unsupported != null) emptyList() else uris.map(::lengthMs)
+        AudioChoice(uris, files, unsupported, lengths.takeIf { it.isNotEmpty() && it.all { ms -> ms != null } }?.sumOf { it!! })
+    }
+
+    /** How long one audio file plays (ms), from its own header; null if it can't be told. */
+    private fun lengthMs(uri: Uri): Long? = try {
+        MediaMetadataRetriever().run {
+            try {
+                if (uri.scheme == ContentResolver.SCHEME_FILE) setDataSource(uri.path) else setDataSource(appContext, uri)
+                extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            } finally {
+                release()
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't read the length of $uri", e)
+        null
+    }
+
     // ---------------------------------------------------------------- step 2
 
     /**
      * Finishes the import. [onProgress] is called about every 2 MB (from a background thread).
+     * No [audioUris] = an ebook-only book (Step 42): its audio can be added later (Step 43).
      * If the calling coroutine is cancelled, the partial copy is removed and the cancellation passed on.
      */
     suspend fun import(
@@ -111,8 +141,6 @@ class BookImporter internal constructor(
         var saved = false
         var neededBytes = 0L
         try {
-            if (audioUris.isEmpty()) return@withContext ImportResult.NoAudioChosen
-
             // 1. Look at every audio file and check it, before copying anything
             val audio = audioUris.map { uri -> uri to (describe(uri) ?: return@withContext ImportResult.Failed(null)) }
             audio.firstOrNull { (_, f) -> !ImportRules.isSupportedAudio(f.name, f.mimeType) }?.let { (_, f) ->

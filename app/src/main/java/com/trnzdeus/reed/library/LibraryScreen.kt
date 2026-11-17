@@ -12,6 +12,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.composed
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import com.trnzdeus.reed.data.BookPart
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -116,6 +121,26 @@ fun LibraryRoute(
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.onAudioPicked(uris)
     }
+    val justAdded by viewModel.justAdded.collectAsStateWithLifecycle()
+    val importActions = remember(viewModel) {
+        ImportActions(
+            onChoose = { part ->
+                when (part) {
+                    BookPart.TEXT -> epubPicker.launch(EPUB_TYPES)
+                    BookPart.AUDIO -> audioPicker.launch(AUDIO_TYPES)
+                }
+            },
+            onRemove = { part ->
+                when (part) {
+                    BookPart.TEXT -> viewModel.onRemoveEbook()
+                    BookPart.AUDIO -> viewModel.onRemoveAudio()
+                }
+            },
+            onAdd = viewModel::onAdd,
+            onClose = viewModel::onAddClosed,
+            onHelpShown = viewModel::onImportHelpSeen,
+        )
+    }
 
     // Show each message from the ViewModel in the snackbar, one after another
     LaunchedEffect(viewModel) {
@@ -135,12 +160,8 @@ fun LibraryRoute(
         ui = loaded,
         importState = importState,
         snackbarHostState = snackbarHostState,
-        onImportClick = { if (importState == ImportUiState.Idle) epubPicker.launch(EPUB_TYPES) },
-        onChooseAudio = {
-            viewModel.onChooseAudioClicked()
-            audioPicker.launch(AUDIO_TYPES)
-        },
-        onCancelChooseAudio = viewModel::onChooseAudioCancelled,
+        onImportClick = viewModel::onImportClick,
+        importActions = importActions,
         onCancelCopy = viewModel::onCancelCopy,
         onOpenBook = onOpenBook,
         onFilter = viewModel::onFilter,
@@ -152,7 +173,9 @@ fun LibraryRoute(
         onRemoveConfirmed = viewModel::onRemoveConfirmed,
         onRemoveCancelled = viewModel::onRemoveCancelled,
         onUndoRemove = viewModel::onUndoRemove,
-        onImportHelpSeen = viewModel::onImportHelpSeen,
+        onKindFilter = viewModel::onKindFilter,
+        justAdded = justAdded,
+        onJustAddedShown = viewModel::onJustAddedShown,
         askPrepare = askPrepare,
         preparing = preparing,
         onPrepareAnswered = viewModel::onPrepareAnswered,
@@ -174,8 +197,6 @@ fun LibraryScreen(
     importState: ImportUiState,
     snackbarHostState: SnackbarHostState,
     onImportClick: () -> Unit,
-    onChooseAudio: () -> Unit,
-    onCancelChooseAudio: () -> Unit,
     onCancelCopy: () -> Unit,
     onOpenBook: (book: LibraryBook, slot: String) -> Unit,
     onFilter: (ShelfFilter) -> Unit,
@@ -190,7 +211,13 @@ fun LibraryScreen(
     onRemoveConfirmed: () -> Unit = {},
     onRemoveCancelled: () -> Unit = {},
     onUndoRemove: () -> Unit = {},
-    onImportHelpSeen: () -> Unit = {},
+    /** The "Add a book" panel's buttons (Step 42). */
+    importActions: ImportActions = ImportActions(),
+    /** The Shelf's kind filter (Step 42). */
+    onKindFilter: (KindFilter) -> Unit = {},
+    /** The book just added: its shelf tile fades and rises in once (Step 42). */
+    justAdded: String? = null,
+    onJustAddedShown: () -> Unit = {},
     /** The book just imported, while "How should Reed prepare your books?" is asked (Step 31); and the settings. */
     askPrepare: String? = null,
     preparing: PrepareSettings = PrepareSettings(),
@@ -209,8 +236,9 @@ fun LibraryScreen(
     // The shelf fades in when the filter changes (180 ms, as in the prototype)
     val shelfAlpha = remember { Animatable(1f) }
     val firstFilter = remember { ui.filter }
-    LaunchedEffect(ui.filter) {
-        if (ui.filter == firstFilter && shelfAlpha.value == 1f) return@LaunchedEffect // opening the screen: no fade
+    val firstKind = remember { ui.kindFilter }
+    LaunchedEffect(ui.filter, ui.kindFilter) {
+        if (ui.filter == firstFilter && ui.kindFilter == firstKind && shelfAlpha.value == 1f) return@LaunchedEffect // opening the screen: no fade
         shelfAlpha.snapTo(0f)
         shelfAlpha.animateTo(1f, tween(180))
     }
@@ -261,9 +289,8 @@ fun LibraryScreen(
                     )
                 }
             }
-            item(key = "shelf") {
-                SectionLabel(stringResource(R.string.library_shelf), pluralStringResource(R.plurals.library_books, ui.shelfCount, ui.shelfCount))
-            }
+            item(key = "shelf") { ShelfLabel(ui.shelfCount, ui.kindFilter, onKindFilter) }
+            if (ui.shelfRows.isEmpty()) item(key = "shelf-empty") { ShelfEmpty(ui.kindFilter, Modifier.graphicsLayer { alpha = shelfAlpha.value }) }
             ui.shelfRows.forEachIndexed { index, row ->
                 item(key = "row:" + row.first().id) {
                     Row(
@@ -272,7 +299,10 @@ fun LibraryScreen(
                             .graphicsLayer { alpha = shelfAlpha.value },
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        row.forEach { book -> ShelfTile(book, onOpenBook, Modifier.weight(1f), onLongPress = onLongPressBook) }
+                        row.forEach { book ->
+                            val rise = if (book.id == justAdded) Modifier.justAdded(onJustAddedShown) else Modifier
+                            ShelfTile(book, onOpenBook, Modifier.weight(1f).then(rise), onLongPress = onLongPressBook)
+                        }
                         repeat(LibraryViewModel.SHELF_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -290,13 +320,8 @@ fun LibraryScreen(
     }
     RemovePanel(removeAsk, onRemove = onRemoveConfirmed, onCancel = onRemoveCancelled)
 
-    // Import step 2: choose the audio (with the "Which files work" help: by itself the first time, or the "?")
-    ChooseAudioPanel(
-        state = importState as? ImportUiState.ChooseAudio,
-        onChooseAudio = onChooseAudio,
-        onCancel = onCancelChooseAudio,
-        onHelpSeen = onImportHelpSeen,
-    )
+    // "+ Import": add an ebook, an audiobook (Step 42b) or both (Step 42)
+    AddBookPanel(state = importState as? ImportUiState.Adding, actions = importActions)
     // After an import's last step, asked once; and Settings (the glyph circle)
     AskPreparePanel(askPrepare, preparing, onDone = onPrepareAnswered)
     SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false },
@@ -306,7 +331,7 @@ fun LibraryScreen(
 
     when (importState) {
         is ImportUiState.Copying -> CopyingDialog(state = importState, onCancel = onCancelCopy)
-        is ImportUiState.ChooseAudio, ImportUiState.Idle, ImportUiState.ReadingEpub, ImportUiState.PickingAudio -> Unit
+        is ImportUiState.Adding, ImportUiState.Idle -> Unit
     }
 }
 
@@ -470,6 +495,86 @@ private fun SectionLabel(left: String, right: String) {
     }
 }
 
+/**
+ * "SHELF · 7" and, on the right, the kind filter (Step 42): All · book · headphones · both, on a faint ink track; the
+ * chosen one ink-filled. Segments are 36 dp tall in 48 dp touch targets.
+ */
+@Composable
+private fun ShelfLabel(count: Int, kind: KindFilter, onKind: (KindFilter) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "${stringResource(R.string.library_shelf).uppercase()} · $count",
+            color = colors.onSurfaceVariant, style = ReedText.mono,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        val filterName = stringResource(R.string.kind_filter)
+        Row(
+            Modifier.background(colors.onBackground.copy(alpha = 0.07f), CircleShape).padding(horizontal = 3.dp)
+                .semantics { contentDescription = filterName },
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            KindFilter.entries.forEach { k -> KindSegment(k, k == kind) { onKind(k) } }
+        }
+    }
+}
+
+@Composable
+private fun KindSegment(kind: KindFilter, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (on) colors.onBackground else Color.Transparent, tween(300), label = "kindFill")
+    val tint by animateColorAsState(if (on) colors.background else colors.onSurfaceVariant, tween(300), label = "kindTint")
+    val name = when (kind) {
+        KindFilter.All -> stringResource(R.string.kind_filter_all_books)
+        is KindFilter.Only -> kindName(kind.kind)
+    }
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected = on, role = Role.Tab, onClick = onClick, interactionSource = null, indication = null)
+            .semantics { contentDescription = name }
+            .testTag(KIND_FILTER_TAG + kind.key),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.height(36.dp).widthIn(min = 42.dp).background(fill, CircleShape).padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (kind) {
+                KindFilter.All -> Text(stringResource(R.string.kind_filter_all), color = tint, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                is KindFilter.Only -> KindIcons(kind.kind, tint, size = 16.dp)
+            }
+        }
+    }
+}
+
+/** Nothing on the shelf for these filters: one plain sentence. */
+@Composable
+private fun ShelfEmpty(kind: KindFilter, modifier: Modifier = Modifier) {
+    val text = stringResource(
+        when (kind) {
+            KindFilter.All -> R.string.shelf_empty_filter
+            is KindFilter.Only -> KindWords.of(kind.kind).emptyShelf
+        },
+    )
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp,
+        modifier = modifier.padding(start = Edge + 4.dp, end = Edge, top = 12.dp, bottom = 6.dp))
+}
+
+/** The book just added: its tile fades in and rises 12 dp, once (design: "fades and rises 12 dp"). */
+private fun Modifier.justAdded(onDone: () -> Unit): Modifier = composed {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        shown.animateTo(1f, tween(520, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+        onDone()
+    }
+    val rise = with(LocalDensity.current) { 12.dp.toPx() }
+    graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * rise }
+}
+
+/** The kind filter's segments, for tests: this + the [KindFilter]'s key ("ALL", "EBOOK"…). */
+const val KIND_FILTER_TAG = "kind-filter-"
+
 /** No books at all: the faded logo, a line of text and the Import pill. */
 @Composable
 private fun EmptyShelf(onImportClick: () -> Unit) {
@@ -497,7 +602,7 @@ private fun EmptyShelf(onImportClick: () -> Unit) {
 
 /** Turns a message from the ViewModel into a friendly sentence (from strings.xml). */
 private fun LibraryMessage.toText(context: Context): String = when (this) {
-    is LibraryMessage.Added -> context.getString(R.string.import_added, title)
+    is LibraryMessage.Added -> context.getString(if (withAudio) R.string.import_added_preparing else R.string.import_added_ready)
     LibraryMessage.Cancelled -> context.getString(R.string.import_cancelled)
     is LibraryMessage.NotAnEpub -> context.getString(R.string.import_not_an_epub, fileName)
     is LibraryMessage.Protected -> context.getString(R.string.import_protected, fileName)

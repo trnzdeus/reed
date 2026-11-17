@@ -233,6 +233,8 @@ fun AaPanelContent(
     onTimingDone: (Int) -> Unit = {},
     /** "Check timing…" (Step 37): opens "Match the pulse"; null hides the button. */
     onCheckTiming: (() -> Unit)? = null,
+    /** Step 42: false for a book with no audio: no Narrator row (and no [timing]: Size and Theme only). */
+    narrator: Boolean = true,
 ) {
     val sizes = ReaderSettings.TEXT_SIZES
     val index = sizes.indexOf(settings.textSizeSp).coerceAtLeast(0)
@@ -295,7 +297,7 @@ fun AaPanelContent(
             }
         }
     }
-    PanelRow(stringResource(R.string.panel_highlight)) {
+    if (narrator) PanelRow(stringResource(R.string.panel_highlight)) {
         // A segmented choice (the prototype's): a dark track; the chosen option is a cream pill with dark text
         DarkSegmented(
             options = HighlightStyle.entries,
@@ -468,7 +470,13 @@ class ChapterPreparing(
  * "COULDN'T PREPARE" with a "Retry" text button under its name, instead of the dot.
  */
 @Composable
-fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? = null, onPick: (ChapterLine) -> Unit) {
+fun ChaptersPanelContent(
+    lines: List<ChapterLine>,
+    preparing: ChapterPreparing? = null,
+    /** Step 42: the bottom row's mono label when there's nothing to prepare ("NO AUDIOBOOK YET"); null: none. */
+    footer: String? = null,
+    onPick: (ChapterLine) -> Unit,
+) {
     val currentIndex = lines.indexOfFirst { it.current }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0))
     val playingNow = stringResource(R.string.reader_current_chapter)
@@ -568,7 +576,12 @@ fun ChaptersPanelContent(lines: List<ChapterLine>, preparing: ChapterPreparing? 
             }
         }
     }
-    if (preparing == null) return
+    if (preparing == null) {
+        if (footer != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            MonoLabel(footer.uppercase())
+        }
+        return
+    }
     if (selecting) {
         PrepareSelection(lines, choosable, chosen, preparing, onChoose = { chosen = it }, onCancel = {
             selecting = false

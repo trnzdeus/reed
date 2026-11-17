@@ -117,6 +117,11 @@ class ReedApplication : Application() {
         )
     }
 
+    /** An ebook-only book's chapters and words, for its Continue card (Step 42). */
+    val textFacts: com.trnzdeus.reed.library.TextFactsLoader by lazy {
+        com.trnzdeus.reed.library.TextFactsLoader { bookId -> libraryRepository.bookForReading(bookId)?.epubFile }
+    }
+
     /** How long each word takes to say, from the dictionary's phonemes (Step 40). */
     val wordLengths: com.trnzdeus.reed.audio.sync.WordLengths by lazy { com.trnzdeus.reed.audio.sync.WordLengths(dictionary) }
 

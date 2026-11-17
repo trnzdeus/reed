@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -280,7 +281,10 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BookCover(book.book, Modifier.width(104.dp).fillMaxHeight().coverSlot(deckSlot(book.id)), keepShape = false)
+        Box(Modifier.width(104.dp).fillMaxHeight().coverSlot(deckSlot(book.id))) {
+            BookCover(book.book, Modifier.fillMaxSize(), keepShape = false)
+            KindBadge(book.book.kind, Modifier.align(Alignment.TopEnd).padding(1.dp))
+        }
         Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)) {
             // A long title ("Dawnshard: From the Stormlight Archive") shows as the title plus a smaller subtitle
             val split = remember(book.book.title) { BookTitles.split(book.book.title) }
@@ -308,7 +312,8 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
                 modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.weight(1f))
-            MiniWave(book.progress, text)
+            // An ebook alone has no audio to show as a waveform: a thin progress bar (Step 42)
+            if (book.toRead) ProgressBar(book.progress, text) else MiniWave(book.progress, text)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
@@ -320,7 +325,7 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
                 book.timeLeft?.let { left ->
                     Text(left, color = text, style = ReedText.numerals.copy(letterSpacing = 0.02.em))
                     Text(
-                        text = stringResource(R.string.library_time_left).uppercase(),
+                        text = stringResource(if (book.toRead) R.string.library_time_to_read else R.string.library_time_left).uppercase(),
                         color = text.copy(alpha = 0.75f),
                         style = ReedText.mono.copy(fontSize = 10.sp, letterSpacing = 0.12.em),
                         modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
@@ -328,6 +333,17 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
                 }
             }
         }
+    }
+}
+
+/** A thin progress bar (3 dp, rounded) for an ebook-only book's card, in the card's text colour. */
+@Composable
+private fun ProgressBar(progress: Float, color: Color) {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 11.5.dp).height(3.dp).clip(RoundedCornerShape(3.dp))
+            .background(color.copy(alpha = 0.22f)),
+    ) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(color))
     }
 }
 

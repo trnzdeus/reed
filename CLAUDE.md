@@ -327,6 +327,13 @@ highlight ✅ (design build done, 9 Nov 2026).
   audiobook, or both.
   - Build split: 42 import panel + kinds in the database + badges + filter + ebook-only reading; 42b audiobook-only
     (tags, chapters, listening view, audio-time bookmarks); 43 pair later.
+- Built to grow (Step 42, Terry 17 Nov): a kind is a set of parts (`BookPart` TEXT, AUDIO; `BookKind` = its parts, in
+  :data). The badge draws one icon per part, the Shelf filter has one choice per `BookKind` entry, the "Add a book" panel one
+  row per part; icons and words live in app/library/BookKinds.kt (`PartLook`, `KindWords`). A "Comic" kind (the comics
+  stage, after the speech-model steps) = a new part + kind + its icon and words there; nothing for comics is built yet.
+- Ebook-only books (Step 42): no pill, no player, no narrator, nothing prepared (no queue change, no WorkManager job);
+  Chapters show reading minutes (words ÷ 230); labels and toasts without times; Continue card "CH 14 · 73%" + "TO READ".
+  "Find in this book" (the top bar's magnifier) works for every kind (built before a mockup, design.md "Find").
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

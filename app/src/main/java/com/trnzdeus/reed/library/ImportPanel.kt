@@ -17,6 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.em
+import com.trnzdeus.reed.data.BookPart
+import com.trnzdeus.reed.ui.theme.FrauncesTitle
+import com.trnzdeus.reed.ui.theme.PanelKey
+import com.trnzdeus.reed.ui.theme.PanelLine
+import com.trnzdeus.reed.ui.theme.PanelTrack
+import com.trnzdeus.reed.ui.theme.ReedText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,53 +56,163 @@ import com.trnzdeus.reed.ui.theme.Manrope
 
 /** The tag of the "?" button that opens the import help (for tests). */
 const val IMPORT_HELP_TAG = "import-help"
+/** A part's row in the panel, for tests: this + the part's name ("TEXT", "AUDIO"). */
+const val IMPORT_ROW_TAG = "import-row-"
+const val IMPORT_ADD_TAG = "import-add"
+
+/** What the "Add a book" panel can ask for (Step 42). The screen opens Android's file pickers for the two Choose buttons. */
+class ImportActions(
+    /** Choose / Remove on a part's row (the screen opens that part's file picker). */
+    val onChoose: (BookPart) -> Unit = {},
+    val onRemove: (BookPart) -> Unit = {},
+    val onAdd: () -> Unit = {},
+    val onClose: () -> Unit = {},
+    val onHelpShown: () -> Unit = {},
+)
 
 /**
- * Step 2 of import, in the dark slide-up panel: "Book chosen: … Now choose the audiobook", with Cancel, Choose audio and
- * a small "?" that opens "Which files work". The help opens by itself the first time ([ImportUiState.ChooseAudio.helpFirst]);
- * "Got it" (or Back) goes back to choosing the audio. Back or a tap outside otherwise cancels the import.
+ * "Add a book" (Step 42, design.md "More kinds of books"; replaces the old two import steps): an Ebook row and an
+ * Audiobook row, each with Choose (Android's file picker) and, once picked, its file and Remove; a "?" for "Which files
+ * work"; a plain note; the kind that would be added and "Add to Library" (an ebook alone or both: audiobook-only books
+ * come in Step 42b). Back or a tap outside closes it (the help first, if it's open).
  */
 @Composable
-fun BoxScope.ChooseAudioPanel(
-    state: ImportUiState.ChooseAudio?,
-    onChooseAudio: () -> Unit,
-    onCancel: () -> Unit,
-    onHelpSeen: () -> Unit,
-) {
-    // Keeps the last text while the panel slides away
-    var last by remember { mutableStateOf<ImportUiState.ChooseAudio?>(null) }
+fun BoxScope.AddBookPanel(state: ImportUiState.Adding?, actions: ImportActions) {
+    // Keeps the last state while the panel slides away
+    var last by remember { mutableStateOf<ImportUiState.Adding?>(null) }
     if (state != null) last = state
-    var askedForHelp by remember { mutableStateOf(false) }
-    LaunchedEffect(state == null) { if (state == null) askedForHelp = false }
+    var help by remember { mutableStateOf(false) }
+    LaunchedEffect(state == null) { if (state == null) help = false }
     val shown = last ?: return
-    val help = shown.helpFirst || askedForHelp
-    val closeHelp = {
-        askedForHelp = false
-        if (shown.helpFirst) onHelpSeen()
-    }
-    BackHandler(enabled = state != null) { if (help) closeHelp() else onCancel() }
-
-    Panel(
-        visible = state != null,
-        title = stringResource(if (help) R.string.import_help_title else R.string.import_choose_audio_title),
-        onDismiss = { if (help) closeHelp() else onCancel() },
-    ) {
-        if (help) ImportHelp(onDone = closeHelp) else ChooseAudioContent(shown, onAskHelp = { askedForHelp = true }, onChooseAudio, onCancel)
+    BackHandler(enabled = state != null) { if (help) help = false else actions.onClose() }
+    val title = stringResource(if (help) R.string.import_help_title else R.string.import_add_title)
+    Panel(visible = state != null, title = title, onDismiss = { if (help) help = false else actions.onClose() }, showTitle = false) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Cream, fontFamily = FrauncesTitle, fontWeight = FontWeight.Medium, fontSize = 22.sp, modifier = Modifier.weight(1f))
+            if (!help) HelpButton {
+                help = true
+                actions.onHelpShown()
+            }
+        }
+        if (help) ImportHelp(onDone = { help = false }) else AddBookContent(shown, actions)
     }
 }
 
 @Composable
-private fun ChooseAudioContent(state: ImportUiState.ChooseAudio, onAskHelp: () -> Unit, onChooseAudio: () -> Unit, onCancel: () -> Unit) {
-    val body = if (state.author.isNotBlank()) stringResource(R.string.import_choose_audio_body, state.title, state.author)
-        else stringResource(R.string.import_choose_audio_body_no_author, state.title)
-    Text(body, color = PanelSecondary, fontFamily = Manrope, fontSize = 15.sp, lineHeight = 22.sp)
-    Spacer(Modifier.height(22.dp))
+private fun AddBookContent(state: ImportUiState.Adding, actions: ImportActions) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // One row per part a book can have (Step 42: the ebook and the audiobook; a later kind's part gets its own row)
+    BookPart.entries.forEachIndexed { i, part ->
+        val look = PartLook.of(part)
+        if (i > 0) Spacer(Modifier.height(10.dp))
+        PickRow(
+            icon = look.icon,
+            label = stringResource(look.label),
+            detail = when {
+                state.reading(part) -> stringResource(R.string.import_checking)
+                state.has(part) -> pickedDetail(context, state, part)
+                else -> stringResource(look.types)
+            },
+            picked = state.has(part),
+            busy = state.reading(part),
+            chooseLabel = stringResource(look.choose),
+            onChoose = { actions.onChoose(part) },
+            onRemove = { actions.onRemove(part) },
+            modifier = Modifier.testTag(IMPORT_ROW_TAG + part.name),
+        )
+    }
+    val notYet = state.kind != null && state.kind !in ImportUiState.Adding.ADDABLE // an audiobook alone (Step 42b)
+    Text(
+        stringResource(if (notYet) R.string.import_audio_only_later else R.string.import_note),
+        color = PanelSecondary, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp,
+        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 18.dp),
+    )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        HelpButton(onAskHelp)
-        Spacer(Modifier.weight(1f))
-        TextButton48(stringResource(R.string.import_cancel), onCancel)
+        val kind = state.kind
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (kind != null) {
+                KindIcons(kind, tint = Cream.copy(alpha = 0.85f), size = 14.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(KindWords.of(kind).mono).uppercase(),
+                    color = Cream.copy(alpha = 0.85f), style = ReedText.mono.copy(fontSize = 10.5.sp),
+                )
+            }
+        }
+        CreamPill(stringResource(R.string.import_add_button), actions.onAdd, enabled = state.canAdd, modifier = Modifier.testTag(IMPORT_ADD_TAG))
+    }
+}
+
+/** What a picked part's row says: the EPUB's file name; the audio's "12 files · 6 h 12 m" or its one file's name. */
+private fun pickedDetail(context: android.content.Context, state: ImportUiState.Adding, part: BookPart): String = when (part) {
+    BookPart.TEXT -> state.ebook?.fileName.orEmpty()
+    BookPart.AUDIO -> state.audio?.let { audioDetail(context, it) }.orEmpty()
+}
+
+/** "12 files · 6 h 12 m", or the one file's name. */
+private fun audioDetail(context: android.content.Context, audio: PickedAudio): String {
+    if (audio.count == 1) return audio.firstName
+    val minutes = audio.totalMs?.let { (it + 30_000) / 60_000 } ?: return context.getString(R.string.import_audio_files_no_length, audio.count)
+    val length = if (minutes >= 60) context.getString(R.string.import_hours_minutes, (minutes / 60).toInt(), (minutes % 60).toInt())
+        else context.getString(R.string.import_minutes, minutes.toInt())
+    return context.getString(R.string.import_audio_files, audio.count, length)
+}
+
+/**
+ * One row of the panel: an icon in a disc, the half's name, a mono line (the file types, or once picked the file), and
+ * Choose / Remove. Picked: a cream outline.
+ */
+@Composable
+private fun PickRow(
+    icon: Int,
+    label: String,
+    detail: String,
+    picked: Boolean,
+    busy: Boolean,
+    chooseLabel: String,
+    onChoose: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(PanelTrack)
+            .then(if (picked) Modifier.border(1.5.dp, Cream, shape) else Modifier)
+            .semantics(mergeDescendants = false) { }
+            .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).background(Color(0xFF3A2529), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = Cream, modifier = Modifier.size(18.dp))
+        }
         Spacer(Modifier.width(12.dp))
-        CreamPill(stringResource(R.string.import_choose_audio_button), onChooseAudio)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(label, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                if (picked) detail else detail.uppercase(),
+                color = if (picked) Cream else PanelKey,
+                style = if (picked) ReedText.mono.copy(fontSize = 11.5.sp, letterSpacing = 0.02.em) else ReedText.mono.copy(fontSize = 10.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        val action = if (picked) stringResource(R.string.import_remove) else stringResource(R.string.import_choose)
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .clickable(enabled = !busy, role = Role.Button, onClick = if (picked) onRemove else onChoose)
+                .semantics { contentDescription = if (picked) "$action $label: $detail" else chooseLabel }
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.height(40.dp).border(1.dp, PanelLine, CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(action, color = if (picked) PanelSecondary else Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -134,19 +257,10 @@ private fun HelpButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun TextButton48(label: String, onClick: () -> Unit) {
+private fun CreamPill(label: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
     Box(
-        Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = Cream, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    }
-}
-
-@Composable
-private fun CreamPill(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Cream).clickable(role = Role.Button, onClick = onClick)
+        modifier.heightIn(min = 48.dp).graphicsLayer { alpha = if (enabled) 1f else 0.35f }.clip(CircleShape).background(Cream)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
     ) {

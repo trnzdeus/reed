@@ -6,12 +6,41 @@ import com.trnzdeus.reed.audio.Speed
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.BookKind
 
 /** Where a book stands, for the filter chips and the shelf's label. */
 enum class BookStatus { NEW, READING, FINISHED }
 
 /** The filter chips, in order: All · Reading · Finished · To start. */
 enum class ShelfFilter { ALL, READING, FINISHED, TO_START }
+
+/**
+ * The Shelf's kind filter (Step 42): all books, or one [BookKind]; combines with [ShelfFilter]. Its choices are made from
+ * [BookKind.entries] (All · book · headphones · both), so a kind added later gets its own choice by itself.
+ */
+sealed interface KindFilter {
+    /** For tests and saved state: "ALL", or the kind's name. */
+    val key: String
+
+    data object All : KindFilter { override val key = "ALL" }
+    data class Only(val kind: BookKind) : KindFilter { override val key: String get() = kind.name }
+
+    companion object {
+        /** Every choice, in the order shown. */
+        val entries: List<KindFilter> get() = listOf(All) + BookKind.entries.map(::Only)
+    }
+}
+
+/**
+ * What the Library knows about a book's text, for an ebook-only book's card (Step 42): its chapters (where each starts,
+ * its words, its number). Read from the EPUB once; the text never changes.
+ */
+data class TextFacts(val chapters: List<TextChapter>) {
+    val totalWords: Int get() = chapters.sumOf { it.words }
+}
+
+/** One chapter (a contents section): where it starts, its words, and its number ("Chapter 14" → 14; null = none). */
+data class TextChapter(val start: com.trnzdeus.reed.epub.SentenceId, val words: Int, val number: Int?)
 
 /**
  * What the Library knows about a book's audio (only looked up for books opened or played): the files' lengths, the
@@ -38,8 +67,10 @@ data class LibraryBook(
     val lastUsed: Long,
     /** "CH 18 · 5:51:02" */
     val chapterLine: String? = null,
-    /** "1:14": hours:minutes left at the book's speed */
+    /** "1:14": hours:minutes left at the book's speed (an ebook-only book: reading time, see [toRead]) */
     val timeLeft: String? = null,
+    /** Step 42: [timeLeft] is reading time ("TO READ"), not listening time ("LEFT"): an ebook-only book. */
+    val toRead: Boolean = false,
 ) {
     val id: String get() = book.id
 }
@@ -105,6 +136,51 @@ object LibraryModel {
         val minutes = Speed.realTimeMs(totalMs - positionMs, speed) / 60_000
         return "%d:%02d".format(minutes / 60, minutes % 60)
     }
+
+    /** Words read a minute, for reading times (Step 42, design.md: "~230 words a minute"). */
+    const val WORDS_PER_MINUTE = 230
+
+    /** Minutes it takes to read [words], rounded up ("19 MIN" in the Chapters panel); 0 words = 0. */
+    fun readingMinutes(words: Int): Int = if (words <= 0) 0 else (words + WORDS_PER_MINUTE - 1) / WORDS_PER_MINUTE
+
+    /** "1:14" (hours:minutes) of reading left at [progress] (0–1). Speed doesn't matter: it's reading, not listening. */
+    fun readingLeft(totalWords: Int, progress: Float): String {
+        val minutes = readingMinutes((totalWords * (1f - progress.coerceIn(0f, 1f))).toInt())
+        return "%d:%02d".format(minutes / 60, minutes % 60)
+    }
+
+    /** The number of the chapter [at] is in ("Chapter 14" → 14, else its place in the list); null before the first. */
+    fun textChapterNumber(facts: TextFacts, at: com.trnzdeus.reed.epub.SentenceId): Int? {
+        val index = facts.chapters.indexOfLast { it.start <= at }.takeIf { it >= 0 } ?: return null
+        return facts.chapters[index].number ?: (index + 1)
+    }
+
+    /**
+     * An ebook-only book ([Book.kind] EBOOK; Step 42) for the Library: in the deck, "CH 14 · 73%" and the reading time
+     * left ("TO READ"). Without [text] (not read yet) only the percentage.
+     */
+    fun describeEbook(book: Book, text: TextFacts?, inDeck: Boolean): LibraryBook {
+        val progress = book.progress
+        val status = status(book, progress)
+        var chapterLine: String? = null
+        var timeLeft: String? = null
+        if (inDeck) {
+            val chapter = text?.let { t -> book.bookmark?.let { textChapterNumber(t, it) } }
+            chapterLine = listOfNotNull(chapter?.let { "CH %02d".format(it) }, percent(progress)).joinToString(" · ")
+            timeLeft = text?.let { readingLeft(it.totalWords, progress) }
+        }
+        return LibraryBook(book, progress, status, percent(progress), lastUsed(book), chapterLine, timeLeft, toRead = true)
+    }
+
+    /** Whether [book] is shown for the kind filter [kind]. */
+    fun matchesKind(book: LibraryBook, kind: KindFilter): Boolean = when (kind) {
+        KindFilter.All -> true
+        is KindFilter.Only -> book.book.kind == kind.kind
+    }
+
+    /** The Shelf: the books shown for both filters (the chips and the kind), in the library's order. */
+    fun shelf(books: List<LibraryBook>, filter: ShelfFilter, kind: KindFilter): List<LibraryBook> =
+        books.filter { matches(it, filter) && matchesKind(it, kind) }
 
     /** Builds one [LibraryBook]. [inDeck] adds the chapter line and time left (when the audio's length is known). */
     fun describe(book: Book, facts: AudioFacts?, inDeck: Boolean): LibraryBook {

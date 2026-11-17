@@ -68,7 +68,11 @@ fun ShelfTile(
             )
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
-        BookCover(book.book, Modifier.fillMaxWidth().coverSlot(shelfSlot(book.id)))
+        // The kind badge sits in the cover's own layer, so it hides with the cover while the cover is flying (Step 42)
+        Box(Modifier.fillMaxWidth().coverSlot(shelfSlot(book.id))) {
+            BookCover(book.book, Modifier.fillMaxWidth())
+            KindBadge(book.book.kind, Modifier.align(Alignment.TopEnd))
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = remember(book.book.title) { BookTitles.split(book.book.title).title },

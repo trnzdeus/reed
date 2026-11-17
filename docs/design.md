@@ -271,6 +271,15 @@ A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", th
 - The badge, filter and Continue card update at once. The book keeps its place in the Library.
 - If the halves don't match (different book or edition), the existing "No audio for this part" / SYNC UNSURE rules apply; nothing already saved is lost.
 
+## Find in this book (v5.0, Step 42; built before a mockup)
+- A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with
+  one text box (the keyboard raises the panel, as for a note) and the sentences found below it: mono "CH 07" on the left and
+  the sentence in Literata with the match in bold (as the word card's mentions). Tapping one opens the page there and closes
+  the panel (following the narrator stops, like any jump made by hand).
+- It finds every sentence containing what's typed (2 letters or more), ignoring capitals, accents ("cafe" finds "café") and
+  curly vs straight quotes; a mono count above ("12 SENTENCES", "NOTHING FOUND"); the first 200 are listed.
+- Works for every kind of book. A mockup round can refine its look later.
+
 ## Listening highlight ("eye flow")
 - Past sentences in full ink; the current sentence has a faint rounded tint behind its lines (tint at ~34% in light themes, ~55% in Night; fades 250 ms); inside it a continuous sweep moves letter by letter: spoken characters at full ink, characters ahead at 60% ink, joined by a soft edge ~4 characters wide. Upcoming sentences at 70% ink.
 - Timing: per-character times estimated within each sentence (syllable-weighted between this sentence's start and the next; commas add a small pause); later replaced by true word timings without changing the look. Lead of ~120 ms ahead of the voice.

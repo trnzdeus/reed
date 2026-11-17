@@ -68,7 +68,7 @@ class BookImporterTest {
         assertEquals(listOf("books/${book.id}/audio-001.mp3", "books/${book.id}/audio-002.mp3"), book.audioPaths)
 
         // The copies are byte-for-byte identical, and in chapter order; the cover came out of the EPUB intact
-        assertArrayEquals(epub.readBytes(), File(context.filesDir, book.epubPath).readBytes())
+        assertArrayEquals(epub.readBytes(), File(context.filesDir, book.epubPath!!).readBytes())
         assertArrayEquals(chapter2.readBytes(), File(context.filesDir, book.audioPaths[0]).readBytes())
         assertArrayEquals(chapter10.readBytes(), File(context.filesDir, book.audioPaths[1]).readBytes())
         assertArrayEquals(TINY_PNG, File(context.filesDir, book.coverPath!!).readBytes())
@@ -77,6 +77,20 @@ class BookImporterTest {
         assertEquals(2, progress.last().fileNumber)
         assertEquals(progress.last().totalBytes, progress.last().copiedBytes)
         assertTrue(booksDir.listFiles()!!.none { it.name.endsWith(".partial") })
+    }
+
+    @Test
+    fun anEbookAloneIsImportedWithNoAudio() = runTest {
+        val epub = makeEpub("tale.epub", title = "A Tiny Tale", author = "Ada Example", id = "urn:uuid:tiny-ebook")
+        val prepared = (importer.prepareEpub(Uri.fromFile(epub)) as PrepareResult.Ready).epub
+
+        val result = importer.import(prepared, emptyList())
+
+        assertTrue("expected Success but was $result", result is ImportResult.Success)
+        val book = db.bookDao().getById((result as ImportResult.Success).bookId)!!
+        assertEquals(emptyList<String>(), book.audioPaths) // an ebook-only book (Step 42)
+        assertArrayEquals(epub.readBytes(), File(context.filesDir, book.epubPath!!).readBytes())
+        assertEquals(listOf("book.epub", "cover.png"), File(booksDir, book.id).list()!!.sorted())
     }
 
     @Test

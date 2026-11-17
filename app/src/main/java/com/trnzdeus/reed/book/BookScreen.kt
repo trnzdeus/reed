@@ -111,6 +111,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.library.LibraryModel
+import com.trnzdeus.reed.library.TextFactsLoader
 import com.trnzdeus.reed.audio.BookChapters
 import com.trnzdeus.reed.audio.ChapterSync
 import com.trnzdeus.reed.audio.PlayerState
@@ -183,7 +185,7 @@ private data class BookAudio(
 }
 
 /** Which panel is open over the book. */
-private enum class OpenPanel { NONE, AA, CHAPTERS, NOTE }
+private enum class OpenPanel { NONE, AA, CHAPTERS, NOTE, FIND }
 
 /**
  * The Book screen: reading and listening on one screen (design: "Book screen"). Connects it to its ViewModel and the
@@ -349,6 +351,8 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
     onPrepareFirst: (Int) -> Unit,
     onNarrate: (WordClip) -> Unit,
     onMention: (MentionLine) -> Unit,
+    /** Step 42: a mention's chapter number from the text, where there's no audio chapter (a book with no audio). */
+    textChapter: (SentenceId) -> Int? = { null },
 ) {
     val context = LocalContext.current
     val looked = card.lookup
@@ -399,7 +403,8 @@ private fun androidx.compose.foundation.layout.BoxScope.WordCardPanel(
                 val audioIndex = ChapterSync.audioChapterFor(audioChapters, m.sentence)
                 MentionLine(
                     m.sentence,
-                    audioIndex?.let { com.trnzdeus.reed.player.PillText.chapterLabel(audioChapters, it) { n -> context.getString(R.string.bookmark_row_chapter, n) } }.orEmpty(),
+                    (audioIndex?.let { com.trnzdeus.reed.player.PillText.chapterLabel(audioChapters, it) { n -> context.getString(R.string.bookmark_row_chapter, n) } }
+                        ?: textChapter(m.sentence)?.let { n -> context.getString(R.string.bookmark_row_chapter, n) }).orEmpty(),
                     m.start, m.length,
                 ) {
                     // The sentence's text, only when its row is shown (a common word can be in the book thousands of times)
@@ -544,6 +549,9 @@ private fun BookScreen(
     LaunchedEffect(timingNow.offsetMs, timingNow.key) { if (timingDrag == timingNow.offsetMs) timingDrag = null }
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
+    // Step 42: a book with no audio (an ebook alone): no player, no narrator, nothing to prepare
+    val hasAudio = ready?.book?.kind?.hasAudio != false
+    val textNumbers = remember { TextNumbers() }
     val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
     val rows = remember(ready?.chapters) { bookRows(ready?.chapters.orEmpty()) }
     val currentRows by rememberUpdatedState(rows)
@@ -578,7 +586,7 @@ private fun BookScreen(
         bookmarkEvents.collect { (event, info) ->
             when (event) {
                 is BookmarkEvent.Added -> toast.show(
-                    BookmarkText.join(bookmarkedWord, info.chapterNumber?.let { context0.getString(R.string.toast_chapter, it) },
+                    BookmarkText.join(bookmarkedWord, textNumbers.of(event.bookmark.id, info.chapterNumber)?.let { context0.getString(R.string.toast_chapter, it) },
                         info.startMs?.let(BookmarkText::clock)),
                 ) { latestRemove(event.bookmark.id, false) }
                 is BookmarkEvent.Removed -> toast.show(removedWord) { latestAdd(event.bookmark.id, event.bookmark.createdAt, false) }
@@ -602,7 +610,9 @@ private fun BookScreen(
             if (row == null || row.chapter < 0 || ready == null || audio.playing) null else ChapterSync.audioChapterFor(audioChapters, row.at)
         }
     }
-    LaunchedEffect(readingChapter) {
+    LaunchedEffect(readingChapter, hasAudio, ready != null) {
+        // Step 42: a book with no audio has nothing to prepare, and leaves the book that's playing first in the queue
+        if (ready == null || !hasAudio) return@LaunchedEffect // (not while the book is still loading: its kind isn't known yet)
         delay(READING_SETTLES_MS) // not every chapter flicked past on the way
         onReadingChapter(readingChapter)
     }
@@ -676,6 +686,7 @@ private fun BookScreen(
     var knownKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(timingView?.key) {
         val view = timingView ?: return@LaunchedEffect
+        if (!hasAudio) return@LaunchedEffect // Step 42: nothing plays here, so no earphone profile to announce
         val before = knownKey
         knownKey = view.key
         if (before != null && before != view.key) {
@@ -751,7 +762,8 @@ private fun BookScreen(
     LaunchedEffect(audio.playing) { if (audio.playing) following = true }
 
     // ---- Playing: from the sentence you're reading unless you're following the narrator already
-    val onPlay = {
+    val onPlay = onPlay@{
+        if (!hasAudio) return@onPlay // Step 42: there's no audio to play (and no pill or menu item to ask)
         val s = live.value
         val top = keeper.last
         when {
@@ -776,6 +788,10 @@ private fun BookScreen(
         val entries = ready?.toc.orEmpty()
         if (entries.isEmpty()) emptyList() else com.trnzdeus.reed.audio.BookSections.of(chapters, entries)
     }
+    // Step 42: a book with no audio numbers its bookmarks and highlights by these chapters ("CH 07", "Bookmarked · Ch 7")
+    textNumbers.facts = remember(sections, hasAudio) { if (hasAudio) null else TextFactsLoader.of(sections) }
+    // Find (Step 42) numbers its results by the text's chapters, for every kind of book
+    val findFacts = remember(sections) { sections.takeIf { it.isNotEmpty() }?.let(TextFactsLoader::of) }
 
     // Back: an open panel closes first, then a selection; otherwise it goes back to the Library (MainActivity), with
     // the player sheet open or not
@@ -975,6 +991,7 @@ private fun BookScreen(
             onBack = onBack,
             onAa = { marks.clear(); PanelTiming.markOpen(); panel = OpenPanel.AA },
             onChapters = { marks.clear(); PanelTiming.markOpen(); panel = OpenPanel.CHAPTERS },
+            onFind = { marks.clear(); panel = OpenPanel.FIND },
         )
 
         // Scrolled away while listening: a way back to the narrator, just above the player
@@ -1036,7 +1053,7 @@ private fun BookScreen(
                         },
                         SelectionMenuItem(stringResource(R.string.menu_remove), R.drawable.ic_close) { removeHighlight(tapped) },
                     ),
-                    second = listOf(
+                    second = if (!hasAudio) emptyList() else listOf( // Step 42: an ebook alone: no Play from here
                         if (!ChapterSync.hasAudio(audioChapters, first)) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {}
                         else SelectionMenuItem(stringResource(R.string.book_play_from_here), R.drawable.ic_play) {
                             following = true
@@ -1050,7 +1067,7 @@ private fun BookScreen(
             } else if (anchor != null && selection != null && id != null && marks.menuFor == null) {
                 val marked = id in marks.bookmarked
                 val single = SelectionMath.isSingleWord(selection) { r -> (rows.getOrNull(r) as? BookRow.TextBlock)?.block?.textOrNull }
-                val hasAudio = ChapterSync.hasAudio(audioChapters, id)
+                val audioHere = ChapterSync.hasAudio(audioChapters, id)
                 SelectionMenu(
                     anchor = anchor,
                     topLimitPx = with(density) { (statusTop + if (bar.shown) TOP_BAR_ROOM else 8.dp).toPx() },
@@ -1072,8 +1089,8 @@ private fun BookScreen(
                             if (marked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
                         ) { if (marked) onRemoveBookmark(id, true) else onAddBookmark(id, null, true) },
                     ),
-                    second = listOf(
-                        if (!hasAudio) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {} // says so, and just closes
+                    second = if (!hasAudio) emptyList() else listOf( // Step 42: an ebook alone: no Play from here, no Narrator is here
+                        if (!audioHere) SelectionMenuItem(stringResource(R.string.player_no_audio_here), null) {} // says so, and just closes
                         else SelectionMenuItem(stringResource(R.string.book_play_from_here), R.drawable.ic_play) {
                             following = true
                             val start = timeline?.startOf(id)
@@ -1107,7 +1124,7 @@ private fun BookScreen(
         } // the page layer
 
         // The player pill: this book (playing, or its saved numbers)
-        if (pillBook != null) {
+        if (pillBook != null && hasAudio) { // Step 42: an ebook alone has no player
             PlayerPill(
                 sheet = sheet,
                 live = live,
@@ -1128,6 +1145,18 @@ private fun BookScreen(
 
         // The panels, over everything
         // The panels, kept built while hidden (Step 34c), so opening one only has to show it
+        // Find in this book (Step 42): built only while open (it holds a text box and the keyboard)
+        Panel(panel == OpenPanel.FIND, stringResource(R.string.find_title), onDismiss = { panel = OpenPanel.NONE }) {
+            FindPanelContent(
+                open = panel == OpenPanel.FIND,
+                chapters = ready?.chapters.orEmpty(),
+                chapterNumber = { id -> findFacts?.let { LibraryModel.textChapterNumber(it, id) } },
+            ) { id ->
+                panel = OpenPanel.NONE
+                following = false // reading somewhere else now: the page doesn't jump back to the narrator
+                jumpRequests.value = JumpRequest(id.chapter, id)
+            }
+        }
         Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }, keepBuilt = true) {
             AaPanelContent(
                 settings = settings ?: ReaderSettings(),
@@ -1138,7 +1167,8 @@ private fun BookScreen(
                 },
                 onTheme = { onSettingsChange((settings ?: ReaderSettings()).copy(theme = it)) },
                 onHighlight = { onSettingsChange((settings ?: ReaderSettings()).copy(highlight = it)) },
-                timing = AaTiming(timingDrag ?: timingNow.offsetMs, timingNow.name),
+                narrator = hasAudio, // Step 42: an ebook alone: Size and Theme only
+                timing = if (hasAudio) AaTiming(timingDrag ?: timingNow.offsetMs, timingNow.name) else null,
                 onTimingChange = { timingDrag = it },
                 onTimingDone = { ms ->
                     timingDrag = ms
@@ -1159,6 +1189,7 @@ private fun BookScreen(
             live = live,
             onWordClip = onWordClip,
             onPrepareFirst = onPrepareFirst,
+            textChapter = { id -> textNumbers.of(id, null) },
             onNarrate = { clip -> player.playWordClip(bookId, clip.fromMs, clip.toMs) },
             onMention = { m ->
                 wordCard.open = false
@@ -1216,7 +1247,10 @@ private fun BookScreen(
                     toc.mapIndexed { i, e ->
                         // Step 41h: an entry that starts a chapter is named by that chapter's own heading
                         val name = sections.firstOrNull { it.entry == e }?.name ?: com.trnzdeus.reed.audio.BookSections.tidyName(e.title)
-                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(name, numbered), null, 0f, e == current, null, e.chapterIndex)
+                        // Step 42: a book with no audio shows each chapter's reading time ("19 MIN") instead of its length
+                        val minutes = if (hasAudio) null else sections.firstOrNull { it.entry == e }?.section?.words
+                            ?.let { context.getString(R.string.chapters_reading_minutes, LibraryModel.readingMinutes(it)).uppercase() }
+                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(name, numbered), minutes, 0f, e == current, null, e.chapterIndex)
                     }
                 }
             }
@@ -1240,7 +1274,7 @@ private fun BookScreen(
                     }.orEmpty()
                     BookmarkLine(
                         b.id, text,
-                        BookmarkText.join(b.chapterNumber?.let { context.getString(R.string.bookmark_row_chapter, it) }, b.startMs?.let(BookmarkText::clock)),
+                        BookmarkText.join(textNumbers.of(b.id, b.chapterNumber)?.let { context.getString(R.string.bookmark_row_chapter, it) }, b.startMs?.let(BookmarkText::clock)),
                         b.startMs,
                     )
                 }
@@ -1250,7 +1284,7 @@ private fun BookScreen(
                     val h = info.highlight
                     HighlightLine(
                         h.id, HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(), h.note?.takeIf(String::isNotBlank),
-                        BookmarkText.join(info.chapterNumber?.let { context.getString(R.string.bookmark_row_chapter, it) }, info.startMs?.let(BookmarkText::clock)),
+                        BookmarkText.join(textNumbers.of(h.start.sentence, info.chapterNumber)?.let { context.getString(R.string.bookmark_row_chapter, it) }, info.startMs?.let(BookmarkText::clock)),
                         h.start.sentence, info.startMs,
                     )
                 }
@@ -1283,7 +1317,8 @@ private fun BookScreen(
                 },
                 onRemoveHighlight = { line -> savedHighlights.firstOrNull { it.id == line.id }?.let(::removeHighlight) },
             ) {
-                ChaptersPanelContent(lines, prep) { line ->
+                val footer = if (hasAudio) null else stringResource(R.string.chapters_no_audiobook) // Step 42 ("Add audiobook…" comes in Step 43)
+                ChaptersPanelContent(lines, prep, footer) { line ->
                     panel = OpenPanel.NONE
                     // Text and audio move together: the text to the chapter's first sentence (Step 41e: it can start inside a
                     // file), the audio (if this book is loaded) to its start
@@ -1578,6 +1613,7 @@ private fun TopBar(
     onBack: () -> Unit,
     onAa: () -> Unit,
     onChapters: () -> Unit,
+    onFind: () -> Unit = {},
 ) {
     val t by animateFloatAsState(if (shown) 1f else 0f, tween(450, easing = Ease), label = "bar")
     if (t == 0f && !shown) return
@@ -1608,6 +1644,9 @@ private fun TopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = onFind) { // Step 42
+            Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_open), tint = ink)
+        }
         val aaLabel = stringResource(R.string.book_text_and_theme)
         Box(
             Modifier
@@ -1673,3 +1712,11 @@ private fun ChapterLine.withReadiness(chapters: List<BookChapter>, readiness: Re
     )
 }
 
+/**
+ * Step 42: chapter numbers from the text, for a book with no audio (its bookmarks and highlights have no audio chapter
+ * to be numbered by). [of] gives the audio's number when there is one, else the text chapter's.
+ */
+private class TextNumbers {
+    var facts: com.trnzdeus.reed.library.TextFacts? = null
+    fun of(id: SentenceId, audioNumber: Int?): Int? = audioNumber ?: facts?.let { LibraryModel.textChapterNumber(it, id) }
+}

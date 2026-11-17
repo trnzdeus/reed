@@ -34,7 +34,9 @@ class CoverTransitionTest {
 
     private lateinit var t: CoverTransition
     private var screen by mutableStateOf("library")
-    private val book = Book("b", "Salt and Starlight", "Theo Brandt", 0.4f, started = true)
+    /** A book with audio (it has a pill to fly into); Step 42: one without audio fades instead, see [ebookOnly]. */
+    private val book = Book("b", "Salt and Starlight", "Theo Brandt", 0.4f, started = true, audioFileCount = 1)
+    private val ebookOnly = book.copy(audioFileCount = 0)
 
     private fun show(reduceMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
@@ -119,6 +121,34 @@ class CoverTransitionTest {
         val took = compose.mainClock.currentTime - closed
         assertTrue("a close takes about 0.42 s (took $took ms)", took in 400L..520L)
         assertTrue("the cover is back in its slot", t.hidden.isEmpty())
+    }
+
+    /** Step 42: an ebook alone has no pill: no cover flies, the page fades up and the Library steps back, same timing. */
+    @Test
+    fun anEbookOnlyBookFadesInsteadOfFlying() {
+        show()
+        val opened = startAt { t.open(ebookOnly, shelfSlot("b")) { screen = "book" } }
+        advance(200)
+        assertEquals("no cover flies", Flight.NONE, t.flight)
+        assertTrue("the cover stays in its spot", t.hidden.isEmpty())
+        assertEquals("book", screen)
+        assertTrue(t.keepLibrary)
+        assertTrue("the pill fades with the Library", t.withoutPill)
+        assertTrue("the page is fading up", t.bookAlpha.value in 0.05f..0.95f && t.bookOffsetDp.value in 0.5f..21.5f)
+        assertTrue("the Library steps back", t.libraryScale.value < 1f)
+        runToEnd()
+        val took = compose.mainClock.currentTime - opened
+        assertTrue("an open takes about 0.46 s (took $took ms)", took in 440L..560L)
+        assertFalse(t.withoutPill)
+        val closed = startAt { t.close("b") { screen = "library" } }
+        advance(150)
+        assertEquals(Flight.NONE, t.flight)
+        assertEquals("library", screen)
+        assertEquals("b", t.keepBook)
+        runToEnd()
+        val tookClose = compose.mainClock.currentTime - closed
+        assertTrue("a close takes about 0.42 s (took $tookClose ms)", tookClose in 400L..520L)
+        assertEquals(1f, t.libraryAlpha.value)
     }
 
     @Test

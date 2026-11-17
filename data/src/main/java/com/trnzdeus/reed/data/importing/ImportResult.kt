@@ -31,6 +31,13 @@ class PreparedEpub internal constructor(
     internal val coverPathInEpub: String?,
 )
 
+/**
+ * Step 42: the audio files picked in the "Add a book" panel, described before anything is copied.
+ * [totalMs] = their total length (null if any length couldn't be read); [unsupported] = the first file that isn't
+ * MP3 / M4A / M4B, if any.
+ */
+data class AudioChoice(val uris: List<android.net.Uri>, val files: List<PickedFile>, val unsupported: String?, val totalMs: Long?)
+
 /** Result of step 1: checking and reading the chosen EPUB. */
 sealed interface PrepareResult {
     data class Ready(val epub: PreparedEpub) : PrepareResult
@@ -44,7 +51,6 @@ sealed interface PrepareResult {
 sealed interface ImportResult {
     data class Success(val bookId: String, val title: String) : ImportResult
     data class UnsupportedAudio(val fileName: String) : ImportResult
-    data object NoAudioChosen : ImportResult
     data class NotEnoughSpace(val neededBytes: Long, val availableBytes: Long) : ImportResult
     data class AlreadyInLibrary(val title: String) : ImportResult
     /** Something else went wrong, e.g. a file couldn't be read. [fileName] is the file involved, if known. */

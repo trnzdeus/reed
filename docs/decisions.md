@@ -1314,3 +1314,10 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   the covers clean and read the same in every language.
 - **Build split:** Step 42 (this panel, kinds in the database, badges, filter, ebook-only reading, a simple Find), 42b
   (audiobook-only), 43 (pair later).
+- **Built to grow (Terry, 17 Nov):** a kind is a set of parts (text, audio), and the badge, the filter and the import
+  panel are made from the lists of parts and kinds, so a later "Comic" kind (pictures as a part) needs only its entries,
+  icon and words, not a rework. Nothing for comics is built now.
+- **The database (DB v23):** the EPUB may now be missing (for 42b). SQLite can't loosen NOT NULL in place, so the books
+  table was rebuilt; the migration refuses to run with foreign keys on (a drop would cascade-delete every bookmark) and
+  checks every book was copied. Tested with every table filled and by opening a v22 file the app's way; on the emulator
+  every table's count and fingerprint was identical after the upgrade.

@@ -360,3 +360,19 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   chapter opened (emulator 1.9 s) and the next one (emulator 0.2 s).
 - [ ] **Dawnshard as one MP3.** Same with `dawnshard-mp3-test`: logcat "front/back matter Dedication, Acknowledgments,
   About the Author; not read: " (nothing skipped), and chapters start where they did before.
+
+## Step 42: "Add a book", book kinds, badges and the Shelf filter, ebook-only books (both phones)
+- [ ] **File pickers.** On the Redmi (MIUI's Files app) and the Fold8 (Samsung's My Files): "+ Import" → Ebook → Choose:
+  pick an EPUB from Downloads. Audiobook → Choose: pick several audio files at once (long-press one, then tap the others),
+  and once from an SD card if the phone has one. **Pass:** the rows show the file name / "N files · H h M m"; nothing
+  else opens; Back from a picker returns to the panel with what was already picked.
+- [ ] **Badge legibility.** The kind badges on light covers (a cream or white cover) and dark ones, in Paper and Night,
+  at arm's length. **Pass:** the icons read clearly on both; the badge never hides the title on the cover.
+- [ ] **Ebook-only book.** Import an EPUB alone. **Pass:** no player pill while it's open, no media notification, no
+  "Preparing" work in logcat (`SyncQueue` / `PrepareSyncWorker`) for it; the pill comes back for the book you last
+  listened to in the Library.
+- [ ] **Find.** Open Find in a long book and type a word. **Pass:** results appear within about a second on the Redmi
+  (the emulator: instantly); the keyboard doesn't cover the results; tapping one opens that page.
+- [ ] **Start-up time.** Force-stop Reed and open it. **Pass:** the Library shows within ~2 s on the Redmi. (On the emulator
+  in Step 42 Android reported the first frame at +6–9 s while the Mac was deep in swap; the Library's own work, logged as
+  `LibraryViewModel: Library described: N books in X ms`, took 0.6 s. Note both numbers.)

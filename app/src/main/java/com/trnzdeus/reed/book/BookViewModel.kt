@@ -341,7 +341,12 @@ class BookViewModel(
     }
 
     /** You've settled on a page of audio chapter [audioChapter] (opened the book, or jumped): it's prepared first. */
-    fun reading(bookId: String, audioChapter: Int?) = prepareSync(bookId, audioChapter)
+    fun reading(bookId: String, audioChapter: Int?) {
+        // Step 42: a book with no audio (or not loaded yet) has nothing to prepare: no queue change, no background job
+        val book = (state.value as? BookUiState.Ready)?.takeIf { it.bookId == bookId }?.book ?: return
+        if (!book.kind.hasAudio) return
+        prepareSync(bookId, audioChapter)
+    }
 
     /** The Book screen was closed: forget the text, to free memory. */
     fun close() {

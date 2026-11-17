@@ -21,6 +21,9 @@ import com.trnzdeus.reed.data.PrepareMode
 import com.trnzdeus.reed.data.PrepareSettings
 import com.trnzdeus.reed.data.SettingsRepository
 import kotlinx.coroutines.flow.flowOf
+import com.trnzdeus.reed.data.BookKind
+import com.trnzdeus.reed.data.BookPart
+import com.trnzdeus.reed.data.importing.AudioChoice
 import com.trnzdeus.reed.data.importing.BookImporter
 import com.trnzdeus.reed.data.importing.ImportResult
 import com.trnzdeus.reed.data.importing.PrepareResult
@@ -37,18 +40,36 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Where the import is up to. The screen draws a dialog (or nothing) for each one. */
+/** Where the import is up to (Step 42: the "Add a book" panel). The screen draws a panel or a dialog for each one. */
 sealed interface ImportUiState {
     data object Idle : ImportUiState
-    /** Reading the chosen EPUB (usually a split second). */
-    data object ReadingEpub : ImportUiState
-    /**
-     * EPUB read; asking the user to choose the audio next.
-     * @param helpFirst the "Which files work" help opens first (the first import only)
-     */
-    data class ChooseAudio(val title: String, val author: String, val helpFirst: Boolean = false) : ImportUiState
-    /** The audio picker is open (no dialog on our side). */
-    data object PickingAudio : ImportUiState
+    /** The "Add a book" panel is open. [readingEpub] / [readingAudio]: a picked file is being checked (a split second). */
+    data class Adding(
+        val ebook: PickedEbook? = null,
+        val audio: PickedAudio? = null,
+        val readingEpub: Boolean = false,
+        val readingAudio: Boolean = false,
+    ) : ImportUiState {
+        /** The parts picked so far. */
+        val parts: Set<BookPart> get() = BookPart.entries.filter(::has).toSet()
+        fun has(part: BookPart): Boolean = when (part) {
+            BookPart.TEXT -> ebook != null
+            BookPart.AUDIO -> audio != null
+        }
+        fun reading(part: BookPart): Boolean = when (part) {
+            BookPart.TEXT -> readingEpub
+            BookPart.AUDIO -> readingAudio
+        }
+        /** What would be added, from what's picked (null = nothing yet). */
+        val kind: BookKind? get() = BookKind.of(parts)
+        /** A kind Reed can add now ([ADDABLE]), with nothing still being checked. */
+        val canAdd: Boolean get() = kind in ADDABLE && BookPart.entries.none(::reading)
+
+        companion object {
+            /** The kinds "Add to Library" takes in this version: an audiobook alone arrives in Step 42b. */
+            val ADDABLE = setOf(BookKind.EBOOK, BookKind.BOTH)
+        }
+    }
     data class Copying(
         val fileName: String,
         val fileNumber: Int,
@@ -58,6 +79,12 @@ sealed interface ImportUiState {
     ) : ImportUiState
 }
 
+/** The EPUB picked in the panel (checked and read, so it can be added). */
+data class PickedEbook(val fileName: String, val title: String, val author: String)
+
+/** The audio picked in the panel: [count] files, the first one [firstName], [totalMs] long in all (null if unknown). */
+data class PickedAudio(val count: Int, val firstName: String, val totalMs: Long?)
+
 /** Everything the Library shows, worked out in the ViewModel. */
 data class LibraryUi(
     /** The Continue deck, front card first (up to 3). */
@@ -65,6 +92,8 @@ data class LibraryUi(
     /** Each deck book's card colour (0 oxblood, 1 tan, 2 dark). */
     val deckColors: Map<String, Int>,
     val filter: ShelfFilter,
+    /** The Shelf's kind filter (Step 42); the deck isn't filtered. */
+    val kindFilter: KindFilter = KindFilter.All,
     val counts: Map<ShelfFilter, Int>,
     /** The shelf for the chosen filter, in rows of three. */
     val shelfRows: List<List<LibraryBook>>,
@@ -85,7 +114,8 @@ data class RemoveAsk(val bookId: String, val title: String, val bytes: Long?)
 
 /** One-off messages shown in the snackbar. The screen turns them into words (strings.xml). */
 sealed interface LibraryMessage {
-    data class Added(val title: String) : LibraryMessage
+    /** [withAudio]: "preparing sync"; without: "ready to read". */
+    data class Added(val title: String, val withAudio: Boolean = true) : LibraryMessage
     data object Cancelled : LibraryMessage
     data class NotAnEpub(val fileName: String) : LibraryMessage
     data class Protected(val fileName: String) : LibraryMessage
@@ -104,6 +134,8 @@ class LibraryViewModel(
     private val importer: BookImporter,
     /** A book's audio lengths, chapters and bookmark place (shared with the player pill). */
     private val audioFacts: AudioFactsLoader,
+    /** An ebook-only book's chapters and words (Step 42: its card's "CH 14 · 73%" and reading time). */
+    private val textFacts: TextFactsLoader? = null,
     /** Remove with Undo (app-wide); books it hides aren't shown. */
     private val removal: BookRemoval,
     /** The space Reed's copies of a book take, in bytes. */
@@ -171,6 +203,7 @@ class LibraryViewModel(
     }
 
     private val filter = MutableStateFlow(ShelfFilter.ALL)
+    private val kindFilter = MutableStateFlow<KindFilter>(KindFilter.All)
     /** The deck's order as the user arranged it (swipes, taps); follows the library when its most recent book changes. */
     private val deckOrder = MutableStateFlow<List<String>>(emptyList())
     private var recencyFront: String? = null
@@ -178,31 +211,42 @@ class LibraryViewModel(
     private val deckColors = HashMap<String, Int>()
 
     /** Every book with its labels worked out, most recently added first (as the database gives them). */
-    private val described: Flow<Described> = combine(repository.books(), removal.hidden) { books, hidden ->
+    /** Bumped when an ebook's text has been read for its card, so the Library is described again (it never waits for it). */
+    private val textRead = MutableStateFlow(0)
+
+    private val described: Flow<Described> = combine(repository.books(), removal.hidden, textRead) { books, hidden, _ ->
         if (hidden.isEmpty()) books else books.filter { it.id !in hidden } // a removed book is gone at once
     }.mapLatest { books ->
+        val began = System.nanoTime()
         // Audio facts (lengths, chapters) only for books that were opened or played: the others are simply "New"
-        val facts = books.associate { it.id to if (it.started || it.listening != null) factsFor(it) else null }
-        val all = books.map { LibraryModel.describe(it, facts[it.id], inDeck = false) }
-        // The deck's cards also show chapter, place and time left
+        val facts = books.associate { it.id to if (it.kind.hasAudio && (it.started || it.listening != null)) factsFor(it) else null }
+        fun describe(book: Book, inDeck: Boolean, text: TextFacts? = null) =
+            if (book.kind.hasAudio) LibraryModel.describe(book, facts[book.id], inDeck) else LibraryModel.describeEbook(book, text, inDeck)
+        val all = books.map { describe(it, inDeck = false) }
+        // The deck's cards also show chapter, place and time left (an ebook alone: its reading time, from its text)
         val inDeck = LibraryModel.deck(all).toSet()
-        val described = all.map { if (it.id in inDeck) LibraryModel.describe(it.book, facts[it.id], inDeck = true) else it }
+        // An ebook alone: its card's chapter and reading time come from its text, read once in the background (Step 42)
+        val described = all.map {
+            if (it.id !in inDeck) it else describe(it.book, inDeck = true, text = if (it.book.kind.hasAudio) null else textFor(it.id))
+        }
         val pills = books.filter { it.started || it.listening != null }.associate { it.id to PillText.pillBook(it, facts[it.id]) }
         val lastPlayed = books.filter { it.listening != null }.maxByOrNull { it.listenedAt ?: 0L }?.id
+        android.util.Log.i("LibraryViewModel", "Library described: ${books.size} books in ${(System.nanoTime() - began) / 1_000_000} ms")
         Described(described, pills, lastPlayed)
     }.flowOn(Dispatchers.Default)
 
     /** What the screen shows; null = still loading (so the screen doesn't flash "Your shelf is empty"). */
-    val ui: StateFlow<LibraryUi?> = combine(described, filter, deckOrder) { d, filter, order ->
+    val ui: StateFlow<LibraryUi?> = combine(described, filter, kindFilter, deckOrder) { d, filter, kind, order ->
         val books = d.books
         val byId = books.associateBy { it.id }
         val base = LibraryModel.deck(books)
         val deck = arrangeDeck(base, order).mapNotNull { byId[it] }
-        val shelf = books.filter { LibraryModel.matches(it, filter) }
+        val shelf = LibraryModel.shelf(books, filter, kind)
         LibraryUi(
             deck = deck,
             deckColors = deck.associate { it.id to colorFor(it.id, deck) },
             filter = filter,
+            kindFilter = kind,
             counts = LibraryModel.counts(books),
             shelfRows = shelf.chunked(SHELF_COLUMNS),
             shelfCount = shelf.size,
@@ -214,6 +258,11 @@ class LibraryViewModel(
 
     fun onFilter(filter: ShelfFilter) {
         this.filter.value = filter
+    }
+
+    /** The Shelf's kind filter (Step 42). */
+    fun onKindFilter(kind: KindFilter) {
+        kindFilter.value = kind
     }
 
     /** The front card was swiped away: it goes to the back. */
@@ -276,6 +325,14 @@ class LibraryViewModel(
 
     private suspend fun factsFor(book: Book): AudioFacts? = audioFacts.factsFor(book)
 
+    /** An ebook's text facts if they're read already; else they're read in the background and the Library updates then. */
+    private fun textFor(bookId: String): TextFacts? {
+        val loader = textFacts ?: return null
+        loader.cached(bookId)?.let { return it }
+        viewModelScope.launch { if (loader.factsFor(bookId) != null) textRead.value++ }
+        return null
+    }
+
     private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val importState: StateFlow<ImportUiState> = _importState.asStateFlow()
 
@@ -283,65 +340,126 @@ class LibraryViewModel(
     val messages: Flow<LibraryMessage> = _messages.receiveAsFlow()
 
     private var preparedEpub: PreparedEpub? = null
+    private var pickedAudio: AudioChoice? = null
     private var copyJob: Job? = null
 
-    /** Step 1 finished. [uri] is null if the user backed out of the picker: then we quietly do nothing. */
+    /** "+ Import": the "Add a book" panel opens, nothing picked yet (Step 42). */
+    fun onImportClick() {
+        if (_importState.value == ImportUiState.Idle) _importState.value = ImportUiState.Adding()
+    }
+
+    /** The EPUB picker came back. [uri] is null if the user backed out of it: the panel stays as it was. */
     fun onEpubPicked(uri: Uri?) {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
         if (uri == null) return
-        _importState.value = ImportUiState.ReadingEpub
+        _importState.value = adding.copy(readingEpub = true)
         viewModelScope.launch {
-            when (val result = importer.prepareEpub(uri)) {
-                is PrepareResult.Ready -> {
-                    preparedEpub = result.epub
-                    val helpFirst = !runCatching { importHelpSeen() }.getOrDefault(true)
-                    _importState.value = ImportUiState.ChooseAudio(result.epub.title, result.epub.author, helpFirst)
-                }
-                is PrepareResult.NotAnEpub -> fail(LibraryMessage.NotAnEpub(result.fileName))
-                is PrepareResult.Protected -> fail(LibraryMessage.Protected(result.fileName))
-                is PrepareResult.AlreadyInLibrary -> fail(LibraryMessage.AlreadyInLibrary(result.title))
-                is PrepareResult.Unreadable -> fail(LibraryMessage.Failed(result.fileName))
+            val result = importer.prepareEpub(uri)
+            val now = _importState.value as? ImportUiState.Adding
+            if (now == null) { // the panel was closed meanwhile
+                if (result is PrepareResult.Ready) importer.discard(result.epub)
+                return@launch
             }
+            if (result is PrepareResult.Ready) {
+                preparedEpub?.let(importer::discard)
+                preparedEpub = result.epub
+                _importState.value = now.copy(readingEpub = false, ebook = PickedEbook(result.epub.fileName, result.epub.title, result.epub.author))
+                return@launch
+            }
+            _importState.value = now.copy(readingEpub = false)
+            _messages.trySend(
+                when (result) {
+                    is PrepareResult.NotAnEpub -> LibraryMessage.NotAnEpub(result.fileName)
+                    is PrepareResult.Protected -> LibraryMessage.Protected(result.fileName)
+                    is PrepareResult.AlreadyInLibrary -> LibraryMessage.AlreadyInLibrary(result.title)
+                    is PrepareResult.Unreadable -> LibraryMessage.Failed(result.fileName)
+                    is PrepareResult.Ready -> LibraryMessage.Failed(null) // handled above
+                },
+            )
         }
     }
 
-    /** The user tapped "Choose audio" in our dialog; the screen opens the picker. */
-    fun onChooseAudioClicked() {
-        _importState.value = ImportUiState.PickingAudio
+    /** The audio picker came back with these files (empty = backed out: the panel stays as it was). */
+    fun onAudioPicked(uris: List<Uri>) {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        if (uris.isEmpty()) return
+        _importState.value = adding.copy(readingAudio = true)
+        viewModelScope.launch {
+            val choice = importer.describeAudio(uris)
+            val now = _importState.value as? ImportUiState.Adding ?: return@launch
+            val unsupported = choice.unsupported
+            if (unsupported != null) {
+                _importState.value = now.copy(readingAudio = false)
+                _messages.trySend(LibraryMessage.UnsupportedAudio(unsupported))
+                return@launch
+            }
+            pickedAudio = choice
+            _importState.value = now.copy(readingAudio = false, audio = PickedAudio(choice.files.size, choice.files.first().name, choice.totalMs))
+        }
     }
 
-    /** The import help was read ("Got it"): it won't open by itself again. */
+    /** "Remove" on the ebook row: only Reed's temporary copy goes (the file on the phone isn't touched). */
+    fun onRemoveEbook() {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        preparedEpub?.let(importer::discard)
+        preparedEpub = null
+        _importState.value = adding.copy(ebook = null)
+    }
+
+    fun onRemoveAudio() {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        pickedAudio = null
+        _importState.value = adding.copy(audio = null)
+    }
+
+    /** The "Which files work" help was opened (Step 42: only behind "?"; noted as seen). */
     fun onImportHelpSeen() {
-        val state = _importState.value
-        if (state is ImportUiState.ChooseAudio && state.helpFirst) _importState.value = state.copy(helpFirst = false)
         viewModelScope.launch { runCatching { markImportHelpSeen() } }
     }
 
-    /** The user tapped "Cancel" in the "now choose the audio" dialog. */
-    fun onChooseAudioCancelled() = cancelBeforeCopy()
+    /** The panel was closed (Back, a tap outside): nothing is added, nothing to say. */
+    fun onAddClosed() {
+        if (_importState.value !is ImportUiState.Adding) return
+        preparedEpub?.let(importer::discard)
+        finishImport()
+    }
 
-    /** Step 2 finished. An empty list means the user backed out of the picker. */
-    fun onAudioPicked(uris: List<Uri>) {
-        val epub = preparedEpub
-        if (uris.isEmpty() || epub == null) {
-            cancelBeforeCopy()
-            return
-        }
+    /** "Add to Library": an ebook alone, or both (an audiobook alone arrives in Step 42b, so the button is off then). */
+    fun onAdd() {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        val epub = preparedEpub ?: return
+        if (!adding.canAdd) return
+        val uris = pickedAudio?.uris.orEmpty()
+        preparedEpub = null // the import owns it now (it deletes the temporary copy)
         copyJob = viewModelScope.launch {
-            _importState.value = ImportUiState.Copying("", 1, uris.size, 0, null)
+            _importState.value = ImportUiState.Copying("", 1, uris.size.coerceAtLeast(1), 0, null)
             val result = importer.import(epub, uris) { p ->
                 _importState.value = ImportUiState.Copying(p.fileName, p.fileNumber, p.fileCount, p.copiedBytes, p.totalBytes)
             }
             finishImport()
             if (result is ImportResult.Success) {
-                if (!runCatching { prepare.asked() }.getOrDefault(true)) {
-                    _askPrepare.value = result.bookId // the background work starts once it's answered
-                } else {
-                    runCatching { prepare.setBookMode(result.bookId, prepare.current().defaultMode) }
-                    prepareSync(false)
+                filter.value = ShelfFilter.ALL
+                kindFilter.value = KindFilter.All
+                _justAdded.value = result.bookId
+                // Only an audiobook has anything to prepare: an ebook alone schedules no background work
+                if (uris.isNotEmpty()) {
+                    if (!runCatching { prepare.asked() }.getOrDefault(true)) {
+                        _askPrepare.value = result.bookId // the background work starts once it's answered
+                    } else {
+                        runCatching { prepare.setBookMode(result.bookId, prepare.current().defaultMode) }
+                        prepareSync(false)
+                    }
                 }
             }
-            _messages.send(result.toMessage())
+            _messages.send(result.toMessage(withAudio = uris.isNotEmpty()))
         }
+    }
+
+    /** The book just added (its shelf tile fades and rises in once); cleared when that's done. */
+    private val _justAdded = MutableStateFlow<String?>(null)
+    val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
+    fun onJustAddedShown() {
+        _justAdded.value = null
     }
 
     /** The user tapped "Cancel" while copying. The importer deletes the half-copied files. */
@@ -356,27 +474,16 @@ class LibraryViewModel(
         if (copyJob == null) preparedEpub?.let(importer::discard)
     }
 
-    private fun fail(message: LibraryMessage) {
-        finishImport()
-        _messages.trySend(message)
-    }
-
-    private fun cancelBeforeCopy() {
-        preparedEpub?.let(importer::discard)
-        finishImport()
-        _messages.trySend(LibraryMessage.Cancelled)
-    }
-
     private fun finishImport() {
         preparedEpub = null
+        pickedAudio = null
         copyJob = null
         _importState.value = ImportUiState.Idle
     }
 
-    private fun ImportResult.toMessage(): LibraryMessage = when (this) {
-        is ImportResult.Success -> LibraryMessage.Added(title)
+    private fun ImportResult.toMessage(withAudio: Boolean): LibraryMessage = when (this) {
+        is ImportResult.Success -> LibraryMessage.Added(title, withAudio)
         is ImportResult.UnsupportedAudio -> LibraryMessage.UnsupportedAudio(fileName)
-        ImportResult.NoAudioChosen -> LibraryMessage.Cancelled
         is ImportResult.NotEnoughSpace -> LibraryMessage.NotEnoughSpace(neededBytes, availableBytes)
         is ImportResult.AlreadyInLibrary -> LibraryMessage.AlreadyInLibrary(title)
         is ImportResult.Failed -> LibraryMessage.Failed(fileName)
@@ -390,7 +497,7 @@ class LibraryViewModel(
             initializer {
                 val app = this[APPLICATION_KEY] as ReedApplication
                 LibraryViewModel(
-                    app.libraryRepository, app.bookImporter, app.audioFacts,
+                    app.libraryRepository, app.bookImporter, app.audioFacts, app.textFacts,
                     removal = app.bookRemoval,
                     sizeOf = app.bookStorage::sizeOf,
                     unloadFromPlayer = { app.audioPlayer.unload(it) },

@@ -136,6 +136,10 @@ class CoverTransition internal constructor(
             this@CoverTransition.book = book
             if (reduceMotion || start == null) {
                 crossfadeOpen(showBook)
+            } else if (!book.kind.hasAudio) {
+                // Step 42: an ebook alone has no pill to fly into: the cover stays in its spot, the page fades up
+                openedSlot = slotKey
+                fadeOpen(showBook)
             } else {
                 openedSlot = slotKey
                 preparePicture(book)
@@ -175,7 +179,11 @@ class CoverTransition internal constructor(
         running = true
         scope.launch {
             keepBook = bookId
-            if (reduceMotion || slot == null || pill == null || book?.id != bookId) {
+            if (reduceMotion || slot == null || book?.id != bookId) {
+                crossfadeClose(showLibrary)
+            } else if (book?.kind?.hasAudio == false) {
+                fadeClose(showLibrary) // Step 42: the reverse of [fadeOpen]
+            } else if (pill == null) {
                 crossfadeClose(showLibrary)
             } else {
                 hidden = setOf(slot, PILL_SLOT)
@@ -217,6 +225,42 @@ class CoverTransition internal constructor(
         val bitmap = withTimeoutOrNull(400) { loadPicture(path) }
         picture = bitmap
         picturePath = path.takeIf { bitmap != null }
+    }
+
+    /** True while a book without audio opens or closes (Step 42): no cover flies, and the player pill fades with the Library. */
+    val withoutPill: Boolean get() = running && book?.kind?.hasAudio == false
+
+    /**
+     * Opening an ebook-only book (Step 42, design.md "Ebook only"): the page fades up from 22 dp below while the Library
+     * fades and steps back to 0.97, all in [OPEN_MS] with the flight's easing. The cover doesn't move.
+     */
+    private suspend fun fadeOpen(showBook: () -> Unit) {
+        keepLibrary = true
+        bookAlpha.snapTo(0f)
+        bookOffsetDp.snapTo(22f)
+        showBook()
+        withFrameMillis { } // the page is laid out before anything moves
+        val spec = tween<Float>(OPEN_MS, easing = CoverMath.Ease)
+        coroutineScope {
+            launch { libraryAlpha.animateTo(0f, spec) }
+            launch { libraryScale.animateTo(0.97f, spec) }
+            launch { bookOffsetDp.animateTo(0f, spec) }
+            bookAlpha.animateTo(1f, spec)
+        }
+    }
+
+    /** Closing an ebook-only book: the page sinks 22 dp and fades while the Library comes forward again ([CLOSE_MS]). */
+    private suspend fun fadeClose(showLibrary: () -> Unit) {
+        libraryAlpha.snapTo(0f)
+        libraryScale.snapTo(0.97f)
+        showLibrary()
+        val spec = tween<Float>(CLOSE_MS, easing = CoverMath.Ease)
+        coroutineScope {
+            launch { libraryAlpha.animateTo(1f, spec) }
+            launch { libraryScale.animateTo(1f, spec) }
+            launch { bookOffsetDp.animateTo(22f, spec) }
+            bookAlpha.animateTo(0f, spec)
+        }
     }
 
     private suspend fun crossfadeOpen(showBook: () -> Unit) {
