@@ -236,12 +236,11 @@ class RealBookChaptersTest {
     )
 
     /** Step 41g: the fifth book, one CBR file of 10.8 h, windows only. */
-    @Ignore("Step 41g target: the one-file finder counts the unread 4,893-word preface section as narrated, so every guess starts ~20 min early (12 of 60 breaks within 1 s); docs/results-final-exam-3.md")
+    @Ignore("Step 41i: windows only = no silence map (an M4A/M4B without markers): there's no pattern of pauses to match without decoding the whole file, so the unread preface still shifts every guess; docs/results-front-matter.md")
     @Test
     fun prideAndPrejudiceWindowsOnly() = findAll(Book(pp.label + ", windows only", pp.epub, pp.frames, null, pp.truth, pp.openFirst, pp.acceptable, pp.minMedianMs))
 
     /** Step 41g: the fifth book with its silence map. */
-    @Ignore("Step 41g target: the one-file finder counts the unread 4,893-word preface section as narrated, so every guess starts ~20 min early (12 of 60 breaks within 1 s); docs/results-final-exam-3.md")
     @Test
     fun prideAndPrejudiceSilenceMap() = findAll(Book(pp.label + ", silence map", pp.epub, pp.frames, pp.mp3, pp.truth, pp.openFirst, pp.acceptable, pp.minMedianMs))
 
@@ -312,14 +311,22 @@ class RealBookChaptersTest {
     private fun findAll(book: Book) {
         assumeTrue("needs testdata/", book.epub.exists() && book.frames.exists() && (book.mp3 == null || book.mp3.exists()))
         println("== ${book.label}")
-        val (sections, title) = EpubFile.open(book.epub).use { BookSections.of(it.chapters().toList(), it.tableOfContents()) to it.metadata().title }
-        val narrated = SingleFileChapters.narrated(sections.map { it.section }, title)
-        println("Narrated: " + narrated.joinToString { sections[it].entry.title })
+        val (epubChapters, all, title) = EpubFile.open(book.epub).use { e ->
+            val ch = e.chapters().toList()
+            Triple(ch, BookSections.of(ch, e.tableOfContents()), e.metadata().title)
+        }
         val loud = loudness(book.frames)
         val totalMs = loud.size * 10L
         val quiet = book.mp3?.let { f -> FileSource(f).use { Mp3Index.build(it)!! }.quietRunsMs() }.orEmpty()
         if (book.mp3 != null) println("Silence map: ${quiet.size} quiet runs")
-        val search = SingleFileChapters.Search(narrated.map { sections[it].section.words }, totalMs, quiet = quiet)
+        // Step 41i: as the app does it (ChapterLoader): front/back matter optional, the pattern of lengths decides
+        val plan = OneFilePlan.of(epubChapters, all, title, quiet, totalMs)
+        plan.fit?.let { f -> println("Pattern: ${"%.0f".format(f.msPerWord)} ms per word, ${f.tookMs} ms; optional: " +
+            plan.optional.joinToString { it.entry.title.take(30) } + "; skipped: " + plan.skipped.joinToString { it.entry.title.take(30) }) }
+        val sections = plan.sections
+        val narrated = sections.indices.toList()
+        println("Narrated: " + narrated.joinToString { sections[it].entry.title })
+        val search = SingleFileChapters.Search(narrated.map { sections[it].section.words }, totalMs, quiet = quiet, priors = plan.priors)
 
         // As in the app: open one chapter first (its start and end), then the next, then every other in order
         val n = narrated.size

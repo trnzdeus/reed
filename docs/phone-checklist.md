@@ -351,3 +351,12 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Decorated letters and saved places.** On the phone that had books before this version: logcat `WordIndex`
   "decorated first letters put back" only for books that have them; Dawnshard's highlights, notes and bookmarks are on
   the same words as before. In Pride and Prejudice, Chapter 34 starts "WHEN they were gone".
+
+## Step 41i: one audio file whose narrator skips the preface
+- [ ] **Pride and Prejudice as one MP3.** Import the joined `pp-one-test.mp3` with a test copy of the EPUB. **Pass:**
+  logcat `ChapterLoader` "chapter pattern fitted in X ms … not read: PRIDE. and PREJUDICE" (X well under 1 s on the
+  Redmi); the Chapters panel shows no preface; open Chapter XXX and play: the highlight starts on "SIR WILLIAM stayed
+  only a week at Hunsford" as the narrator says it. Note the "Audio chapter N ready to sync in X ms" times: the first
+  chapter opened (emulator 1.9 s) and the next one (emulator 0.2 s).
+- [ ] **Dawnshard as one MP3.** Same with `dawnshard-mp3-test`: logcat "front/back matter Dedication, Acknowledgments,
+  About the Author; not read: " (nothing skipped), and chapters start where they did before.

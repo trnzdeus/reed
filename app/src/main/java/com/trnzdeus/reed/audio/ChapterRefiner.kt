@@ -51,7 +51,9 @@ class ChapterRefiner(
         val found = chapters.indices.drop(1).filter { chapters[it].startFound }.associate { it - 1 to chapters[it].startMs }
         // The silence map (Step 39b): quiet stretches from the MP3's frames, the candidates for each break
         val quiet = Mp3Indexes.of(file)?.quietRunsMs().orEmpty()
-        val search = SingleFileChapters.Search(narrated.map { it.section.words }, total, found, quiet)
+        // Step 41i: the pattern's firm guesses (breaks on clear pauses of the silence map) lead the rest, not the file's edges
+        val priors = loader.oneFilePlan(bookId)?.priors.orEmpty()
+        val search = SingleFileChapters.Search(narrated.map { it.section.words }, total, found, quiet, priors = priors)
         val began = SystemClock.elapsedRealtime()
         // This chapter's start and end at the same time, one decoder each (the rest of the phone, playback included,
         // keeps its cores). Cancellable: opening another chapter stops this at once.

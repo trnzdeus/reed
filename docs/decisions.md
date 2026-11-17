@@ -1283,3 +1283,23 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Emulator memory:** 3 GB isn't possible (this system image needs 4 GB). Instead, `./gradlew --stop` after builds and
   a cold restart before long tests.
 - **Results:** sync scores unchanged on all five books; Dawnshard identical. docs/results-after-exam-fixes.md.
+
+## 17 Nov 2026 – Step 41i: one-file chapters by the pattern of chapter lengths (front matter read or not)
+- **Decision:** before anything is decoded, a one-file book's chapter breaks are placed by matching the pattern of
+  chapter lengths to the long pauses of the silence map (`ChapterPattern`, dynamic programming at chapter level).
+  - The narrator's pace is measured from the audio: the best fit over 0.25–0.60 s per word.
+  - The reading may start or end anywhere in the first and last 10 min.
+  - Front and back matter (preface, introduction, dedication, notes, appendix… by name, or before the first / after the
+    last chapter) may be read or skipped, and the fit decides.
+  - The breaks it puts on clear pauses become the first guesses (σ 5 s) that Step 39b's search confirms by decoding a few
+    seconds.
+  - Without a silence map (M4A/M4B without markers), unchanged. Chapter finder version 7.
+- **Why:** Pride and Prejudice's narrator skips its 4,893-word preface, so the old guesses (the file's start + word share)
+  were ~20 min late and only 12 of 60 breaks were found; now all 60.
+  - A pattern of lengths doesn't need to know where the reading starts: the gaps between breaks have the same
+    proportions wherever the sequence begins.
+  - Letting the audio decide on front matter avoids guessing per book which parts narrators read.
+- **Not changed:** the 0.75 s lead-in. On LibriVox files it alone makes the found starts 0.74 s early (median), so a
+  ~0.1 s mark isn't met. It's one constant from Dawnshard's markers, and the sentence aligner places the first sentence on
+  the voice anyway.
+- **Results:** docs/results-front-matter.md.

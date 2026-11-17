@@ -126,6 +126,9 @@ object SingleFileChapters {
         return (guessMs - half).coerceAtLeast(0)..(guessMs + half).coerceAtMost(totalMs)
     }
 
+    /** Step 41i: how sure a pattern guess is (its pause in the silence map can be a second or two off; σ). */
+    const val PRIOR_SIGMA_MS = 5_000L
+
     /** The lead-in kept before the voice at a chapter's start. */
     const val LEAD_IN_MS = 750L
     private const val MIN_SIGMA_MS = 3_000L
@@ -210,6 +213,12 @@ object SingleFileChapters {
         found: Map<Int, Long> = emptyMap(),
         /** The file's silence map (Step 39b, from its MP3 frame index): quiet stretches that may be chapter breaks. */
         private val quiet: List<LongRange> = emptyList(),
+        /**
+         * Step 41i: first guesses for boundaries (index → ms) from the pattern of chapter lengths ([ChapterPattern]), not
+         * yet confirmed. Guessed within [PRIOR_SIGMA_MS]; until a boundary is found, the others lean on these, not on
+         * the file's edges (the reading may not start where the text does).
+         */
+        private val priors: Map<Int, Long> = emptyMap(),
     ) {
         private val known = sortedMapOf<Int, Long>().apply { putAll(found) }
         private val breakLengths = ArrayList<Long>()
@@ -221,8 +230,8 @@ object SingleFileChapters {
         /** Where to listen for boundary [i] at [stage], and what's expected there. */
         @Synchronized
         fun plan(i: Int, stage: Stage = Stage.FULL): Plan {
-            val guesses = estimate(words, totalMs, known)
-            val sigma = sigmaMs(guesses, i, known, totalMs)
+            val guesses = estimate(words, totalMs, anchors())
+            val sigma = if (i in priors && i !in known) PRIOR_SIGMA_MS else sigmaMs(guesses, i, known, totalMs)
             val w = when (stage) {
                 Stage.CANDIDATE, Stage.FULL -> window(guesses[i], sigma, totalMs)
                 Stage.NARROWEST -> (guesses[i] - NARROWEST_HALF_MS).coerceAtLeast(0)..(guesses[i] + NARROWEST_HALF_MS).coerceAtMost(totalMs)
@@ -245,6 +254,8 @@ object SingleFileChapters {
             // spoken heading or a scene break is shorter. When the guess is sure (a short section after a found break),
             // where it is decides, and a short real break (Dawnshard's Acknowledgments, 2.6 s) still counts.
             val needs = minLengthFor(i)
+            // The guess as it stood before listening (for the log: once found, the boundary leans on itself no more)
+            val asked = plan(i, Stage.CANDIDATE)
             for (c in candidates(i).take(MAX_CANDIDATES)) {
                 val window = (c.first - CONFIRM_BEFORE_MS).coerceAtLeast(0)..(c.last + CONFIRM_AFTER_MS).coerceAtMost(totalMs)
                 val frames = listen(window)
@@ -252,7 +263,7 @@ object SingleFileChapters {
                 val br = confirm(frames, window.first, c, needs)
                 if (br != null) {
                     record(i, br.startMs, br.pauseMs)
-                    return Found(i, br.startMs, br, Stage.CANDIDATE, plan(i), listened)
+                    return Found(i, br.startMs, br, Stage.CANDIDATE, asked, listened)
                 }
             }
             // At an edge with a silence map that shows no clear break at all, there isn't one (Step 39c: a LibriVox intro
@@ -367,9 +378,23 @@ object SingleFileChapters {
             if (pauseMs >= CLEAR_BREAK_MS) breakLengths += pauseMs
         }
 
-        /** Every boundary as it stands (found, or guessed from what's found). */
+        /** Every boundary as it stands (found, or guessed from what's found and the pattern's first guesses). */
         @Synchronized
-        fun all(): LongArray = estimate(words, totalMs, known)
+        fun all(): LongArray = estimate(words, totalMs, anchors())
+
+        /** What's found, plus the pattern's guesses where nothing's found yet (kept in order with what's found). */
+        private fun anchors(): Map<Int, Long> {
+            if (priors.isEmpty()) return known
+            val all = sortedMapOf<Int, Long>().apply { putAll(known) }
+            for ((i, ms) in priors) {
+                if (i in all) continue
+                // A guess that contradicts the order of what's been found since is dropped
+                val before = all.headMap(i).values.maxOrNull() ?: Long.MIN_VALUE
+                val after = all.tailMap(i).values.minOrNull() ?: Long.MAX_VALUE
+                if (ms in before..after) all[i] = ms
+            }
+            return all
+        }
     }
 
     /** How widely a boundary was listened for. */

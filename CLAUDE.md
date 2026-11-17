@@ -62,6 +62,13 @@ One shared engine. Only the first step (finding where chapters are) differs by f
 - Single file with no markers (common for MP3; DONE in Step 39, made fast in Step 39b with a silence map from the frame index, see docs/results-single-mp3.md): estimate each chapter's start from its share
   of the book's words, then decode a few minutes around the guess and pick the long pause
   (optionally confirm the spoken "Chapter X" later with landmarks).
+  Step 41i (docs/results-front-matter.md): before that, the pattern of chapter lengths is matched to the silence map's
+  long pauses (`ChapterPattern`, chapter-level DP, the narrator's pace measured from the audio, the reading may start or end
+  anywhere in the first / last 10 min). Front and back matter (preface, dedication, notes, appendix… by name, or before the
+  first / after the last chapter) may be read or skipped and the audio decides (Pride and Prejudice's narrator skips its
+  4,893-word preface: 12 → 60 of 60 breaks). Its breaks on clear pauses are the search's first guesses (σ 5 s). No silence
+  map (M4A/M4B without markers): unchanged. Finder version 7. Found starts keep the 0.75 s lead-in (on LibriVox it alone is
+  the 0.74 s median error).
 All adapters output the same thing: a list of (chapter, audio start, audio end).
 - A "chapter" of text is a table-of-contents SECTION (Step 41e, docs/results-toc-sections.md): the sentences from one
   contents link (its #anchor) to the next. It can be part of an EPUB file (A Christmas Carol: staves 1–4 in one file), a

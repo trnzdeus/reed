@@ -81,12 +81,31 @@ class ChapterLoader(
      * The read-aloud sections of [bookId]'s EPUB (Step 39: a book with one audio file and no markers), with their word
      * counts, in order. Null if the EPUB can't be read.
      */
-    suspend fun narratedSections(bookId: String): List<BookSections.Section>? = withContext(Dispatchers.IO) {
+    suspend fun narratedSections(bookId: String): List<BookSections.Section>? = oneFilePlan(bookId)?.sections
+
+    private val plans = java.util.concurrent.ConcurrentHashMap<String, OneFilePlan.Plan>()
+
+    /**
+     * Step 41i: the read-aloud sections and first guesses for a one-file book ([OneFilePlan]): front and back matter may
+     * or may not be read, and the pattern of chapter lengths in the silence map decides. Worked out once per book (the
+     * same answer every time, so the finder and the refiner agree).
+     */
+    suspend fun oneFilePlan(bookId: String): OneFilePlan.Plan? = plans[bookId] ?: withContext(Dispatchers.IO) {
         val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists) ?: return@withContext null
-        EpubFile.open(epub).use { e ->
-            val sections = BookSections.of(e.chapters().toList(), e.tableOfContents())
-            SingleFileChapters.narrated(sections.map { it.section }, e.metadata().title).map(sections::get)
+        val file = repository.bookForListening(bookId)?.audioFiles?.singleOrNull()?.takeIf(File::exists)
+        val total = file?.let { f -> AudioFiles.durationOf(f)?.let { lengthOf(f, it) } } ?: 0L
+        val quiet = file?.let { Mp3Indexes.of(it)?.quietRunsMs() }.orEmpty()
+        val plan = EpubFile.open(epub).use { e ->
+            val chapters = e.chapters().toList()
+            OneFilePlan.of(chapters, BookSections.of(chapters, e.tableOfContents()), e.metadata().title, quiet, total)
         }
+        plan.fit?.let { f ->
+            Log.i(TAG, "One file: chapter pattern fitted in ${f.tookMs} ms at ${"%.0f".format(f.msPerWord)} ms per word; " +
+                "front/back matter ${plan.optional.joinToString { it.entry.title }.ifEmpty { "none" }}; " +
+                "not read: ${plan.skipped.joinToString { it.entry.title }.ifEmpty { "none" }}; ${plan.priors.size} firm guesses")
+        }
+        plans[bookId] = plan
+        plan
     }
 
     /** The length of a one-file book's audio: counted from its MP3 frames when it's an MP3 (exact for VBR). */
@@ -100,7 +119,8 @@ class ChapterLoader(
         // Step 39b: each guess moved onto the silence map's best candidate near it (nothing decoded; still to be confirmed),
         // so a chapter opened or played straight away already starts at a likely-right place
         val quiet = Mp3Indexes.of(file)?.quietRunsMs().orEmpty()
-        val search = SingleFileChapters.Search(sections.map { it.section.words }, total, quiet = quiet)
+        val priors = oneFilePlan(bookId)?.priors.orEmpty()
+        val search = SingleFileChapters.Search(sections.map { it.section.words }, total, quiet = quiet, priors = priors)
         var snapped = 0
         if (quiet.isNotEmpty()) for (b in 0..sections.size) if (search.likelyStart(b) != null) snapped++
         val guesses = search.all()
@@ -140,7 +160,8 @@ class ChapterLoader(
         // 4: text after the audio (omnibus), where each chapter's text ends
         // 5: chapters are table-of-contents sections, which can start and end inside a file (Step 41e)
         // 6: chapter names from the chapter's own heading, without picture captions (Step 41h; matching unchanged)
-        const val FINDER_VERSION = 6
+        // 7: one file: front/back matter may be unread; the pattern of chapter lengths finds where the reading is (Step 41i)
+        const val FINDER_VERSION = 7
         private const val TAG = "ChapterLoader"
     }
 }
