@@ -119,7 +119,6 @@
     <string name="import_hours_minutes">%1$d h %2$d m</string>
     <string name="import_minutes">%1$d m</string>
     <string name="import_note">Add one or both. You can add the other half any time, and Reed will sync them.</string>
-    <string name="import_audio_only_later">Audiobook-only books arrive in the next update.</string>
     <string name="import_add_button">Add to Library</string>
     <string name="import_choose_ebook">Choose the ebook</string>
     <string name="import_choose_audiobook">Choose the audiobook</string>
@@ -160,6 +159,7 @@
     <string name="import_added">Added “%1$s”</string>
     <!-- Step 42: the toast after "Add to Library" (an ebook alone has nothing to prepare) -->
     <string name="import_added_ready">Added to your Library · ready to read</string>
+    <string name="import_added_listen">Added to your Library · ready to listen</string>
     <string name="import_added_preparing">Added to your Library · preparing sync</string>
     <string name="import_cancelled">Import cancelled. Nothing was added.</string>
     <string name="import_not_an_epub">“%1$s” doesn’t look like an EPUB book. Please choose an .epub file.</string>
@@ -228,6 +228,9 @@
     <!-- Step 42: a book with no audio: each chapter's reading time, and the bottom row -->
     <string name="chapters_reading_minutes">%1$d min</string>
     <string name="chapters_no_audiobook">No audiobook yet</string>
+    <string name="chapters_audiobook_only">Audiobook only</string>
+    <string name="highlights_need_text">Highlights need the text.</string>
+    <string name="listening_cover">Cover of %1$s</string>
 
     <!-- Step 32: selection, the long-press menu, bookmarks -->
     <string name="menu_define">Define</string>

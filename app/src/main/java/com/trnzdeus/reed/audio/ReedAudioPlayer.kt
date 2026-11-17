@@ -242,6 +242,20 @@ class ReedAudioPlayer(
 
     fun seekToBookPosition(positionMs: Long) = withController { c -> seek(c, positionMs) }
 
+    /**
+     * Step 42b: moves [bookId]'s listening place to [positionMs] (whole-book audio time): a seek when it's loaded, else
+     * its saved place (Play then starts there). Nothing starts playing by itself.
+     */
+    fun moveTo(bookId: String, positionMs: Long) {
+        mainScope.launch {
+            val c = controller.await()
+            if (_state.value.bookId == bookId && c.mediaItemCount > 0) return@launch seek(c, positionMs)
+            val book = repository.bookForListening(bookId) ?: return@launch
+            val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+            repository.saveListeningPosition(bookId, time.filePosition(positionMs))
+        }
+    }
+
     /** Jumps to [positionMs] (whole-book audio time) and plays from there. */
     fun playFrom(positionMs: Long) = withController { c ->
         seek(c, positionMs)
@@ -306,6 +320,7 @@ class ReedAudioPlayer(
     private fun requestSync(state: PlayerState) {
         val bookId = state.bookId ?: return
         val chapter = state.currentChapterIndex ?: return
+        if (state.chapters.isAudioOnly()) return // Step 42b: an audiobook alone has nothing to sync, so it never takes the queue
         if (requestedSync == bookId to chapter) return
         requestedSync = bookId to chapter
         syncQueue.playing(bookId, chapter)
@@ -383,7 +398,7 @@ class ReedAudioPlayer(
             chapters = if (bookId != null) chapters else emptyList(),
             wordClip = (player as? MediaController)?.sessionExtras?.getBoolean(PlaybackService.EXTRA_WORD_CLIP) == true,
             pulse = pulse,
-        ).let { it.copy(sync = syncStatusFor(it)) }
+        ).let { it.copy(sync = if (it.chapters.isAudioOnly()) null else syncStatusFor(it)) }
         if (!_state.value.wordClip) requestSync(_state.value)
         // Tick while playing, or while a timer counts down (so its countdown moves)
         if (player.isPlaying || sleep != null) startTicker(player) else ticker?.cancel()
@@ -435,3 +450,6 @@ class ReedAudioPlayer(
         const val NEAR_ENOUGH_MS = 5_000L
     }
 }
+
+/** Step 42b: every chapter is audio with no text (an audiobook alone): no sync, no "PREPARING SYNC". */
+internal fun List<com.trnzdeus.reed.data.BookChapter>.isAudioOnly(): Boolean = isNotEmpty() && all { it.epubChapter == null }

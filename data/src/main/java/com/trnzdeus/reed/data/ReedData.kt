@@ -35,6 +35,8 @@ class ReedData(context: Context) {
 
     val bookmarkStore: BookmarkStore by lazy { BookmarkStore(database.bookmarkDao()) }
 
+    val audioBookmarkStore: AudioBookmarkStore by lazy { AudioBookmarkStore(database.audioBookmarkDao()) }
+
     val highlightStore: HighlightStore by lazy { HighlightStore(database.highlightDao()) }
 
     /** The Timing offsets per kind of audio output (Step 35). */

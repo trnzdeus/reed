@@ -98,12 +98,13 @@ class AddBookPanelTest {
     }
 
     @Test
-    fun anAudiobookAloneWaitsForTheNextUpdate() {
+    fun anAudiobookAloneCanBeAdded() {
         show(ImportUiState.Adding(audio = audio))
         compose.onNodeWithText("12 files · 6 h 12 m").assertExists()
         compose.onNodeWithText("AUDIOBOOK").assertExists()
-        compose.onNodeWithText("Audiobook-only books arrive in the next update.").assertExists()
-        compose.onNodeWithTag(IMPORT_ADD_TAG).assertIsNotEnabled()
+        compose.onNodeWithText("Audiobook-only books arrive in the next update.").assertDoesNotExist() // Step 42b
+        compose.onNodeWithTag(IMPORT_ADD_TAG).assertIsEnabled().performClick()
+        assertEquals(listOf("add"), calls)
     }
 
     @Test

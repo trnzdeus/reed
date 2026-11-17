@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
 import coil3.compose.AsyncImage
 import com.trnzdeus.reed.data.Book
+import com.trnzdeus.reed.data.BookKind
+import com.trnzdeus.reed.ui.theme.ReedText
+import androidx.compose.ui.unit.sp
 import java.io.File
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.CoverDarkBrown
@@ -50,9 +53,21 @@ private val coverStyles = listOf(
     CoverStyle(CoverDarkBrown, Cream),
 )
 
+/** Step 42b (design "Audiobook only"): an audiobook alone without a picture gets oxblood or cream, title in Fraunces, author in mono. */
+private val audiobookStyles = listOf(CoverStyle(Oxblood, Cream), CoverStyle(Cream, Oxblood))
+
 /** Same book → same colour, every time (based on its id, not its position in the list). */
 private fun coverStyleFor(book: Book): CoverStyle =
-    coverStyles[Math.floorMod(book.id.hashCode(), coverStyles.size)]
+    if (book.kind == BookKind.AUDIOBOOK) audiobookStyles[GeneratedCover.styleIndex(book.id, book.kind)]
+    else coverStyles[GeneratedCover.styleIndex(book.id, book.kind)]
+
+/** Which generated cover a book gets: a choice by its id among its kind's styles (pure, so it's tested). */
+object GeneratedCover {
+    /** How many styles a kind chooses from: 2 for an audiobook alone (oxblood, cream), 6 otherwise. */
+    fun stylesFor(kind: BookKind): Int = if (kind == BookKind.AUDIOBOOK) 2 else 6
+
+    fun styleIndex(id: String, kind: BookKind): Int = Math.floorMod(id.hashCode(), stylesFor(kind))
+}
 
 /** The generated cover is designed at this 2:3 size, then scaled (like a picture) to fill whatever slot it's in. */
 private val DesignWidth = 120.dp
@@ -116,9 +131,9 @@ fun BookCover(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = book.author,
+                    text = if (book.kind == BookKind.AUDIOBOOK) book.author.uppercase() else book.author,
                     color = style.text.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = if (book.kind == BookKind.AUDIOBOOK) ReedText.mono.copy(fontSize = 7.sp) else MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),

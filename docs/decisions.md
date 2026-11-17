@@ -1321,3 +1321,22 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   table was rebuilt; the migration refuses to run with foreign keys on (a drop would cascade-delete every bookmark) and
   checks every book was copied. Tested with every table filled and by opening a v22 file the app's way; on the emulator
   every table's count and fingerprint was identical after the upgrade.
+
+## 17 Nov 2026 – Step 42b: audiobook-only books; bookmarks at an audio time in their own table (DB v24)
+- **Decision:** an audiobook can be added on its own. Its title, author and cover come from the audio's own tags (the
+  album most files say, else a single file's title, else what the file names share; the album artist, else the artist;
+  the first embedded picture, else a generated cover in oxblood or cream). Files are ordered by track number when every
+  file has a different one, else by name as people read numbers. Chapters: markers, else one per file, else the whole
+  file as one. The Book screen becomes the listening view (design.md "Audiobook only"); nothing is synced or prepared.
+- **Bookmarks at an audio time get a new table, `audio_bookmarks`** (book, whole-book audio ms, when), not new columns on
+  `bookmarks`. Making `bookmarks.chapter` / `sentence` optional would have meant rebuilding that table (the risk Step 42
+  needed guards for); a new table is purely additive. It also keeps Step 43 simple: each row becomes a sentence bookmark
+  through the sync map and is then deleted. Whole-book audio time, like `sync_map` and `audio_chapters`. The place needs
+  nothing new: the listening position was already saved as an audio position.
+- **Why track numbers first:** a folder sorted by name can put "10" before "2" or name files oddly; the track tag says
+  the real order. Only when every file has a different one (missing or repeated numbers: the old name order), so books
+  that worked before still work.
+- **Chapter names** for these books are tidied when found ("1 - Into the Primitive" → "Into the Primitive"); the chapter
+  finder and the matcher used for books with both halves are unchanged.
+- **Results:** three test copies of The Call of the Wild (7 MP3s, one M4B with markers and a made-up cover, the joined
+  MP3): all read right; tags in 8–184 ms; nothing decoded when the listening view opens.

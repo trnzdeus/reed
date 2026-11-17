@@ -316,24 +316,35 @@ highlight ✅ (design build done, 9 Nov 2026).
 - Decorated first letters drawn as pictures go back into the text ("WHEN they were gone"; the picture is left out). Sentence
   breaks are found as before, so IDs never change; saved offsets in those sentences move along once (word index v3).
 
-## More kinds of books (decided 16–17 Nov 2026)
-- A book can be an ebook only, an audiobook only, or both, and the missing half can be added later.
-- Order: Step 42 (import panel + kinds + badges + filter + ebook-only reading, plus a simple "Find in this book") →
-  42b (audiobook-only) → 43 (pair later).
-- Look confirmed 17 Nov in prototype v10 (docs/design.md 'More kinds of books'): the kind is never a setting, it follows
-  from which files a book has. Every cover shows a small icon badge (open book = Ebook, headphones = Audiobook, both =
-  Ebook + audiobook; no words). The Shelf row has a kind FILTER (All · book · headphones · both), not separate sections
-  (a book's kind changes when paired; most books are both). New 'Add a book' import panel: choose an ebook, an
-  audiobook, or both.
-  - Build split: 42 import panel + kinds in the database + badges + filter + ebook-only reading; 42b audiobook-only
-    (tags, chapters, listening view, audio-time bookmarks); 43 pair later.
-- Built to grow (Step 42, Terry 17 Nov): a kind is a set of parts (`BookPart` TEXT, AUDIO; `BookKind` = its parts, in
-  :data). The badge draws one icon per part, the Shelf filter has one choice per `BookKind` entry, the "Add a book" panel one
-  row per part; icons and words live in app/library/BookKinds.kt (`PartLook`, `KindWords`). A "Comic" kind (the comics
-  stage, after the speech-model steps) = a new part + kind + its icon and words there; nothing for comics is built yet.
-- Ebook-only books (Step 42): no pill, no player, no narrator, nothing prepared (no queue change, no WorkManager job);
-  Chapters show reading minutes (words ÷ 230); labels and toasts without times; Continue card "CH 14 · 73%" + "TO READ".
-  "Find in this book" (the top bar's magnifier) works for every kind (built before a mockup, design.md "Find").
+## More kinds of books (owner's request, decided 16 Nov 2026)
+Mockup first for each new screen; look confirmed in the prototype before building.
+- Audio-only books: import an audiobook alone. Title, author and cover from the audio's own tags;
+  chapters from markers, file names, or (single file without markers) the whole book. The Book
+  screen becomes a listening view (cover, player, chapters); place and bookmarks are audio times.
+- EPUB-only books: import an EPUB alone and read it with no player pill; all reading features work
+  (bookmarks, highlights, notes, dictionary). Place = sentence ID.
+- Pair later: adding the missing half to an existing book joins them into ONE book and syncs them,
+  carrying over the place, bookmarks and notes (audio times become sentences through the sync map).
+- Comics: CBZ, folders/sets of images (JPG, PNG, WebP), CBR (RAR, including RAR5 if a suitable
+  library allows; check every archive library's licence first), CB7, CBT, and PDF comics (Android's
+  own PDF renderer). A page reader: swipe pages, pinch zoom, fit width/height, right-to-left
+  (manga) option, page thumbnails, page bookmarks, progress; cover = first page; ComicInfo.xml
+  metadata when present; pages decoded at screen size to save memory; two-page spreads on wide
+  screens come with the Fold8 layouts. Everything offline.
+- Order: audio-only, EPUB-only and pair-later right after Step 41g (before the speech-model steps);
+  comics as their own stage after the speech-model steps and BEFORE the Fold8 layouts and polish,
+  so those cover comics too.
+- Look confirmed 17 Nov in prototype v10 (docs/design.md "More kinds of books"): the kind is never a
+  setting, it follows from which files a book has. Every cover shows a small icon badge (open book =
+  Ebook, headphones = Audiobook, both = Ebook + audiobook; no words). The Shelf row has a kind FILTER
+  (All · book · headphones · both), not separate sections (a book's kind changes when paired; most
+  books are both). New "Add a book" import panel: choose an ebook, an audiobook, or both.
+- Build split: 42 import panel + kinds in the database + badges + filter + ebook-only reading;
+  42b audiobook-only (tags, chapters, listening view, audio-time bookmarks); 43 pair later.
+- Step 42 DONE 17 Nov (commits 1d0cd7a, a26b159, DB v23): a kind is a set of parts (text, audio), so a
+  fourth kind "Comic" can be added later without reworking the badge, filter or import panel.
+  Also built (owner's choice, no mockup yet): Find in this book, a magnifier in the top bar that
+  searches the whole text (mockup round before polish).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trnzdeus.reed.R
+import com.trnzdeus.reed.data.BookKind
 import com.trnzdeus.reed.ui.ReedGlyph
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
@@ -602,7 +603,13 @@ private fun EmptyShelf(onImportClick: () -> Unit) {
 
 /** Turns a message from the ViewModel into a friendly sentence (from strings.xml). */
 private fun LibraryMessage.toText(context: Context): String = when (this) {
-    is LibraryMessage.Added -> context.getString(if (withAudio) R.string.import_added_preparing else R.string.import_added_ready)
+    is LibraryMessage.Added -> context.getString(
+        when (kind) {
+            BookKind.EBOOK -> R.string.import_added_ready
+            BookKind.AUDIOBOOK -> R.string.import_added_listen
+            BookKind.BOTH -> R.string.import_added_preparing
+        },
+    )
     LibraryMessage.Cancelled -> context.getString(R.string.import_cancelled)
     is LibraryMessage.NotAnEpub -> context.getString(R.string.import_not_an_epub, fileName)
     is LibraryMessage.Protected -> context.getString(R.string.import_protected, fileName)

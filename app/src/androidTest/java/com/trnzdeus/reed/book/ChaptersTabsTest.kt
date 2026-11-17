@@ -54,7 +54,7 @@ class ChaptersTabsTest {
                         tab = tab,
                         onTab = { tab = it },
                         bookmarks = bookmarks,
-                        onOpenBookmark = { opened += it.id },
+                        onOpenBookmark = { it.id?.let(opened::add) },
                         onRemoveBookmark = { line -> bookmarks = bookmarks - line },
                         highlights = highlights,
                         onOpenHighlight = { opened += it.start },

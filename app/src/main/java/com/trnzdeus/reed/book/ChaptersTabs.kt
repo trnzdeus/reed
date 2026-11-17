@@ -54,8 +54,13 @@ enum class ChaptersTab { CHAPTERS, BOOKMARKS, HIGHLIGHTS }
 /** One row of the Highlights tab: the passage, its note, its label, where it starts (page and audio). */
 data class HighlightLine(val id: Long, val text: String, val note: String?, val label: String, val start: SentenceId, val startMs: Long?)
 
-/** One row of the Bookmarks tab: the sentence, its mono label ("CH 07 · 1:24:05") and where its audio starts. */
-data class BookmarkLine(val id: SentenceId, val text: String, val label: String, val startMs: Long?)
+/**
+ * One row of the Bookmarks tab: the sentence, its mono label ("CH 07 · 1:24:05") and where its audio starts. [id] null =
+ * a bookmark at an audio time (Step 42b, an audiobook alone): [text] is then its chapter's name and [startMs] its time.
+ */
+data class BookmarkLine(val id: SentenceId?, val text: String, val label: String, val startMs: Long?) {
+    val key: String get() = id?.let { "${it.chapter}:${it.sentence}" } ?: "ms:$startMs"
+}
 
 /**
  * The Chapters panel with its tabs at the top: Chapters · Bookmarks · Highlights. [chapters] is the chapter list as
@@ -71,6 +76,8 @@ fun ChaptersTabsContent(
     highlights: List<HighlightLine> = emptyList(),
     onOpenHighlight: (HighlightLine) -> Unit = {},
     onRemoveHighlight: (HighlightLine) -> Unit = {},
+    /** The Highlights tab's empty sentence, if not the usual one (Step 42b: "Highlights need the text."). */
+    highlightsEmpty: String? = null,
     chapters: @Composable () -> Unit,
 ) {
     Column {
@@ -95,12 +102,12 @@ fun ChaptersTabsContent(
             ChaptersTab.BOOKMARKS ->
                 if (bookmarks.isEmpty()) EmptyTab(stringResource(R.string.bookmarks_empty))
                 else LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                    items(bookmarks, key = { "${it.id.chapter}:${it.id.sentence}" }) { line ->
+                    items(bookmarks, key = { it.key }) { line ->
                         BookmarkRow(line, onOpen = { onOpenBookmark(line) }, onRemove = { onRemoveBookmark(line) })
                     }
                 }
             ChaptersTab.HIGHLIGHTS ->
-                if (highlights.isEmpty()) EmptyTab(stringResource(R.string.highlights_empty))
+                if (highlights.isEmpty()) EmptyTab(highlightsEmpty ?: stringResource(R.string.highlights_empty))
                 else LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(highlights, key = { it.id }) { line ->
                         HighlightRow(line, onOpen = { onOpenHighlight(line) }, onRemove = { onRemoveHighlight(line) })

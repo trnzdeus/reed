@@ -233,6 +233,27 @@ fun BookRoute(
         if (audio.thisBook && chapter != null) viewModel.showAudioChapter(bookId, chapter, live.value.chapters, audio.synced, syncVersion)
     }
 
+    // Step 42b: an audiobook alone: the listening view (cover, title, player), nothing to read
+    (state as? BookUiState.Listening)?.let { listening ->
+        ListeningView(
+            book = listening.book,
+            settings = settings,
+            live = live,
+            loaded = audio.thisBook,
+            audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
+            pillBook = pillBook?.takeIf { it.book.id == bookId }, // (the shared ViewModel may still hold the last book's)
+            player = player,
+            sheet = sheet,
+            onBack = onBack,
+            onDevLoudness = onDevLoudness,
+            onSettingsChange = viewModel::updateSettings,
+            bookmarks = viewModel.audioBookmarks.collectAsStateWithLifecycle().value,
+            bookmarkEvents = viewModel.audioBookmarkEvents,
+            onAddBookmark = { ms, createdAt, announce -> viewModel.addAudioBookmark(bookId, ms, createdAt, announce) },
+            onRemoveBookmark = { ms, announce -> viewModel.removeAudioBookmark(bookId, ms, announce) },
+        )
+        return
+    }
     BookScreen(
         bookId = bookId,
         state = state,
@@ -937,6 +958,7 @@ private fun BookScreen(
         when (state) {
             BookUiState.Loading -> Spinner(Modifier.align(Alignment.Center))
             BookUiState.CouldNotOpen -> CouldNotOpen(onBack, Modifier.align(Alignment.Center))
+            is BookUiState.Listening -> Unit // (shown by [ListeningView] instead)
             is BookUiState.Ready -> BookPage(
                 state = state,
                 rows = rows,
@@ -1296,14 +1318,15 @@ private fun BookScreen(
                 onOpenBookmark = { line ->
                     panel = OpenPanel.NONE
                     // Page and audio together: the page to the sentence, the audio (if this book is loaded) to its start
-                    jumpRequests.value = JumpRequest(line.id.chapter, line.id)
-                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.id)?.let { audioChapters[it].startMs }
+                    val id = line.id ?: return@ChaptersTabsContent
+                    jumpRequests.value = JumpRequest(id.chapter, id)
+                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, id)?.let { audioChapters[it].startMs }
                     if (start != null && audio.thisBook) {
                         following = true
                         player.seekToBookPosition(start)
                     }
                 },
-                onRemoveBookmark = { line -> onRemoveBookmark(line.id, true) },
+                onRemoveBookmark = { line -> line.id?.let { onRemoveBookmark(it, true) } },
                 highlights = highlightLines,
                 onOpenHighlight = { line ->
                     panel = OpenPanel.NONE
@@ -1606,7 +1629,7 @@ private fun FollowNarrator(
 
 /** The top bar over the page: back, the chapter in mono, Aa, Chapters. Slides up out of the way when hidden. */
 @Composable
-private fun TopBar(
+internal fun TopBar(
     shown: Boolean,
     topInset: androidx.compose.ui.unit.Dp,
     label: String,
@@ -1614,6 +1637,8 @@ private fun TopBar(
     onAa: () -> Unit,
     onChapters: () -> Unit,
     onFind: () -> Unit = {},
+    /** Step 42b: no magnifier for a book with no text. */
+    find: Boolean = true,
 ) {
     val t by animateFloatAsState(if (shown) 1f else 0f, tween(450, easing = Ease), label = "bar")
     if (t == 0f && !shown) return
@@ -1644,7 +1669,7 @@ private fun TopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onFind) { // Step 42
+        if (find) IconButton(onClick = onFind) { // Step 42
             Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_open), tint = ink)
         }
         val aaLabel = stringResource(R.string.book_text_and_theme)

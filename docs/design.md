@@ -263,6 +263,17 @@ A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", th
 - Top bar as usual (back, chapter label, Aa, Chapters). Aa panel: Theme only. Chapters panel: durations, bottom row mono "AUDIOBOOK ONLY" with "Add ebook…".
 - Bookmarks are audio times: the player's ribbon chip and the notification button add them; Bookmarks tab rows show the chapter name (Literata) and mono "CH 03 · 41:26"; tap → the audio jumps there. Highlights tab: "Highlights need the text. Add the ebook (Chapters › Add ebook…) to highlight passages and add notes."
 - No sync, no "PREPARING SYNC", no sync question. Speed per book, sleep timer, background play, notification controls as usual. Place = audio position.
+- Built in Step 42b (17 Nov 2026), without "+ Add the ebook to read along" and "Add ebook…" (Step 43): the Chapters panel's
+  bottom row says just "AUDIOBOOK ONLY", the Highlights tab just "Highlights need the text.". As built:
+  - The cover's size: the space between the top bar and the player, minus the title and author, 20 dp gap and 24 dp
+    above and below, kept within 96–264 dp. On a tall phone (Pixel 8) it is already 264 dp with the sheet open, so
+    dragging the sheet down only re-centres it; it grows visibly on shorter screens and with a larger display size.
+  - The generated cover of an audiobook alone: oxblood with cream, or cream with oxblood (by the book's id); author in
+    mono capitals.
+  - A file with no title tag can't be named by its file name (Reed keeps only its own copy, "audio-003.mp3"): it is
+    "Chapter 3".
+  - No "Using sync profile" toast and no Timing here: Timing moves only the text's highlight. Earphone profiles still
+    switch as outputs connect.
 
 **Pair later.** Adding the missing half to an open book joins them into one book.
 - Entry points: "+ Add the ebook to read along" (listening view) and "Add ebook…" / "Add audiobook…" in the Chapters panel's bottom row. Android's file picker opens first; then a dark confirm panel: title "Add the audiobook" / "Add the ebook", the picked file as a row with a cream check (tap the row to choose again), one plain sentence (ebook gaining audio: "Reed checks it's the same book, then syncs the two on your phone. Your place, bookmarks, highlights and notes stay where they are." / audiobook gaining text: "Reed finds your listening place in the text, so you carry on from the same spot. Your bookmarks come along too."), "Cancel" and a cream "Join".

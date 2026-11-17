@@ -235,10 +235,12 @@ fun AaPanelContent(
     onCheckTiming: (() -> Unit)? = null,
     /** Step 42: false for a book with no audio: no Narrator row (and no [timing]: Size and Theme only). */
     narrator: Boolean = true,
+    /** Step 42b: false for a book with no text (an audiobook alone): Theme only. */
+    textSize: Boolean = true,
 ) {
     val sizes = ReaderSettings.TEXT_SIZES
     val index = sizes.indexOf(settings.textSizeSp).coerceAtLeast(0)
-    PanelRow(stringResource(R.string.panel_size)) {
+    if (textSize) PanelRow(stringResource(R.string.panel_size)) {
         Text("A", color = Cream, style = ReedText.mono.copy(fontSize = 12.sp, letterSpacing = 0.em))
         val sizeLabel = stringResource(R.string.panel_size_value, settings.textSizeSp)
         Slider(

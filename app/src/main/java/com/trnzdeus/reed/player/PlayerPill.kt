@@ -169,6 +169,8 @@ data class PillBook(
     val timeLeft: String?,
     val percent: String,
     val progress: Float,
+    /** Where it is in its audio (whole-book ms), as worked out for these numbers; null if unknown (Step 42b: the listening view's chapter). */
+    val positionMs: Long? = null,
 )
 
 /** What the pill's buttons do. */
@@ -439,7 +441,8 @@ private enum class OptionRow { MAIN, SPEED, SLEEP }
 
 @Composable
 private fun FullPlayer(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, actions: PillActions) {
-    val info by remember(loaded) {
+    // (again when the book's own numbers change: they can arrive a moment after the sheet is shown)
+    val info by remember(loaded, book) {
         derivedStateOf {
             val s = live.value
             val index = if (loaded) s.currentChapterIndex else null

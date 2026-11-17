@@ -94,6 +94,7 @@ class ReedApplication : Application() {
 
     /** The reader's bookmarks (Step 32). */
     val bookmarkStore: BookmarkStore get() = data.bookmarkStore
+    val audioBookmarkStore: com.trnzdeus.reed.data.AudioBookmarkStore get() = data.audioBookmarkStore
 
     /** The reader's highlights and notes (Step 33). */
     val highlightStore: HighlightStore get() = data.highlightStore

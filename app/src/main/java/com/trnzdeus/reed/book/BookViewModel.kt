@@ -21,6 +21,10 @@ import kotlinx.coroutines.flow.map
 import com.trnzdeus.reed.data.Bookmark
 import com.trnzdeus.reed.data.BookmarkEvent
 import com.trnzdeus.reed.data.BookmarkStore
+import com.trnzdeus.reed.data.AudioBookmark
+import com.trnzdeus.reed.data.AudioBookmarkEvent
+import com.trnzdeus.reed.data.AudioBookmarkStore
+import com.trnzdeus.reed.data.BookKind
 import com.trnzdeus.reed.data.Highlight
 import com.trnzdeus.reed.data.HighlightStore
 import com.trnzdeus.reed.data.Dictionary
@@ -86,6 +90,9 @@ sealed interface BookUiState {
         val toc: List<TocEntry>,
         val bookmark: SentenceId?,
     ) : BookUiState
+
+    /** Step 42b: an audiobook alone, shown as the listening view (cover, title, player); nothing to read or decode. */
+    data class Listening(val bookId: String, val book: Book) : BookUiState
 }
 
 /** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
@@ -133,6 +140,8 @@ class BookViewModel(
     private val chaptersVersion: StateFlow<Long>? = null,
     /** "Narrator is here" (Step 38); null in tests without it. */
     private val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere? = null,
+    /** Bookmarks at an audio time (Step 42b, an audiobook alone); null in tests without them. */
+    private val audioBookmarkStore: AudioBookmarkStore? = null,
 ) : ViewModel() {
 
     /** Goes up when the sync map changes (a correction, an Undo, a sync), so the chapter's timings are read again. */
@@ -253,6 +262,28 @@ class BookViewModel(
         (bookmarkStore?.events ?: emptyFlow())
             .filter { it.bookId == openId.value }
             .map { it to describe(it.bookId, it.bookmark, audioChapters.value.ifEmpty { loadChapters(it.bookId) }) }
+    }
+
+    /** The open book's audio-time bookmarks (Step 42b), in listening order. */
+    val audioBookmarks: StateFlow<List<AudioBookmark>> by lazy {
+        openId
+            .flatMapLatest { id -> if (id == null || audioBookmarkStore == null) flowOf(emptyList()) else audioBookmarkStore.observe(id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    /** Audio bookmarks added or removed in the open book (the sheet's ribbon chip, the notification): for the toast. */
+    val audioBookmarkEvents: Flow<AudioBookmarkEvent> by lazy {
+        (audioBookmarkStore?.events ?: emptyFlow()).filter { it.bookId == openId.value }
+    }
+
+    fun addAudioBookmark(bookId: String, positionMs: Long, createdAt: Long? = null, announce: Boolean = true) {
+        val store = audioBookmarkStore ?: return
+        appScope.launch { if (createdAt != null) store.add(bookId, positionMs, createdAt, announce) else store.add(bookId, positionMs, announce = announce) }
+    }
+
+    fun removeAudioBookmark(bookId: String, positionMs: Long, announce: Boolean = true) {
+        val store = audioBookmarkStore ?: return
+        appScope.launch { store.remove(bookId, positionMs, announce) }
     }
 
     /** Bookmarks [id] ([createdAt] and [announce] = false when Undo puts one back). */
@@ -429,8 +460,15 @@ class BookViewModel(
     }
 
     private suspend fun load(bookId: String) {
-        val readable = repository.bookForReading(bookId)
         val book = repository.books().first().firstOrNull { it.id == bookId }
+        // Step 42b: an audiobook alone: nothing to read or decode, the listening view opens at once
+        if (book != null && book.kind == BookKind.AUDIOBOOK) {
+            // A missing or moved audio file: "Couldn't open this book", as for a missing EPUB (nothing would play)
+            val files = withContext(Dispatchers.IO) { repository.bookForListening(bookId)?.audioFiles?.takeIf { it.isNotEmpty() && it.all(File::exists) } }
+            _state.value = if (files == null) BookUiState.CouldNotOpen else BookUiState.Listening(bookId, book)
+            return
+        }
+        val readable = repository.bookForReading(bookId)
         if (readable == null || book == null || !readable.epubFile.exists()) {
             _state.value = BookUiState.CouldNotOpen
             return
@@ -501,6 +539,7 @@ class BookViewModel(
                     wordIndex = app.wordIndex,
                     timingStore = app.timingStore,
                     narratorHere = app.narratorHere,
+                    audioBookmarkStore = app.audioBookmarkStore,
                     chaptersVersion = app.chapterLoader.version,
                     output = app.audioOutput.output,
                 )

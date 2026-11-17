@@ -489,7 +489,14 @@ class PlaybackService : MediaSessionService() {
                 val book = app.libraryRepository.bookForListening(bookId) ?: return@launch
                 val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
                 val chapters = app.chapterLoader.chapters(bookId)
-                val sentence = NarratorSentence.at(app.syncStore, bookId, time.bookPosition(position), chapters) ?: return@launch
+                val at = time.bookPosition(position)
+                // Step 42b: an audiobook alone has no sentence to bookmark: the audio time is the bookmark
+                if (app.libraryRepository.bookForReading(bookId) == null) {
+                    app.audioBookmarkStore.add(bookId, at)
+                    Log.i(TAG, "Bookmarked ${formatTime(at)} (audio time) from the notification or lock screen")
+                    return@launch
+                }
+                val sentence = NarratorSentence.at(app.syncStore, bookId, at, chapters) ?: return@launch
                 app.bookmarkStore.add(bookId, sentence)
                 Log.i(TAG, "Bookmarked $sentence from the notification or lock screen")
             } catch (e: Exception) {

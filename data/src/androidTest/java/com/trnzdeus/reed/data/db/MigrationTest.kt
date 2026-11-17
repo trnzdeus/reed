@@ -735,4 +735,58 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** Step 42b: version 23's rows (as in 22, plus an ebook-only book with no audio and an audiobook-only book with no EPUB). */
+    private fun fillVersion23(db: SupportSQLiteDatabase) = fillVersion22(db).apply {
+        execSQL("INSERT INTO books (id, title, author, epub_path, audio_paths, progress, added_at) VALUES ('b3', 'Jekyll Ebook-only Test', '', 'books/b3/book.epub', '', 0.1, 9)")
+        execSQL("INSERT INTO books (id, title, author, epub_path, audio_paths, progress, added_at, audio_file_index, audio_position_ms) VALUES ('b4', 'Audio only', 'Jack London', NULL, 'books/b4/audio-001.mp3', 0, 10, 0, 61000)")
+    }
+
+    @Test
+    fun version23To24AddsAudioBookmarksAndKeepsEveryRow() {
+        val name = "migration-test-24.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        helper.createDatabase(name, 23).apply {
+            fillVersion23(this)
+            countsBefore = counts(this); rowsBefore = bookRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 24, true, MIGRATION_23_24)
+        assertEquals(countsBefore, counts(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(4, countsBefore["books"]); assertEquals(2, countsBefore["bookmarks"]) // the test really filled them
+        db.query("SELECT COUNT(*) FROM audio_bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.execSQL("INSERT INTO audio_bookmarks (book_id, position_ms, created_at) VALUES ('b4', 2486000, 11)")
+        db.query("SELECT position_ms FROM audio_bookmarks WHERE book_id = 'b4'").use { c -> c.moveToFirst(); assertEquals(2486000, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-23 file: every row kept; removing a book takes its audio bookmarks with it. */
+    @Test
+    fun theAppOpeningAVersion23DatabaseKeepsEveryRow() {
+        val name = "migration-test-24-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        helper.createDatabase(name, 23).apply {
+            fillVersion23(this)
+            countsBefore = counts(this); rowsBefore = bookRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts(db))
+            assertEquals(rowsBefore, bookRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+            db.execSQL("INSERT INTO audio_bookmarks (book_id, position_ms, created_at) VALUES ('b4', 2486000, 11)")
+            db.execSQL("DELETE FROM books WHERE id = 'b4'")
+            db.query("SELECT COUNT(*) FROM audio_bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            assertEquals(countsBefore["bookmarks"], counts(db)["bookmarks"]) // the other books' bookmarks are untouched
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

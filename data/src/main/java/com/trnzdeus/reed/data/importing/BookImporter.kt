@@ -128,10 +128,11 @@ class BookImporter internal constructor(
     /**
      * Finishes the import. [onProgress] is called about every 2 MB (from a background thread).
      * No [audioUris] = an ebook-only book (Step 42): its audio can be added later (Step 43).
+     * No [epub] = an audiobook-only book (Step 42b): its title, author and cover come from the audio's own tags.
      * If the calling coroutine is cancelled, the partial copy is removed and the cancellation passed on.
      */
     suspend fun import(
-        epub: PreparedEpub,
+        epub: PreparedEpub?,
         audioUris: List<Uri>,
         onProgress: (ImportProgress) -> Unit = {},
     ): ImportResult = withContext(Dispatchers.IO) {
@@ -146,8 +147,16 @@ class BookImporter internal constructor(
             audio.firstOrNull { (_, f) -> !ImportRules.isSupportedAudio(f.name, f.mimeType) }?.let { (_, f) ->
                 return@withContext ImportResult.UnsupportedAudio(f.name)
             }
-            // Multi-file audiobooks: file order = chapter order, so sort the way people read numbers
-            val audioInOrder = audio.sortedWith(compareBy(ImportRules.naturalOrder) { (_, f) -> f.name })
+            if (epub == null && audio.isEmpty()) return@withContext ImportResult.Failed(null)
+            // Their own tags (Step 42b): the track numbers decide the order; an audiobook alone takes its title from them
+            val tagsStarted = System.nanoTime()
+            val tags = audio.associate { (uri, f) -> uri to readTags(uri, f.name) }
+            if (audio.isNotEmpty()) Log.i(TAG, "Read tags of ${audio.size} files in ${(System.nanoTime() - tagsStarted) / 1_000_000} ms")
+            // Multi-file audiobooks: file order = chapter order (track numbers, else names the way people read numbers)
+            val audioInOrder = AudioTagRules.inOrder(audio, name = { (_, f) -> f.name }, track = { (uri, _) -> tags[uri]?.track })
+            val orderedTags = audioInOrder.map { (uri, f) -> tags[uri] ?: AudioTags(f.name) }
+            val title = epub?.title ?: AudioTagRules.title(orderedTags)
+            val author = epub?.author ?: AudioTagRules.author(orderedTags)
 
             // 2. Enough space? (The EPUB is already on the phone; sizes the file app didn't tell us count as 0.)
             neededBytes = audioInOrder.sumOf { (_, f) -> f.sizeBytes ?: 0L }
@@ -158,10 +167,13 @@ class BookImporter internal constructor(
 
             // 3. Build the book's folder: EPUB (from the temporary copy), cover, then audio
             if (!partialDir.mkdirs()) return@withContext ImportResult.Failed(null)
-            val epubFile = File(partialDir, EPUB_FILE_NAME)
-            moveOutOfCache(epub.tempFile, epubFile)
-
-            val coverName = epub.coverPathInEpub?.let { extractCover(epubFile, it, partialDir) }
+            val coverName = if (epub != null) {
+                val epubFile = File(partialDir, EPUB_FILE_NAME)
+                moveOutOfCache(epub.tempFile, epubFile)
+                epub.coverPathInEpub?.let { extractCover(epubFile, it, partialDir) }
+            } else {
+                audioCover(audioInOrder.map { it.first }, partialDir) // none: the generated cover is drawn
+            }
 
             val fileCount = audioInOrder.size
             val audioNames = audioInOrder.mapIndexed { index, (uri, info) ->
@@ -174,30 +186,30 @@ class BookImporter internal constructor(
             }
 
             // 4. Last check (another import could have finished meanwhile), then make it real
-            bookDao.findDuplicate(epub.identifier, epub.sha256)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
+            if (epub != null) bookDao.findDuplicate(epub.identifier, epub.sha256)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
             if (!partialDir.renameTo(finalDir)) return@withContext ImportResult.Failed(null)
             bookDao.insert(
                 BookEntity(
                     id = bookId,
-                    title = epub.title,
-                    author = epub.author,
+                    title = title,
+                    author = author,
                     coverPath = coverName?.let { "$BOOKS_FOLDER/$bookId/$it" },
-                    epubPath = "$BOOKS_FOLDER/$bookId/$EPUB_FILE_NAME",
+                    epubPath = epub?.let { "$BOOKS_FOLDER/$bookId/$EPUB_FILE_NAME" },
                     audioPaths = audioNames.map { "$BOOKS_FOLDER/$bookId/$it" },
                     progress = 0f,
                     addedAt = now(),
-                    epubIdentifier = epub.identifier,
-                    epubSha256 = epub.sha256,
+                    epubIdentifier = epub?.identifier,
+                    epubSha256 = epub?.sha256,
                 ),
             )
             saved = true
-            ImportResult.Success(bookId, epub.title)
+            ImportResult.Success(bookId, title)
         } catch (e: IOException) {
             Log.w(TAG, "Import failed", e)
             if (isOutOfSpace(e)) ImportResult.NotEnoughSpace(neededBytes, freeSpaceBytes()) else ImportResult.Failed(null)
         } finally {
             // Runs on success, failure AND cancel. Only keeps files if the book was saved.
-            epub.tempFile.delete()
+            epub?.tempFile?.delete()
             if (!saved) {
                 partialDir.deleteRecursively()
                 finalDir.deleteRecursively()
@@ -212,6 +224,54 @@ class BookImporter internal constructor(
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** One audio file's own tags (all null if they can't be read). Reads only the file's header, never decodes it. */
+    private fun readTags(uri: Uri, fileName: String): AudioTags = try {
+        withRetriever(uri) {
+            AudioTags(
+                fileName = fileName,
+                album = extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                albumArtist = extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
+                artist = extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?: extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR),
+                title = extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                track = extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
+            )
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't read the tags of $fileName", e)
+        AudioTags(fileName)
+    }
+
+    /** The first picture embedded in these audio files (ID3 APIC / an M4B cover atom), saved as the cover; null if none. */
+    private fun audioCover(uris: List<Uri>, folder: File): String? {
+        for (uri in uris) {
+            val picture = try {
+                withRetriever(uri) { embeddedPicture }
+            } catch (e: Exception) {
+                null
+            } ?: continue
+            val name = "cover.${AudioTagRules.pictureExtension(picture)}"
+            return try {
+                File(folder, name).writeBytes(picture)
+                name
+            } catch (e: IOException) {
+                Log.w(TAG, "Couldn't save the audio's cover", e)
+                null
+            }
+        }
+        return null
+    }
+
+    private inline fun <T> withRetriever(uri: Uri, read: MediaMetadataRetriever.() -> T): T {
+        val retriever = MediaMetadataRetriever()
+        try {
+            if (uri.scheme == ContentResolver.SCHEME_FILE) retriever.setDataSource(uri.path) else retriever.setDataSource(appContext, uri)
+            return retriever.read()
+        } finally {
+            retriever.release()
+        }
+    }
 
     /** Copies the cover picture out of the EPUB. Returns its file name, or null if that didn't work (no cover then). */
     private fun extractCover(epubFile: File, pathInEpub: String, folder: File): String? {

@@ -121,9 +121,8 @@ private fun AddBookContent(state: ImportUiState.Adding, actions: ImportActions) 
             modifier = Modifier.testTag(IMPORT_ROW_TAG + part.name),
         )
     }
-    val notYet = state.kind != null && state.kind !in ImportUiState.Adding.ADDABLE // an audiobook alone (Step 42b)
     Text(
-        stringResource(if (notYet) R.string.import_audio_only_later else R.string.import_note),
+        stringResource(R.string.import_note),
         color = PanelSecondary, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp,
         modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 18.dp),
     )

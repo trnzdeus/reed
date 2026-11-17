@@ -46,6 +46,9 @@ import kotlin.math.roundToInt
 
 /** The pill's mini cover (where the cover flies when opening, and from when closing). */
 const val PILL_SLOT = "pill"
+/** Step 42b: the listening view's big cover (an audiobook alone): where it is now, and where it will be with the sheet open. */
+const val LISTEN_SLOT = "listen"
+const val LISTEN_OPEN_SLOT = "listen-open"
 fun deckSlot(bookId: String) = "deck:$bookId"
 fun shelfSlot(bookId: String) = "shelf:$bookId"
 
@@ -140,6 +143,28 @@ class CoverTransition internal constructor(
                 // Step 42: an ebook alone has no pill to fly into: the cover stays in its spot, the page fades up
                 openedSlot = slotKey
                 fadeOpen(showBook)
+            } else if (!book.kind.hasEbook) {
+                // Step 42b: an audiobook alone: the cover flies into the big listening cover while the sheet springs open.
+                // It lands where that cover will be once the sheet is open (the listening view works that place out).
+                openedSlot = slotKey
+                preparePicture(book)
+                bookAlpha.snapTo(0f)
+                bookOffsetDp.snapTo(22f)
+                keepLibrary = true
+                hidden = setOf(slotKey!!, LISTEN_SLOT)
+                val asked = System.nanoTime()
+                showBook()
+                awaitSlot(LISTEN_OPEN_SLOT, asked)
+                val target = slots[LISTEN_OPEN_SLOT]
+                if (target == null) {
+                    hidden = emptySet()
+                    crossfadeOpen {}
+                } else {
+                    from = start
+                    to = target
+                    flight = Flight.IN
+                    fly(LISTEN_OPEN_MS, libraryTo = 0f, libraryScaleTo = 0.97f, bookTo = 1f, bookOffsetTo = 0f)
+                }
             } else {
                 openedSlot = slotKey
                 preparePicture(book)
@@ -175,7 +200,9 @@ class CoverTransition internal constructor(
             return
         }
         val slot = openedSlot
-        val pill = slots[PILL_SLOT]
+        // Step 42b: an audiobook alone flies back from its big listening cover, not from the pill
+        val listening = book?.kind?.let { it.hasAudio && !it.hasEbook } == true
+        val pill = if (listening) slots[LISTEN_SLOT] else slots[PILL_SLOT]
         running = true
         scope.launch {
             keepBook = bookId
@@ -186,7 +213,7 @@ class CoverTransition internal constructor(
             } else if (pill == null) {
                 crossfadeClose(showLibrary)
             } else {
-                hidden = setOf(slot, PILL_SLOT)
+                hidden = setOf(slot, if (listening) LISTEN_SLOT else PILL_SLOT)
                 libraryAlpha.snapTo(0f)
                 libraryScale.snapTo(0.97f)
                 // The Library comes back under the page (at its saved scroll position) and reports the cover's place
@@ -299,7 +326,9 @@ class CoverTransition internal constructor(
     /** The flying cover right now (px): its rectangle and corner radius. */
     internal fun coverNow(density: Float): CoverMath.FlyingCover {
         val e = CoverMath.Ease.transform(progress.value)
-        val (r0, r1) = if (flight == Flight.IN) 6f to 5f else 5f to 6f
+        // The pill's mini cover has 5 dp corners; the listening cover 6 dp, like the Library's
+        val small = if (book?.kind?.let { it.hasAudio && !it.hasEbook } == true) 6f else 5f
+        val (r0, r1) = if (flight == Flight.IN) 6f to small else small to 6f
         return CoverMath.flight(from, to, r0 * density, r1 * density, e)
     }
 
@@ -307,6 +336,8 @@ class CoverTransition internal constructor(
         const val OPEN_MS = 460
         const val CLOSE_MS = 420
         const val CROSSFADE_MS = 200
+        /** Step 42b: into the listening cover while the sheet springs open (design: ~540 ms). */
+        const val LISTEN_OPEN_MS = 540
     }
 }
 
@@ -330,6 +361,9 @@ fun rememberCoverTransition(): CoverTransition {
         }
     }
 }
+
+/** Reports a place worked out rather than measured (Step 42b: where the listening cover will be with the sheet open). */
+fun CoverTransition.reportPlanned(key: String, rect: Rect) = report(key, rect)
 
 /**
  * A cover's slot: reports where the cover is (so the flight can start or end exactly there), and hides the cover while

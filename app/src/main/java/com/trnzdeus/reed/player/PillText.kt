@@ -86,6 +86,7 @@ object PillText {
             timeLeft = position?.let { chapterLeft(chapters, it, book.speed) },
             percent = LibraryModel.percent(progress),
             progress = progress,
+            positionMs = position,
         )
     }
 }

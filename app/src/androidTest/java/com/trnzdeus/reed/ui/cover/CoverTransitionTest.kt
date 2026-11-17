@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +39,8 @@ class CoverTransitionTest {
     /** A book with audio (it has a pill to fly into); Step 42: one without audio fades instead, see [ebookOnly]. */
     private val book = Book("b", "Salt and Starlight", "Theo Brandt", 0.4f, started = true, audioFileCount = 1)
     private val ebookOnly = book.copy(audioFileCount = 0)
+    /** Step 42b: an audiobook alone flies into the big listening cover. */
+    private val audiobookOnly = book.copy(hasEbook = false)
 
     private fun show(reduceMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
@@ -50,6 +54,12 @@ class CoverTransitionTest {
                     }
                     if (screen == "book" || t.keepBook != null) {
                         Box(Modifier.align(Alignment.BottomStart).offset(24.dp, (-30).dp).size(40.dp, 60.dp).coverSlot(PILL_SLOT))
+                        // the listening view's cover (it also reports where it will be with the sheet open: here, the same place)
+                        Box(
+                            Modifier.align(Alignment.TopCenter).offset(y = 120.dp).size(140.dp, 210.dp)
+                                .onGloballyPositioned { t.reportPlanned(LISTEN_OPEN_SLOT, it.boundsInRoot()) }
+                                .coverSlot(LISTEN_SLOT),
+                        )
                     }
                     FlyingCover()
                 }
@@ -121,6 +131,30 @@ class CoverTransitionTest {
         val took = compose.mainClock.currentTime - closed
         assertTrue("a close takes about 0.42 s (took $took ms)", took in 400L..520L)
         assertTrue("the cover is back in its slot", t.hidden.isEmpty())
+    }
+
+    /** Step 42b: an audiobook alone: the cover flies into the big listening cover (not the pill), and back from it. */
+    @Test
+    fun anAudiobookOnlyBookFliesIntoTheListeningCover() {
+        show()
+        val opened = startAt { t.open(audiobookOnly, shelfSlot("b")) { screen = "book" } }
+        advance(200)
+        assertEquals(Flight.IN, t.flight)
+        assertEquals("the slot and the listening cover are hidden (not the pill's)", setOf(shelfSlot("b"), LISTEN_SLOT), t.hidden)
+        assertFalse("the player shows (it's an audiobook)", t.withoutPill)
+        runToEnd()
+        val took = compose.mainClock.currentTime - opened
+        assertTrue("an open takes about 0.54 s (took $took ms)", took in 520L..640L)
+        assertTrue(t.hidden.isEmpty())
+        val big = t.slots.getValue(LISTEN_SLOT)
+        assertEquals("it landed on the listening cover", big, t.to)
+        compose.runOnIdle { t.close("b") { screen = "library" } }
+        advance(150)
+        assertEquals(Flight.OUT, t.flight)
+        assertEquals(setOf(shelfSlot("b"), LISTEN_SLOT), t.hidden)
+        assertEquals("it flies back from the listening cover", big, t.from)
+        runToEnd()
+        assertTrue(t.hidden.isEmpty())
     }
 
     /** Step 42: an ebook alone has no pill: no cover flies, the page fades up and the Library steps back, same timing. */

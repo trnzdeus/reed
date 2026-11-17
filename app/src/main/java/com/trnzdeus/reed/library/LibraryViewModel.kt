@@ -66,8 +66,8 @@ sealed interface ImportUiState {
         val canAdd: Boolean get() = kind in ADDABLE && BookPart.entries.none(::reading)
 
         companion object {
-            /** The kinds "Add to Library" takes in this version: an audiobook alone arrives in Step 42b. */
-            val ADDABLE = setOf(BookKind.EBOOK, BookKind.BOTH)
+            /** The kinds "Add to Library" takes (all of them since Step 42b; a later kind can join when it's built). */
+            val ADDABLE = setOf(BookKind.EBOOK, BookKind.AUDIOBOOK, BookKind.BOTH)
         }
     }
     data class Copying(
@@ -114,8 +114,8 @@ data class RemoveAsk(val bookId: String, val title: String, val bytes: Long?)
 
 /** One-off messages shown in the snackbar. The screen turns them into words (strings.xml). */
 sealed interface LibraryMessage {
-    /** [withAudio]: "preparing sync"; without: "ready to read". */
-    data class Added(val title: String, val withAudio: Boolean = true) : LibraryMessage
+    /** [kind]: both = "preparing sync", an ebook = "ready to read", an audiobook = "ready to listen". */
+    data class Added(val title: String, val kind: BookKind = BookKind.BOTH) : LibraryMessage
     data object Cancelled : LibraryMessage
     data class NotAnEpub(val fileName: String) : LibraryMessage
     data class Protected(val fileName: String) : LibraryMessage
@@ -424,11 +424,13 @@ class LibraryViewModel(
         finishImport()
     }
 
-    /** "Add to Library": an ebook alone, or both (an audiobook alone arrives in Step 42b, so the button is off then). */
+    /** "Add to Library": an ebook alone, an audiobook alone (Step 42b), or both. */
     fun onAdd() {
         val adding = _importState.value as? ImportUiState.Adding ?: return
-        val epub = preparedEpub ?: return
         if (!adding.canAdd) return
+        val kind = adding.kind ?: return
+        val epub = preparedEpub
+        if (kind.hasEbook && epub == null) return
         val uris = pickedAudio?.uris.orEmpty()
         preparedEpub = null // the import owns it now (it deletes the temporary copy)
         copyJob = viewModelScope.launch {
@@ -441,8 +443,8 @@ class LibraryViewModel(
                 filter.value = ShelfFilter.ALL
                 kindFilter.value = KindFilter.All
                 _justAdded.value = result.bookId
-                // Only an audiobook has anything to prepare: an ebook alone schedules no background work
-                if (uris.isNotEmpty()) {
+                // Only a book with both halves has anything to prepare (syncing): one half alone schedules no work
+                if (kind == BookKind.BOTH) {
                     if (!runCatching { prepare.asked() }.getOrDefault(true)) {
                         _askPrepare.value = result.bookId // the background work starts once it's answered
                     } else {
@@ -451,7 +453,7 @@ class LibraryViewModel(
                     }
                 }
             }
-            _messages.send(result.toMessage(withAudio = uris.isNotEmpty()))
+            _messages.send(result.toMessage(kind))
         }
     }
 
@@ -481,8 +483,8 @@ class LibraryViewModel(
         _importState.value = ImportUiState.Idle
     }
 
-    private fun ImportResult.toMessage(withAudio: Boolean): LibraryMessage = when (this) {
-        is ImportResult.Success -> LibraryMessage.Added(title, withAudio)
+    private fun ImportResult.toMessage(kind: BookKind): LibraryMessage = when (this) {
+        is ImportResult.Success -> LibraryMessage.Added(title, kind)
         is ImportResult.UnsupportedAudio -> LibraryMessage.UnsupportedAudio(fileName)
         is ImportResult.NotEnoughSpace -> LibraryMessage.NotEnoughSpace(neededBytes, availableBytes)
         is ImportResult.AlreadyInLibrary -> LibraryMessage.AlreadyInLibrary(title)

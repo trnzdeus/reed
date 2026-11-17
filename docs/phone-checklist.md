@@ -376,3 +376,22 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
 - [ ] **Start-up time.** Force-stop Reed and open it. **Pass:** the Library shows within ~2 s on the Redmi. (On the emulator
   in Step 42 Android reported the first frame at +6–9 s while the Mac was deep in swap; the Library's own work, logged as
   `LibraryViewModel: Library described: N books in X ms`, took 0.6 s. Note both numbers.)
+
+## Step 42b: audiobook-only books (both phones)
+- [ ] **Many MP3 files at once.** On the Redmi (MIUI's Files) and the Fold8 (Samsung's My Files): "+ Import" → Audiobook →
+  Choose, open a folder of an audiobook's MP3s (e.g. a test copy of The Call of the Wild's 7 files), select them all
+  (long-press one, then "Select all" or tap the rest). **Pass:** the row says "7 files · 3 h 34 m"; Add to Library gives
+  the book its tags' title and author, its chapters in track order with tidy names. Logcat `BookImporter` "Read tags of
+  7 files in X ms" (emulator: 184 ms; note the phone's).
+- [ ] **Lock screen.** Play an audiobook-only book with an embedded cover (a test M4B), lock the phone, wake it. **Pass:**
+  the lock-screen player shows the cover, title and author, and its Bookmark button works without unlocking (Chapters →
+  Bookmarks shows "CH 01 · 41:26"-style rows; logcat `PlaybackService` "Bookmarked … (audio time)"). Note if MIUI or One
+  UI hides the custom button there.
+- [ ] **10 minutes in the background.** Play an audiobook-only book, turn the screen off for 10 minutes (Redmi with MIUI's
+  battery saver on; Fold8 with Reed not in Samsung's "sleeping apps"). **Pass:** it plays the whole time without a gap,
+  and the place in Reed afterwards is where the audio got to. Then once more with Reed put in "sleeping apps" on the
+  Fold8 and note what happens.
+- [ ] **Opening speed.** Open an audiobook-only book from the shelf. **Pass:** the cover flies into the big listening cover
+  as the sheet springs open, smoothly; no long pause first (nothing is decoded). On the Fold8's inside screen the cover
+  sits centred above the sheet.
+

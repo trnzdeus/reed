@@ -94,6 +94,24 @@ class BookImporterTest {
     }
 
     @Test
+    fun anAudiobookAloneIsImportedWithItsTitleFromTheFiles() = runTest {
+        // Files with no tags at all (these test files aren't real audio): the title comes from what their names share
+        val two = makeFile("Wild Test - 2.mp3", 1024)
+        val ten = makeFile("Wild Test - 10.mp3", 2048)
+
+        val result = importer.import(null, listOf(Uri.fromFile(ten), Uri.fromFile(two)))
+
+        assertTrue("expected Success but was $result", result is ImportResult.Success)
+        val book = db.bookDao().getById((result as ImportResult.Success).bookId)!!
+        assertEquals("Wild Test", book.title)
+        assertEquals("", book.author)
+        assertEquals(null, book.epubPath) // an audiobook-only book (Step 42b)
+        assertEquals(null, book.coverPath) // no picture in the files: the generated cover is drawn
+        assertArrayEquals(two.readBytes(), File(context.filesDir, book.audioPaths[0]).readBytes()) // "2" before "10"
+        assertEquals(listOf("audio-001.mp3", "audio-002.mp3"), File(booksDir, book.id).list()!!.sorted())
+    }
+
+    @Test
     fun sameBookTwiceIsRefusedBeforeAskingForAudio() = runTest {
         val epub = makeEpub("book.epub", title = "Only Once", author = "A", id = "urn:uuid:once")
         val audio = makeFile("audio.mp3", 1024)

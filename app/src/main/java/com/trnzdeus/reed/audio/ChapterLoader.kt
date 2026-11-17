@@ -65,10 +65,17 @@ class ChapterLoader(
                 markers = FileSource(file).use(Mp4Chapters::read),
             )
         }
+        val readable = repository.bookForReading(bookId)
+        // An audiobook with no text (Step 42b): markers, one chapter per file, else the whole file as one; nothing decoded
+        if (readable == null) {
+            val audio = AudioOnlyChapters.of(ChapterFinder.find(files), files.sumOf { it.durationMs }, book.title)
+            Log.i(TAG, "Audiobook only: ${audio.size} chapters (${if (files.size > 1) "one per file" else if (audio.size > 1) "markers" else "the whole file"})")
+            return BookSections.chapters(audio, emptyList())
+        }
         // One file without markers (Step 39): every chapter's start guessed from the words, found later as needed
         val audio = ChapterFinder.find(files) ?: return if (book.audioFiles.size == 1) estimated(bookId, book.audioFiles.single(), files.single().durationMs) else emptyList()
 
-        val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists)
+        val epub = readable.epubFile.takeIf(File::exists)
         val toc = epub?.let(::textSections).orEmpty()
         val chapters = BookSections.chapters(audio, toc)
         if (BuildConfig.DEBUG) logMatches(audio, chapters, toc)
