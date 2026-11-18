@@ -413,3 +413,26 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   sheet settles to the mini pill, then the big cover shrinks into the pill's cover while the listening view fades out
   (~0.4 s), smoothly, with no second cover flashing; the page shows the narrator's chapter, then glides to the sentence
   once "Synced" shows. On the Fold8's inside screen too.
+
+## Step 44: Experiment 2, the speech model (both phones; nothing is in Reed yet)
+This step only measured (docs/experiment-2-speech.md). Reed doesn't have a speech model yet, so these checks use the
+bench app from `tools/experiment-2/speechbench/` (package `com.trnzdeus.reed.speechbench`, its own data). Install it with
+`adb -s <serial> install`. It is a different package, so it never replaces Reed. Push the clips and models as the results
+doc says, and uninstall only that package afterwards.
+- [ ] **Speed on the Redmi's chip** (the 4× baseline). Run `-e engine ctc` and `-e engine vosk`.
+  - **Pass:** word alignment (`pass30_ms` + `viterbi_ms` for 30 s of audio) ≥ 3× real time, i.e. under 10 s for 30 s of
+    audio, so it keeps ahead of playback at 3×.
+  - **Pass:** landmarks (`recognise_ms` for a 15 s clip) ≥ 1× real time, i.e. under 15 s.
+  - Note the medians next to the emulator's in the results doc. The emulator's numbers ÷ 4 is the expectation.
+- [ ] **Same on the Fold8.** Note how much faster it is than the Redmi.
+- [ ] **Memory under MIUI and One UI.** In `results-<engine>.json`, `VmHWM` (peak memory). **Pass:** ≤ 300 MB, and the bench
+  isn't killed while running. Run it once with Reed playing a book in the background: neither is killed, and the audio
+  doesn't stutter.
+- [ ] **Model load.** `load_ms`. **Pass:** ≤ 2 s on the Redmi (first run after a reboot, and a second run).
+- [ ] **16 KB pages on the Fold8** (Android 17). **Pass:** the bench starts and `page_size` is written (the Fold8 may use 4 KB
+  or 16 KB pages; the libraries are 16 KB-aligned, so either works).
+- [ ] **Heat and battery during a long listen** (once landmarks are in Reed, Step 45): listen for 1 hour with landmarks
+  running (one 15 s clip every few minutes) and the next 30 s aligned ahead.
+  - **Pass:** the phone gets no warmer than when playing without them;
+  - **Pass:** battery use within ~5% of a plain hour of playback (note both numbers);
+  - **Pass:** no "app using battery" warning from MIUI or One UI.

@@ -20,3 +20,13 @@ tools/dictionary-src/
 
 # Python byte-code (tools/earcheck imports wordtimes.py)
 __pycache__/
+
+# Experiment 2 (Step 44): clips, models, results with book text, and the Python environment stay local
+/tools/experiment-2/work/
+/tools/experiment-2/models/
+/tools/experiment-2/.venv/
+/tools/experiment-2/speechbench/build/
+/tools/experiment-2/speechbench/app/build/
+/tools/experiment-2/speechbench/app/src/main/assets/
+/tools/experiment-2/speechbench/libs/
+/tools/experiment-2/speechbench/.gradle/

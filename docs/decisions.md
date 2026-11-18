@@ -1365,3 +1365,28 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   first synced chapter scored as the regular Jekyll run (207 vs 206 of 211 within 0.5 s). The Call of the Wild (audiobook
   + its EPUB): the title and cover became the ebook's; the page opened at exactly the sentence the answer key says is
   spoken at the saved time; all four audio bookmarks became exactly the key's sentences as their chapters were synced.
+
+## 18 Nov 2026 – Step 44: Experiment 2, the on-device speech model (measured only; nothing added to Reed)
+- **Decision (recommended, for the owner to confirm):** landmarks (Step 4) and word timings (Step 5, item 2) both use
+  sherpa-onnx (v2.0.1, Apache-2.0) with NVIDIA's Conformer-CTC small int8 (46 MB, CC-BY-4.0: credit shown in Reed).
+  One engine, one model, two jobs: recognising a 15 s clip for landmarks, and forced alignment of known text (Viterbi over
+  the model's CTC scores) for word times.
+- **Why:**
+  - 40 clips from all five books, pass bars written down first (docs/experiment-2-speech.md).
+  - **Landmarks:** 95% correct within 1 s, 0 wrong of 80 tries (decoys included).
+  - **Word starts:** median 37 ms, 96.6% within 150 ms, 99.7% of words timed (made-up names too).
+  - **Emulator speed:** 91× real time for alignment and 112× for landmarks (bars 12× and 4×).
+  - **Size and pages:** 73 MB added, and every native library 16 KB-aligned.
+  - **Vosk small:** passes too, a close second, but it can't time words outside its vocabulary.
+  - **Ruled out:**
+    - Moonshine tiny: no word times, so 77.5% landmarks;
+    - whisper.cpp: a quarter to a third of words untimed, a crash, no official Android library;
+    - Android's built-in recognizer: not file-based on Android 12, and different per maker.
+- **Not passed:** peak memory. The bench process peaked at 362 MB (landmarks) and 462 MB (with 30 s alignment), against
+  ≤ 300 MB; the engine's own part was 247 / 348 MB. Step 45 measures Reed's own process first and aligns 15 s windows.
+- **Also found:**
+  - The emulator's speed swings 8× with the Mac's swap (14.5× vs 112× for the same run). The phone round times it for
+    real.
+  - CTC sentence starts lean ~68 ms early after pauses; snapping to the voice onset corrects it.
+  - 4 sentences of the existing Whisper word keys are collapsed (every word at one instant). They are left out of
+    Experiment 2's scoring.
