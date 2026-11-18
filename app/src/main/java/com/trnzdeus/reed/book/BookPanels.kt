@@ -477,6 +477,8 @@ fun ChaptersPanelContent(
     preparing: ChapterPreparing? = null,
     /** Step 42: the bottom row's mono label when there's nothing to prepare ("NO AUDIOBOOK YET"); null: none. */
     footer: String? = null,
+    /** Step 43: the bottom row's text button ("Add audiobook…" / "Add ebook…") and what it does; null: none. */
+    footerAction: Pair<String, () -> Unit>? = null,
     onPick: (ChapterLine) -> Unit,
 ) {
     val currentIndex = lines.indexOfFirst { it.current }.coerceAtLeast(0)
@@ -580,7 +582,8 @@ fun ChaptersPanelContent(
     }
     if (preparing == null) {
         if (footer != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            MonoLabel(footer.uppercase())
+            MonoLabel(footer.uppercase(), Modifier.weight(1f))
+            footerAction?.let { (label, action) -> PanelTextButton(label, action) }
         }
         return
     }

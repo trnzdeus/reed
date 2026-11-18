@@ -158,6 +158,10 @@ class BookImporter internal constructor(
             val title = epub?.title ?: AudioTagRules.title(orderedTags)
             val author = epub?.author ?: AudioTagRules.author(orderedTags)
 
+            // An audiobook alone (Step 43): the same title, author and about the same length is already in the Library?
+            val totalMs = if (epub == null) audioInOrder.map { (uri, _) -> lengthMs(uri) }.takeIf { it.all { ms -> ms != null } }?.sumOf { it!! } else null
+            if (epub == null) findAudiobookDuplicate(title, author, totalMs)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
+
             // 2. Enough space? (The EPUB is already on the phone; sizes the file app didn't tell us count as 0.)
             neededBytes = audioInOrder.sumOf { (_, f) -> f.sizeBytes ?: 0L }
             val freeBytes = freeSpaceBytes()
@@ -187,6 +191,7 @@ class BookImporter internal constructor(
 
             // 4. Last check (another import could have finished meanwhile), then make it real
             if (epub != null) bookDao.findDuplicate(epub.identifier, epub.sha256)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
+            else findAudiobookDuplicate(title, author, totalMs)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
             if (!partialDir.renameTo(finalDir)) return@withContext ImportResult.Failed(null)
             bookDao.insert(
                 BookEntity(
@@ -196,6 +201,7 @@ class BookImporter internal constructor(
                     coverPath = coverName?.let { "$BOOKS_FOLDER/$bookId/$it" },
                     epubPath = epub?.let { "$BOOKS_FOLDER/$bookId/$EPUB_FILE_NAME" },
                     audioPaths = audioNames.map { "$BOOKS_FOLDER/$bookId/$it" },
+                    audioNames = audioInOrder.map { (_, f) -> f.name.oneLine() },
                     progress = 0f,
                     addedAt = now(),
                     epubIdentifier = epub?.identifier,
@@ -220,8 +226,152 @@ class BookImporter internal constructor(
     /** Deletes half-finished imports left behind if the app was closed mid-import. */
     fun cleanUpUnfinishedImports() {
         booksDir.listFiles { f -> f.isDirectory && f.name.endsWith(PARTIAL_SUFFIX) }?.forEach { it.deleteRecursively() }
+        booksDir.listFiles { f -> f.isDirectory }?.forEach { File(it, JOIN_FOLDER).deleteRecursively() }
         tempDir.deleteRecursively()
     }
+
+    // ---------------------------------------------------------------- joining the missing half (Step 43)
+
+    /**
+     * The audio picked to join an ebook: what the files are, and the title their tags give (the album most files say),
+     * for the confirm panel's mismatch note. Nothing is copied.
+     */
+    suspend fun prepareJoinAudio(uris: List<Uri>): JoinAudio = withContext(Dispatchers.IO) {
+        val choice = describeAudio(uris)
+        val tagTitle = if (choice.unsupported != null) null
+        else AudioTagRules.mostCommon(uris.zip(choice.files).map { (uri, f) -> readTags(uri, f.name).album })
+        JoinAudio(choice, tagTitle)
+    }
+
+    /**
+     * Gives the audiobook-only book [bookId] its ebook [epub] (checked by [prepareEpub]). All or nothing ([JoinSteps]):
+     * the EPUB (and its cover) are copied in first, then one transaction changes the row. The ebook's title, author and
+     * cover are used from now on (its cover only if it has one; otherwise the audio's stays). [halfway]: for tests.
+     */
+    suspend fun joinEbook(bookId: String, epub: PreparedEpub, halfway: () -> Unit = {}): ImportResult = withContext(Dispatchers.IO) {
+        val started = System.nanoTime()
+        val folder = File(booksDir, bookId)
+        val stageDir = File(folder, JOIN_FOLDER)
+        try {
+            val book = bookDao.getById(bookId)
+            if (book == null || book.epubPath != null || !folder.isDirectory) return@withContext ImportResult.Failed(null)
+            var newCover = false
+            JoinSteps.run(
+                stage = {
+                    stageDir.deleteRecursively()
+                    if (!stageDir.mkdirs()) throw IOException("Couldn't make $stageDir")
+                    val epubFile = File(stageDir, EPUB_FILE_NAME)
+                    moveOutOfCache(epub.tempFile, epubFile)
+                    val cover = epub.coverPathInEpub?.let { extractCover(epubFile, it, stageDir) }?.let { File(stageDir, it) }
+                    newCover = cover != null
+                    listOfNotNull(epubFile, cover)
+                },
+                moveIn = { file -> moveInto(folder, file) },
+                save = { moved ->
+                    val coverPath = if (newCover) "$BOOKS_FOLDER/$bookId/${moved[1].name}" else book.coverPath
+                    bookDao.join(bookId, {
+                        bookDao.addEbook(bookId, "$BOOKS_FOLDER/$bookId/${moved[0].name}", epub.title, epub.author, coverPath, epub.identifier, epub.sha256)
+                    }, halfway)
+                },
+                afterSaved = {
+                    if (newCover) book.coverPath?.let { File(filesDir, it).delete() } // the audio's cover isn't used any more
+                    stageDir.deleteRecursively()
+                },
+                discard = { files -> files.forEach(File::delete); stageDir.deleteRecursively() },
+            )
+            Log.i(TAG, "Joined an ebook to $bookId in ${(System.nanoTime() - started) / 1_000_000} ms")
+            ImportResult.Success(bookId, epub.title)
+        } catch (e: IOException) {
+            Log.w(TAG, "Joining the ebook failed", e)
+            ImportResult.Failed(epub.fileName)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Joining the ebook failed", e)
+            ImportResult.Failed(epub.fileName)
+        } finally {
+            epub.tempFile.delete()
+        }
+    }
+
+    /**
+     * Gives the ebook-only book [bookId] its audio [audioUris]. All or nothing, as [joinEbook]: the files are copied in
+     * first (in listening order: track numbers, else names), then one transaction changes the row. [halfway]: for tests.
+     */
+    suspend fun joinAudio(
+        bookId: String,
+        audioUris: List<Uri>,
+        onProgress: (ImportProgress) -> Unit = {},
+        halfway: () -> Unit = {},
+    ): ImportResult = withContext(Dispatchers.IO) {
+        val started = System.nanoTime()
+        val folder = File(booksDir, bookId)
+        val stageDir = File(folder, JOIN_FOLDER)
+        try {
+            val book = bookDao.getById(bookId)
+            if (book == null || book.audioPaths.isNotEmpty() || book.epubPath == null || !folder.isDirectory || audioUris.isEmpty()) {
+                return@withContext ImportResult.Failed(null)
+            }
+            val audio = audioUris.map { uri -> uri to (describe(uri) ?: return@withContext ImportResult.Failed(null)) }
+            audio.firstOrNull { (_, f) -> !ImportRules.isSupportedAudio(f.name, f.mimeType) }?.let { (_, f) ->
+                return@withContext ImportResult.UnsupportedAudio(f.name)
+            }
+            val tags = audio.associate { (uri, f) -> uri to readTags(uri, f.name) }
+            val inOrder = AudioTagRules.inOrder(audio, name = { (_, f) -> f.name }, track = { (uri, _) -> tags[uri]?.track })
+            val neededBytes = inOrder.sumOf { (_, f) -> f.sizeBytes ?: 0L }
+            val freeBytes = freeSpaceBytes()
+            if (!ImportRules.hasEnoughSpace(neededBytes, freeBytes)) return@withContext ImportResult.NotEnoughSpace(neededBytes, freeBytes)
+
+            JoinSteps.run(
+                stage = {
+                    stageDir.deleteRecursively()
+                    if (!stageDir.mkdirs()) throw IOException("Couldn't make $stageDir")
+                    inOrder.mapIndexed { index, (uri, info) ->
+                        val file = File(stageDir, "audio-%03d.%s".format(index + 1, audioExtensionFor(info)))
+                        val ok = copyFile(uri, file) { copied -> onProgress(ImportProgress(info.name, index + 1, inOrder.size, copied, info.sizeBytes)) }
+                        if (!ok) throw IOException("Couldn't read ${info.name}")
+                        file
+                    }
+                },
+                moveIn = { file -> moveInto(folder, file) },
+                save = { moved ->
+                    val paths = moved.joinToString("\n") { "$BOOKS_FOLDER/$bookId/${it.name}" }
+                    val names = inOrder.joinToString("\n") { (_, f) -> f.name.oneLine() }
+                    bookDao.join(bookId, { bookDao.addAudio(bookId, paths, names) }, halfway)
+                },
+                afterSaved = { stageDir.deleteRecursively() },
+                discard = { files -> files.forEach(File::delete); stageDir.deleteRecursively() },
+            )
+            Log.i(TAG, "Joined ${inOrder.size} audio files to $bookId in ${(System.nanoTime() - started) / 1_000_000} ms")
+            ImportResult.Success(bookId, book.title)
+        } catch (e: IOException) {
+            Log.w(TAG, "Joining the audio failed", e)
+            if (isOutOfSpace(e)) ImportResult.NotEnoughSpace(0, freeSpaceBytes()) else ImportResult.Failed(null)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Joining the audio failed", e)
+            ImportResult.Failed(null)
+        }
+    }
+
+    /** Moves [from] (in the join's temporary folder) into [folder], under a name that isn't taken there. */
+    private fun moveInto(folder: File, from: File): File {
+        val to = File(folder, JoinSteps.freeName(folder, from.name))
+        if (!from.renameTo(to)) throw IOException("Couldn't move ${from.name} into the book's folder")
+        return to
+    }
+
+    /** An audiobook already in the Library with this title and author and about this length (Step 43), or null. */
+    private suspend fun findAudiobookDuplicate(title: String, author: String, totalMs: Long?): BookEntity? {
+        if (totalMs == null) return null
+        return bookDao.withAudio().firstOrNull { other ->
+            // Titles and authors first (free); a book's length is read from its files' headers only when they match
+            AudioTagRules.sameAudiobook(title, author, 0, other.title, other.author, 0) &&
+                AudioTagRules.sameAudiobook(title, author, totalMs, other.title, other.author, lengthOf(other))
+        }
+    }
+
+    private fun lengthOf(book: BookEntity): Long? =
+        book.audioPaths.map { lengthMs(Uri.fromFile(File(filesDir, it))) }.takeIf { it.all { ms -> ms != null } }?.sumOf { it!! }
+
+    private fun String.oneLine(): String = replace('\n', ' ').replace('\r', ' ')
 
     // ---------------------------------------------------------------- helpers
 
@@ -375,6 +525,8 @@ class BookImporter internal constructor(
         const val EPUB_FILE_NAME = "book.epub"
         private const val TEMP_FOLDER = "import"
         private const val PARTIAL_SUFFIX = ".partial"
+        /** A join's temporary folder inside the book's folder (Step 43). */
+        private const val JOIN_FOLDER = ".join-partial"
         private const val BUFFER_BYTES = 256 * 1024
         private const val REPORT_EVERY_BYTES = 2L * 1024 * 1024
         private val COVER_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp")

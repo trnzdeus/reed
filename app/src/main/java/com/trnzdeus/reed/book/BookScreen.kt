@@ -18,6 +18,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.trnzdeus.reed.library.AskPreparePanel
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.withFrameMillis
+import com.trnzdeus.reed.ui.cover.CoverMath
+import com.trnzdeus.reed.ui.cover.CoverTransition
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,6 +111,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
@@ -233,72 +240,151 @@ fun BookRoute(
         if (audio.thisBook && chapter != null) viewModel.showAudioChapter(bookId, chapter, live.value.chapters, audio.synced, syncVersion)
     }
 
-    // Step 42b: an audiobook alone: the listening view (cover, title, player), nothing to read
-    (state as? BookUiState.Listening)?.let { listening ->
-        ListeningView(
-            book = listening.book,
+    // ---- Step 43: adding the missing half (Android's file picker first, then the confirm panel)
+    val scope = rememberCoroutineScope()
+    val toast = remember { ToastState(scope) } // shared by both views: a toast shown as the book changes kind isn't lost
+    val join by viewModel.join.collectAsStateWithLifecycle()
+    val askPrepare by viewModel.askPrepare.collectAsStateWithLifecycle()
+    val preparingSettings by viewModel.preparingSettings.collectAsStateWithLifecycle()
+    val firstSync by viewModel.firstSync.collectAsStateWithLifecycle()
+    val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { viewModel.onJoinEbookPicked(bookId, it) } }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> viewModel.onJoinAudioPicked(bookId, uris) }
+    val pick: (JoinHalf) -> Unit = { half ->
+        runCatching { if (half == JoinHalf.EBOOK) epubPicker.launch(arrayOf("application/epub+zip")) else audioPicker.launch(arrayOf("audio/*")) }
+    }
+    // The listening view, kept on screen over the page while it fades out (an audiobook that just gained its text)
+    var leaving by remember { mutableStateOf<BookUiState.Listening?>(null) }
+    val leaveAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val transition = LocalCoverTransition.current
+    val context = LocalContext.current
+    val glides = remember { kotlinx.coroutines.flow.MutableSharedFlow<SentenceId>(extraBufferCapacity = 1) }
+    LaunchedEffect(viewModel) {
+        viewModel.joinEvents.collect { event ->
+            when (event) {
+                is JoinEvent.Joined -> if (event.adding == JoinHalf.EBOOK) {
+                    // The sheet settles to the mini pill; once the page is there, the big cover shrinks into the pill's cover
+                    // while the listening view fades out over it (design: ~440 ms)
+                    leaving = (viewModel.state.value as? BookUiState.Listening)
+                    leaveAlpha.snapTo(1f)
+                    scope.launch { sheet.close() }
+                    scope.launch {
+                        // (the ViewModel's own flow: a snapshotFlow wouldn't see it change, it isn't Compose state)
+                        val ready = viewModel.state.filterIsInstance<BookUiState.Ready>().first()
+                        withFrameMillis { } // the page and its pill are laid out
+                        withFrameMillis { }
+                        val fade = launch { leaveAlpha.animateTo(0f, androidx.compose.animation.core.tween(CoverTransition.JOIN_MS, easing = CoverMath.Ease)) }
+                        transition?.shrinkIntoPill(ready.book)
+                        fade.join()
+                        leaving = null
+                        toast.show(context.getString(R.string.toast_ebook_added), mono = context.getString(R.string.toast_ebook_added_mono))
+                    }
+                } else {
+                    // An ebook that gained its audio: closing it later flies out of the pill (the pill rises by itself)
+                    (viewModel.state.value as? BookUiState.Ready)?.book?.let { transition?.joined(it) }
+                }
+                is JoinEvent.FirstChapterReady -> toast.show(context.getString(R.string.toast_synced), mono = context.getString(R.string.toast_synced_mono, event.number))
+                is JoinEvent.GlideTo -> glides.tryEmit(event.sentence)
+                is JoinEvent.NotAnEpub -> toast.show(context.getString(R.string.import_not_an_epub, event.fileName))
+                is JoinEvent.Protected -> toast.show(context.getString(R.string.import_protected, event.fileName))
+                is JoinEvent.AlreadyInLibrary -> toast.show(context.getString(R.string.import_already_in_library, event.title))
+                is JoinEvent.UnsupportedAudio -> toast.show(context.getString(R.string.import_unsupported_audio, event.fileName))
+                JoinEvent.NotEnoughSpace -> toast.show(context.getString(R.string.join_no_space))
+                is JoinEvent.Failed -> toast.show(context.getString(R.string.join_failed))
+            }
+        }
+    }
+    val audioBookmarks by viewModel.audioBookmarks.collectAsStateWithLifecycle()
+
+    Box(Modifier.fillMaxSize()) {
+        val listening = state as? BookUiState.Listening
+        // Step 42b: an audiobook alone: the listening view (cover, title, player), nothing to read
+        if (listening != null) {
+            ListeningView(
+                book = listening.book,
+                settings = settings,
+                live = live,
+                loaded = audio.thisBook,
+                audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
+                pillBook = pillBook?.takeIf { it.book.id == bookId }, // (the shared ViewModel may still hold the last book's)
+                player = player,
+                sheet = sheet,
+                onBack = onBack,
+                onDevLoudness = onDevLoudness,
+                onSettingsChange = viewModel::updateSettings,
+                bookmarks = audioBookmarks,
+                bookmarkEvents = viewModel.audioBookmarkEvents,
+                onAddBookmark = { ms, createdAt, announce -> viewModel.addAudioBookmark(bookId, ms, createdAt, announce) },
+                onRemoveBookmark = { ms, announce -> viewModel.removeAudioBookmark(bookId, ms, announce) },
+                onAddEbook = { pick(JoinHalf.EBOOK) },
+                toastState = toast,
+            )
+        } else {
+            BookScreen(
+            bookId = bookId,
+            state = state,
             settings = settings,
+            theme = resolvedTheme(settings?.theme),
+            audio = audio,
             live = live,
-            loaded = audio.thisBook,
+            spokenLength = spokenLength,
+            // (Step 41e: none for a chapter whose sync is unsure: its sentence times can't be trusted)
+            timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.timeline,
             audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
-            pillBook = pillBook?.takeIf { it.book.id == bookId }, // (the shared ViewModel may still hold the last book's)
+            pillBook = pillBook,
             player = player,
             sheet = sheet,
             onBack = onBack,
             onDevLoudness = onDevLoudness,
+            onSavePosition = viewModel::savePosition,
             onSettingsChange = viewModel::updateSettings,
-            bookmarks = viewModel.audioBookmarks.collectAsStateWithLifecycle().value,
-            bookmarkEvents = viewModel.audioBookmarkEvents,
-            onAddBookmark = { ms, createdAt, announce -> viewModel.addAudioBookmark(bookId, ms, createdAt, announce) },
-            onRemoveBookmark = { ms, announce -> viewModel.removeAudioBookmark(bookId, ms, announce) },
-        )
-        return
+            loadImage = viewModel::imageFile,
+            onReadingChapter = { chapter -> viewModel.reading(bookId, chapter) },
+            readiness = readiness,
+            onPrepareMode = { viewModel.setPrepareMode(bookId, it) },
+            onPrepareChapters = { viewModel.prepareChapters(bookId, it) },
+            onResync = { viewModel.resyncChapter(bookId, it) },
+            onRetry = { viewModel.retryChapter(bookId, it) },
+            bookmarks = bookmarks,
+            bookmarkEvents = viewModel.bookmarkEvents,
+            onAddBookmark = { id, createdAt, announce -> viewModel.addBookmark(bookId, id, createdAt, announce) },
+            onRemoveBookmark = { id, announce -> viewModel.removeBookmark(bookId, id, announce) },
+            highlights = highlights,
+            onReplaceHighlights = { remove, add -> viewModel.replaceHighlights(bookId, remove, add) },
+            onSetNote = { id, note -> viewModel.setNote(bookId, id, note) },
+            now = viewModel::now,
+            onLookUp = viewModel::lookUp,
+            onMentions = { base -> viewModel.mentions(bookId, base) },
+            onAudioStartOf = { id -> viewModel.audioStartOf(bookId, id) },
+            onWordClip = { id, text, a, b, speed -> viewModel.wordClip(bookId, id, text, a, b, speed) },
+            onPrepareFirst = { chapter -> viewModel.prepareFirst(bookId, chapter) },
+            timingView = timing,
+            onSaveOffset = viewModel::saveOffset,
+            onTimingUsed = viewModel::markUsed,
+            onCheckTiming = { (activity?.application as? com.trnzdeus.reed.ReedApplication)?.pulseCheck?.value = true },
+            onNarratorIsHere = { id, atMs -> audio.audioChapter?.let { viewModel.narratorIsHere(bookId, it, id, atMs) } },
+            onUndoNarratorIsHere = { landmarkId -> audio.audioChapter?.let { viewModel.undoNarratorIsHere(bookId, it, landmarkId) } },
+                toastState = toast,
+                onAddAudiobook = { pick(JoinHalf.AUDIOBOOK) },
+                audioBookmarks = audioBookmarks,
+                onRemoveAudioBookmark = { ms -> viewModel.removeAudioBookmark(bookId, ms) },
+                syncing = firstSync?.first == bookId,
+                glideRequests = glides,
+            )
+        }
+        // Step 43: the listening view fading out over the page, its big cover shrinking into the pill
+        leaving?.takeIf { listening == null }?.let { was ->
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = leaveAlpha.value }) {
+                ListeningView(
+                    book = was.book, settings = settings, live = live, loaded = audio.thisBook,
+                    audioChapters = emptyList(), pillBook = pillBook?.takeIf { it.book.id == bookId }, player = player, sheet = sheet,
+                    onBack = {}, onDevLoudness = null, onSettingsChange = {}, bookmarks = emptyList(), bookmarkEvents = emptyFlow(),
+                    onAddBookmark = { _, _, _ -> }, onRemoveBookmark = { _, _ -> }, leaving = true,
+                )
+            }
+        }
+        JoinPanel(join, onChooseAgain = pick, onCancel = viewModel::cancelJoin, onJoin = viewModel::confirmJoin)
+        AskPreparePanel(askPrepare, preparingSettings, onDone = viewModel::onPrepareAnswered)
     }
-    BookScreen(
-        bookId = bookId,
-        state = state,
-        settings = settings,
-        theme = resolvedTheme(settings?.theme),
-        audio = audio,
-        live = live,
-        spokenLength = spokenLength,
-        // (Step 41e: none for a chapter whose sync is unsure: its sentence times can't be trusted)
-        timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.timeline,
-        audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
-        pillBook = pillBook,
-        player = player,
-        sheet = sheet,
-        onBack = onBack,
-        onDevLoudness = onDevLoudness,
-        onSavePosition = viewModel::savePosition,
-        onSettingsChange = viewModel::updateSettings,
-        loadImage = viewModel::imageFile,
-        onReadingChapter = { chapter -> viewModel.reading(bookId, chapter) },
-        readiness = readiness,
-        onPrepareMode = { viewModel.setPrepareMode(bookId, it) },
-        onPrepareChapters = { viewModel.prepareChapters(bookId, it) },
-        onResync = { viewModel.resyncChapter(bookId, it) },
-        onRetry = { viewModel.retryChapter(bookId, it) },
-        bookmarks = bookmarks,
-        bookmarkEvents = viewModel.bookmarkEvents,
-        onAddBookmark = { id, createdAt, announce -> viewModel.addBookmark(bookId, id, createdAt, announce) },
-        onRemoveBookmark = { id, announce -> viewModel.removeBookmark(bookId, id, announce) },
-        highlights = highlights,
-        onReplaceHighlights = { remove, add -> viewModel.replaceHighlights(bookId, remove, add) },
-        onSetNote = { id, note -> viewModel.setNote(bookId, id, note) },
-        now = viewModel::now,
-        onLookUp = viewModel::lookUp,
-        onMentions = { base -> viewModel.mentions(bookId, base) },
-        onAudioStartOf = { id -> viewModel.audioStartOf(bookId, id) },
-        onWordClip = { id, text, a, b, speed -> viewModel.wordClip(bookId, id, text, a, b, speed) },
-        onPrepareFirst = { chapter -> viewModel.prepareFirst(bookId, chapter) },
-        timingView = timing,
-        onSaveOffset = viewModel::saveOffset,
-        onTimingUsed = viewModel::markUsed,
-        onCheckTiming = { (activity?.application as? com.trnzdeus.reed.ReedApplication)?.pulseCheck?.value = true },
-        onNarratorIsHere = { id, atMs -> audio.audioChapter?.let { viewModel.narratorIsHere(bookId, it, id, atMs) } },
-        onUndoNarratorIsHere = { landmarkId -> audio.audioChapter?.let { viewModel.undoNarratorIsHere(bookId, it, landmarkId) } },
-    )
 }
 
 /**
@@ -512,7 +598,7 @@ private fun SelectionBackHandler(marks: PageMarks, enabled: Boolean) {
 }
 
 /** "Scroll to page [chapter]", or exactly to [sentence]; a new object each time, so the same chapter twice still works. */
-private class JumpRequest(val chapter: Int, val sentence: SentenceId? = null)
+private class JumpRequest(val chapter: Int, val sentence: SentenceId? = null, val glide: Boolean = false)
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -562,6 +648,17 @@ private fun BookScreen(
     /** "Narrator is here" (Step 38): the narrator was inside this sentence at this audio time; and its Undo. */
     onNarratorIsHere: suspend (SentenceId, Long) -> com.trnzdeus.reed.audio.sync.NarratorHere.Result? = { _, _ -> null },
     onUndoNarratorIsHere: (landmarkId: Long) -> Unit = {},
+    /** The toast, shared with the listening view (Step 43: a toast shown as the book changes kind isn't lost). */
+    toastState: ToastState? = null,
+    /** Step 43: "Add audiobook…" in the Chapters panel of an ebook alone (opens the file picker). */
+    onAddAudiobook: (() -> Unit)? = null,
+    /** Step 43: audio-time bookmarks not converted yet (their chapter isn't synced): shown and used as audio bookmarks. */
+    audioBookmarks: List<com.trnzdeus.reed.data.AudioBookmark> = emptyList(),
+    onRemoveAudioBookmark: (positionMs: Long) -> Unit = {},
+    /** Step 43: just joined, the chapter you're in is being synced first (the pill says "SYNCING…"). */
+    syncing: Boolean = false,
+    /** Step 43: the page glides to these sentences (the narrator's place once its chapter is synced). */
+    glideRequests: Flow<SentenceId> = emptyFlow(),
 ) {
     // The earphone profile in use (Step 36); null until the profiles are read (then the phone speaker's default)
     val timingNow = timingView ?: TimingView.SPEAKER
@@ -597,7 +694,8 @@ private fun BookScreen(
     var chaptersTab by rememberSaveable { mutableStateOf(ChaptersTab.CHAPTERS) }
     // ---- The toast ("Bookmarked · Ch 7 · 1:24:05 · Undo"), for bookmarks made here, in the player or in the notification
     val scope = rememberCoroutineScope()
-    val toast = remember { ToastState(scope) }
+    val ownToast = remember { ToastState(scope) }
+    val toast = toastState ?: ownToast
     val bookmarkedWord = stringResource(R.string.toast_bookmarked)
     val removedWord = stringResource(R.string.toast_bookmark_removed)
     val context0 = LocalContext.current
@@ -636,6 +734,19 @@ private fun BookScreen(
         if (ready == null || !hasAudio) return@LaunchedEffect // (not while the book is still loading: its kind isn't known yet)
         delay(READING_SETTLES_MS) // not every chapter flicked past on the way
         onReadingChapter(readingChapter)
+    }
+    // Step 43: an audiobook that gained its text: once its chapter is synced, the page glides to the narrator's sentence
+    // (while playing, following the narrator does that by itself)
+    LaunchedEffect(glideRequests) {
+        glideRequests.collect { id -> if (!audio.playing) jumpRequests.value = JumpRequest(id.chapter, id, glide = true) }
+    }
+    // Step 43: an ebook that gains its audio: the pill rises from below the screen into place (the sheet's spring)
+    val reduceMotionForRise = rememberReduceMotion()
+    val pillRise = remember(bookId, ready != null) { androidx.compose.animation.core.Animatable(if (ready != null && !hasAudio) PILL_RISE_DP + navDp else 0f) }
+    LaunchedEffect(hasAudio) {
+        if (!hasAudio || pillRise.value == 0f) return@LaunchedEffect
+        if (reduceMotionForRise) pillRise.snapTo(0f)
+        else pillRise.animateTo(0f, androidx.compose.animation.core.spring(com.trnzdeus.reed.player.SheetMath.DAMPING_RATIO, com.trnzdeus.reed.player.SheetMath.STIFFNESS))
     }
 
     // ---- The listening highlight (eye flow): its style, and the sweep inside the sentence being spoken
@@ -1157,8 +1268,9 @@ private fun BookScreen(
                     // The ribbon chip: bookmarks the sentence the narrator is reading
                     onBookmark = { scope.launch { player.spokenSentence()?.let { onAddBookmark(it, null, true) } } },
                 ),
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = pillRise.value * density.density },
                 noAudioHere = noAudioHere && !audio.playing, // while playing, the pill shows the narrator's real chapter
+                syncing = syncing && !noAudioHere,
             )
         }
 
@@ -1301,6 +1413,20 @@ private fun BookScreen(
                     )
                 }
             }
+            // Step 43: audio bookmarks waiting for their chapter to be synced, in place among the others (by audio time,
+            // or chapter where a sentence bookmark's time isn't known yet)
+            val allBookmarkLines = remember(bookmarkLines, audioBookmarks, audioChapters) {
+                if (audioBookmarks.isEmpty()) bookmarkLines
+                else {
+                    val audioLines = audioBookmarks.map { b ->
+                        val name = BookChapters.indexAt(audioChapters, b.positionMs)?.let { BookChapters.name(audioChapters[it], it, numbered) }.orEmpty()
+                        BookmarkLine(null, name, ListeningLayout.bookmarkLabel(audioChapters, b.positionMs), b.positionMs)
+                    }
+                    fun place(line: BookmarkLine): Long = line.startMs
+                        ?: line.id?.let { id -> ChapterSync.audioChapterFor(audioChapters, id)?.let { audioChapters[it].startMs } } ?: Long.MAX_VALUE
+                    (bookmarkLines + audioLines).sortedBy(::place)
+                }
+            }
             val highlightLines = remember(highlights, page) {
                 highlights.map { info ->
                     val h = info.highlight
@@ -1314,11 +1440,19 @@ private fun BookScreen(
             ChaptersTabsContent(
                 tab = chaptersTab,
                 onTab = { chaptersTab = it },
-                bookmarks = bookmarkLines,
+                bookmarks = allBookmarkLines,
                 onOpenBookmark = { line ->
                     panel = OpenPanel.NONE
+                    // Step 43: an audio bookmark: the audio jumps there (loading this book if needed), the page to its chapter
+                    if (line.id == null) {
+                        val ms = line.startMs ?: return@ChaptersTabsContent
+                        BookChapters.indexAt(audioChapters, ms)?.let { i -> ChapterSync.textFor(audioChapters, i)?.start }?.let { jumpRequests.value = JumpRequest(it.chapter, it) }
+                        following = true
+                        player.moveTo(bookId, ms)
+                        return@ChaptersTabsContent
+                    }
                     // Page and audio together: the page to the sentence, the audio (if this book is loaded) to its start
-                    val id = line.id ?: return@ChaptersTabsContent
+                    val id = line.id
                     jumpRequests.value = JumpRequest(id.chapter, id)
                     val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, id)?.let { audioChapters[it].startMs }
                     if (start != null && audio.thisBook) {
@@ -1326,7 +1460,7 @@ private fun BookScreen(
                         player.seekToBookPosition(start)
                     }
                 },
-                onRemoveBookmark = { line -> line.id?.let { onRemoveBookmark(it, true) } },
+                onRemoveBookmark = { line -> line.id?.let { onRemoveBookmark(it, true) } ?: line.startMs?.let(onRemoveAudioBookmark) },
                 highlights = highlightLines,
                 onOpenHighlight = { line ->
                     panel = OpenPanel.NONE
@@ -1340,8 +1474,10 @@ private fun BookScreen(
                 },
                 onRemoveHighlight = { line -> savedHighlights.firstOrNull { it.id == line.id }?.let(::removeHighlight) },
             ) {
-                val footer = if (hasAudio) null else stringResource(R.string.chapters_no_audiobook) // Step 42 ("Add audiobook…" comes in Step 43)
-                ChaptersPanelContent(lines, prep, footer) { line ->
+                val footer = if (hasAudio) null else stringResource(R.string.chapters_no_audiobook) // Step 42
+                // Step 43: "Add audiobook…" (Android's file picker, then the confirm panel)
+                val addAudio = onAddAudiobook?.takeIf { !hasAudio }?.let { add -> stringResource(R.string.chapters_add_audiobook) to { panel = OpenPanel.NONE; add() } }
+                ChaptersPanelContent(lines, prep, footer, addAudio) { line ->
                     panel = OpenPanel.NONE
                     // Text and audio move together: the text to the chapter's first sentence (Step 41e: it can start inside a
                     // file), the audio (if this book is loaded) to its start
@@ -1439,18 +1575,20 @@ private fun BookPage(
     }
 
     /** Scrolls so that [id]'s first line is at the top of the page. False if that sentence isn't loaded (yet). */
-    suspend fun scrollTo(id: SentenceId): Boolean {
+    suspend fun scrollTo(id: SentenceId, glide: Boolean = false): Boolean {
         val index = currentRows.indexOfFirst { it is BookRow.TextBlock && it.chapter == id.chapter && it.block.sentencesOrEmpty.any { s -> s.id == id } }
         if (index < 0) return false
         val row = currentRows[index] as BookRow.TextBlock
         val k = row.block.sentencesOrEmpty.indexOfFirst { it.id == id }
-        listState.scrollToItem(index)
+        // Step 43: a glide (the page moving to the narrator's sentence once its chapter is synced), else a jump
+        if (glide) listState.animateScrollToItem(index) else listState.scrollToItem(index)
         if (k == 0) return true
         val shown = withTimeoutOrNull(2_000) {
             snapshotFlow { displayed[row.key]?.takeIf { it.styleKey == styleKey } }.filterNotNull().first()
         } ?: return true
         val lineTop = shown.layout.getLineTop(shown.layout.getLineForOffset(shown.sentenceStarts[k]))
-        listState.scrollToItem(index, ceil(topSpacePx(index) + lineTop).toInt())
+        if (glide) listState.animateScrollToItem(index, ceil(topSpacePx(index) + lineTop).toInt())
+        else listState.scrollToItem(index, ceil(topSpacePx(index) + lineTop).toInt())
         return true
     }
 
@@ -1465,7 +1603,7 @@ private fun BookPage(
     LaunchedEffect(jump, rows) {
         if (jump == null) return@LaunchedEffect
         if (jump.sentence != null) {
-            if (scrollTo(jump.sentence)) { jumpRequests.value = null; restored = true }
+            if (scrollTo(jump.sentence, jump.glide)) { jumpRequests.value = null; restored = true }
             return@LaunchedEffect
         }
         val index = rows.indexOfFirst { it.chapter >= jump.chapter }
@@ -1724,6 +1862,9 @@ private fun CouldNotOpen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 /** How long you stay on a chapter before it counts as "the one you're reading" (it then goes first in the sync queue). */
 private const val READING_SETTLES_MS = 600L
+
+/** Step 43: where the pill rises from when an ebook gains its audio: below the screen (its height, inset and a little more). */
+private const val PILL_RISE_DP = 84f + 12f + 24f
 
 /** A Chapters-panel line with its preparing state (Step 31): ready, not ready (a dot), being prepared (a thin line), or couldn't be prepared (Step 41h). */
 private fun ChapterLine.withReadiness(chapters: List<BookChapter>, readiness: Readiness?): ChapterLine {

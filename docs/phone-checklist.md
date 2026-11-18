@@ -395,3 +395,21 @@ Android 17 / One UI 9; 5.5" cover screen (10:16), 7.6" inside screen that opens 
   as the sheet springs open, smoothly; no long pause first (nothing is decoded). On the Fold8's inside screen the cover
   sits centred above the sheet.
 
+
+## Step 43: adding the missing half (both phones)
+- [ ] **Picking the audiobook for an ebook.** Open an ebook-only test book → Chapters → "Add audiobook…". In MIUI's Files
+  (Redmi) and Samsung's My Files (Fold8), open the folder of its MP3s and select them all. **Pass:** the dark "Add the
+  audiobook" panel shows "10 files · 2 h 50 m" with a cream check; tapping the row opens the picker again; Join copies
+  them (the button counts up) and the book becomes "Ebook + audiobook" without leaving the page. Logcat `BookImporter`
+  "Joined 10 audio files to … in X ms" (emulator: see the Step 43 report; note the phone's).
+- [ ] **Picking the ebook for an audiobook.** Open an audiobook-only test book → "+ Add the ebook to read along" (and once
+  via Chapters → "Add ebook…"), pick its EPUB in Files / My Files. **Pass:** the "Add the ebook" panel shows the file
+  name; Join turns the listening view into the page at the listening place.
+- [ ] **The pill rises.** Join audio to an ebook-only book. **Pass:** the player pill rises from below the screen into
+  place with a soft spring, smoothly (no jump, no flicker) on both phones; its line says "Ch N · SYNCING…" until the toast
+  "Synced · chapter N ready". Logcat `BookViewModel` "Joined: audio chapter N ready X ms after the join" (note it; the
+  Redmi should be within ~4× the emulator).
+- [ ] **The cover shrinks into the pill.** Join an ebook to an audiobook-only book with the sheet open. **Pass:** the
+  sheet settles to the mini pill, then the big cover shrinks into the pill's cover while the listening view fades out
+  (~0.4 s), smoothly, with no second cover flashing; the page shows the narrator's chapter, then glides to the sentence
+  once "Synced" shows. On the Fold8's inside screen too.

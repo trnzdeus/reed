@@ -18,6 +18,9 @@ class TextFactsLoader(private val epubOf: suspend (bookId: String) -> File?) {
     private val cache = HashMap<String, TextFacts>()
     private val lock = Mutex()
 
+    /** Forgets [bookId] (Step 43: it gained its other half). */
+    fun forget(bookId: String) = synchronized(cache) { cache.remove(bookId) }
+
     /** What's already read for [bookId] (never waits; null = not read yet). */
     fun cached(bookId: String): TextFacts? = synchronized(cache) { cache[bookId] }
 

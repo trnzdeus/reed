@@ -312,6 +312,15 @@ class ReedAudioPlayer(
 
     fun stopPulse() = sendSleepCommand(PlaybackService.COMMAND_PULSE_STOP, Bundle.EMPTY)
 
+    /**
+     * Step 43: [bookId] just gained its other half: its chapters are found again, so the chapter playing is asked for
+     * again (even if its number is the same) and the sync status comes back.
+     */
+    fun joined(bookId: String) {
+        if (requestedSync?.first == bookId) requestedSync = null
+        _state.value.takeIf { it.bookId == bookId }?.let(::requestSync)
+    }
+
     // ---- inside ----
 
     private var requestedSync: Pair<String, Int>? = null

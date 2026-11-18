@@ -1340,3 +1340,28 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   finder and the matcher used for books with both halves are unchanged.
 - **Results:** three test copies of The Call of the Wild (7 MP3s, one M4B with markers and a made-up cover, the joined
   MP3): all read right; tags in 8–184 ms; nothing decoded when the listening view opens.
+
+## 18 Nov 2026 – Step 43: pair later (adding the missing half joins the two into one book; DB v25)
+- **Decision:** an open ebook-only or audiobook-only book can be given its other half (listening view "+ Add the ebook to
+  read along", Chapters panel "Add ebook…" / "Add audiobook…"). The new files are copied first (into a `.join-partial`
+  folder, then moved in under names that can't clash); then ONE database transaction updates the book's row (targeted
+  UPDATEs, never a replace, which would delete the row's bookmarks) and clears its audio-only chapters so they're found
+  again with the text. If anything fails, the new files are deleted and the row is unchanged. The book keeps its id,
+  Library place, progress, place, speed, bookmarks, highlights and notes; the ebook's title, author and cover win.
+- **Audio-time bookmarks** become sentence bookmarks when their chapter is synced (not SYNC UNSURE): the sentence whose
+  start is at or before the time; inserted (with its original time in `bookmarks.from_audio_ms`) and the audio bookmark
+  deleted in one transaction, never the other way round. Until then they show and work as audio bookmarks.
+- **Title mismatch** (no meaningful word shared, ignoring case, punctuation, the/a/an and "unabridged") only changes the
+  confirm panel's sentence; Join is never blocked.
+- **DB v25, additive only:** `books.audio_names` (the picked files' original names, for chapter-name fallbacks; empty for
+  books imported before) and `bookmarks.from_audio_ms`. The chapter finder's version is not raised, so existing books'
+  chapters are never re-found.
+- **Duplicate check for audiobooks:** same title and author and about the same total length (within 2%, at least 60 s).
+- **Found while testing:** after a join, the player, the page, the Library and the preparing queue all asked for the
+  book's chapters at once, and each found them on its own (four at a time: 24 s on the emulator). The chapter loader now
+  looks once per book and the others wait for that answer (3.2 s, then 0.15–0.4 s on a quieter Mac). Nothing about how
+  chapters are found changed.
+- **Results:** Jekyll (ebook + its 10 LibriVox files): place, bookmarks, highlight and note byte-for-byte unchanged; its
+  first synced chapter scored as the regular Jekyll run (207 vs 206 of 211 within 0.5 s). The Call of the Wild (audiobook
+  + its EPUB): the title and cover became the ebook's; the page opened at exactly the sentence the answer key says is
+  spoken at the saved time; all four audio bookmarks became exactly the key's sentences as their chapters were synced.

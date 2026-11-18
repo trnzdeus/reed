@@ -230,6 +230,43 @@ class CoverTransition internal constructor(
         }
     }
 
+    /**
+     * Step 43: the open book gained its other half while it was open (the Book screen changed in place): from now on the
+     * transition treats it as [book] (closing flies out of the pill, not the listening cover).
+     */
+    fun joined(book: Book) {
+        if (this.book?.id == book.id) this.book = book
+    }
+
+    /**
+     * Step 43, an audiobook gaining its text (design.md "Pair later"): the big listening cover shrinks into the pill's
+     * cover slot ([JOIN_MS]) while the caller fades the listening view out over the page. Returns false (nothing flew)
+     * when animations are off or the covers aren't on screen: the caller just crossfades.
+     */
+    suspend fun shrinkIntoPill(book: Book): Boolean {
+        joined(book)
+        val start = slots[LISTEN_SLOT]
+        if (running || reduceMotion || start == null) return false
+        running = true
+        try {
+            this.book = book
+            preparePicture(book)
+            hidden = setOf(LISTEN_SLOT, PILL_SLOT)
+            val asked = System.nanoTime()
+            awaitSlot(PILL_SLOT, asked)
+            from = start
+            to = slots[PILL_SLOT] ?: pillFallback
+            flight = Flight.IN
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(JOIN_MS, easing = LinearEasing)) // eased while drawing
+        } finally {
+            flight = Flight.NONE
+            hidden = emptySet()
+            running = false
+        }
+        return true
+    }
+
     /** One flight: the cover moves while the Library and the page fade, all with the same easing and length. */
     private suspend fun fly(ms: Int, libraryTo: Float, libraryScaleTo: Float, bookTo: Float, bookOffsetTo: Float) = coroutineScope {
         val spec = tween<Float>(ms, easing = CoverMath.Ease)
@@ -338,6 +375,8 @@ class CoverTransition internal constructor(
         const val CROSSFADE_MS = 200
         /** Step 42b: into the listening cover while the sheet springs open (design: ~540 ms). */
         const val LISTEN_OPEN_MS = 540
+        /** Step 43: the listening cover into the pill when an audiobook gains its text (design: ~440 ms). */
+        const val JOIN_MS = 440
     }
 }
 

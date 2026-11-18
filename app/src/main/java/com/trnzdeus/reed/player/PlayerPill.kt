@@ -201,6 +201,8 @@ class PillActions(
  * @param loaded true when the player has [book] loaded (else the pill shows [book]'s saved numbers)
  * @param noAudioHere the page you're reading isn't covered by the audio (an omnibus's later books): the pill and the
  *   sheet say "No audio for this part" instead of a chapter
+ * @param syncing Step 43: the book has just gained its audio and the chapter you're in is being synced first: the pill
+ *   says "Ch 7 · SYNCING…" (design.md "Pair later")
  */
 @Composable
 fun PlayerPill(
@@ -211,6 +213,7 @@ fun PlayerPill(
     actions: PillActions,
     modifier: Modifier = Modifier,
     noAudioHere: Boolean = false,
+    syncing: Boolean = false,
 ) {
     val density = LocalDensity.current
     val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -260,7 +263,7 @@ fun PlayerPill(
                     translationY = -p * 14 * density.density
                 },
         ) {
-            MiniRow(live, book, loaded, noAudioHere, enabled = miniActive, onPlay = actions.onPlay)
+            MiniRow(live, book, loaded, noAudioHere, enabled = miniActive, onPlay = actions.onPlay, syncing = syncing)
         }
         // The thin progress line along the pill's bottom edge
         Box(
@@ -347,7 +350,7 @@ private data class MiniInfo(
 )
 
 @Composable
-private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, onPlay: () -> Unit) {
+private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, noAudioHere: Boolean, enabled: Boolean, onPlay: () -> Unit, syncing: Boolean = false) {
     val info by remember(loaded, book) {
         derivedStateOf {
             val s = live.value
@@ -371,6 +374,8 @@ private fun MiniRow(live: State<PlayerState>, book: PillBook, loaded: Boolean, n
             val unsure = stringResource(R.string.player_sync_unsure)
             val line = when {
                 noAudioHere -> AnnotatedString(stringResource(R.string.player_no_audio_here))
+                // Step 43: just joined, the chapter you're in is synced first: "Ch 7 · SYNCING…"
+                syncing -> preparingLine(info.chapter, stringResource(R.string.player_syncing))
                 // "Ch 7 · PREPARING SYNC": a mono caps label (design.md: technical labels) instead of the time left
                 info.preparing -> preparingLine(info.chapter, preparing)
                 // Step 41e, the same quiet label: "Ch 3 · SYNC UNSURE" (design.md "Sync unsure")

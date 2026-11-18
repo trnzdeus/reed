@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -26,6 +27,8 @@ data class BookmarkEntity(
     val chapter: Int,
     val sentence: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** The audio time (whole-book ms) it was made at, if it began as an audio bookmark (Step 43, version 25); else null. */
+    @ColumnInfo(name = "from_audio_ms") val fromAudioMs: Long? = null,
 )
 
 @Dao
@@ -44,4 +47,23 @@ interface BookmarkDao {
 
     @Query("SELECT * FROM bookmarks WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence")
     suspend fun find(bookId: String, chapter: Int, sentence: Int): BookmarkEntity?
+
+    @Query("UPDATE bookmarks SET from_audio_ms = :ms WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence AND from_audio_ms IS NULL")
+    suspend fun keepAudioTime(bookId: String, chapter: Int, sentence: Int, ms: Long)
+
+    @Query("DELETE FROM audio_bookmarks WHERE book_id = :bookId AND position_ms = :positionMs")
+    suspend fun deleteAudioBookmark(bookId: String, positionMs: Long)
+
+    /**
+     * Step 43: audio bookmark [positionMs] becomes a bookmark on sentence [chapter]:[sentence], in one go: the sentence
+     * bookmark is saved first (kept as it is if that sentence already was one; it then gets the time if it had none),
+     * and only then is the audio bookmark deleted. If anything fails, neither changes.
+     */
+    @Transaction
+    suspend fun convertAudioBookmark(bookId: String, positionMs: Long, createdAt: Long, chapter: Int, sentence: Int) {
+        insert(BookmarkEntity(bookId = bookId, chapter = chapter, sentence = sentence, createdAt = createdAt, fromAudioMs = positionMs))
+        keepAudioTime(bookId, chapter, sentence, positionMs)
+        checkNotNull(find(bookId, chapter, sentence)) { "The sentence bookmark wasn't saved" }
+        deleteAudioBookmark(bookId, positionMs)
+    }
 }

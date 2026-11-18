@@ -56,3 +56,6 @@ sealed interface ImportResult {
     /** Something else went wrong, e.g. a file couldn't be read. [fileName] is the file involved, if known. */
     data class Failed(val fileName: String?) : ImportResult
 }
+
+/** Step 43: audio picked to join an ebook-only book; [tagTitle] = the album its tags say (null if none). */
+data class JoinAudio(val choice: AudioChoice, val tagTitle: String?)

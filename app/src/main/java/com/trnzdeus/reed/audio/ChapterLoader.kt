@@ -15,6 +15,7 @@ import com.trnzdeus.reed.sync.chapters.Mp4Chapters
 import com.trnzdeus.reed.sync.chapters.SingleFileChapters
 import com.trnzdeus.reed.audio.analysis.Mp3Indexes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -42,14 +43,28 @@ class ChapterLoader(
      */
     suspend fun chapters(bookId: String): List<BookChapter> = withContext(Dispatchers.IO) {
         // (an empty list saved before Step 39 for a one-file book is looked at again: it can be estimated now)
-        store.chapters(bookId, FINDER_VERSION)?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }?.let { return@withContext it }
+        saved(bookId)?.let { return@withContext it }
+        // Step 43: only ONE look per book at a time. After a join the player, the page, the Library and the queue all ask
+        // at once; each finding them on its own made the first chapter wait (24 s on the emulator instead of a few)
+        lockFor(bookId).withLock { saved(bookId)?.let { return@withContext it }; findAndSave(bookId) }
+    }
+
+    private suspend fun saved(bookId: String): List<BookChapter>? =
+        store.chapters(bookId, FINDER_VERSION)?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }
+
+    private val locks = HashMap<String, kotlinx.coroutines.sync.Mutex>()
+    private fun lockFor(bookId: String) = synchronized(locks) { locks.getOrPut(bookId) { kotlinx.coroutines.sync.Mutex() } }
+
+    private suspend fun findAndSave(bookId: String): List<BookChapter> = run {
+        val started = android.os.SystemClock.elapsedRealtime()
         val found = try {
             find(bookId)
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't find the chapters", e)
-            return@withContext emptyList() // not saved: it'll try again next time
+            return@run emptyList() // not saved: it'll try again next time
         }
         if (found != null) store.save(bookId, FINDER_VERSION, found)
+        Log.i(TAG, "Chapters of $bookId found in ${android.os.SystemClock.elapsedRealtime() - started} ms")
         found.orEmpty()
     }
 
@@ -68,7 +83,9 @@ class ChapterLoader(
         val readable = repository.bookForReading(bookId)
         // An audiobook with no text (Step 42b): markers, one chapter per file, else the whole file as one; nothing decoded
         if (readable == null) {
-            val audio = AudioOnlyChapters.of(ChapterFinder.find(files), files.sumOf { it.durationMs }, book.title)
+            val found = ChapterFinder.find(files)
+            val perFile = files.size > 1 && found?.size == files.size && files.none { it.markers.isNotEmpty() }
+            val audio = AudioOnlyChapters.of(found, files.sumOf { it.durationMs }, book.title, if (perFile) book.audioNames else emptyList())
             Log.i(TAG, "Audiobook only: ${audio.size} chapters (${if (files.size > 1) "one per file" else if (audio.size > 1) "markers" else "the whole file"})")
             return BookSections.chapters(audio, emptyList())
         }

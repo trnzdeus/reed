@@ -26,4 +26,19 @@ class AudioOnlyChaptersTest {
         assertEquals(listOf("Into the Primitive", "Chapter 2", "Chapter 3", "The Dominant Primordial Beast"), chapters.map { it.title })
         assertEquals(found.map { it.startMs to it.endMs }, chapters.map { it.startMs to it.endMs })
     }
+
+    @Test
+    fun aFileWithNoTitleTagIsNamedAfterTheFileAsPicked() {
+        // Step 43: the picked names are kept at import, so a missing title tag no longer gives "Chapter 2"
+        val found = listOf(
+            AudioChapter("1 - Into the Primitive", 0, 1_000),
+            AudioChapter("audio-002.mp3", 1_000, 2_000),
+            AudioChapter(null, 2_000, 3_000),
+        )
+        val picked = listOf("01_into.mp3", "02_The_Law_of_Club_and_Fang.mp3", "03 - The Dominant Primordial Beast.mp3")
+        assertEquals(listOf("Into the Primitive", "The Law of Club and Fang", "The Dominant Primordial Beast"),
+            AudioOnlyChapters.of(found, 3_000, "Book", picked).map { it.title })
+        // Names that don't line up with the chapters (e.g. markers) aren't used
+        assertEquals(listOf("Into the Primitive", "Chapter 2", "Chapter 3"), AudioOnlyChapters.of(found, 3_000, "Book", picked.take(2)).map { it.title })
+    }
 }

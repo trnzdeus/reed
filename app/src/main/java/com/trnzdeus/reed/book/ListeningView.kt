@@ -2,6 +2,13 @@ package com.trnzdeus.reed.book
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +108,12 @@ fun ListeningView(
     bookmarkEvents: Flow<AudioBookmarkEvent>,
     onAddBookmark: (positionMs: Long, createdAt: Long?, announce: Boolean) -> Unit,
     onRemoveBookmark: (positionMs: Long, announce: Boolean) -> Unit,
+    /** Step 43: "+ Add the ebook to read along" and "Add ebook…" (Android's file picker, then the confirm panel). */
+    onAddEbook: () -> Unit = {},
+    /** The toast, shared with the Book screen (Step 43). */
+    toastState: ToastState? = null,
+    /** Step 43: the view is fading out over the page (the book gained its text): no cover flight or toast of its own. */
+    leaving: Boolean = false,
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -117,7 +130,7 @@ fun ListeningView(
     // (only when it opens: not again when the screen is rebuilt, a rotation or a fold, after it was dragged down)
     var sheetOpened by rememberSaveable(book.id) { mutableStateOf(false) }
     LaunchedEffect(book.id) {
-        if (!sheetOpened && !sheet.isOpen) sheet.open()
+        if (!sheetOpened && !sheet.isOpen && !leaving) sheet.open()
         sheetOpened = true
     }
 
@@ -126,7 +139,8 @@ fun ListeningView(
 
     // ---- The toast: bookmarks made with the sheet's ribbon chip or from the notification / lock screen
     val scope = rememberCoroutineScope()
-    val toast = remember { ToastState(scope) }
+    val ownToast = remember { ToastState(scope) }
+    val toast = toastState ?: ownToast
     val bookmarkedWord = stringResource(R.string.toast_bookmarked)
     val removedWord = stringResource(R.string.toast_bookmark_removed)
     val latestChapters by rememberUpdatedState(audioChapters)
@@ -183,6 +197,8 @@ fun ListeningView(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp),
                         )
+                        // Step 43 (design): an outlined pill with an accent "+" disc
+                        AddEbookPill(onAddEbook, Modifier.padding(top = 18.dp))
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -241,8 +257,8 @@ fun ListeningView(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        // Opening or closing: the flying cover, above the player
-        FlyingCover()
+        // Opening or closing: the flying cover, above the player (while fading out over the page, the page draws it)
+        if (!leaving) FlyingCover()
 
         Panel(panel == ListeningPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = ListeningPanel.NONE }) {
             AaPanelContent(
@@ -275,17 +291,18 @@ fun ListeningView(
                 },
                 onRemoveBookmark = { line -> line.startMs?.let { onRemoveBookmark(it, true) } },
                 highlights = emptyList(),
-                highlightsEmpty = stringResource(R.string.highlights_need_text), // "Add ebook…" comes with Step 43
+                highlightsEmpty = stringResource(R.string.highlights_need_text),
             ) {
-                // Durations; no preparing (nothing to sync); the bottom row says what this book is ("Add ebook…" in Step 43)
-                ChaptersPanelContent(lines, preparing = null, footer = stringResource(R.string.chapters_audiobook_only)) { line ->
+                // Durations; no preparing (nothing to sync); the bottom row says what this book is, and "Add ebook…" (Step 43)
+                val addEbook = stringResource(R.string.chapters_add_ebook) to { panel = ListeningPanel.NONE; onAddEbook() }
+                ChaptersPanelContent(lines, preparing = null, footer = stringResource(R.string.chapters_audiobook_only), footerAction = addEbook) { line ->
                     panel = ListeningPanel.NONE
                     line.startMs?.let { player.moveTo(book.id, it) }
                 }
             }
         }
 
-        UndoToast(
+        if (!leaving) UndoToast(
             text = toast.current?.text,
             undoLabel = toast.current?.actionLabel ?: stringResource(R.string.toast_undo),
             onUndo = toast.current?.onUndo?.let { { toast.undo() } },
@@ -294,6 +311,33 @@ fun ListeningView(
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp)
                 .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
+        )
+    }
+}
+
+/** Step 43: "+ Add the ebook to read along": an outlined pill with an accent "+" disc (design.md "Audiobook only"). */
+@Composable
+private fun AddEbookPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onBackground
+    val accent = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .border(1.dp, ink.copy(alpha = 0.28f), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 8.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+            Text("+", color = MaterialTheme.colorScheme.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            stringResource(R.string.listening_add_ebook),
+            color = ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 10.dp),
         )
     }
 }

@@ -67,6 +67,49 @@ interface BookDao {
     @Query("UPDATE books SET prepare_mode = :mode WHERE id = :id")
     suspend fun savePrepareMode(id: String, mode: String)
 
+    /** Every book that has audio (for the audiobook duplicate check, Step 43). */
+    @Query("SELECT * FROM books WHERE audio_paths != ''")
+    suspend fun withAudio(): List<BookEntity>
+
+    // ---- Joining the missing half (Step 43): targeted UPDATEs only. Never insert() a changed row: REPLACE deletes the old
+    // row first, and with foreign keys on that would delete its bookmarks, highlights and notes.
+
+    @Query(
+        """
+        UPDATE books SET epub_path = :epubPath, title = :title, author = :author, cover_path = :coverPath,
+            epub_identifier = :identifier, epub_sha256 = :sha256
+        WHERE id = :id AND epub_path IS NULL
+        """,
+    )
+    suspend fun addEbook(id: String, epubPath: String, title: String, author: String, coverPath: String?, identifier: String?, sha256: String): Int
+
+    /** [audioPaths] / [audioNames]: one line per file (the converter's format). */
+    @Query("UPDATE books SET audio_paths = :audioPaths, audio_names = :audioNames WHERE id = :id AND audio_paths = ''")
+    suspend fun addAudio(id: String, audioPaths: String, audioNames: String): Int
+
+    /** The chapters are found again with both halves (the audio-only ones are thrown away). */
+    @Query("UPDATE books SET chapters_version = 0 WHERE id = :id")
+    suspend fun forgetChapters(id: String)
+
+    /**
+     * Step 43: the whole join's database part, all or nothing. [change] makes the row's own UPDATE and must change
+     * exactly one row (it doesn't if the book is gone or already has that half); then its old chapters and (empty)
+     * sync rows go so everything is found again with both halves. Bookmarks, highlights, notes, audio bookmarks, the
+     * place, speed and the Library position are never touched. [halfway] lets a test fail in the middle.
+     */
+    @Transaction
+    suspend fun join(id: String, change: suspend () -> Int, halfway: () -> Unit) {
+        check(change() == 1) { "Book $id couldn't take this half" }
+        halfway()
+        deleteAudioChapters(id)
+        forgetChapters(id)
+        deleteSyncMap(id)
+        deleteSyncClauses(id)
+        deleteNarratorHabits(id)
+        deleteSyncedChapters(id)
+        deletePrepareRequests(id)
+    }
+
     /** Adds a book; if one with the same id already exists, it is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(book: BookEntity)
@@ -97,6 +140,9 @@ interface BookDao {
     @Query("DELETE FROM bookmarks WHERE book_id = :id")
     suspend fun deleteBookmarks(id: String)
 
+    @Query("DELETE FROM audio_bookmarks WHERE book_id = :id")
+    suspend fun deleteAudioBookmarks(id: String)
+
     @Query("DELETE FROM highlights WHERE book_id = :id")
     suspend fun deleteHighlights(id: String)
 
@@ -122,6 +168,7 @@ interface BookDao {
         deleteSyncedChapters(id)
         deletePrepareRequests(id)
         deleteBookmarks(id)
+        deleteAudioBookmarks(id)
         deleteHighlights(id)
         deleteWordIndex(id)
         deleteWordIndexDone(id)

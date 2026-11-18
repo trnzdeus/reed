@@ -39,13 +39,14 @@ import androidx.room.TypeConverters
  *       end inside an EPUB file: table-of-contents sections, Step 41e)
  *  23 = books.epub_path may be null (an audiobook-only book, Step 42): the books table rebuilt, nothing else changed
  *  24 = + audio_bookmarks table (bookmarks at an audio time, for audiobook-only books, Step 42b)
+ *  25 = + books.audio_names (picked file names), bookmarks.from_audio_ms (converted audio bookmarks; Step 43)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class,
         AudioBookmarkEntity::class],
-    version = 24,
+    version = 25,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

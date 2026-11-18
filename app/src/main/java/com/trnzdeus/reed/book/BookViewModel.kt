@@ -38,6 +38,10 @@ import com.trnzdeus.reed.data.TimingStore
 import com.trnzdeus.reed.audio.sync.SyncTimeline
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
+import com.trnzdeus.reed.data.importing.ImportResult
+import com.trnzdeus.reed.data.importing.PrepareResult
+import com.trnzdeus.reed.data.importing.PreparedEpub
+import com.trnzdeus.reed.data.importing.TitleMatch
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.data.ReaderSettings
 import com.trnzdeus.reed.data.SettingsRepository
@@ -142,7 +146,191 @@ class BookViewModel(
     private val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere? = null,
     /** Bookmarks at an audio time (Step 42b, an audiobook alone); null in tests without them. */
     private val audioBookmarkStore: AudioBookmarkStore? = null,
+    /** Adding the missing half (Step 43); null in tests without it. */
+    private val joiner: Joiner? = null,
+    /** Step 43: look for audio bookmarks that can become sentence bookmarks (a book was opened). */
+    private val convertAudioBookmarks: (bookId: String) -> Unit = {},
+    /** Step 43: (re)starts the background preparing ([replace]: with new battery conditions). */
+    private val schedulePreparing: (replace: Boolean) -> Unit = {},
 ) : ViewModel() {
+
+    // ---- Step 43: adding the missing half
+
+    private val _join = MutableStateFlow<JoinUi?>(null)
+    /** The confirm panel ("Add the audiobook" / "Add the ebook"), or null when it's closed. */
+    val join: StateFlow<JoinUi?> = _join.asStateFlow()
+
+    private val _joinEvents = kotlinx.coroutines.flow.MutableSharedFlow<JoinEvent>(extraBufferCapacity = 4)
+    val joinEvents: Flow<JoinEvent> = _joinEvents
+
+    private val _askPrepare = MutableStateFlow<String?>(null)
+    /** Step 43: the book that just gained its audio, while the one-time preparing question is asked (else null). */
+    val askPrepare: StateFlow<String?> = _askPrepare.asStateFlow()
+
+    private var joinEpub: PreparedEpub? = null
+    private var joinUris: List<android.net.Uri> = emptyList()
+    private var joinJob: Job? = null
+
+    private fun openBook(bookId: String): Book? = when (val s = state.value) {
+        is BookUiState.Ready -> s.book.takeIf { s.bookId == bookId }
+        is BookUiState.Listening -> s.book.takeIf { s.bookId == bookId }
+        else -> null
+    }
+
+    /** An EPUB was picked to join the audiobook [bookId]: checked (and copied aside), then the confirm panel opens. */
+    fun onJoinEbookPicked(bookId: String, uri: android.net.Uri) {
+        val joiner = joiner ?: return
+        viewModelScope.launch {
+            val book = openBook(bookId) ?: return@launch
+            when (val r = joiner.prepareEbook(uri)) {
+                is PrepareResult.Ready -> {
+                    joinEpub?.let(joiner::discard)
+                    joinEpub = r.epub
+                    val mismatch = r.epub.title.takeIf { TitleMatch.clearlyDifferent(book.title, it) }
+                    _join.value = JoinUi(bookId, JoinHalf.EBOOK, r.epub.fileName, mismatchTitle = mismatch)
+                }
+                is PrepareResult.NotAnEpub -> _joinEvents.tryEmit(JoinEvent.NotAnEpub(r.fileName))
+                is PrepareResult.Protected -> _joinEvents.tryEmit(JoinEvent.Protected(r.fileName))
+                is PrepareResult.AlreadyInLibrary -> _joinEvents.tryEmit(JoinEvent.AlreadyInLibrary(r.title))
+                is PrepareResult.Unreadable -> _joinEvents.tryEmit(JoinEvent.Failed(r.fileName))
+            }
+        }
+    }
+
+    /** Audio files were picked to join the ebook [bookId]: described (nothing copied yet), then the confirm panel opens. */
+    fun onJoinAudioPicked(bookId: String, uris: List<android.net.Uri>) {
+        val joiner = joiner ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val book = openBook(bookId) ?: return@launch
+            val audio = joiner.prepareAudio(uris)
+            audio.choice.unsupported?.let { _joinEvents.tryEmit(JoinEvent.UnsupportedAudio(it)); return@launch }
+            joinUris = uris
+            val mismatch = audio.tagTitle?.takeIf { TitleMatch.clearlyDifferent(book.title, it) }
+            _join.value = JoinUi(bookId, JoinHalf.AUDIOBOOK, audio.choice.files.first().name, uris.size, audio.choice.totalMs, mismatch)
+        }
+    }
+
+    /** Cancel (or Back) on the confirm panel; also stops a copy under way (its files are deleted, nothing changes). */
+    fun cancelJoin() {
+        joinJob?.cancel()
+        joinJob = null
+        joinEpub?.let { joiner?.discard(it) }
+        joinEpub = null
+        joinUris = emptyList()
+        _join.value = null
+    }
+
+    /** Join: copies the half in, saves the join in one transaction, then the open book becomes a book with both halves. */
+    fun confirmJoin() {
+        val joiner = joiner ?: return
+        val ui = _join.value ?: return
+        if (ui.copying != null) return
+        _join.value = ui.copy(copying = 0f)
+        joinJob = viewModelScope.launch {
+            val result = when (ui.adding) {
+                JoinHalf.EBOOK -> {
+                    val epub = joinEpub ?: return@launch
+                    joinEpub = null // the join owns its copy now
+                    joiner.joinEbook(ui.bookId, epub)
+                }
+                JoinHalf.AUDIOBOOK -> joiner.joinAudio(ui.bookId, joinUris) { p ->
+                    val total = p.totalBytes?.takeIf { it > 0 }
+                    val inFile = if (total == null) 0f else (p.copiedBytes.toFloat() / total).coerceIn(0f, 1f)
+                    _join.value = _join.value?.copy(copying = ((p.fileNumber - 1) + inFile) / p.fileCount)
+                }
+            }
+            joinUris = emptyList()
+            _join.value = null
+            when (result) {
+                is ImportResult.Success -> {
+                    joiner.afterJoin(ui.bookId)
+                    if (joiner.mustAskPrepare()) _askPrepare.value = ui.bookId
+                    reload(ui.bookId) // (an audiobook gaining its text is still the listening view when the event arrives)
+                    _joinEvents.tryEmit(JoinEvent.Joined(ui.bookId, ui.adding))
+                    syncFirst(ui.bookId, ui.adding)
+                }
+                is ImportResult.UnsupportedAudio -> _joinEvents.tryEmit(JoinEvent.UnsupportedAudio(result.fileName))
+                is ImportResult.NotEnoughSpace -> _joinEvents.tryEmit(JoinEvent.NotEnoughSpace)
+                is ImportResult.AlreadyInLibrary -> _joinEvents.tryEmit(JoinEvent.AlreadyInLibrary(result.title))
+                is ImportResult.Failed -> _joinEvents.tryEmit(JoinEvent.Failed(result.fileName))
+            }
+        }
+    }
+
+    /** The preparing settings now (the ask-once panel starts from them). */
+    val preparingSettings: StateFlow<com.trnzdeus.reed.data.PrepareSettings> = settingsRepository.preparing()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.trnzdeus.reed.data.PrepareSettings())
+
+    /** The ask-once preparing question after a join was answered (Done, Back or outside): saved; it's this book's mode too. */
+    fun onPrepareAnswered(choice: com.trnzdeus.reed.data.PrepareSettings) {
+        val bookId = _askPrepare.value ?: return
+        _askPrepare.value = null
+        appScope.launch {
+            settingsRepository.savePreparing(choice)
+            settingsRepository.markPrepareAsked()
+            repository.setPrepareMode(bookId, choice.defaultMode)
+            schedulePreparing(true) // the battery switches may have changed
+        }
+    }
+
+    private val _firstSync = MutableStateFlow<Pair<String, Int>?>(null)
+    /** Step 43: the book that just gained its other half and its audio chapter synced first, until it's ready (the pill: "SYNCING…"). */
+    val firstSync: StateFlow<Pair<String, Int>?> = _firstSync.asStateFlow()
+    private var firstSyncJob: Job? = null
+
+    /**
+     * Step 43: after a join, the chapter you're in is synced first: the reading place's chapter (an ebook that gained its
+     * audio), or the chapter at the listening place (an audiobook that gained its text). When it's ready: the "Synced"
+     * toast, and for an audiobook, the page glides to the sentence spoken at the saved time (and that's the new place).
+     */
+    private fun syncFirst(bookId: String, adding: JoinHalf) {
+        firstSyncJob?.cancel()
+        firstSyncJob = viewModelScope.launch {
+            val started = android.os.SystemClock.elapsedRealtime()
+            val chapters = runCatching { loadChapters(bookId) }.getOrDefault(emptyList()).ifEmpty { return@launch }
+            val chapter = when (adding) {
+                JoinHalf.AUDIOBOOK -> repository.bookForReading(bookId)?.bookmark?.let { ChapterSync.audioChapterFor(chapters, it) }
+                    ?: chapters.indexOfFirst { it.epubChapter != null }.takeIf { it >= 0 }
+                JoinHalf.EBOOK -> repository.bookForListening(bookId)?.let(::listeningMs)?.let { com.trnzdeus.reed.audio.BookChapters.indexAt(chapters, it) }
+            } ?: chapters.indexOfFirst { it.epubChapter != null }.takeIf { it >= 0 } // never read or listened to: the first chapter
+                ?: return@launch
+            _firstSync.value = bookId to chapter
+            prepareSync(bookId, chapter)
+            Log.i(TAG, "Joined: chapters found in ${android.os.SystemClock.elapsedRealtime() - started} ms; audio chapter $chapter is synced first")
+            try {
+                val readinessNow = preparing?.readiness(bookId) ?: return@launch
+                readinessNow.first { chapter in it.ready }
+                Log.i(TAG, "Joined: audio chapter $chapter ready ${android.os.SystemClock.elapsedRealtime() - started} ms after the join")
+                _joinEvents.tryEmit(JoinEvent.FirstChapterReady(bookId, PillText.number(chapters, chapter)))
+                if (adding == JoinHalf.EBOOK) exactListeningSentence(bookId)?.let { sentence ->
+                    savePosition(bookId, sentence, null)
+                    _joinEvents.tryEmit(JoinEvent.GlideTo(bookId, sentence))
+                }
+            } finally {
+                if (_firstSync.value == bookId to chapter) _firstSync.value = null
+            }
+        }
+    }
+
+    /**
+     * The open book changed underneath (it gained its other half): read it again without closing the screen. An ebook that
+     * gained its audio keeps its text (only the book's details change), so the page stays exactly where it is.
+     */
+    private suspend fun reload(bookId: String) {
+        if (openBookId != bookId) return
+        val book = repository.books().first().firstOrNull { it.id == bookId } ?: return
+        val current = state.value
+        if (current is BookUiState.Ready && current.bookId == bookId) {
+            _state.value = current.copy(book = book)
+            return
+        }
+        loadJob?.cancel()
+        closeImageSource()
+        openEpubFile = null
+        lastSaved = null
+        loadJob = viewModelScope.launch { load(bookId) }
+    }
 
     /** Goes up when the sync map changes (a correction, an Undo, a sync), so the chapter's timings are read again. */
     val syncVersion: StateFlow<Long> get() = syncStore.version
@@ -369,6 +557,7 @@ class BookViewModel(
         loadJob?.cancel()
         _state.value = BookUiState.Loading
         loadJob = viewModelScope.launch { load(bookId) }
+        convertAudioBookmarks(bookId)
     }
 
     /** You've settled on a page of audio chapter [audioChapter] (opened the book, or jumped): it's prepared first. */
@@ -381,6 +570,10 @@ class BookViewModel(
 
     /** The Book screen was closed: forget the text, to free memory. */
     fun close() {
+        cancelJoin()
+        _askPrepare.value = null
+        firstSyncJob?.cancel()
+        _firstSync.value = null
         loadJob?.cancel()
         openBookId = null
         openEpubFile = null
@@ -474,6 +667,9 @@ class BookViewModel(
             return
         }
         openEpubFile = readable.epubFile
+        // Step 43: an audiobook that just gained its text has a listening place but no reading place yet: the page opens
+        // at the sentence spoken there (its chapter's first sentence until that chapter is synced)
+        val opening = readable.bookmark ?: listeningSentence(bookId)
         try {
             withContext(Dispatchers.IO) {
                 EpubFile.open(readable.epubFile).use { epub ->
@@ -481,7 +677,7 @@ class BookViewModel(
                     val chapters = mutableListOf<Chapter>()
                     var shownCount = 0
                     fun show(loadingMore: Boolean) {
-                        _state.value = BookUiState.Ready(bookId, book, chapters.toList(), loadingMore, toc, readable.bookmark)
+                        _state.value = BookUiState.Ready(bookId, book, chapters.toList(), loadingMore, toc, opening)
                         shownCount = chapters.size
                     }
                     epub.chapters().forEach { chapter ->
@@ -499,6 +695,35 @@ class BookViewModel(
             Log.w(TAG, "Couldn't read ${readable.epubFile}", e)
             _state.value = BookUiState.CouldNotOpen
         }
+    }
+
+    /** The sentence spoken at [bookId]'s listening place (null if it was never listened to, or has no chapters). */
+    private suspend fun listeningSentence(bookId: String): SentenceId? = withContext(Dispatchers.IO) {
+        val listenable = repository.bookForListening(bookId) ?: return@withContext null
+        val position = listenable.position ?: return@withContext null
+        val ms = listeningMs(listenable) ?: return@withContext null
+        val chapters = runCatching { loadChapters(bookId) }.getOrDefault(emptyList()).ifEmpty { return@withContext null }
+        NarratorSentence.at(syncStore, bookId, ms, chapters).also { Log.i(TAG, "Opening at the listening place ${position.fileIndex}/${position.positionMs} ms → $it") }
+    }
+
+    /** [book]'s listening place in whole-book audio time (the files' lengths read from their headers). */
+    private fun listeningMs(book: com.trnzdeus.reed.data.ListenableBook): Long? {
+        val position = book.position ?: return null
+        return com.trnzdeus.reed.audio.BookTime(book.audioFiles.map(com.trnzdeus.reed.audio.AudioFiles::durationOf)).bookPosition(position)
+    }
+
+    /**
+     * Step 43: the sentence spoken at the saved listening place, exactly (null while its chapter isn't synced): the page
+     * glides there once the chapter is ready.
+     */
+    suspend fun exactListeningSentence(bookId: String): SentenceId? = withContext(Dispatchers.IO) {
+        val listenable = repository.bookForListening(bookId) ?: return@withContext null
+        val ms = listeningMs(listenable) ?: return@withContext null
+        val chapters = audioChapters.value.ifEmpty { loadChapters(bookId) }
+        val index = com.trnzdeus.reed.audio.BookChapters.indexAt(chapters, ms) ?: return@withContext null
+        val range = ChapterSync.textFor(chapters, index) ?: return@withContext null
+        val timeline = SyncTimeline(syncStore.sentenceStarts(bookId, range)).takeUnless { it.isEmpty } ?: return@withContext null
+        com.trnzdeus.reed.audio.sync.SentencePlace.sentenceFor(ms, chapters, timeline)
     }
 
     /** The book's words → their phonemes, once per opened book (a few batched queries; logged for the phone round). */
@@ -540,6 +765,9 @@ class BookViewModel(
                     timingStore = app.timingStore,
                     narratorHere = app.narratorHere,
                     audioBookmarkStore = app.audioBookmarkStore,
+                    joiner = app.joiner,
+                    convertAudioBookmarks = app.audioBookmarkConverter::check,
+                    schedulePreparing = { replace -> PrepareSyncWorker.schedule(app, replace) },
                     chaptersVersion = app.chapterLoader.version,
                     output = app.audioOutput.output,
                 )

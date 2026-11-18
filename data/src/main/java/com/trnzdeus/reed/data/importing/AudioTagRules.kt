@@ -83,6 +83,19 @@ object AudioTagRules {
         return shared.takeIf { it.length >= 3 } ?: chapterName((names.firstOrNull() ?: "").withoutAudioExtension()).trim('-', '–', '—', '.', ' ')
     }
 
+    /**
+     * Step 43's duplicate check for audiobooks: the same book when the title and the author are the same (ignoring case
+     * and spacing) and the total lengths are about the same (within 2%, and never stricter than a minute).
+     */
+    fun sameAudiobook(titleA: String, authorA: String, msA: Long?, titleB: String, authorB: String, msB: Long?): Boolean {
+        if (msA == null || msB == null) return false
+        if (titleA.normal() != titleB.normal() || authorA.normal() != authorB.normal()) return false
+        val allowed = maxOf(60_000L, (maxOf(msA, msB) * 0.02).toLong())
+        return kotlin.math.abs(msA - msB) <= allowed
+    }
+
+    private fun String.normal(): String = replace(SPACES, " ").trim().lowercase()
+
     /** A picture's file type from its first bytes: "png", "webp" or (anything else, almost always JPEG) "jpg". */
     fun pictureExtension(bytes: ByteArray): String = when {
         bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() && bytes[2] == 'N'.code.toByte() -> "png"

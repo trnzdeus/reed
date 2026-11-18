@@ -93,6 +93,7 @@
     <string name="sync_syncing">Preparing sync · %1$d%%</string>
     <!-- The pill while the chapter playing is being prepared (shown in capitals) -->
     <string name="player_preparing_sync">Preparing sync</string>
+    <string name="player_syncing">Syncing…</string>
     <!-- Step 41e: the chapter's text and audio don't fit at any narrator's pace; the page follows at chapter level -->
     <string name="player_sync_unsure">Sync unsure</string>
     <string name="sync_failed">Couldn\'t sync this chapter</string>
@@ -229,7 +230,26 @@
     <string name="chapters_reading_minutes">%1$d min</string>
     <string name="chapters_no_audiobook">No audiobook yet</string>
     <string name="chapters_audiobook_only">Audiobook only</string>
-    <string name="highlights_need_text">Highlights need the text.</string>
+    <string name="highlights_need_text">Highlights need the text. Add the ebook (Chapters › Add ebook…) to highlight passages and add notes.</string>
+    <!-- Step 43: adding the missing half (design.md "Pair later") -->
+    <string name="chapters_add_ebook">Add ebook…</string>
+    <string name="chapters_add_audiobook">Add audiobook…</string>
+    <string name="listening_add_ebook">Add the ebook to read along</string>
+    <string name="join_title_audiobook">Add the audiobook</string>
+    <string name="join_title_ebook">Add the ebook</string>
+    <string name="join_body_audiobook">Reed checks it’s the same book, then syncs the two on your phone. Your place, bookmarks, highlights and notes stay where they are.</string>
+    <string name="join_body_ebook">Reed finds your listening place in the text, so you carry on from the same spot. Your bookmarks come along too.</string>
+    <string name="join_mismatch">Its tags say “%1$s”. Join only if it’s the same book and edition.</string>
+    <string name="join_choose_again">Tap to choose again</string>
+    <string name="join_cancel">Cancel</string>
+    <string name="join_join">Join</string>
+    <string name="join_copying">Copying · %1$d%%</string>
+    <string name="join_failed">Couldn’t add it. Nothing was changed. Please try again.</string>
+    <string name="join_no_space">Not enough free space to add it. Nothing was changed.</string>
+    <string name="toast_ebook_added">Ebook added</string>
+    <string name="toast_ebook_added_mono">place + bookmarks kept</string>
+    <string name="toast_synced">Synced</string>
+    <string name="toast_synced_mono">chapter %1$d ready</string>
     <string name="listening_cover">Cover of %1$s</string>
 
     <!-- Step 32: selection, the long-press menu, bookmarks -->

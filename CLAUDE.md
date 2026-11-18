@@ -345,6 +345,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   fourth kind "Comic" can be added later without reworking the badge, filter or import panel.
   Also built (owner's choice, no mockup yet): Find in this book, a magnifier in the top bar that
   searches the whole text (mockup round before polish).
+- Step 42b DONE 17 Nov (commit ab930ab, DB v24): audiobook-only books and the listening view.
+- Step 43 decisions (17 Nov): when halves join, the ebook's title, author and cover win (cleaner than
+  audio tags); the book keeps its Library place and progress; the join is all-or-nothing (one database
+  transaction); audio-time bookmarks become sentence bookmarks once their chapter is synced and are
+  never deleted before that; the confirm panel notes a clear title mismatch but never blocks.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

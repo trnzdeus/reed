@@ -55,4 +55,9 @@ data class BookEntity(
     @ColumnInfo(name = "chapters_version", defaultValue = "0") val chaptersVersion: Int = 0,
     /** How this book's chapters are prepared: "AUTOMATIC" or "PICK" (Step 31). Added in version 12. */
     @ColumnInfo(name = "prepare_mode", defaultValue = "AUTOMATIC") val prepareMode: String = "AUTOMATIC",
+    /**
+     * The audio files' names as picked (e.g. "03_The_Toil.mp3"), in the same order as [audioPaths]; Reed's own copies are
+     * "audio-003.mp3". Empty = not known (books imported before Step 43, version 25).
+     */
+    @ColumnInfo(name = "audio_names", defaultValue = "") val audioNames: List<String> = emptyList(),
 )

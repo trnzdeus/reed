@@ -789,4 +789,70 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    // ---- Step 43: 24 → 25
+
+    /** Version 24's rows: as in 23, plus an audio bookmark. */
+    private fun fillVersion24(db: SupportSQLiteDatabase) = fillVersion23(db).apply {
+        execSQL("INSERT INTO audio_bookmarks (book_id, position_ms, created_at) VALUES ('b4', 2486000, 11)")
+    }
+
+    private fun counts24(db: SupportSQLiteDatabase) =
+        counts(db) + ("audio_bookmarks" to db.query("SELECT COUNT(*) FROM audio_bookmarks").use { it.moveToFirst(); it.getInt(0) })
+
+    /** Every value of every bookmark row (the table that gains a column). */
+    private fun bookmarkRows(db: SupportSQLiteDatabase) = db.query("SELECT id, book_id, chapter, sentence, created_at FROM bookmarks ORDER BY id").use { c ->
+        buildList { while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) }) }
+    }
+
+    @Test
+    fun version24To25AddsTwoColumnsAndKeepsEveryRow() {
+        val name = "migration-test-25.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        helper.createDatabase(name, 24).apply {
+            fillVersion24(this)
+            countsBefore = counts24(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 25, true, MIGRATION_24_25)
+        assertEquals(countsBefore, counts24(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(marksBefore, bookmarkRows(db))
+        assertEquals(1, countsBefore["audio_bookmarks"]); assertEquals(2, countsBefore["bookmarks"]) // the test really filled them
+        // The new columns start empty: no names known, no bookmark came from an audio time
+        db.query("SELECT COUNT(*) FROM books WHERE audio_names != ''").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM bookmarks WHERE from_audio_ms IS NOT NULL").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.execSQL("UPDATE books SET audio_names = '01 Story of the Door.mp3' WHERE id = 'b4'")
+        db.execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at, from_audio_ms) VALUES ('b4', 3, 7, 12, 2486000)")
+        db.query("SELECT from_audio_ms FROM bookmarks WHERE book_id = 'b4'").use { c -> c.moveToFirst(); assertEquals(2486000, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-24 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion24DatabaseKeepsEveryRow() {
+        val name = "migration-test-25-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        helper.createDatabase(name, 24).apply {
+            fillVersion24(this)
+            countsBefore = counts24(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts24(db))
+            assertEquals(rowsBefore, bookRows(db))
+            assertEquals(marksBefore, bookmarkRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

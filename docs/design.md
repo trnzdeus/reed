@@ -279,8 +279,18 @@ A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", th
 - Entry points: "+ Add the ebook to read along" (listening view) and "Add ebook…" / "Add audiobook…" in the Chapters panel's bottom row. Android's file picker opens first; then a dark confirm panel: title "Add the audiobook" / "Add the ebook", the picked file as a row with a cream check (tap the row to choose again), one plain sentence (ebook gaining audio: "Reed checks it's the same book, then syncs the two on your phone. Your place, bookmarks, highlights and notes stay where they are." / audiobook gaining text: "Reed finds your listening place in the text, so you carry on from the same spot. Your bookmarks come along too."), "Cancel" and a cream "Join".
 - Ebook gains audio: the player pill rises up from below the screen into place (spring), the pill reads "SYNCING…" while the current chapter is prepared, then the toast "Synced · chapter 14 ready"; the rest prepares in the background per the book's preparing mode.
 - Audiobook gains text: the sheet settles to the mini pill, the big cover shrinks into the pill's cover slot while the listening view fades out (~440 ms), revealing the page at the narrator's place; "SYNCING…" then "Synced". Toast at join: "Ebook added · place + bookmarks kept". Audio-time bookmarks become sentence bookmarks through the sync map.
-- The badge, filter and Continue card update at once. The book keeps its place in the Library.
+- Clear title mismatch (the two titles share no meaningful word, ignoring case, punctuation, "the/a" and "unabridged"): the confirm panel's sentence becomes 'Its tags say "<title>". Join only if it's the same book and edition.' Join stays available; never a block.
+- The badge, filter and Continue card update at once. The book keeps its place in the Library and its progress. The ebook's title, author and cover are used from now on (they're usually cleaner than audio tags).
+- Until an audio-time bookmark's chapter is synced it stays an audio bookmark (it still works); then it becomes a sentence bookmark. Nothing is deleted before its replacement is saved.
 - If the halves don't match (different book or edition), the existing "No audio for this part" / SYNC UNSURE rules apply; nothing already saved is lost.
+- Built in Step 43 (18 Nov 2026). As built:
+  - The confirm panel's file row says "10 files · 2 h 50 m" for audio (as the Add a book panel); while copying, Join reads
+    "Copying · 40%" and only Cancel works (it deletes what was copied).
+  - "SYNCING…" shows only for the chapter synced first after a join; elsewhere the pill keeps "PREPARING SYNC".
+  - The cover that shrinks into the pill is already the ebook's cover (the book has it from the moment it's joined).
+  - An ebook with no cover keeps the audio's cover.
+  - Until converted, audio bookmarks sit among the sentence bookmarks in place order, with their "CH 02 · 27:21" label;
+    tapping one moves the audio there and the page to its chapter.
 
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with

@@ -149,7 +149,7 @@ private fun pickedDetail(context: android.content.Context, state: ImportUiState.
 }
 
 /** "12 files · 6 h 12 m", or the one file's name. */
-private fun audioDetail(context: android.content.Context, audio: PickedAudio): String {
+internal fun audioDetail(context: android.content.Context, audio: PickedAudio): String {
     if (audio.count == 1) return audio.firstName
     val minutes = audio.totalMs?.let { (it + 30_000) / 60_000 } ?: return context.getString(R.string.import_audio_files_no_length, audio.count)
     val length = if (minutes >= 60) context.getString(R.string.import_hours_minutes, (minutes / 60).toInt(), (minutes % 60).toInt())

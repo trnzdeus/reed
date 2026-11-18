@@ -35,6 +35,7 @@ class RoomLibraryRepository(
             audioFiles = row.audioPaths.map { File(filesDir, it) },
             position = row.audioFileIndex?.let { index -> AudioPosition(index, row.audioPositionMs ?: 0L) },
             speed = row.playbackSpeed.takeIf { it in 0.25f..4f } ?: 1f,
+            audioNames = row.audioNames.takeIf { it.size == row.audioPaths.size }.orEmpty(),
         )
     }
 

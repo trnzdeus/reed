@@ -26,6 +26,8 @@ data class ListenableBook(
     val position: AudioPosition?,
     /** Listening speed remembered for this book (1.0 = normal). */
     val speed: Float = 1f,
+    /** The audio files' names as picked, in the same order (Step 43); empty for books imported before. */
+    val audioNames: List<String> = emptyList(),
 )
 
 /**

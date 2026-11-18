@@ -45,6 +45,8 @@ class ReedApplication : Application() {
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
         audioOutput // starts watching the audio output, so every change is logged
+        // Step 43: audio-time bookmarks of a book that gained its text become sentence bookmarks as chapters are synced
+        appScope.launch { audioBookmarkConverter.watch(syncQueue.finished) }
         // (for the Step 35 check: logged next to Media3's own measurement of when the sound comes out)
         appScope.launch { audioOutput.output.collect { com.trnzdeus.reed.audio.PlaybackSmoothness.reportedLatencyMs = it.reportedLatencyMs } }
         // The dictionary is copied out of the app once (so the first word card opens at once), then every book gets its
@@ -167,5 +169,40 @@ class ReedApplication : Application() {
             appScope,
             log = AppSyncSource::log,
         )
+    }
+
+    /** Step 43: audio-time bookmarks → sentence bookmarks, once their chapter is synced. */
+    val audioBookmarkConverter: com.trnzdeus.reed.audio.sync.AudioBookmarkConverter by lazy {
+        com.trnzdeus.reed.audio.sync.AudioBookmarkConverter(libraryRepository, chapterLoader, data.syncStore, data.audioBookmarkStore, data.bookmarkStore, appScope)
+    }
+
+    /** Step 43: adding the missing half to a book (the Book screen's confirm panel). */
+    val joiner: com.trnzdeus.reed.book.Joiner by lazy {
+        object : com.trnzdeus.reed.book.Joiner {
+            override suspend fun prepareEbook(uri: android.net.Uri) = bookImporter.prepareEpub(uri)
+            override suspend fun prepareAudio(uris: List<android.net.Uri>) = bookImporter.prepareJoinAudio(uris)
+            override fun discard(epub: com.trnzdeus.reed.data.importing.PreparedEpub) = bookImporter.discard(epub)
+            override suspend fun joinEbook(bookId: String, epub: com.trnzdeus.reed.data.importing.PreparedEpub) = bookImporter.joinEbook(bookId, epub)
+            override suspend fun joinAudio(bookId: String, uris: List<android.net.Uri>, onProgress: (com.trnzdeus.reed.data.importing.ImportProgress) -> Unit) =
+                bookImporter.joinAudio(bookId, uris, onProgress)
+            override suspend fun afterJoin(bookId: String) = refreshAfterJoin(bookId)
+            override suspend fun mustAskPrepare() = !settingsRepository.prepareAsked()
+        }
+    }
+
+    /**
+     * Step 43: [bookId] just gained its other half. Everything that remembered the old book looks again: its chapters
+     * (found again with both halves), the Library's and the pill's numbers, the chapter the player asked for, the word
+     * index (an audiobook that gained its text). Then its chapters are prepared, per the default preparing mode.
+     */
+    private suspend fun refreshAfterJoin(bookId: String) {
+        kotlinx.coroutines.withContext(Dispatchers.Main) { audioPlayer.joined(bookId) }
+        audioFacts.forget(bookId)
+        textFacts.forget(bookId)
+        chapterLoader.changed()
+        appScope.launch { runCatching { wordIndex.buildIfNeeded(bookId) } }
+        runCatching { libraryRepository.setPrepareMode(bookId, settingsRepository.preparingNow().defaultMode) }
+        PrepareSyncWorker.schedule(this)
+        audioBookmarkConverter.check(bookId)
     }
 }

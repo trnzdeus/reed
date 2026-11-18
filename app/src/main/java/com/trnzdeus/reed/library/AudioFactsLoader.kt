@@ -23,6 +23,9 @@ class AudioFactsLoader(
     private val cache = HashMap<String, AudioFacts?>()
     private val lock = Mutex()
 
+    /** Forgets [bookId]'s lengths and chapters (Step 43: it gained its other half, so its chapters are found again). */
+    suspend fun forget(bookId: String) = lock.withLock { cache.keys.removeAll { it.startsWith("$bookId#") } }
+
     suspend fun factsFor(book: Book): AudioFacts? {
         val key = "${book.id}#${book.audioFileCount}"
         val facts = lock.withLock {
