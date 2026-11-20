@@ -7,6 +7,10 @@ whole-book ms) and writes testdata/<folder>/landmark-words.tsv (audio chapter, c
 whole-book ms). The model: sherpa-onnx's NeMo Conformer-CTC small int8, 2 threads (as in the app), from
 tools/experiment-2/models/. Each audio file is decoded once to 16 kHz mono (ffmpeg) into tools/landmarks/work/
 (git-ignored) and deleted at the end. Everything written holds book text or audio: it stays in testdata/ or work/.
+
+Step 46: with RECOGNISE_DUMP=1 it also writes each clip's 16 kHz sound, for the Kotlin speech path to hear the same
+clips (RealBookLandmarksTest.hearWithKotlin): testdata/<folder>/landmark-audio.s16 (int16, the clips one after the
+other) and landmark-audio.tsv (audio chapter, clip start, clip end, samples, clip start in file ms, ms added).
 """
 import os
 import re
@@ -60,6 +64,10 @@ def main(folder):
     rec = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=os.path.join(MODEL, "model.int8.onnx"),
                                                        tokens=os.path.join(MODEL, "tokens.txt"), num_threads=2)
     out = ["audio_chapter\tclip_start_ms\tclip_end_ms\tword\tword_ms"]
+    dump = os.environ.get("RECOGNISE_DUMP") == "1"
+    if dump:
+        audio_out = open(os.path.join(TD, folder, "landmark-audio.s16"), "wb")
+        audio_index = ["audio_chapter\tclip_start_ms\tclip_end_ms\tsamples\tclip_file_ms\tadd_ms"]
     t0 = time.perf_counter()
     heard_s = 0.0
     clips = rows(os.path.join(TD, folder, "landmark-clips.tsv"))
@@ -70,6 +78,9 @@ def main(folder):
         a = max(0, (start + add) * RATE // 1000)
         b = min(len(x), (end + add) * RATE // 1000)
         samples = np.asarray(x[a:b], dtype=np.float32) / 32768.0
+        if dump:
+            audio_out.write(np.asarray(x[a:b], dtype="<i2").tobytes())
+            audio_index.append(f"{ch}\t{start}\t{end}\t{b - a}\t{a * 1000 // RATE}\t{add}")
         s = rec.create_stream()
         s.accept_waveform(RATE, samples)
         rec.decode_stream(s)
@@ -92,6 +103,10 @@ def main(folder):
     secs = time.perf_counter() - t0
     with open(os.path.join(TD, folder, "landmark-words.tsv"), "w") as f:
         f.write("\n".join(out) + "\n")
+    if dump:
+        audio_out.close()
+        with open(os.path.join(TD, folder, "landmark-audio.tsv"), "w") as f:
+            f.write("\n".join(audio_index) + "\n")
     print(f"{folder}: {len(clips)} clips, {heard_s / 60:.1f} min heard in {secs:.0f} s ({heard_s / secs:.0f}x incl. decoding)")
 
 

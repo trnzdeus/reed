@@ -1427,3 +1427,25 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   the Kotlin daemon at 1.5 GB + 512 MB, both quitting after 15 idle minutes (was 4 GB, no other limits).
 - **Why:** the Mac has 16 GB and the emulator needs 4 GB. In Step 45 the Mac swapped 10–12 GB: the emulator's speed
   fell from ~40× to 7×, an MP3 decoder stopped for 4 hours, and finally the emulator froze.
+
+## 20 Nov 2026 – Step 46: the speech model runs with onnxruntime instead of sherpa-onnx (chosen by Terry)
+- **Decision:** the same model (NVIDIA Conformer-CTC small, int8) now runs with Microsoft's `onnxruntime-android` 1.28.0
+  (MIT, Maven Central). The model's input (80 log-mel features every 10 ms, `Fbank`) and both readings (`CtcGreedy` for
+  landmarks, `CtcAligner` for word timings) are plain Kotlin in :sync-engine. sherpa-onnx is no longer in the app.
+- **Why:** word timings need the model's score for every 40 ms. sherpa-onnx 2.0.1's Android library returns only the words
+  it heard. The official onnxruntime Java library can't sit next to it: sherpa bundles onnxruntime 1.28.2, the Java
+  library needs 1.28.0, and an app can hold only one `libonnxruntime.so`. Other options: our own C bridge (needs the NDK,
+  ~1 GB, and C code to maintain) or the recogniser's own timestamps (misheard words get no time).
+- **Checked before switching (docs/results-words.md):**
+  - **Features:** the same as sherpa's to 0.0002 (its settings read from its source).
+  - **Reading:** 99.0% of words the same as sherpa-onnx on Experiment 2's 40 clips.
+  - **Step 45's landmark numbers:** unchanged on all five books with the Kotlin reading; ±1–2 landmarks kept per book.
+  - **The emulator gives exactly the Mac's result:** 15,000 of 15,000 frames, 1,637 of 1,637 words.
+  - **Speed:** 96× real time on the emulator; model load 0.53 s.
+  - **App:** 16 KB-aligned, +1.6 MB.
+- **To switch back:** the `Speech` / `SpeechSession` interface is unchanged for landmarks, so a sherpa-based
+  implementation can return. The Step 45 version is in git (commit 965d1d8: speech/build.gradle.kts fetching the AAR,
+  `SherpaSpeech`). Word timings would then need another way to get scores.
+- **Found:** Step 45's `noCompress "onnx"` in :speech never reached the app's packaging, so the model has always been
+  stored compressed (19 MB in the APK). Kept that way (storing it uncompressed would add 27 MB and save no memory, since
+  onnxruntime copies the weights). The model is unpacked into a direct buffer only while loading.

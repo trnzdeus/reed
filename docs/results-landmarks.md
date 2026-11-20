@@ -283,3 +283,10 @@ By RSS the peak is over 400 MB (443); by PSS it's well under. PSS is the number 
   are fixed at their start. Ch 19 was already right at its start (+0.1 s); its −14.7 s miss later in the chapter is
   unchanged (61 of 77), as is Ch 36 (56 → 57 of 68).
 - **The emulator's speed** with landmarks (5–10× on 20 Nov) and the phones' speed.
+
+### Correction (20 Nov 2026, Step 46)
+- **The model was never stored uncompressed.** `noCompress "onnx"` in the :speech module doesn't reach the app's
+  packaging, so the model has been compressed in the APK (19 MB instead of 46 MB) since Step 45. The sizes above are right
+  as measured.
+- **Engine:** since Step 46 the model runs with onnxruntime instead of sherpa-onnx. The landmark numbers above were
+  re-measured with the new engine and are the same (docs/results-words.md).

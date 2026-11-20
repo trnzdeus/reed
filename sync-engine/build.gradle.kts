@@ -17,6 +17,9 @@ kotlin {
 
 dependencies {
     testImplementation(kotlin("test"))
+    // Step 46: the Mac tests run the speech model with onnxruntime's desktop build (the same version the app uses);
+    // only the tests, so :sync-engine itself stays pure Kotlin
+    testImplementation(libs.onnxruntime.jvm)
 }
 
 tasks.test {

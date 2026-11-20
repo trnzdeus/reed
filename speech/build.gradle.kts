@@ -1,8 +1,10 @@
-// :speech — the on-device speech model (Step 45: landmarks; CLAUDE.md "Step 4"). The ONLY module with native code:
-// sherpa-onnx (Apache-2.0) running NVIDIA's Conformer-CTC small, int8 (CC-BY-4.0, credited in Settings).
-// Nothing is downloaded at run time. The build fetches two files from their official releases, checks each against a fixed
-// SHA-256 and keeps them out of git:
-//   libs/sherpa-onnx-2.0.1.aar                  (the release's Android library, 16 KB-aligned)
+// :speech — the on-device speech model (Step 45: landmarks; Step 46: word timings; CLAUDE.md "Step 4" and "Step 5").
+// Step 46: runs NVIDIA's Conformer-CTC small, int8 (CC-BY-4.0, credited in Settings), with Microsoft's onnxruntime
+// (MIT, from Maven Central, 16 KB-aligned). Until Step 45 it ran through sherpa-onnx, whose Android library gives back only
+// the words it heard; word timings need the model's scores for every 40 ms, which onnxruntime gives. The model's input
+// (Fbank) and both readings (CtcGreedy for landmarks, CtcAligner for words) are plain Kotlin in :sync-engine.
+// Nothing is downloaded at run time. The build fetches the model from its official release, checks it against fixed
+// SHA-256s and keeps it out of git:
 //   src/main/assets/speech/model.int8.onnx, tokens.txt   (from the model's release archive)
 import java.net.URI
 import java.security.MessageDigest
@@ -11,9 +13,6 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-val sherpaVersion = "2.0.1"
-val aarUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar"
-val aarSha256 = "a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7"
 val modelUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-ctc-en-conformer-small.tar.bz2"
 val modelArchiveSha256 = "83dcb462aece5bef4e8072c267419389f0b8d1f91152d8851765f284ff664caa"
 val modelFiles = mapOf(
@@ -38,12 +37,10 @@ fun download(url: String, to: File, sha: String) {
     part.renameTo(to)
 }
 
-// Fetched while Gradle configures the project (before anything resolves the library), once; afterwards only a marker is read.
-val aar = file("libs/sherpa-onnx-$sherpaVersion.aar")
+// Fetched while Gradle configures the project, once; afterwards only a marker is read.
 val assets = file("src/main/assets/speech")
-val marker = file("libs/.verified-$sherpaVersion")
-if (!marker.exists() || modelFiles.keys.any { !assets.resolve(it).exists() } || !aar.exists()) {
-    if (!aar.exists() || sha256(aar) != aarSha256) download(aarUrl, aar, aarSha256)
+val marker = layout.buildDirectory.file("speech-model.verified").get().asFile
+if (!marker.exists() || modelFiles.keys.any { !assets.resolve(it).exists() }) {
     if (modelFiles.any { (name, sha) -> !assets.resolve(name).exists() || sha256(assets.resolve(name)) != sha }) {
         val archive = layout.buildDirectory.file("speech-model.tar.bz2").get().asFile
         download(modelUrl, archive, modelArchiveSha256)
@@ -58,7 +55,8 @@ if (!marker.exists() || modelFiles.keys.any { !assets.resolve(it).exists() } || 
             if (got != sha) throw GradleException("$name: checksum $got, expected $sha")
         }
     }
-    marker.writeText("verified $sherpaVersion\n")
+    marker.parentFile.mkdirs()
+    marker.writeText("verified\n")
 }
 
 android {
@@ -72,9 +70,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    androidResources { noCompress += "onnx" } // stored as-is in the APK: read straight from it
+    // The model stays COMPRESSED in the APK (19 MB instead of 46 MB). Step 45 meant to store it uncompressed, but a library
+    // module's noCompress never reaches the app's packaging (found in Step 46); onnxruntime copies the weights into its
+    // own memory anyway, so there is nothing to gain from mapping it.
 }
 
 dependencies {
-    api(":sherpa-onnx-$sherpaVersion@aar") // from libs/ (the flatDir in settings.gradle.kts)
+    implementation(libs.onnxruntime.android)
+    api(project(":sync-engine")) // Fbank, CtcGreedy, CtcAligner, Scores: the speech maths, plain Kotlin
 }

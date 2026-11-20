@@ -5,5 +5,6 @@ Licensed under the Creative Commons Attribution 4.0 International licence (CC BY
 https://creativecommons.org/licenses/by/4.0/
 
 Changes were made: Reed uses the model as exported to ONNX and quantised to 8-bit integers (int8) by the sherpa-onnx
-project (https://github.com/k2-fsa/sherpa-onnx, release asset sherpa-onnx-nemo-ctc-en-conformer-small). It runs on the
-phone only, to hear short pieces of an audiobook (landmarks for keeping the text in step with the narrator).
+project (https://github.com/k2-fsa/sherpa-onnx, release asset sherpa-onnx-nemo-ctc-en-conformer-small), run with
+Microsoft's onnxruntime. It runs on the phone only, to hear short pieces of an audiobook (landmarks for keeping the text in
+step with the narrator) and to find when each word is spoken (word timings for the highlight).

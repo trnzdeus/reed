@@ -133,7 +133,7 @@ class ReedApplication : Application() {
         ChapterSyncer(
             libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner, wordLengths = wordLengths,
             // Step 45: landmarks (the speech model, docs/results-landmarks.md); the loudness waits in the cache between passes
-            speech = if (LANDMARKS_ON) com.trnzdeus.reed.speech.SherpaSpeech(assets) else null,
+            speech = if (LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
             loudnessCache = cacheDir.resolve("loudness"),
         )
     }

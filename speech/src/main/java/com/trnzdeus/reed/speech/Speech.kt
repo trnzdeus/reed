@@ -1,25 +1,37 @@
 package com.trnzdeus.reed.speech
 
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
 import android.content.res.AssetManager
 import android.os.SystemClock
 import android.util.Log
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.trnzdeus.reed.sync.words.CtcGreedy
+import com.trnzdeus.reed.sync.words.Fbank
+import com.trnzdeus.reed.sync.words.Scores
+import com.trnzdeus.reed.sync.words.Tokens
 import java.io.File
+import java.nio.FloatBuffer
+import java.nio.LongBuffer
+import java.nio.ByteBuffer
 
 /** One word the model heard, starting [startMs] after the start of the sound it was given. */
 data class HeardWord(val text: String, val startMs: Long)
 
 /**
- * The speech model for one stretch of work (Step 45: one chapter's landmarks). Open it, recognise clips, close it: the
- * model (~46 MB, a few hundred MB while working) is in memory only between [Speech.open] and [close].
+ * The speech model for one stretch of work (a chapter's landmarks or word timings). Open it, use it, close it: the model
+ * (~46 MB, a few hundred MB while working) is in memory only between [Speech.open] and [close].
  */
 interface SpeechSession : AutoCloseable {
-    /** 16 kHz mono samples (−1..1), ideally ~15 s → the words heard, in order. */
+    /** 16 kHz mono samples (−1..1), ideally ~15 s → the words heard, in order (Step 45: landmarks). */
     fun recognise(samples16k: FloatArray): List<HeardWord>
+
+    /** The model's scores for every 40 ms of the sound (Step 46: forced alignment of the known words). */
+    fun scores(samples16k: FloatArray): Scores
+
+    /** The model's word-pieces (to spell the known words for alignment). */
+    val tokens: Tokens
+
     /** How long loading the model took. */
     val loadMs: Long
 }
@@ -30,41 +42,68 @@ fun interface Speech {
 }
 
 /**
- * sherpa-onnx with NVIDIA's Conformer-CTC small (int8), read straight from the APK's assets. 2 threads: the phone also plays
- * the audio and draws the page meanwhile (Experiment 2: 112× real time on the emulator with 4).
+ * NVIDIA's Conformer-CTC small (int8) run by onnxruntime, read from the APK's assets. The input (Fbank) and the reading (CtcGreedy) are Step 46's Kotlin, checked against sherpa-onnx on Step 45's
+ * clips of all five books: the landmark numbers are the same. 2 threads: the phone also plays the audio and draws the page.
  */
-class SherpaSpeech(private val assets: AssetManager, private val threads: Int = THREADS) : Speech {
+class ModelSpeech(private val assets: AssetManager, private val threads: Int = THREADS) : Speech {
     override fun open(): SpeechSession {
         val t0 = SystemClock.elapsedRealtime()
-        val config = OfflineRecognizerConfig(
-            featConfig = FeatureConfig(sampleRate = RATE, featureDim = 80),
-            modelConfig = OfflineModelConfig(
-                nemo = OfflineNemoEncDecCtcModelConfig(model = "$DIR/model.int8.onnx"),
-                tokens = "$DIR/tokens.txt",
-                numThreads = threads,
-            ),
-        )
-        val recognizer = OfflineRecognizer(assets, config)
+        val env = OrtEnvironment.getEnvironment()
+        val options = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(threads)
+            setInterOpNumThreads(1)
+        }
+        // The model is compressed in the APK: unpacked into native memory only while onnxruntime reads it (it keeps its
+        // own copy of the weights), then freed: never a 46 MB array on the Java heap
+        val session = assets.open("$DIR/model.int8.onnx", AssetManager.ACCESS_STREAMING).use { input ->
+            val model = ByteBuffer.allocateDirect(MODEL_BYTES)
+            val chunk = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                model.put(chunk, 0, n)
+            }
+            model.flip()
+            env.createSession(model, options)
+        }
+        val tokens = Tokens.parse(assets.open("$DIR/tokens.txt").bufferedReader().use { it.readText() })
         val load = SystemClock.elapsedRealtime() - t0
         Log.i(TAG, "Speech model loaded in $load ms ($threads threads); peak memory ${peakMemoryMb()} MB")
-        return Session(recognizer, load)
+        return Session(env, session, options, tokens, load)
     }
 
-    private class Session(private val recognizer: OfflineRecognizer, override val loadMs: Long) : SpeechSession {
-        override fun recognise(samples16k: FloatArray): List<HeardWord> {
-            val stream = recognizer.createStream()
-            try {
-                stream.acceptWaveform(samples16k, RATE)
-                recognizer.decode(stream)
-                val r = recognizer.getResult(stream)
-                return words(r.tokens.asList(), r.timestamps.asList())
-            } finally {
-                stream.release()
+    private class Session(
+        private val env: OrtEnvironment,
+        private val session: OrtSession,
+        private val options: OrtSession.SessionOptions,
+        override val tokens: Tokens,
+        override val loadMs: Long,
+    ) : SpeechSession {
+        override fun recognise(samples16k: FloatArray): List<HeardWord> =
+            CtcGreedy.words(scores(samples16k), tokens).map { HeardWord(it.text, it.startMs) }
+
+        override fun scores(samples16k: FloatArray): Scores {
+            val f = Fbank.normalise(Fbank.of(samples16k))
+            val t = f.frames
+            if (t == 0) return Scores(0, tokens.size, FloatArray(0))
+            val input = FloatArray(Fbank.BINS * t) // the model wants (1, 80, T)
+            for (i in 0 until t) for (b in 0 until Fbank.BINS) input[b * t + i] = f.data[i * Fbank.BINS + b]
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, Fbank.BINS.toLong(), t.toLong())).use { audio ->
+                OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(t.toLong())), longArrayOf(1)).use { length ->
+                    session.run(mapOf("audio_signal" to audio, "length" to length)).use { out ->
+                        val tensor = out[0] as OnnxTensor
+                        val shape = tensor.info.shape // (1, T', V)
+                        val lp = FloatArray((shape[1] * shape[2]).toInt())
+                        tensor.floatBuffer.get(lp)
+                        return Scores(shape[1].toInt(), shape[2].toInt(), lp)
+                    }
+                }
             }
         }
 
         override fun close() {
-            recognizer.release()
+            session.close()
+            options.close()
             Log.i(TAG, "Speech model released; peak memory ${peakMemoryMb()} MB")
         }
     }
@@ -74,26 +113,8 @@ class SherpaSpeech(private val assets: AssetManager, private val threads: Int = 
         const val RATE = 16_000
         const val THREADS = 2
         private const val DIR = "speech"
-
-        /**
-         * The model's word-pieces → words: a piece starting with a space (or "▁") begins a new word, which starts at that
-         * piece's time.
-         */
-        fun words(tokens: List<String>, times: List<Float>): List<HeardWord> {
-            val out = ArrayList<HeardWord>()
-            var word: StringBuilder? = null
-            var start = 0L
-            for ((i, t) in tokens.withIndex()) {
-                val ms = ((times.getOrNull(i) ?: 0f) * 1000).toLong()
-                if (word == null || t.startsWith(" ") || t.startsWith("▁")) {
-                    word?.let { if (it.isNotEmpty()) out += HeardWord(it.toString(), start) }
-                    word = StringBuilder(t.trimStart(' ', '▁'))
-                    start = ms
-                } else word.append(t)
-            }
-            word?.let { if (it.isNotEmpty()) out += HeardWord(it.toString(), start) }
-            return out
-        }
+        /** The model file's size (fixed by its checksum in speech/build.gradle.kts). */
+        private const val MODEL_BYTES = 46_419_854
 
         /** This process's peak memory so far (VmHWM), MB. */
         fun peakMemoryMb(): Long = File("/proc/self/status").readLines()

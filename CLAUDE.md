@@ -145,6 +145,11 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   landmark version 1 per chapter (no engine bump). Memory: playing 166 MB, landmark peaks 319 MB PSS for ≤ 12 s (Terry's
   bars 250 / 400 MB); the model is loaded only for the listening. Decode loops stop after 10 s without output
   (`StallWatch`). Open: 3–17% of clips shifted ±20 s still get through.
+- Step 46 (20 Nov 2026, chosen by Terry): the model now runs with onnxruntime-android 1.28.0 instead of sherpa-onnx
+  (whose Android library gives no per-frame scores, needed for word timings). Features (`Fbank`, sherpa's exact settings)
+  and the readings (`CtcGreedy`, `CtcAligner`) are Kotlin in :sync-engine; the Mac tests run the same path with
+  onnxruntime's desktop build (identical to the emulator's output). Landmark numbers unchanged. The model stays compressed
+  in the APK. How to switch back: docs/decisions.md.
 
 ### Step 5 – Precision ("feels perfect" sync)
 Target: sentence starts within ~50 ms, word timings within ~50–100 ms. Humans can't perceive

@@ -47,14 +47,14 @@ class LandmarkPassRun {
             val status = app.chapterSyncer.landmarkPass(book.id, index)
             val ms = System.currentTimeMillis() - t0
             audio += chapter.endMs - chapter.startMs
-            val peak = com.trnzdeus.reed.speech.SherpaSpeech.peakMemoryMb()
+            val peak = com.trnzdeus.reed.speech.ModelSpeech.peakMemoryMb()
             val line = "$index\t${status.javaClass.simpleName}${(status as? SyncStatus.Failed)?.reason?.let { " ($it)" } ?: ""}\t$ms\t${chapter.endMs - chapter.startMs}\t$peak"
             Log.i(TAG, line)
             out.append(line).append('\n')
         }
         val total = System.currentTimeMillis() - began
         val summary = "${book.title}: ${audio / 60_000} min of audio in ${total / 1000} s (%.1f× real time), peak memory %d MB"
-            .format(audio.toDouble() / total.coerceAtLeast(1), com.trnzdeus.reed.speech.SherpaSpeech.peakMemoryMb())
+            .format(audio.toDouble() / total.coerceAtLeast(1), com.trnzdeus.reed.speech.ModelSpeech.peakMemoryMb())
         Log.i(TAG, summary)
         out.append(summary).append('\n')
         File(app.getExternalFilesDir(null), "landmark-run.txt").writeText(out.toString())

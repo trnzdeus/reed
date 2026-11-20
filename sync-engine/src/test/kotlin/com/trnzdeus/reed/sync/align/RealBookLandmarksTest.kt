@@ -57,7 +57,8 @@ class RealBookLandmarksTest {
     }
 
     private fun heard(folder: String): Map<Int, List<Landmarks.Clip>>? {
-        val f = testdata.resolve(folder).resolve("landmark-words.tsv")
+        // Step 46: REED_LANDMARK_WORDS=landmark-words-ort.tsv reads the words heard by the Kotlin speech path instead
+        val f = testdata.resolve(folder).resolve(System.getenv("REED_LANDMARK_WORDS") ?: "landmark-words.tsv")
         if (!f.exists()) return null
         val rows = f.readLines().drop(1).map { it.split("\t") }
         return rows.groupBy { it[0].toInt() }.mapValues { (_, r) ->

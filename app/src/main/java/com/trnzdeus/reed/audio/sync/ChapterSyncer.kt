@@ -456,7 +456,7 @@ class ChapterSyncer(
                     "${found?.refused?.size ?: 0} clips gave none; ${outcome?.how}"}; $moved sentences moved > 0.5 s | " +
                 "loudness $loudnessMs ms | model load $loadMs ms | decode $decodeMs ms | recognise $recogniseMs ms | " +
                 "align+save ${SystemClock.elapsedRealtime() - alignStart} ms | total $totalMs ms | %.1f× real time | peak memory %d MB".format(
-                    chapterMs.toDouble() / totalMs.coerceAtLeast(1), com.trnzdeus.reed.speech.SherpaSpeech.peakMemoryMb()))
+                    chapterMs.toDouble() / totalMs.coerceAtLeast(1), com.trnzdeus.reed.speech.ModelSpeech.peakMemoryMb()))
             if (check.unsure) SyncStatus.Unsure(check.describe()) else SyncStatus.Synced
         } catch (e: CancellationException) {
             stopped = true // (stopped for something more urgent: the kept loudness waits for the pass to resume)
