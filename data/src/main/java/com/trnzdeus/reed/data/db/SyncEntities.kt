@@ -7,6 +7,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 
@@ -99,6 +100,40 @@ data class SyncedChapterEntity(
     @ColumnInfo(name = "end_sentence") val endSentence: Int? = null,
     /** Version 22: the words of that text (for the "Sync unsure" check, Step 41e); null = synced before version 22. */
     val words: Int? = null,
+    /**
+     * Version 26 (Step 45): the landmark rules' version (sync-engine `Landmarks.VERSION`) this chapter's timings were
+     * improved with; null = not yet (only the pause-rhythm pass).
+     */
+    @ColumnInfo(name = "landmark_version") val landmarkVersion: Int? = null,
+)
+
+/**
+ * Step 45, version 26: what the landmark pass heard in a chapter, for the developer screen and for knowing what was used.
+ * Kept apart from the user's own corrections (`landmarks`), so those (and their Undo) are never touched. Replaced each
+ * time the chapter is prepared. A row with no sentence is a clip that gave no landmark ([reason] says why).
+ */
+@Entity(
+    tableName = "auto_landmarks",
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["book_id", "audio_chapter"])],
+)
+data class AutoLandmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "book_id") val bookId: String,
+    @ColumnInfo(name = "audio_chapter") val audioChapter: Int,
+    /** The sentence (EPUB file index and sentence index), or null for a clip that gave nothing. */
+    val chapter: Int?,
+    val sentence: Int?,
+    /** Where it puts that sentence (whole-book audio ms): its start, or ([inside]) a moment while it's being read. */
+    @ColumnInfo(name = "at_ms") val atMs: Long?,
+    @ColumnInfo(name = "heard_ms") val heardMs: Long?,
+    val inside: Boolean,
+    /** Used as an anchor (true), or why not. */
+    val kept: Boolean,
+    val reason: String?,
+    val score: Int,
+    @ColumnInfo(name = "clip_start_ms") val clipStartMs: Long,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
 /**
@@ -187,6 +222,35 @@ interface SyncDao {
     @Query("DELETE FROM narrator_habits WHERE book_id = :bookId AND audio_chapter = :audioChapter")
     suspend fun deleteHabits(bookId: String, audioChapter: Int)
 
+    @Query("SELECT * FROM auto_landmarks WHERE book_id = :bookId AND audio_chapter = :audioChapter ORDER BY clip_start_ms, at_ms")
+    suspend fun autoLandmarks(bookId: String, audioChapter: Int): List<AutoLandmarkEntity>
+
+    @Query("DELETE FROM auto_landmarks WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deleteAutoLandmarks(bookId: String, audioChapter: Int)
+
+    @Insert
+    suspend fun insertAutoLandmarks(rows: List<AutoLandmarkEntity>)
+
+    /**
+     * Step 45: a chapter improved by its landmarks, in one go: its new timings ([saveChapter]) and what the landmark pass
+     * heard. Until this is saved, the chapter keeps its earlier timings.
+     */
+    @Transaction
+    suspend fun saveLandmarkPass(
+        chapter: SyncedChapterEntity,
+        c0: Int,
+        s0: Int,
+        c1: Int,
+        s1: Int,
+        starts: List<SyncMapEntity>,
+        clauses: List<SyncClauseEntity>,
+        habits: NarratorHabitsEntity?,
+        landmarks: List<AutoLandmarkEntity>,
+    ) {
+        saveChapter(chapter, c0, s0, c1, s1, starts, clauses, habits)
+        insertAutoLandmarks(landmarks)
+    }
+
     /**
      * Saves one chapter's sync in one go (all or nothing), replacing what was there for its sentences, from (c0, s0) up to
      * (c1, s1) (clauses too), and the chapter's learned narrator habits (Step 41; none learned = none kept).
@@ -208,6 +272,8 @@ interface SyncDao {
         insertClauses(clauses)
         deleteHabits(chapter.bookId, chapter.audioChapter)
         habits?.let { upsertHabits(it) }
+        // a chapter synced again forgets what an earlier landmark pass heard (its next pass hears it afresh)
+        deleteAutoLandmarks(chapter.bookId, chapter.audioChapter)
         upsertChapter(chapter)
     }
 }

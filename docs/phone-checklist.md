@@ -436,3 +436,32 @@ doc says, and uninstall only that package afterwards.
   - **Pass:** the phone gets no warmer than when playing without them;
   - **Pass:** battery use within ~5% of a plain hour of playback (note both numbers);
   - **Pass:** no "app using battery" warning from MIUI or One UI.
+
+## Step 45: landmarks (the speech model), both phones
+Reed now listens to short pieces of each synced chapter with the speech model (docs/results-landmarks.md). It works in
+the background after a chapter's normal sync, and the battery switches apply.
+- [ ] **Landmark speed.** Play a chapter of a book that has both halves, and watch logcat `ChapterSyncer` "Landmarks for
+  audio chapter N: … | total … ms | ×real time | peak memory … MB".
+  - **Pass:** the chapter playing and the next one get their landmark pass within a few minutes of starting, and the
+    ×real time is ≥ 3× on the Redmi (the emulator's number ÷ 4 is the expectation; note both).
+  - Model load (`Speech model loaded in … ms`) ≤ 2 s.
+- [ ] **A stuck decoder doesn't hang.** Not something to cause on purpose: if logcat ever shows "The audio decoder gave
+  nothing back for … s", check that the chapter was tried again (or kept its timings) and Reed carried on.
+- [ ] **Memory under MIUI and One UI.** During a landmark pass, Settings → Developer options → Memory (or `adb shell dumpsys
+  meminfo com.trnzdeus.reed`). Note the peak.
+  - **Pass:** Reed isn't killed, the audio keeps playing without a stutter, and the page keeps scrolling smoothly.
+  - Terry's two numbers (18 Nov): **just playing ≤ 250 MB** (TOTAL PSS while a chapter plays and no landmark work runs),
+    and **landmark peaks ≤ 400 MB, a few seconds at a time**. Note the peak and how long it stays above 300 MB (the
+    emulator: 319 MB, at most 12 s; on a phone up to ~4× longer is expected for a long chapter).
+  - If a peak lasts much longer than a few seconds: try listening in batches (load the model, hear a few pieces, close).
+- [ ] **No jump when timings improve.** Listen through a chapter while its landmark pass finishes (the log line appears).
+  **Pass:** the highlight and the page glide to the improved place; nothing jumps.
+- [ ] **A whole book prepared on the charger.** Import a book with both halves in Automatic mode, plug in, screen off, and
+  leave it until every chapter has had its landmark pass (developer screen → Landmarks: version 1 for each).
+  - **Pass:** the phone is no warmer than when charging normally (note it), and the battery still reaches full.
+  - Note how long the whole book took.
+  - With "Only while charging" on, nothing runs while unplugged.
+- [ ] **Settings → About the dictionary.** **Pass:** the speech model credit reads "SPEECH MODEL: NVIDIA CONFORMER-CTC
+  SMALL (CC BY 4.0), QUANTISED".
+- [ ] **App size.** In Android's app info, Reed's size after installing over the old version. Note it (about +44 MB is
+  expected: the release-like build went from 10.3 to 54.1 MB).

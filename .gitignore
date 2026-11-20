@@ -30,3 +30,7 @@ __pycache__/
 /tools/experiment-2/speechbench/app/src/main/assets/
 /tools/experiment-2/speechbench/libs/
 /tools/experiment-2/speechbench/.gradle/
+/tools/landmarks/work/
+# Downloaded by the build (speech/build.gradle.kts), checked by checksum: never in git
+/speech/libs/
+/speech/src/main/assets/speech/

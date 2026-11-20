@@ -16,6 +16,10 @@ import com.trnzdeus.reed.data.PrepareMode
  *     In "I'll pick" mode nothing else is prepared ahead (Step 31).
  *  6. Automatic mode only (Step 40): chapters synced by an older engine, redone in the same order, after every chapter
  *     that has no sync at all. Their old timings stay in use until the new ones are saved.
+ * Step 45: a landmark pass ([Pick.landmarks]) improves a synced chapter with the speech model, never before its normal
+ * sync: for the chapter playing, the one you're reading and the one after playing right after their syncs (and chapters
+ * you asked for); in Automatic mode the rest after every chapter's normal sync, before the older engines' redos. Always
+ * [Kind.AHEAD] (the battery switches apply).
  * Other books follow, each from its own bookmark onwards. 1–3 are [Kind.NOW]: done straight away, even on low battery.
  * 4–5 are [Kind.AHEAD]: only while the background work runs (the battery switches can pause it), on low-priority threads.
  */
@@ -23,8 +27,11 @@ object SyncPlan {
 
     enum class Kind { NOW, AHEAD }
 
-    /** [resync]: sync it again although it's synced (asked for in the Chapters panel; the old sync is used until then). */
-    data class Pick(val bookId: String, val audioChapter: Int, val kind: Kind, val resync: Boolean = false)
+    /**
+     * [resync]: sync it again although it's synced (asked for in the Chapters panel; the old sync is used until then).
+     * [landmarks]: not a sync but its landmark pass (Step 45).
+     */
+    data class Pick(val bookId: String, val audioChapter: Int, val kind: Kind, val resync: Boolean = false, val landmarks: Boolean = false)
 
     /**
      * One book as the plan sees it.
@@ -44,6 +51,8 @@ object SyncPlan {
         val bookmark: Int? = null,
         val mode: PrepareMode = PrepareMode.AUTOMATIC,
         val requests: Map<Int, Boolean> = emptyMap(),
+        /** Step 45: chapters synced by the current engine that still want a landmark pass (empty = landmarks off). */
+        val needsLandmarks: Set<Int> = emptySet(),
     )
 
     /** Can this chapter be synced at all? Not audio-only chapters (credits), not text the audio doesn't cover. */
@@ -68,6 +77,16 @@ object SyncPlan {
         add(book.playing, Kind.NOW, youAreIn = true)
         add(book.reading, Kind.NOW, youAreIn = true)
         book.playing?.let { add(it + 1, Kind.NOW) }
+        // Step 45: the landmark passes, after the syncs they improve
+        val landmarkPicks = LinkedHashMap<Int, Pick>()
+        fun addLandmarks(i: Int?) {
+            if (i != null && i in book.needsLandmarks && i !in landmarkPicks && hasText(book.chapters, i)) {
+                landmarkPicks[i] = Pick(book.bookId, i, Kind.AHEAD, landmarks = true)
+            }
+        }
+        addLandmarks(book.playing)
+        addLandmarks(book.reading)
+        book.playing?.let { addLandmarks(it + 1) }
         val from = (book.playing ?: book.reading ?: book.bookmark ?: 0).coerceIn(0, maxOf(n - 1, 0))
         val fromHere = (0 until n).map { (from + it) % n }
         // What you asked for: picked chapters (if not ready yet), and re-syncs (even though they're synced)
@@ -76,11 +95,24 @@ object SyncPlan {
             if (i in picks || !hasText(book.chapters, i)) continue
             if (resync) picks[i] = Pick(book.bookId, i, Kind.AHEAD, resync = true) else add(i, Kind.AHEAD)
         }
+        for (i in fromHere) if (i in book.requests) addLandmarks(i)
+        val now = picks.values.filter { it.kind == Kind.NOW }
+        val asked = picks.values.filter { it.kind != Kind.NOW }
+        val yours = landmarkPicks.values.toList()
+        val rest = LinkedHashMap<Int, Pick>()
+        val restLandmarks = ArrayList<Pick>()
+        val outdated = ArrayList<Pick>()
         if (book.mode == PrepareMode.AUTOMATIC) {
+            val before = picks.keys.toSet()
             for (i in fromHere) add(i, Kind.AHEAD)
+            picks.filterKeys { it !in before }.forEach { (k, v) -> rest[k] = v }
+            for (i in fromHere) addLandmarks(i)
+            restLandmarks += landmarkPicks.values.filter { it !in yours }
+            val beforeOutdated = picks.keys.toSet()
             for (i in fromHere) add(i, Kind.AHEAD, outdatedToo = true)
+            outdated += picks.filterKeys { it !in beforeOutdated }.values
         }
-        return picks.values.toList()
+        return now + yours + asked + rest.values + restLandmarks + outdated
     }
 
     /**
@@ -88,8 +120,8 @@ object SyncPlan {
      * [ahead] = whether the background work is running (else only [Kind.NOW] chapters are picked).
      * [skip]: chapters that failed or were found empty this session (not tried again until the app restarts).
      */
-    fun next(books: List<BookState>, ahead: Boolean, skip: Set<Pair<String, Int>> = emptySet()): Pick? {
-        val all = books.flatMap(::order).filter { (it.bookId to it.audioChapter) !in skip }
+    fun next(books: List<BookState>, ahead: Boolean, skip: Set<Pair<String, Int>> = emptySet(), skipLandmarks: Set<Pair<String, Int>> = emptySet()): Pick? {
+        val all = books.flatMap(::order).filter { (it.bookId to it.audioChapter) !in if (it.landmarks) skipLandmarks else skip }
         return all.firstOrNull { it.kind == Kind.NOW } ?: if (ahead) all.firstOrNull() else null
     }
 }

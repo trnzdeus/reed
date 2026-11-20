@@ -1104,6 +1104,8 @@ private fun BookScreen(
             styleKey = textSizeSp,
             visibleHeightPx = { viewportPx - with(density) { statusTop.toPx() } - sheet.coveredDp(navDp) * density.density },
             chapterStart = audio.chapterStart.takeIf { timeline == null || timeline.isEmpty },
+            audioChapter = audio.audioChapter ?: -1,
+            timeline = timeline,
         )
 
         // The status bar area keeps the page colour, so text never runs under the clock
@@ -1717,6 +1719,9 @@ private fun FollowNarrator(
     styleKey: Any,
     visibleHeightPx: () -> Float,
     chapterStart: SentenceId?,
+    /** Step 45: the chapter's timeline; when it's replaced by better timings (landmarks), the page glides, never jumps. */
+    audioChapter: Int = -1,
+    timeline: Any? = null,
 ) {
     val density = LocalDensity.current
     val currentRows by rememberUpdatedState(rows)
@@ -1753,6 +1758,13 @@ private fun FollowNarrator(
                 justSynced = false
             }
         }
+    }
+    // Step 45: the same chapter's timings replaced (its landmark pass, or a correction): the next far move glides
+    var lastTimeline by remember { mutableStateOf<Pair<Int, Any>?>(null) }
+    LaunchedEffect(audioChapter, timeline) {
+        val previous = lastTimeline
+        if (timeline != null && previous != null && previous.first == audioChapter && previous.second !== timeline) justSynced = true
+        lastTimeline = timeline?.let { audioChapter to it }
     }
     // Not synced: follow at chapter level (where the chapter starts, once each time the chapter changes)
     LaunchedEffect(active, chapterStart) {

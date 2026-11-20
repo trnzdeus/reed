@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.data.db.AutoLandmarkEntity
 import com.trnzdeus.reed.data.db.NarratorHabitsEntity
 import com.trnzdeus.reed.data.db.PrepareRequestEntity
 import com.trnzdeus.reed.data.db.SyncDao
@@ -24,6 +25,24 @@ data class SyncedChapter(
     val text: TextRange? = null,
     /** Step 41e: the words of that text (for the "Sync unsure" check); null = synced before database version 22. */
     val words: Int? = null,
+    /** Step 45: the landmark rules' version its timings were improved with; null = not yet. */
+    val landmarkVersion: Int? = null,
+)
+
+/**
+ * Step 45: one thing a landmark pass heard. [sentence] null = a clip that gave no landmark. [atMs] is where it puts that
+ * sentence's start, or (when [inside]) a moment while it was being read (whole-book ms). [kept] = used as an anchor.
+ */
+data class AutoLandmark(
+    val sentence: SentenceId?,
+    val atMs: Long?,
+    val heardMs: Long?,
+    val inside: Boolean,
+    val kept: Boolean,
+    val reason: String?,
+    val score: Int,
+    val clipStartMs: Long,
+    val createdAt: Long,
 )
 
 /** One entry of the sync map: a sentence and where it starts (ms of whole-book audio time). */
@@ -86,6 +105,7 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         it.audioChapter, it.startMs, it.endMs, it.engineVersion, it.syncedAt, it.sentenceCount, it.loudnessMs, it.alignMs,
         it.firstChapter?.let { c -> TextRange(SentenceId(c, it.firstSentence ?: 0), it.endChapter?.let { e -> SentenceId(e, it.endSentence ?: 0) }) },
         it.words,
+        it.landmarkVersion,
     )
 
     /** The sentences of [range] that have a start, in reading order. */
@@ -138,11 +158,44 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         habits: ChapterHabits? = null,
     ) = save(bookId, chapter, pages.asRange(), starts, clauses, habits)
 
-    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, range: TextRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) = dao.saveChapter(
+    private suspend fun saveChapter(bookId: String, chapter: SyncedChapter, range: TextRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) {
+        val r = rows(bookId, chapter, range, starts, clauses, habits)
+        dao.saveChapter(r.chapter, r.c0, r.s0, r.c1, r.s1, r.starts, r.clauses, r.habits)
+    }
+
+    /**
+     * Step 45: saves a chapter improved by its landmarks ([chapter] carries the landmark version) together with what the
+     * landmark pass heard, all or nothing.
+     */
+    suspend fun saveLandmarkPass(
+        bookId: String,
+        chapter: SyncedChapter,
+        range: TextRange,
+        starts: List<SentenceStart>,
+        clauses: List<ClauseStart>,
+        habits: ChapterHabits?,
+        landmarks: List<AutoLandmark>,
+    ) {
+        val r = rows(bookId, chapter, range, starts, clauses, habits)
+        dao.saveLandmarkPass(r.chapter, r.c0, r.s0, r.c1, r.s1, r.starts, r.clauses, r.habits, landmarks.map {
+            AutoLandmarkEntity(0, bookId, chapter.audioChapter, it.sentence?.chapter, it.sentence?.sentence, it.atMs, it.heardMs,
+                it.inside, it.kept, it.reason, it.score, it.clipStartMs, it.createdAt)
+        })
+        changed()
+    }
+
+    /** What the last landmark pass heard in an audio chapter (for the developer screen). */
+    suspend fun autoLandmarks(bookId: String, audioChapter: Int): List<AutoLandmark> = dao.autoLandmarks(bookId, audioChapter).map {
+        AutoLandmark(it.chapter?.let { c -> SentenceId(c, it.sentence ?: 0) }, it.atMs, it.heardMs, it.inside, it.kept, it.reason, it.score, it.clipStartMs, it.createdAt)
+    }
+
+    private class Rows(val chapter: SyncedChapterEntity, val c0: Int, val s0: Int, val c1: Int, val s1: Int, val starts: List<SyncMapEntity>, val clauses: List<SyncClauseEntity>, val habits: NarratorHabitsEntity?)
+
+    private fun rows(bookId: String, chapter: SyncedChapter, range: TextRange, starts: List<SentenceStart>, clauses: List<ClauseStart>, habits: ChapterHabits?) = Rows(
         SyncedChapterEntity(
             bookId, chapter.audioChapter, chapter.startMs, chapter.endMs, chapter.engineVersion, chapter.syncedAt,
             chapter.sentenceCount, chapter.loudnessMs, chapter.alignMs,
-            range.start.chapter, range.start.sentence, range.end?.chapter, range.end?.sentence, chapter.words,
+            range.start.chapter, range.start.sentence, range.end?.chapter, range.end?.sentence, chapter.words, chapter.landmarkVersion,
         ),
         range.start.chapter,
         range.start.sentence,

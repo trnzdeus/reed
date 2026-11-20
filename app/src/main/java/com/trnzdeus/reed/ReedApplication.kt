@@ -130,7 +130,12 @@ class ReedApplication : Application() {
 
     /** Syncs one chapter (used by [syncQueue]; the developer screen also uses it directly). */
     val chapterSyncer: ChapterSyncer by lazy {
-        ChapterSyncer(libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner, wordLengths = wordLengths)
+        ChapterSyncer(
+            libraryRepository, chapterLoader, data.syncStore, appScope, data.landmarkStore, chapterRefiner, wordLengths = wordLengths,
+            // Step 45: landmarks (the speech model, docs/results-landmarks.md); the loudness waits in the cache between passes
+            speech = if (LANDMARKS_ON) com.trnzdeus.reed.speech.SherpaSpeech(assets) else null,
+            loudnessCache = cacheDir.resolve("loudness"),
+        )
     }
 
     /** One audio file without markers (Step 39): its chapter breaks, found as they're needed. */
@@ -204,5 +209,10 @@ class ReedApplication : Application() {
         runCatching { libraryRepository.setPrepareMode(bookId, settingsRepository.preparingNow().defaultMode) }
         PrepareSyncWorker.schedule(this)
         audioBookmarkConverter.check(bookId)
+    }
+
+    companion object {
+        /** Step 45: landmarks on (they passed the keep rule, docs/results-landmarks.md). */
+        const val LANDMARKS_ON = true
     }
 }

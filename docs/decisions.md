@@ -1367,7 +1367,8 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   spoken at the saved time; all four audio bookmarks became exactly the key's sentences as their chapters were synced.
 
 ## 18 Nov 2026 – Step 44: Experiment 2, the on-device speech model (measured only; nothing added to Reed)
-- **Decision (recommended, for the owner to confirm):** landmarks (Step 4) and word timings (Step 5, item 2) both use
+- **Confirmed by Terry (18 Nov 2026).** Built into Reed for landmarks in Step 45.
+- **Decision:** landmarks (Step 4) and word timings (Step 5, item 2) both use
   sherpa-onnx (v2.0.1, Apache-2.0) with NVIDIA's Conformer-CTC small int8 (46 MB, CC-BY-4.0: credit shown in Reed).
   One engine, one model, two jobs: recognising a 15 s clip for landmarks, and forced alignment of known text (Viterbi over
   the model's CTC scores) for word times.
@@ -1390,3 +1391,28 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   - CTC sentence starts lean ~68 ms early after pauses; snapping to the voice onset corrects it.
   - 4 sentences of the existing Whisper word keys are collapsed (every word at one instant). They are left out of
     Experiment 2's scoring.
+
+## 19 Nov 2026 – Step 45: landmarks in Reed (the speech model as the sync's safety net)
+- **Decision:** after a chapter's normal pause-rhythm sync, Reed listens to 15 s pieces (the first 30 s, one every
+  3 min, and the places the aligner is least sure of), recognises them with the Step 44 model, matches the words to the
+  chapter text and re-aligns the chapter with the kept matches as gentle anchors. Switched on (`LANDMARKS_ON`).
+  Landmark version 1 per chapter (no engine bump: the pause pass is unchanged). Automatic landmarks live in their own
+  table (`auto_landmarks`, DB v26), never in the user's `landmarks`, so "Narrator is here" and Undo are untouched and
+  always win.
+- **Why:** the keep rule written down before measuring passed (docs/results-landmarks.md): no book lost more than
+  0.5 points and the mean of the five went up, 94.50% → 94.92% within 0.5 s. A Christmas Carol 96.3 → 97.3% (Stave
+  One's opening, 4–5 s early, now within 0.3 s), Pride and Prejudice 93.0 → 94.4% (Ch 46 62 → 124 of 143),
+  Dawnshard held-out 95.6 → 95.6%.
+- **Filters (must, from Step 4):** matcher bars (score ≥ 20, 1.5× the next best, an exact run of ≥ 4 words, unique
+  in the whole chapter); order (the user's corrections win); speaking speed 75–320 wpm; and a new third one, found while
+  measuring: a clip whose sentence starts don't sit after real pauses is dropped whole. Fed wrong clips on purpose:
+  other-chapter clips and repeated phrases 0 used; clips shifted ±20 s still 3–17% used (an open weakness, harmless on
+  the five books).
+- **Memory: two numbers instead of one 300 MB limit (Terry, 18 Nov).** Reed's process while just playing ≤ 250 MB, and
+  short peaks during landmark work ≤ 400 MB, a few seconds at a time. Emulator, debug build: playing 166 MB PSS
+  (passes); landmark peaks 319 MB PSS (443 MB RSS), the longest stretch above 300 MB 12 s. To get there, a pass now
+  decodes all its pieces first and loads the model only for the listening (before: up to 58 s above 300 MB). The phones
+  (~4× slower) may stretch the peaks to ~50 s on a long chapter: docs/phone-checklist.md.
+- **Also:** decode loops got a 10 s time limit (`StallWatch`), after the emulator's MP3 decoder stopped giving back sound
+  and the loudness reader waited 4 hours. It never fires on a working decoder: the loudness is byte-for-byte unchanged
+  and every book's number is the same. App size +44 MB (release-like 10.3 → 54.1 MB).

@@ -49,6 +49,12 @@ class AppSyncSource(
             )
         }
 
+    override val landmarksOn: Boolean get() = syncer.landmarksOn
+
+    override suspend fun landmarks(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus =
+        if (waitedFor) syncer.landmarkPass(bookId, audioChapter)
+        else syncer.landmarkPass(bookId, audioChapter, dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS)
+
     override suspend fun requests(bookId: String): Map<Int, Boolean> = store.requests(bookId)
 
     override suspend fun clearRequest(bookId: String, audioChapter: Int) = store.clearRequest(bookId, audioChapter)

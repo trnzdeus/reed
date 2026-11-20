@@ -43,6 +43,43 @@ internal class RealChapters(
         }
     }
 
+    /**
+     * Step 45: every chapter aligned as above, then given landmarks: the clips the recogniser heard ([heard]: audio chapter
+     * → clips, times in whole-book ms) are matched, filtered and snapped (sync-engine `Landmarks`), and the chapter is
+     * aligned again with them as anchors, as the app's landmark pass does. [found] collects each chapter's landmark result.
+     */
+    fun alignWithLandmarks(
+        heard: Map<Int, List<com.trnzdeus.reed.sync.landmarks.Landmarks.Clip>>,
+        settings: AlignerSettings = AlignerSettings(),
+        landmarkSettings: com.trnzdeus.reed.sync.landmarks.Landmarks.Settings = com.trnzdeus.reed.sync.landmarks.Landmarks.Settings(),
+        filters: Boolean = true,
+        found: MutableMap<Int, com.trnzdeus.reed.sync.landmarks.Landmarks.Result>? = null,
+        before: Map<Int, List<AlignedSentence<String>>> = alignFull(settings, learning = true),
+        hows: MutableMap<Int, com.trnzdeus.reed.sync.landmarks.LandmarkAlign.How>? = null,
+    ): Map<Int, List<AlignedSentence<String>>> {
+        val learned = mutableListOf<NarratorHabits>()
+        return chapters.sortedBy { it.index }.associate { c ->
+            val starts = before.getValue(c.index).map { it.startMs - c.startMs }
+            val clips = heard[c.index].orEmpty().map { clip ->
+                com.trnzdeus.reed.sync.landmarks.Landmarks.Clip(clip.startMs - c.startMs, clip.endMs - c.startMs,
+                    clip.words.map { it.copy(startMs = it.startMs - c.startMs) })
+            }
+            val result = com.trnzdeus.reed.sync.landmarks.Landmarks.find(
+                c.sentences.map { it.text }, starts, Pauses.detect(c.loudness), c.endMs - c.startMs, clips,
+                fileStart = c.windowMs >= 60_000, settings = landmarkSettings, filters = filters)
+            found?.put(c.index, result)
+            val prior = NarratorLearning.typical(learned)
+            val outcome = com.trnzdeus.reed.sync.landmarks.LandmarkAlign.align(c.loudness, c.sentences, c.windowMs, settings, emptyList(), result, prior, landmarkSettings)
+            hows?.put(c.index, outcome.how)
+            val r = outcome.learned ?: PauseRhythmAligner.alignLearning(c.loudness, c.sentences, c.windowMs, settings, prior = prior)
+            r.own?.let { learned += it }
+            c.index to r.aligned.map { a -> AlignedSentence(a.id, c.startMs + a.startMs, a.clauses.map { ClauseStart(it.char, c.startMs + it.startMs) }) }
+        }
+    }
+
+    /** The true start of each measured sentence of [chapter] (whole-book ms). */
+    fun truthOf(chapter: Int): Map<String, Long> = truth[chapter].orEmpty()
+
     /** Every chapter aligned: chapter → its sentences' starts (whole-book ms), in order. */
     fun align(settings: AlignerSettings = AlignerSettings(), learning: Boolean = false): Map<Int, List<Long>> = starts(alignFull(settings, learning))
 

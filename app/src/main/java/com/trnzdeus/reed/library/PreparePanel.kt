@@ -116,11 +116,19 @@ fun BoxScope.SettingsPanel(
             style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
             modifier = Modifier.testTag(DICTIONARY_CREDIT_TAG),
         )
+        // The speech model (Step 45, landmarks): its licence (CC BY 4.0) asks for this credit, and to say it was changed
+        Text(
+            stringResource(R.string.speech_model_credit).uppercase(),
+            color = PanelKey,
+            style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
+            modifier = Modifier.padding(top = 6.dp).testTag(SPEECH_CREDIT_TAG),
+        )
       }
     }
 }
 
 const val DICTIONARY_CREDIT_TAG = "dictionary-credit"
+const val SPEECH_CREDIT_TAG = "speech-credit"
 
 /** "Only while charging" and "Pause below 20%": the whole app, for preparing in the background only. */
 @Composable

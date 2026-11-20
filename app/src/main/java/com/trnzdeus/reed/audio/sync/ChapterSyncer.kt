@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.trnzdeus.reed.audio.AudioFiles
 import com.trnzdeus.reed.audio.ChapterLoader
+import com.trnzdeus.reed.audio.analysis.ClipDecoder
 import com.trnzdeus.reed.audio.analysis.LoudnessMeter
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.LibraryRepository
@@ -65,7 +66,16 @@ class ChapterSyncer(
     private val refiner: com.trnzdeus.reed.audio.ChapterRefiner? = null,
     /** How long each word takes to say (Step 40, phonemes). Null in tests without the dictionary: syllables. */
     private val wordLengths: WordLengths? = null,
+    /** Step 45: the speech model for landmarks. Null = no landmarks (tests, or switched off). */
+    private val speech: com.trnzdeus.reed.speech.Speech? = null,
+    /**
+     * Step 45: where a chapter's loudness is kept between its normal sync and its landmark pass (so the pass needn't decode
+     * the whole chapter again; about 1.4 MB an hour of audio, deleted after the pass). Null = always measure again.
+     */
+    private val loudnessCache: File? = null,
 ) {
+    /** Step 45: whether chapters get a landmark pass after their normal sync. */
+    val landmarksOn: Boolean get() = speech != null
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
     val state: StateFlow<ChapterSyncState?> = _state.asStateFlow()
@@ -218,6 +228,7 @@ class ChapterSyncer(
                 post(SyncStatus.Syncing(percent / 100f))
             }
         }
+        if (landmarksOn) keepLoudness(bookId, chapter, loudness.frames)
         // 2. Sentences ↔ pauses, keeping the listener's corrections (and later automatic landmarks) as anchors
         val alignStart = SystemClock.elapsedRealtime()
         val indexOf = text.sentences.withIndex().associate { it.value.id to it.index }
@@ -270,6 +281,192 @@ class ChapterSyncer(
         val range = chapter.text ?: return@withContext null
         val epubFile = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists) ?: return@withContext null
         EpubFile.open(epubFile).use { epub -> ChapterSentences(range, ChapterText.sentences(epub.chapters().toList(), range)) }
+    }
+
+    // ---- Step 45: landmarks ------------------------------------------------------------------------------------------
+
+    private fun cacheFile(bookId: String, chapter: BookChapter) =
+        loudnessCache?.resolve("$bookId-${chapter.startMs}-${chapter.endMs}.f32")
+
+    private fun keepLoudness(bookId: String, chapter: BookChapter, frames: FloatArray) {
+        val f = cacheFile(bookId, chapter) ?: return
+        try {
+            f.parentFile?.mkdirs()
+            val bytes = java.nio.ByteBuffer.allocate(frames.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            bytes.asFloatBuffer().put(frames)
+            f.writeBytes(bytes.array())
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Couldn't keep the loudness for the landmark pass: $e")
+        }
+    }
+
+    private fun keptLoudness(bookId: String, chapter: BookChapter, frames: Int): FloatArray? {
+        val f = cacheFile(bookId, chapter)?.takeIf(File::exists) ?: return null
+        val bytes = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        if (bytes.remaining() != frames) return null
+        return FloatArray(frames).also { bytes.get(it) }
+    }
+
+    /**
+     * Step 45: improves a chapter that is already synced with landmarks (CLAUDE.md "Step 4"): listens to its opening, a
+     * piece every 3 minutes and where the aligner is least sure (ClipPlan), matches what the speech model heard to the text,
+     * filters and snaps it (Landmarks), aligns the chapter again with them as anchors (the user's own corrections always
+     * win) and saves the new timings with what was heard, in one go. Until then the chapter keeps its timings. Never runs
+     * before the chapter's normal sync, so opening a chapter is no slower.
+     */
+    suspend fun landmarkPass(
+        bookId: String,
+        audioChapter: Int,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxDecoders: Int = LoudnessMeter.MAX_PARTS,
+    ): SyncStatus {
+        val model = speech ?: return SyncStatus.Synced
+        val began = SystemClock.elapsedRealtime()
+        var cache: File? = null
+        var stopped = false
+        return try {
+            val chapters = chapterLoader.chapters(bookId)
+            val chapter = chapters.getOrNull(audioChapter) ?: return SyncStatus.NoText
+            cache = cacheFile(bookId, chapter)
+            val synced = store.syncedChapter(bookId, audioChapter)
+            if (!ChapterText.isUpToDate(synced, chapter)) return SyncStatus.Synced // its normal sync comes first
+            synced!!
+            val text = chapterSentences(bookId, chapter) ?: return SyncStatus.Failed("Couldn't read the book")
+            val book = repository.bookForListening(bookId) ?: return SyncStatus.Failed("Book not found")
+            val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
+            val chapterMs = chapter.endMs - chapter.startMs
+            val saved = store.sentenceStarts(bookId, text.range).associate { it.id to it.startMs - chapter.startMs }
+            val starts = text.sentences.map { saved[it.id] ?: return SyncStatus.Synced }
+            val check = SectionCheck.check(ChapterText.words(text.sentences), chapterMs)
+            val heard = ArrayList<com.trnzdeus.reed.data.AutoLandmark>()
+            val now = System.currentTimeMillis()
+
+            // 1. the loudness (kept from the normal sync, or measured again for a chapter synced before Step 45)
+            val frameCount = ((chapterMs + 9) / 10).toInt()
+            val loudnessStart = SystemClock.elapsedRealtime()
+            val frames = keptLoudness(bookId, chapter, frameCount) ?: LoudnessMeter().measure(
+                book.audioFiles, durations, chapter.startMs, chapter.endMs, dispatcher, decodeDispatcher, maxDecoders,
+            ).frames
+            val loudnessMs = SystemClock.elapsedRealtime() - loudnessStart
+            val length = wordLengths?.forTexts(text.sentences.map(ChapterText::spoken))
+            val toAlign = ChapterText.forAligner(text.sentences, length)
+            val window = ChapterText.firstStartWindowMs(chapters, audioChapter, durations.runningFold(0L) { a, d -> a + d }.dropLast(1))
+            var outcome: com.trnzdeus.reed.sync.landmarks.LandmarkAlign.Outcome<com.trnzdeus.reed.epub.SentenceId>? = null
+            var found: com.trnzdeus.reed.sync.landmarks.Landmarks.Result? = null
+            var decodeMs = 0L
+            var recogniseMs = 0L
+            var loadMs = 0L
+            var pieces = 0
+            if (!check.unsure) {
+                // 2. listen: the planned 15 s pieces. All are decoded first (into a scratch file, 960 KB a piece), and
+                //    only then is the model loaded, for the listening alone, and closed straight after: the model is
+                //    the big part of the memory, and decoding takes 4–5× longer than listening (measured in Step 45).
+                val plan = com.trnzdeus.reed.sync.landmarks.ClipPlan.plan(chapterMs, starts, toAlign.map { it.units ?: 0.0 })
+                val clips = ArrayList<com.trnzdeus.reed.sync.landmarks.Landmarks.Clip>()
+                val spool = (loudnessCache ?: File(System.getProperty("java.io.tmpdir") ?: ".")).resolve("clips-$bookId-$audioChapter.f32")
+                try {
+                    withContext(dispatcher) {
+                        spool.parentFile?.mkdirs()
+                        val sizes = ArrayList<Int>()
+                        ClipDecoder().use { decoder ->
+                            java.io.BufferedOutputStream(spool.outputStream()).use { out ->
+                                for (p in plan) {
+                                    val d0 = SystemClock.elapsedRealtime()
+                                    val samples = decoder.decode(book.audioFiles, durations, chapter.startMs + p.startMs, chapter.startMs + p.endMs)
+                                    val bytes = java.nio.ByteBuffer.allocate(samples.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                                    bytes.asFloatBuffer().put(samples)
+                                    out.write(bytes.array())
+                                    sizes += samples.size
+                                    decodeMs += SystemClock.elapsedRealtime() - d0
+                                }
+                            }
+                        }
+                        model.open().use { session ->
+                            loadMs = session.loadMs
+                            java.io.DataInputStream(java.io.BufferedInputStream(spool.inputStream())).use { input ->
+                                for ((i, p) in plan.withIndex()) {
+                                    val bytes = ByteArray(sizes[i] * 4)
+                                    input.readFully(bytes)
+                                    val samples = FloatArray(sizes[i])
+                                    java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(samples)
+                                    val r0 = SystemClock.elapsedRealtime()
+                                    val words = session.recognise(samples).flatMap { w ->
+                                        com.trnzdeus.reed.sync.landmarks.SpokenWords.heard(w.text).map { x ->
+                                            com.trnzdeus.reed.sync.landmarks.LandmarkMatcher.Heard(x, p.startMs + w.startMs)
+                                        }
+                                    }
+                                    recogniseMs += SystemClock.elapsedRealtime() - r0
+                                    clips += com.trnzdeus.reed.sync.landmarks.Landmarks.Clip(p.startMs, p.endMs, words)
+                                    pieces++
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    spool.delete()
+                }
+                // 3. match, filter, snap; then align again with them (the user's own corrections always win)
+                val indexOf = text.sentences.withIndex().associate { it.value.id to it.index }
+                val user = landmarks?.forRange(bookId, text.range).orEmpty().filter { it.sentence in indexOf && it.audioMs in chapter.startMs..chapter.endMs }
+                val userAnchors = user.map { com.trnzdeus.reed.sync.align.Anchor(indexOf.getValue(it.sentence), it.audioMs - chapter.startMs, NarratorHereRules.SLACK_MS) }
+                val pauses = com.trnzdeus.reed.sync.align.Pauses.detect(frames)
+                val result = com.trnzdeus.reed.sync.landmarks.Landmarks.find(
+                    text.sentences.map { it.text }, starts, pauses, chapterMs, clips,
+                    user = userAnchors.map { com.trnzdeus.reed.sync.landmarks.Landmarks.UserPoint(it.sentenceIndex, it.atMs) },
+                    fileStart = window > 10_000,
+                )
+                found = result
+                val prior = com.trnzdeus.reed.sync.align.NarratorLearning.typical(
+                    store.habits(bookId).filter { it.audioChapter != audioChapter }.map(NarratorHabitsMapping::fromStore),
+                )
+                outcome = withContext(dispatcher) {
+                    com.trnzdeus.reed.sync.landmarks.LandmarkAlign.align(frames, toAlign, window, com.trnzdeus.reed.sync.align.AlignerSettings(), userAnchors, result, prior)
+                }
+                val leftOut = outcome!!.leftOut.map { it.sentenceIndex }.toSet()
+                fun row(l: com.trnzdeus.reed.sync.landmarks.Landmarks.Landmark, kept: Boolean, reason: String?) = com.trnzdeus.reed.data.AutoLandmark(
+                    text.sentences[l.sentenceIndex].id, chapter.startMs + l.atMs, chapter.startMs + l.heardMs, l.inside, kept, reason, l.score,
+                    chapter.startMs + l.clipStartMs, now,
+                )
+                for (l in result.kept) {
+                    val notUsed = outcome!!.how == com.trnzdeus.reed.sync.landmarks.LandmarkAlign.How.NOT_USED || l.sentenceIndex in leftOut
+                    heard += row(l, !notUsed, if (notUsed) "the aligner couldn't fit it" else null)
+                }
+                for (l in result.rejected) heard += row(l, false, l.reason)
+                for (r in result.refused) heard += com.trnzdeus.reed.data.AutoLandmark(null, null, null, false, false, r.reason, r.score, chapter.startMs + r.clipStartMs, now)
+            }
+            // 4. save: the improved timings (or the same ones, when nothing could be used) with what was heard
+            val learned = outcome?.learned
+            val alignStart = SystemClock.elapsedRealtime()
+            val newStarts = learned?.aligned?.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
+                ?: text.sentences.map { SentenceStart(it.id, chapter.startMs + saved.getValue(it.id)) }
+            val clauses = learned?.aligned?.flatMap { a -> a.clauses.map { ClauseStart(a.id, it.char, chapter.startMs + it.startMs) } }
+                ?: store.clauseStarts(bookId, text.range)
+            val habits = learned?.own?.let { NarratorHabitsMapping.toStore(audioChapter, it) }
+                ?: store.habits(bookId).firstOrNull { it.audioChapter == audioChapter }
+            store.saveLandmarkPass(
+                bookId,
+                synced.copy(syncedAt = if (learned != null) now else synced.syncedAt, landmarkVersion = com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION),
+                text.range, newStarts, clauses, habits, heard,
+            )
+            val totalMs = SystemClock.elapsedRealtime() - began
+            val moved = if (learned == null) 0 else newStarts.count { kotlin.math.abs(it.startMs - chapter.startMs - saved.getValue(it.id)) > 500 }
+            Log.i(TAG, "Landmarks for audio chapter $audioChapter: ${if (check.unsure) "sync unsure, none tried" else
+                "$pieces pieces (${pieces * 15} s heard), ${found?.kept?.size ?: 0} kept, ${found?.rejected?.size ?: 0} rejected, " +
+                    "${found?.refused?.size ?: 0} clips gave none; ${outcome?.how}"}; $moved sentences moved > 0.5 s | " +
+                "loudness $loudnessMs ms | model load $loadMs ms | decode $decodeMs ms | recognise $recogniseMs ms | " +
+                "align+save ${SystemClock.elapsedRealtime() - alignStart} ms | total $totalMs ms | %.1f× real time | peak memory %d MB".format(
+                    chapterMs.toDouble() / totalMs.coerceAtLeast(1), com.trnzdeus.reed.speech.SherpaSpeech.peakMemoryMb()))
+            if (check.unsure) SyncStatus.Unsure(check.describe()) else SyncStatus.Synced
+        } catch (e: CancellationException) {
+            stopped = true // (stopped for something more urgent: the kept loudness waits for the pass to resume)
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Landmarks for audio chapter $audioChapter failed", e)
+            SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            if (!stopped) cache?.delete() // the kept loudness is only for this pass
+        }
     }
 
     private companion object {

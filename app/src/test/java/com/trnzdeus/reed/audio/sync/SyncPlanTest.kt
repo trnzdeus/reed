@@ -7,6 +7,7 @@ import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.PrepareMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncPlanTest {
@@ -114,5 +115,50 @@ class SyncPlanTest {
         assertEquals(listOf(Pick("b", 4, Kind.AHEAD, resync = true)), SyncPlan.order(state))
         // a picked chapter that is already ready needs nothing
         assertEquals(emptyList<Pick>(), SyncPlan.order(state.copy(requests = mapOf(4 to false))))
+    }
+
+    // ---- Step 45: landmark passes
+
+    private fun steps(state: BookState) = SyncPlan.order(state).map { (if (it.landmarks) "L" else "S") + it.audioChapter + if (it.kind == Kind.NOW) "!" else "" }
+
+    @Test
+    fun landmarksComeRightAfterTheSyncsOfTheChaptersYoureInNeverBefore() {
+        // chapters 4 and 5 synced and wanting landmarks; 4 playing; the rest not synced
+        val state = BookState("b", book, upToDate = setOf(4, 5), playing = 4, needsLandmarks = setOf(4, 5))
+        assertEquals(listOf("L4", "L5", "S6", "S1", "S2", "S3"), steps(state))
+    }
+
+    @Test
+    fun theRestGetLandmarksAfterEveryChaptersOwnSyncAndBeforeOlderEnginesRedos() {
+        val state = BookState("b", book, upToDate = setOf(1, 2, 3), saved = setOf(1, 2, 3, 6), playing = 1, needsLandmarks = setOf(2, 3))
+        // 1 playing (synced, landmarks done), 2 next (landmarks), then unsynced 4, 5, then landmarks of 3, then 6's redo
+        assertEquals(listOf("L2", "S4", "S5", "L3", "S6"), steps(state))
+    }
+
+    @Test
+    fun landmarksAreNeverWorkThatSkipsTheBatterySwitches() {
+        val state = BookState("b", book, upToDate = (1..6).toSet(), playing = 3, needsLandmarks = (1..6).toSet())
+        assertTrue(SyncPlan.order(state).all { it.kind == Kind.AHEAD && it.landmarks })
+        assertEquals(null, SyncPlan.next(listOf(state), ahead = false))
+    }
+
+    @Test
+    fun inIllPickModeOnlyTheChaptersYoureInAndAskedForGetLandmarks() {
+        val state = BookState("b", book, upToDate = (1..6).toSet(), playing = 3, mode = PrepareMode.PICK, needsLandmarks = (1..6).toSet(), requests = mapOf(6 to false))
+        assertEquals(listOf("L3", "L4", "L6"), steps(state))
+    }
+
+    @Test
+    fun withLandmarksOffNothingChanges() {
+        val state = BookState("b", book, upToDate = setOf(2, 5, 6), saved = setOf(2, 3, 4, 5, 6), playing = 4)
+        assertEquals(SyncPlan.order(state).map { it.copy() }, SyncPlan.order(state.copy(needsLandmarks = emptySet())))
+        assertTrue(SyncPlan.order(state).none { it.landmarks })
+    }
+
+    @Test
+    fun aFailedLandmarkPassIsSkippedWithoutSkippingTheChaptersSync() {
+        val state = BookState("b", book, upToDate = setOf(4), playing = 4, needsLandmarks = setOf(4))
+        val next = SyncPlan.next(listOf(state), ahead = true, skipLandmarks = setOf("b" to 4))
+        assertEquals(SyncPlan.Pick("b", 5, Kind.NOW), next)
     }
 }

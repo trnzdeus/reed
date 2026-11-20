@@ -855,4 +855,70 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    // ---- Step 45: 25 → 26
+
+    /** Version 25's rows: as in 24, plus a bookmark converted from an audio time. */
+    private fun fillVersion25(db: SupportSQLiteDatabase) = fillVersion24(db).apply {
+        execSQL("INSERT INTO bookmarks (book_id, chapter, sentence, created_at, from_audio_ms) VALUES ('b4', 3, 7, 12, 2486000)")
+    }
+
+    /** Every value of every synced-chapter row (the table that gains a column). */
+    private fun syncedRows(db: SupportSQLiteDatabase) = db.query(
+        "SELECT book_id, audio_chapter, start_ms, end_ms, engine_version, synced_at, sentence_count, loudness_ms, align_ms, " +
+            "first_chapter, first_sentence, end_chapter, end_sentence, words FROM synced_chapters ORDER BY book_id, audio_chapter",
+    ).use { c -> buildList { while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }) } }
+
+    @Test
+    fun version25To26AddsTheLandmarkTableAndKeepsEveryRow() {
+        val name = "migration-test-26.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        lateinit var syncedBefore: List<List<String?>>
+        helper.createDatabase(name, 25).apply {
+            fillVersion25(this)
+            countsBefore = counts24(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this); syncedBefore = syncedRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 26, true, MIGRATION_25_26)
+        assertEquals(countsBefore, counts24(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(marksBefore, bookmarkRows(db))
+        assertEquals(syncedBefore, syncedRows(db))
+        assertTrue("the test really filled synced chapters", syncedBefore.isNotEmpty())
+        // The new table starts empty, and no chapter has been improved by landmarks yet
+        db.query("SELECT COUNT(*) FROM auto_landmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM synced_chapters WHERE landmark_version IS NOT NULL").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.execSQL("INSERT INTO auto_landmarks (book_id, audio_chapter, chapter, sentence, at_ms, heard_ms, inside, kept, reason, score, clip_start_ms, created_at) " +
+            "VALUES ('b4', 0, 3, 7, 2486000, 2485930, 0, 1, NULL, 40, 2480000, 13)")
+        db.query("SELECT COUNT(*) FROM auto_landmarks").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-25 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion25DatabaseKeepsEveryRow() {
+        val name = "migration-test-26-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var syncedBefore: List<List<String?>>
+        helper.createDatabase(name, 25).apply {
+            fillVersion25(this)
+            countsBefore = counts24(this); rowsBefore = bookRows(this); syncedBefore = syncedRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts24(db))
+            assertEquals(rowsBefore, bookRows(db))
+            assertEquals(syncedBefore, syncedRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

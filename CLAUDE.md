@@ -128,6 +128,23 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   the book text to get exact "you are here" points.
 - MUST filter landmarks before use (order check + speaking-speed plausibility check).
   Unfiltered landmarks matched repeated phrases elsewhere and made results worse.
+- Experiment 2 (Step 44, 18 Nov 2026, docs/experiment-2-speech.md): engine = sherpa-onnx with NVIDIA's
+  Conformer-CTC small (int8, 46 MB; CC-BY-4.0, credit it in the app). One model does BOTH jobs:
+  landmarks 95% correct on 40 clips from all five books, 0 wrong; forced-alignment word starts median
+  37 ms, 96.6% within 150 ms, 99.7% of words timed (CTC fits any known text, incl. made-up names).
+  Emulator: 112x real time (landmarks), 91x (30 s alignment); load 0.5 s; +73 MB; 16 KB pages OK.
+  Peak memory of the bench app 362 MB (landmarks) / 462 MB (30 s alignment) vs a 300 MB bar: align
+  15 s at a time, load the model only while needed, measure Reed's own process; judge on the phones.
+  CTC puts starts ~68 ms early after a pause (consistent): snap to the voice onset. Vosk close second
+  but skips unknown words (names); Moonshine has no word clock; whisper.cpp leaves 28% of words untimed.
+  The 40 clips never produced a wrong match, so the filters must be tested on purpose in Step 45.
+- DONE in Step 45 (20 Nov 2026, docs/results-landmarks.md): after a chapter's normal sync, 15 s pieces (first 30 s,
+  every 3 min, the least-sure places) are heard, matched, filtered (matcher bars; order, the user wins; speaking speed;
+  a clip's starts must sit after real pauses) and used as gentle anchors. Mean of the five books 94.50% → 94.92%, none
+  worse by more than 0.5 points (Carol's Stave One and P&P's notice chapters fixed). Own table `auto_landmarks` (DB v26),
+  landmark version 1 per chapter (no engine bump). Memory: playing 166 MB, landmark peaks 319 MB PSS for ≤ 12 s (Terry's
+  bars 250 / 400 MB); the model is loaded only for the listening. Decode loops stop after 10 s without output
+  (`StallWatch`). Open: 3–17% of clips shifted ±20 s still get through.
 
 ### Step 5 – Precision ("feels perfect" sync)
 Target: sentence starts within ~50 ms, word timings within ~50–100 ms. Humans can't perceive
@@ -140,6 +157,7 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    now measures at 1 ms resolution; keep that.
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
+   Model chosen in Experiment 2: the same Conformer-CTC model as landmarks (see Step 4).
 3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
    (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);

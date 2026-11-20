@@ -175,9 +175,11 @@ class LoudnessMeter {
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
                 var lastProgress = 0L
+                val watch = StallWatch()
 
                 while (true) {
                     coroutineContext.ensureActive() // cancelled? stop here (the finally blocks tidy up)
+                    watch.check() // nothing out of the decoder for 10 s? it's stuck: stop (the finally blocks release it)
                     // 1. Give the decoder compressed pieces while it has room (until past the chapter's end)
                     var moved = false
                     while (!inputDone) {
@@ -202,6 +204,7 @@ class LoudnessMeter {
                         val outIndex = codec.dequeueOutputBuffer(info, if (moved) 0 else TIMEOUT_US)
                         if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
                         moved = true
+                        watch.progressed()
                         if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                             val out = codec.outputFormat
                             sampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)

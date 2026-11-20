@@ -192,6 +192,28 @@ fun DevLoudnessScreen(
                 }
             }
 
+            // ---- Landmarks (Step 45): what the speech model heard, used and rejected ----
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Landmarks", style = MaterialTheme.typography.titleSmall)
+                    val saved = sync?.chapter
+                    InfoRow("Version", "${saved?.landmarkVersion ?: "none yet"} (current ${com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION})")
+                    val all = sync?.landmarks.orEmpty()
+                    InfoRow("Heard", "${all.count { it.kept }} used, ${all.count { !it.kept && it.sentence != null }} rejected, " +
+                        "${all.count { it.sentence == null }} clips gave none")
+                    for (l in all.sortedBy { it.atMs ?: it.clipStartMs }) {
+                        val time = (l.atMs ?: l.clipStartMs) / 1000.0
+                        val what = l.sentence?.let { "$it${if (l.inside) " (inside)" else ""}" } ?: "clip"
+                        Text(
+                            "%s %8.1f s  %-12s score %d%s".format(if (l.kept) "✓" else "✗", time, what, l.score, l.reason?.let { "  · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            color = if (l.kept) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
             // ---- Loudness ----
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -130,4 +130,41 @@ class SyncStoreTest {
         assertNull(store.syncedChapter("b1", 3))
         assertEquals(emptyList<SentenceStart>(), store.sentenceStarts("b1", 7..8))
     }
+
+    // ---- Step 45: the landmark pass
+
+    private fun heard(kept: Boolean, reason: String? = null) = AutoLandmark(SentenceId(7, 1), 254_850, 254_800, inside = false,
+        kept = kept, reason = reason, score = 40, clipStartMs = 250_000, createdAt = 5)
+
+    @Test
+    fun aLandmarkPassSavesTheTimingsAndWhatItHeardTogether() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        val better = starts.map { if (it.id == SentenceId(7, 1)) it.copy(startMs = 254_850) else it }
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveLandmarkPass("b1", chapter().copy(landmarkVersion = 1), range, better, emptyList(), null,
+            listOf(heard(true), heard(false, "speaking speed"), AutoLandmark(null, null, null, false, false, "weak match", 3, 400_000, 5)))
+        assertEquals(1, store.syncedChapter("b1", 3)?.landmarkVersion)
+        assertEquals(254_850, store.sentenceStarts("b1", 7..8).first { it.id == SentenceId(7, 1) }.startMs)
+        val rows = store.autoLandmarks("b1", 3)
+        assertEquals(3, rows.size)
+        assertEquals(1, rows.count { it.kept })
+        assertEquals(setOf("speaking speed", "weak match"), rows.mapNotNull { it.reason }.toSet())
+    }
+
+    @Test
+    fun aChapterSyncedAgainForgetsItsLandmarksAndNeedsANewPass() = runTest {
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveLandmarkPass("b1", chapter().copy(landmarkVersion = 1), range, starts, emptyList(), null, listOf(heard(true)))
+        store.save("b1", chapter(), range, starts) // the normal pass again (e.g. a re-sync)
+        assertNull(store.syncedChapter("b1", 3)?.landmarkVersion)
+        assertEquals(emptyList<AutoLandmark>(), store.autoLandmarks("b1", 3))
+    }
+
+    @Test
+    fun removingTheBookRemovesItsLandmarks() = runTest {
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveLandmarkPass("b1", chapter().copy(landmarkVersion = 1), range, starts, emptyList(), null, listOf(heard(true)))
+        db.bookDao().removeEverything("b1")
+        assertEquals(emptyList<AutoLandmark>(), store.autoLandmarks("b1", 3))
+    }
 }

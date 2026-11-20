@@ -53,6 +53,10 @@ class SyncQueue(
         suspend fun clearRequest(bookId: String, audioChapter: Int) {}
         /** May chapters be prepared ahead right now (the battery switches)? Never asked for the chapter you're in. */
         suspend fun aheadAllowed(): Boolean = true
+        /** Step 45: do synced chapters get a landmark pass (the speech model)? */
+        val landmarksOn: Boolean get() = false
+        /** Step 45: the landmark pass of a synced chapter (saved in one go; its timings stay until then). */
+        suspend fun landmarks(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
     }
 
     /** The chapter being prepared right now, and how far it got (0…1), for the Chapters panel. */
@@ -284,14 +288,17 @@ class SyncQueue(
         }
     }
 
-    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>)
+    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>, val skipLandmarks: Set<Pair<String, Int>>)
+
+    /** Step 45: chapters whose landmark pass failed this session (tried again after a restart; their sync is fine). */
+    private val landmarkSkip = HashSet<Pair<String, Int>>()
 
     private suspend fun nextPick(): SyncPlan.Pick? {
         val now = synchronized(lock) {
             again = false
             // A failed chapter waits for its next try (or for Retry, once it gave up)
             val notNow = skip + failures.filterValues { it.waiting }.keys
-            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet())
+            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet(), landmarkSkip.toSet())
         }
         val ahead = now.ahead && source.aheadAllowed()
         val books = source.books()
@@ -306,6 +313,9 @@ class SyncQueue(
             SyncPlan.BookState(
                 book.id, chapters,
                 upToDate = matching.filter { it.engineVersion == PauseRhythmAligner.ENGINE_VERSION }.map { it.audioChapter }.toSet(),
+                needsLandmarks = if (!source.landmarksOn) emptySet() else matching.filter {
+                    it.engineVersion == PauseRhythmAligner.ENGINE_VERSION && it.landmarkVersion != com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION
+                }.map { it.audioChapter }.toSet(),
                 saved = matching.map { it.audioChapter }.toSet(),
                 playing = if (inIt) now.playing else null,
                 reading = if (inIt) now.reading else null,
@@ -314,14 +324,15 @@ class SyncQueue(
                 requests = source.requests(book.id),
             )
         }
-        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip)
-        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip) != null) {
+        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip, skipLandmarks = now.skipLandmarks)
+        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip, skipLandmarks = now.skipLandmarks) != null) {
             synchronized(lock) { heldBack = true } // there's work ahead, but the battery switches say wait
         }
         return pick
     }
 
     private suspend fun prepare(pick: SyncPlan.Pick) {
+        if (pick.landmarks) return landmarks(pick)
         val isPlaying = { synchronized(lock) { focusBook == pick.bookId && playing == pick.audioChapter } }
         // Only the chapter you're in (and waiting for) gets full speed; the rest is prepared ahead at low priority
         val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }
@@ -372,6 +383,37 @@ class SyncQueue(
             SyncStatus.NoText -> synchronized(lock) { skip += pick.bookId to pick.audioChapter }
             null -> if (isPlaying()) postPlayingStatus()
             else -> {}
+        }
+        lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
+    }
+
+    /**
+     * Step 45: a chapter's landmark pass. Quiet: the chapter is already synced (the pill and the Chapters panel keep
+     * showing it as ready; its timings improve when the pass is saved). A failure is only logged and skipped this session.
+     */
+    private suspend fun landmarks(pick: SyncPlan.Pick) {
+        val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }
+        log("Landmarks for audio chapter ${pick.audioChapter} of ${pick.bookId}")
+        val status = coroutineScope {
+            val job = async { source.landmarks(pick.bookId, pick.audioChapter, waitedFor) }
+            synchronized(lock) { running = pick to job }
+            try {
+                job.await()
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                log("Stopped the landmarks of audio chapter ${pick.audioChapter} (something more urgent, or the background work paused)")
+                null
+            } finally {
+                synchronized(lock) { running = null }
+            }
+        }
+        when (status) {
+            null -> {}
+            is SyncStatus.Failed -> {
+                log("Landmarks for audio chapter ${pick.audioChapter} failed (${status.reason}); its sync stays as it is")
+                synchronized(lock) { landmarkSkip += pick.bookId to pick.audioChapter }
+            }
+            else -> _finished.value++
         }
         lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
     }

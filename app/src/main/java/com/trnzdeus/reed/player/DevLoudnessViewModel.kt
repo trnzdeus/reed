@@ -45,7 +45,13 @@ data class DevLoudnessState(
 data class DevSentence(val id: SentenceId, val text: String, val startMs: Long?)
 
 /** The sync of the chapter on the developer screen: its saved details and every sentence with its time. */
-data class DevSync(val chapter: SyncedChapter?, val sentences: List<DevSentence>, val range: com.trnzdeus.reed.data.TextRange?)
+data class DevSync(
+    val chapter: SyncedChapter?,
+    val sentences: List<DevSentence>,
+    val range: com.trnzdeus.reed.data.TextRange?,
+    /** Step 45: what the chapter's last landmark pass heard: used, rejected (with why) and clips that gave none. */
+    val landmarks: List<com.trnzdeus.reed.data.AutoLandmark> = emptyList(),
+)
 
 /** Runs the loudness measurement for the developer screen, in the background; it can be cancelled. */
 class DevLoudnessViewModel(
@@ -95,6 +101,7 @@ class DevLoudnessViewModel(
                 syncStore.syncedChapter(bookId, audioChapter),
                 text?.sentences.orEmpty().map { DevSentence(it.id, it.text, starts[it.id]) },
                 text?.range,
+                syncStore.autoLandmarks(bookId, audioChapter),
             )
         }
     }

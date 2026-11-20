@@ -321,9 +321,27 @@ internal val MIGRATION_24_25 = object : Migration(24, 25) {
     }
 }
 
+/**
+ * Version 26 (Step 45): what the speech model's landmark pass heard (a table of its own, apart from the user's own
+ * corrections), and which chapters it has improved. Additive only: no row of any other table changes.
+ */
+internal val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `auto_landmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, " +
+                "`audio_chapter` INTEGER NOT NULL, `chapter` INTEGER, `sentence` INTEGER, `at_ms` INTEGER, `heard_ms` INTEGER, " +
+                "`inside` INTEGER NOT NULL, `kept` INTEGER NOT NULL, `reason` TEXT, `score` INTEGER NOT NULL, " +
+                "`clip_start_ms` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_landmarks_book_id_audio_chapter` ON `auto_landmarks` (`book_id`, `audio_chapter`)")
+        db.execSQL("ALTER TABLE `synced_chapters` ADD COLUMN `landmark_version` INTEGER")
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-    MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25,
+    MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
 )

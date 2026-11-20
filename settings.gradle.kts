@@ -18,6 +18,9 @@ dependencyResolutionManagement {
         google()
         maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
+        // Step 45: sherpa-onnx's Android library isn't on Maven Central; :speech's build fetches the official release
+        // (checked by checksum) into speech/libs/
+        flatDir { dirs("speech/libs") }
     }
 }
 
@@ -27,3 +30,4 @@ include(":app")          // the Android app: screens, audio player, Android glue
 include(":sync-engine")  // pure Kotlin: lines up text with audio (no Android)
 include(":epub")         // pure Kotlin: reads EPUB files and splits text into sentences
 include(":data")         // Android library: the Room database (library, bookmarks, sync maps)
+include(":speech")       // Android library: the on-device speech model (sherpa-onnx; the only native code)

@@ -5,6 +5,14 @@ plugins {
 }
 
 android {
+    // Step 45: sherpa-onnx needs only its JNI library and onnxruntime; native libraries stay uncompressed and
+    // 16 KB-aligned in the APK (loaded straight from it)
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        }
+    }
     namespace = "com.trnzdeus.reed"
     compileSdk = 37
 
@@ -15,6 +23,8 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // on-phone tests
+        // Step 45: the speech model's native library exists for arm64 only here (both phones and the emulator are arm64)
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {
@@ -49,6 +59,7 @@ dependencies {
     implementation(project(":sync-engine"))
     implementation(project(":epub"))
     implementation(project(":data"))
+    implementation(project(":speech")) // Step 45: the on-device speech model (landmarks)
 
     // Jetpack Compose (Material 3)
     implementation(platform(libs.androidx.compose.bom))

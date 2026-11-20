@@ -181,16 +181,26 @@ object PauseRhythmAligner {
         val first = alignDetailed(loudnessDb, sentences, firstStartWindowMs, settings, anchors, preferences)
         val own = first.details?.let { NarratorLearning.learn(it, settings, anchors.map { a -> a.sentenceIndex - first.offset }) }
         val map = first.details?.map
-        val habits = NarratorLearning.blend(own, prior, priorWeight) ?: return Learned(first.aligned, own, null, map)
+        val habits = NarratorLearning.blend(own, prior, priorWeight) ?: return Learned(first.aligned, own, null, map, first.fellBack)
         val again = alignDetailed(loudnessDb, sentences, firstStartWindowMs, NarratorLearning.settingsFor(habits, settings), anchors, preferences)
-        return Learned(again.aligned, own, habits, map)
+        return Learned(again.aligned, own, habits, map, again.fellBack)
     }
 
     /**
      * What [alignLearning] gives: the sentences, this chapter's own habits (null: too few confident sentences), those used,
      * and the pauses found (Step 41c: its noise floor, quiet level and shortest pause, for the log).
      */
-    class Learned<K>(val aligned: List<AlignedSentence<K>>, val own: NarratorHabits?, val used: NarratorHabits?, val pauses: PauseMap? = null)
+    class Learned<K>(
+        val aligned: List<AlignedSentence<K>>,
+        val own: NarratorHabits?,
+        val used: NarratorHabits?,
+        val pauses: PauseMap? = null,
+        /**
+         * Step 45: no placement fitted (e.g. landmarks' limits ruled out every path the beam kept), so the sentences were
+         * spread evenly instead. Reported only: the result is the same as before this flag existed.
+         */
+        val fellBack: Boolean = false,
+    )
 
     /** The pieces as the search placed them, for learning a narrator's habits (Step 41). */
     internal class Details(
@@ -207,7 +217,7 @@ object PauseRhythmAligner {
         val framesPerUnit: Double,
     )
 
-    internal class Detailed<K>(val aligned: List<AlignedSentence<K>>, val details: Details?, val offset: Int = 0)
+    internal class Detailed<K>(val aligned: List<AlignedSentence<K>>, val details: Details?, val offset: Int = 0, val fellBack: Boolean = false)
 
     private fun <K> alignDetailed(
         loudnessDb: FloatArray,
@@ -231,7 +241,7 @@ object PauseRhythmAligner {
                 preferences.map { it.copy(sentenceIndex = it.sentenceIndex - 1) },
             )
             val title = AlignedSentence(sentences[0].id, titleStart(rest.details?.map ?: Pauses.detect(loudnessDb), rest.aligned[0].startMs))
-            return Detailed(listOf(title) + rest.aligned, rest.details, offset = rest.offset + 1)
+            return Detailed(listOf(title) + rest.aligned, rest.details, offset = rest.offset + 1, fellBack = rest.fellBack)
         }
         // Every sentence becomes one or more pieces (its clauses); the search places pieces, exactly as it placed sentences
         val firstPiece = IntArray(sentences.size + 1)
@@ -295,7 +305,7 @@ object PauseRhythmAligner {
             map, starts, units, wanted, pieceText, pieceSentence.toIntArray(), pieceEndsSentence.toBooleanArray(),
             pieceEndsParagraph.toBooleanArray(), sentences.size, pace,
         )
-        return Detailed(aligned, details)
+        return Detailed(aligned, details, fellBack = first == null)
     }
 
     /**
@@ -381,13 +391,21 @@ object PauseRhythmAligner {
                 val moment = IntArray(n) { -1 }
                 val previous = IntArray(n + 1) { -1 }
                 val perFrame = DoubleArray(n + 1)
-                // One anchor per sentence: the strongest (a listener's correction beats a gentle preference)
-                for ((a, k) in anchors.groupBy { it.first.sentenceIndex }.values.map { g -> g.maxBy { it.first.costPerSecond } }) {
+                // One anchor per sentence: the strongest (a listener's correction beats a gentle preference). Step 45: several
+                // equally strong ones on one sentence (landmarks heard where it starts AND later inside it) all hold: it starts
+                // by the earliest moment and lasts until at least the latest. (With one anchor per sentence, as before Step 45,
+                // nothing changes.)
+                for (group in anchors.groupBy { it.first.sentenceIndex }.values) {
+                    val strongest = group.maxOf { it.first.costPerSecond }
+                    val same = group.filter { it.first.costPerSecond == strongest }
+                    val k = same.first().second
+                    val a = same.minBy { it.first.atMs }.first // the earliest: its start side
+                    val z = same.maxBy { it.first.atMs }.first // the latest: its end side
                     val next = firstPiece[a.sentenceIndex + 1]
                     latest[k] = minOf(latest[k], ((a.atMs + a.slackMs) / FRAME_MS).toInt())
-                    earliest[next] = maxOf(earliest[next], ((a.atMs - a.slackMs) / FRAME_MS).toInt())
+                    earliest[next] = maxOf(earliest[next], ((z.atMs - z.slackMs) / FRAME_MS).toInt())
                     moment[k] = (a.atMs / FRAME_MS).toInt()
-                    previous[next] = moment[k]
+                    previous[next] = (z.atMs / FRAME_MS).toInt()
                     perFrame[k] = a.costPerSecond * FRAME_MS / 1000.0
                     // The anchor's cost applies where its sentence ends too (previousMoment reads perFrame[next − 1])
                     if (next - 1 != k) perFrame[next - 1] = perFrame[k]

@@ -1,0 +1,254 @@
+package com.trnzdeus.reed.sync.landmarks
+
+import com.trnzdeus.reed.sync.align.Anchor
+import com.trnzdeus.reed.sync.align.FRAME_MS
+import com.trnzdeus.reed.sync.align.PauseMap
+import com.trnzdeus.reed.sync.align.StartPreference
+import kotlin.math.abs
+
+/**
+ * Landmarks (Step 45, CLAUDE.md "Step 4"): sentence starts heard by the speech model, turned into anchors for the
+ * pause-rhythm aligner. Everything here is plain Kotlin on plain data (words + ms); the model itself lives in :speech.
+ *
+ * All times are ms of the chapter's own audio (as the aligner uses them).
+ */
+object Landmarks {
+    /** Raise when the landmark rules change in a way that changes results: chapters prepared with an older one are redone. */
+    const val VERSION = 1
+
+    data class Settings(
+        /** Snap a heard sentence start to the nearest voice onset (a pause's end) within this much (CTC starts ~68 ms early). */
+        val snapBeforeMs: Long = 150,
+        val snapAfterMs: Long = 250,
+        /** With no onset that near: the recogniser's constant delay at sentence starts (Experiment 2: 68 ms early). */
+        val noOnsetShiftMs: Long = 68,
+        /**
+         * How firmly a landmark holds its sentence's start: hard limit [slackMs] past it, then [costPerSecond]. Chosen on
+         * Dawnshard's tuning set only (docs/results-landmarks.md).
+         */
+        val slackMs: Long = 1_000,
+        val costPerSecond: Double = 8.0,
+        /** …and a soft pull towards it from both sides (0 = none: with anchors it made the aligner fall back, see LandmarkAlign). */
+        val preferenceCostPerSecond: Double = 0.0,
+        val preferenceFreeMs: Long = 100,
+        /** Speaking-speed bounds between neighbouring landmarks (CLAUDE.md's "sync unsure" range). */
+        val minWpm: Double = 75.0,
+        val maxWpm: Double = 320.0,
+        /** Extra time allowed between landmarks (breaths, long pauses) and at a file's start or a chapter's end (notices, credits). */
+        val looseMs: Long = 5_000,
+        val edgeLooseMs: Long = 60_000,
+        /** An automatic landmark this close to one of the user's corrections is dropped: the user's own always win. */
+        val nearUserMs: Long = 20_000,
+        /** Where today's timing expects a clip, give or take this much audio. */
+        val expectedWithinMs: Long = 180_000,
+    )
+
+    /** A clip the recogniser heard: [startMs, endMs) and its words (times in chapter ms). */
+    data class Clip(val startMs: Long, val endMs: Long, val words: List<LandmarkMatcher.Heard>)
+
+    /**
+     * One landmark: sentence [sentenceIndex] starts at [atMs], or (when [inside]) is still being read at [atMs].
+     * [reason] is null when it was kept.
+     */
+    data class Landmark(
+        val sentenceIndex: Int,
+        val wordIndex: Int,
+        val atMs: Long,
+        val heardMs: Long,
+        val score: Int,
+        val clipStartMs: Long,
+        val reason: String? = null,
+        val inside: Boolean = false,
+    )
+
+    /** A clip that gave no landmark, and why (for the developer screen). */
+    data class Refusal(val clipStartMs: Long, val reason: String, val score: Int, val second: Int)
+
+    class Result(
+        val kept: List<Landmark>,
+        val rejected: List<Landmark>,
+        val refused: List<Refusal>,
+        val anchors: List<Anchor>,
+        val preferences: List<StartPreference>,
+    )
+
+    /** A user correction ("Narrator is here"): sentence [sentenceIndex] was being said at [atMs]. */
+    data class UserPoint(val sentenceIndex: Int, val atMs: Long)
+
+    /**
+     * @param texts the chapter's sentences, in order
+     * @param starts today's sentence starts (from the pause-rhythm pass), same order
+     * @param pauses the chapter's pause map (voice onsets = pause ends)
+     * @param chapterMs the chapter's audio length
+     * @param fileStart the chapter starts its own audio file (a notice may come first)
+     * @param filters false = every matched landmark is used (only for measuring what the filters do)
+     */
+    fun find(
+        texts: List<String>,
+        starts: List<Long>,
+        pauses: PauseMap,
+        chapterMs: Long,
+        clips: List<Clip>,
+        user: List<UserPoint> = emptyList(),
+        fileStart: Boolean = false,
+        settings: Settings = Settings(),
+        filters: Boolean = true,
+    ): Result {
+        val words = LandmarkMatcher.chapterWords(texts)
+        val firstWordOf = IntArray(texts.size) { -1 }
+        for ((i, w) in words.withIndex()) if (w.startsSentence && firstWordOf[w.sentenceIndex] < 0) firstWordOf[w.sentenceIndex] = i
+        val candidates = ArrayList<Landmark>()
+        val offPauses = ArrayList<Landmark>()
+        val refused = ArrayList<Refusal>()
+        for (clip in clips) {
+            val expected = expectedWords(starts, firstWordOf, words.size, clip, settings.expectedWithinMs)
+            when (val r = LandmarkMatcher.match(clip.words, words, expected)) {
+                is LandmarkMatcher.Refused -> refused += Refusal(clip.startMs, r.reason, r.score, r.second)
+                is LandmarkMatcher.Found -> {
+                    // a start snaps to the voice onset; a moment inside a sentence stays where the word was heard
+                    val found = r.starts.map { s ->
+                        val onset = if (s.inside) null else onsetNear(s.heardMs, pauses, settings)
+                        val at = if (s.inside) s.heardMs else onset ?: (s.heardMs + settings.noOnsetShiftMs)
+                        val afterBreath = !s.inside && onsetNear(s.heardMs, pauses, settings, BREATH_FRAMES) != null
+                        Landmark(s.sentenceIndex, s.wordIndex, at, s.heardMs, r.score, clip.startMs, inside = s.inside) to afterBreath
+                    }
+                    // Filter 3 (Step 45, the sound itself): a real clip's sentence starts come right after pauses; a clip whose
+                    // time is wrong (a seek gone astray: tested with clips shifted by 20 s) puts them anywhere. A clip whose
+                    // sentence starts mostly (more than half) don't come right after a breath (a pause of 150 ms+) is not used at all.
+                    val heardStarts = found.filter { !it.first.inside }
+                    val onPauses = heardStarts.count { it.second }
+                    val linesUp = heardStarts.size < MIN_STARTS_TO_JUDGE || onPauses * 2 >= heardStarts.size
+                    if (linesUp || !filters) candidates += found.map { it.first }
+                    else for ((l, _) in found) offPauses += l.copy(reason = "doesn't line up with the pauses ($onPauses of ${heardStarts.size} starts)")
+                }
+            }
+        }
+        // one per sentence and kind (start / inside): the strongest
+        val bySentence = candidates.groupBy { it.sentenceIndex to it.inside }.values.map { list -> list.maxBy { it.score } }
+        val duplicates = candidates.filter { c -> bySentence.none { it === c } }.map { it.copy(reason = "same sentence heard twice") }
+        val (kept, rejected) = if (filters) filter(bySentence, words.size, chapterMs, user, fileStart, settings) else bySentence to emptyList()
+        val userSentences = user.map { it.sentenceIndex }.toSet()
+        val anchors = ArrayList<Anchor>()
+        val prefs = ArrayList<StartPreference>()
+        for (l in kept.sortedBy { it.sentenceIndex }) {
+            if (l.sentenceIndex in userSentences || l.sentenceIndex - 1 in userSentences) continue
+            // The aligner can start a sentence only where a pause ends (a candidate). When the narrator ran straight on and
+            // none is within the slack, reach to the nearest one (found on A Christmas Carol: a right landmark 80 ms short
+            // of any possible start ruled out every placement)
+            val slack = if (l.inside) settings.slackMs else maxOf(settings.slackMs, nearestCandidateMs(pauses, l.atMs) + CANDIDATE_MARGIN_MS)
+            anchors += Anchor(l.sentenceIndex, l.atMs, slack, settings.costPerSecond)
+            if (settings.preferenceCostPerSecond > 0) prefs += StartPreference(l.sentenceIndex, l.atMs, settings.preferenceCostPerSecond, settings.preferenceFreeMs)
+        }
+        return Result(kept.sortedBy { it.sentenceIndex }, (rejected + duplicates + offPauses).sortedBy { it.sentenceIndex }, refused, anchors, prefs)
+    }
+
+    private const val CANDIDATE_MARGIN_MS = 100L
+
+    /** How far the nearest possible sentence start (a pause's end, as the aligner sees them) is from [atMs]. */
+    fun nearestCandidateMs(pauses: PauseMap, atMs: Long): Long =
+        pauses.candidates.minOfOrNull { abs(it.timeMs - atMs) } ?: 0L
+
+    /** The chapter words today's timing puts within [withinMs] of the clip. */
+    private fun expectedWords(starts: List<Long>, firstWordOf: IntArray, nWords: Int, clip: Clip, withinMs: Long): IntRange {
+        if (starts.isEmpty()) return 0 until nWords
+        val from = clip.startMs - withinMs
+        val to = clip.endMs + withinMs
+        var lo = 0
+        var hi = nWords - 1
+        val firstK = starts.indexOfLast { it <= from }.coerceAtLeast(0)
+        val lastK = starts.indexOfFirst { it >= to }.let { if (it < 0) starts.size - 1 else it }
+        (firstK downTo 0).firstOrNull { firstWordOf[it] >= 0 }?.let { lo = firstWordOf[it] }
+        (lastK until starts.size).firstOrNull { firstWordOf[it] >= 0 }?.let { hi = firstWordOf[it] }
+        return lo..hi
+    }
+
+    /** A clip's starts are judged against the pauses when it heard at least this many. */
+    const val MIN_STARTS_TO_JUDGE = 1
+
+    /** A breath before a sentence: a pause of at least this many 10 ms frames (for filter 3, not for snapping). */
+    const val BREATH_FRAMES = 15
+
+    /** The heard start moved to the nearest voice onset (a pause's end) close by; CTC hears starts a little early. */
+    fun snap(heardMs: Long, pauses: PauseMap, settings: Settings = Settings()): Long =
+        onsetNear(heardMs, pauses, settings) ?: (heardMs + settings.noOnsetShiftMs)
+
+    /** The voice onset (a pause's end) nearest to where CTC starts usually sit, or null if none is that close. */
+    fun onsetNear(heardMs: Long, pauses: PauseMap, settings: Settings = Settings(), minPauseFrames: Int = 0): Long? {
+        var best: Long? = null
+        for (p in pauses.pauses) {
+            if (p.end - p.start < minPauseFrames) continue
+            val onset = p.end * FRAME_MS
+            if (onset < heardMs - settings.snapBeforeMs || onset > heardMs + settings.snapAfterMs) continue
+            if (best == null || abs(onset - heardMs - settings.noOnsetShiftMs) < abs(best - heardMs - settings.noOnsetShiftMs)) best = onset
+        }
+        return best
+    }
+
+    /**
+     * The two filters of CLAUDE.md ("MUST filter landmarks before use"; a third, that a clip's starts line up with the pauses,
+     * is applied in [find]):
+     * 1. order: the user's corrections win (a landmark near one, or out of order with one, is dropped); landmarks must go
+     *    forward in both text and time (when two disagree, the weaker match goes);
+     * 2. speaking speed: between neighbouring landmarks (and the chapter's ends) the words per minute must be plausible.
+     */
+    fun filter(
+        candidates: List<Landmark>,
+        nWords: Int,
+        chapterMs: Long,
+        user: List<UserPoint>,
+        fileStart: Boolean,
+        settings: Settings = Settings(),
+    ): Pair<List<Landmark>, List<Landmark>> {
+        val rejected = ArrayList<Landmark>()
+        val pending = ArrayList<Landmark>()
+        for (c in candidates) {
+            val near = user.firstOrNull { abs(it.atMs - c.atMs) < settings.nearUserMs }
+            val crossed = user.firstOrNull { (it.sentenceIndex < c.sentenceIndex) != (it.atMs < c.atMs) || it.sentenceIndex == c.sentenceIndex }
+            when {
+                near != null -> rejected += c.copy(reason = "near your own correction")
+                crossed != null -> rejected += c.copy(reason = "out of order with your own correction")
+                else -> pending += c
+            }
+        }
+        // order: while any two disagree, drop the one that disagrees with the most others (then the weaker match)
+        val ordered = pending.toMutableList()
+        // compared by their place in the words (a start and a moment inside the same sentence are in order)
+        fun clash(a: Landmark, b: Landmark) = !((a.wordIndex < b.wordIndex && a.atMs < b.atMs) || (a.wordIndex > b.wordIndex && a.atMs > b.atMs))
+        while (true) {
+            val counts = ordered.map { a -> a to ordered.count { b -> b !== a && clash(a, b) } }.filter { it.second > 0 }
+            if (counts.isEmpty()) break
+            val out = counts.sortedWith(compareByDescending<Pair<Landmark, Int>> { it.second }.thenBy { it.first.score }).first().first
+            ordered.remove(out)
+            rejected += out.copy(reason = "out of order")
+        }
+        // speaking speed between neighbours; the weaker of a pair that can't be true goes, until all fit
+        val kept = ordered.sortedBy { it.wordIndex }.toMutableList()
+        while (true) {
+            var worst: Landmark? = null
+            for (i in 0..kept.size) {
+                val a = kept.getOrNull(i - 1)
+                val b = kept.getOrNull(i)
+                val w = (b?.wordIndex ?: nWords) - (a?.wordIndex ?: 0)
+                val d = (b?.atMs ?: chapterMs) - (a?.atMs ?: 0)
+                val loose = if ((a == null && fileStart) || b == null) settings.edgeLooseMs else settings.looseMs
+                if (plausible(w, d, loose, settings)) continue
+                val inPair = listOfNotNull(a, b)
+                if (inPair.isEmpty()) continue // no landmarks: nothing to judge
+                val weaker = inPair.minBy { it.score }
+                if (worst == null || weaker.score < worst.score) worst = weaker
+            }
+            if (worst == null) break
+            kept.remove(worst)
+            rejected += worst.copy(reason = "speaking speed")
+        }
+        return kept to rejected
+    }
+
+    /** w words in d ms at 75–320 words a minute, with [looseMs] allowed either way. */
+    fun plausible(w: Int, d: Long, looseMs: Long, settings: Settings = Settings()): Boolean {
+        if (d < 0) return false
+        val fastest = w / settings.maxWpm * 60_000
+        val slowest = w / settings.minWpm * 60_000
+        return d >= fastest - looseMs && d <= slowest + looseMs
+    }
+}
