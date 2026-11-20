@@ -5,7 +5,8 @@
 #   tools/device-test.sh :app:connectedDebugAndroidTest :data:connectedDebugAndroidTest
 #   tools/device-test.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true ...
 #
-# Before: refuses to run unless Gradle is set to leave the app installed; notes when Reed was first installed;
+# Before: refuses to run unless Gradle is set to leave the app installed; stops Gradle's daemons and runs
+#         tools/mac-check.sh emulator (refuses on a Mac short of memory); notes when Reed was first installed;
 #         backs up Reed's database (to ~/.reed-backups, outside the project; the newest three are kept).
 # During: if installing would need an uninstall (signature mismatch, version downgrade), it stops and asks you.
 #         This script never uninstalls Reed or clears its data.
@@ -32,6 +33,14 @@ KEEP=android.injected.androidTest.leaveApksInstalledAfterRun=true
 if ! grep -qx "$KEEP" gradle.properties; then
   echo "STOP: gradle.properties must contain '$KEEP' (otherwise the test run uninstalls Reed and its data)." >&2
   exit 2
+fi
+
+# One heavy job at a time on the Mac (16 GB): a fresh Gradle (no daemons left over), then the memory check, which
+# refuses when swap is over 2 GB, Whisper is running or there is more than one emulator (tools/mac-check.sh)
+./gradlew --stop -q
+if ! tools/mac-check.sh emulator; then
+  echo "STOP: the Mac isn't ready for an emulator run (see above). Nothing was installed or run." >&2
+  exit 3
 fi
 
 installed() { adb shell pm list packages "$APP" | tr -d '\r' | grep -qx "package:$APP"; }

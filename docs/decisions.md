@@ -1416,3 +1416,14 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Also:** decode loops got a 10 s time limit (`StallWatch`), after the emulator's MP3 decoder stopped giving back sound
   and the loudness reader waited 4 hours. It never fires on a working decoder: the loudness is byte-for-byte unchanged
   and every book's number is the same. App size +44 MB (release-like 10.3 → 54.1 MB).
+- **Landmark speed, accepted by Terry (20 Nov 2026):** 5–10× real time on the emulator on 20 Nov (33–51× on a quiet
+  Mac on 19 Nov). Landmarks are a background bonus on a chapter that is already usable, so their bar is ≥ 4× real time
+  on the emulator; the 12× rule stays for anything playback waits for.
+
+## 20 Nov 2026 – One heavy job at a time on the Mac
+- **Decision:** `tools/mac-check.sh` before every long test or timing run (refuses when swap is over 2 GB, Whisper is
+  running, Gradle daemons are left before an emulator run, or an emulator is running before a heavy Mac job);
+  `tools/device-test.sh` runs `./gradlew --stop` and the check by itself. Gradle capped at 3 GB heap + 1 GB class data,
+  the Kotlin daemon at 1.5 GB + 512 MB, both quitting after 15 idle minutes (was 4 GB, no other limits).
+- **Why:** the Mac has 16 GB and the emulator needs 4 GB. In Step 45 the Mac swapped 10–12 GB: the emulator's speed
+  fell from ~40× to 7×, an MP3 decoder stopped for 4 hours, and finally the emulator froze.
