@@ -339,9 +339,33 @@ internal val MIGRATION_25_26 = object : Migration(25, 26) {
     }
 }
 
+/**
+ * Version 27 (Step 46): word timings from the speech model (two tables of their own) and which chapters' word pass is
+ * complete. Additive only: no row of any other table changes.
+ */
+internal val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `word_timings` (`book_id` TEXT NOT NULL, `audio_chapter` INTEGER NOT NULL, " +
+                "`chapter` INTEGER NOT NULL, `sentence` INTEGER NOT NULL, `char` INTEGER NOT NULL, `start_ms` INTEGER NOT NULL, " +
+                "`end_ms` INTEGER, PRIMARY KEY(`book_id`, `chapter`, `sentence`, `char`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_word_timings_book_id_audio_chapter` ON `word_timings` (`book_id`, `audio_chapter`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `word_pieces` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, " +
+                "`audio_chapter` INTEGER NOT NULL, `start_ms` INTEGER NOT NULL, `end_ms` INTEGER NOT NULL, `words` INTEGER NOT NULL, " +
+                "`failed` TEXT, `created_at` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_word_pieces_book_id_audio_chapter` ON `word_pieces` (`book_id`, `audio_chapter`)")
+        db.execSQL("ALTER TABLE `synced_chapters` ADD COLUMN `word_version` INTEGER")
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-    MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
+    MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
 )

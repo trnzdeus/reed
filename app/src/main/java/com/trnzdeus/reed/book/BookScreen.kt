@@ -766,17 +766,26 @@ private fun BookScreen(
         }
     }
     val currentWhere by rememberUpdatedState(where)
-    // The timing estimate of the sentence being spoken (worked out once per sentence, not per frame)
-    val sweepTiming = remember(timeline, rows, spokenLength) { object { var index = -2; var timing: SweepTiming? = null } }
-    fun sweepTimingFor(i: Int): SweepTiming? {
-        if (i != sweepTiming.index) {
-            sweepTiming.index = i
-            sweepTiming.timing = timeline?.takeIf { i >= 0 && i < it.size }?.idAt(i)?.let(currentWhere::get)?.let { (r, k) ->
+    // The timing of the sentence being spoken (worked out once per sentence, not per frame). Step 46: kept for that
+    // sentence even when the timeline is replaced (word times arriving from a pass or a catch-up burst): new timings are
+    // taken up from the next sentence on, so the sweep never jumps inside a sentence
+    val sweepTiming = remember(rows, spokenLength) { object { var id: SentenceId? = null; var startMs: Long? = null; var timing: SweepTiming? = null } }
+    fun sweepTimingFor(i: Int, spanMs: Long): SweepTiming? {
+        val tl = timeline?.takeIf { i >= 0 && i < it.size } ?: return null
+        val id = tl.idAt(i)
+        val start = tl.startAt(i)
+        if (id != sweepTiming.id || start != sweepTiming.startMs || sweepTiming.timing == null) {
+            sweepTiming.id = id
+            sweepTiming.startMs = start
+            sweepTiming.timing = currentWhere[id]?.let { (r, k) ->
                 val block = (currentRows.getOrNull(r) as? BookRow.TextBlock)?.block
                 val s = block?.sentencesOrEmpty?.getOrNull(k)
                 val text = block?.textOrNull
-                // Step 40c: clause starts measured inside the sentence anchor the sweep
-                if (s != null && text != null) SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length)), spokenLength, timeline?.clausesAt(i).orEmpty()) else null
+                // Step 40c: clause starts measured inside the sentence anchor the sweep; Step 46: word times replace the
+                // estimate where the sentence has them
+                if (s != null && text != null) {
+                    SweepTiming.of(text.substring(s.start, s.end.coerceAtMost(text.length)), spokenLength, tl.clausesAt(i), tl.wordsAt(i), spanMs)
+                } else null
             }
         }
         return sweepTiming.timing
@@ -848,13 +857,14 @@ private fun BookScreen(
             if (h != heard) heard = h
             // The sweep: written every frame, read only while drawing the row being spoken
             if (highlight.style == HighlightStyle.FLOW && i >= 0) {
-                val timing = sweepTimingFor(i)
                 val start = timeline.startAt(i)
-                if (timing != null && start != null) {
-                    val next = timeline.startAt(i + 1)
-                        ?: s.currentChapterIndex?.let { s.chapters.getOrNull(it) }?.endMs
-                        ?: (start + (timing.total * 250).toLong())
-                    highlight.sweep.floatValue = timing.position(at - start, next - start)
+                if (start != null) {
+                    val next = timeline.startAt(i + 1) ?: s.currentChapterIndex?.let { s.chapters.getOrNull(it) }?.endMs
+                    val timing = sweepTimingFor(i, (next ?: start) - start)
+                    if (timing != null) {
+                        val end = next ?: (start + (timing.total * 250).toLong())
+                        highlight.sweep.floatValue = timing.position(at - start, end - start)
+                    }
                 }
             }
         }

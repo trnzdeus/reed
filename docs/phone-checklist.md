@@ -465,3 +465,25 @@ the background after a chapter's normal sync, and the battery switches apply.
   SMALL (CC BY 4.0), QUANTISED".
 - [ ] **App size.** In Android's app info, Reed's size after installing over the old version. Note it (about +44 MB is
   expected: the release-like build went from 10.3 to 54.1 MB).
+
+## Step 46: word timings (the sweep follows real words), both phones
+The speech model times every word of a chapter after its landmark pass (docs/results-words.md). A catch-up burst times
+the next 3 minutes ahead of the playhead when that stretch isn't done yet.
+- [ ] **Burst speed at 3×.** Play an untimed chapter (Chapters panel → long-press → Re-sync this chapter, then play it),
+  set 3×, seek ahead. logcat `ChapterSyncer` "Words for audio chapter N (catch-up …): … | ×real time".
+  - **Pass:** ≥ 4× on the Redmi (the minimum: it keeps up at 1×); note it (the target is 12×, which keeps up at 3×).
+  - Until a stretch is timed, the sweep uses the estimate; it must never stop or stutter while a burst runs.
+- [ ] **Background word pass speed with the screen OFF.** Plug in, Automatic mode, screen off, ~10 minutes. logcat
+  "Words for audio chapter N: … ×real time".
+  - **Pass:** ≥ 4× (on the emulator: 17–33× with Reed on screen, but only 3.3–4.5× when Reed wasn't on screen; note both
+    phones).
+- [ ] **Battery and heat during the background word pass** (charging, screen off, a whole book). **Pass:** no warmer
+  than normal charging; the battery still reaches full. Note how long the book took.
+- [ ] **The sweep's smoothness with word times.** Listen at 1×, 2× and 3×. **Pass:** the ink sweep moves smoothly
+  across each word, waits at the end of a word during a pause instead of creeping through it, and never jumps
+  (including when a chapter's word times arrive while it plays).
+- [ ] **"Hear the narrator say it"** (word card, Narrator chip) in a timed chapter. **Pass:** the clip is the word
+  itself, with a quarter second each side.
+- [ ] **Memory.** TOTAL PSS while just playing (no preparing) ≤ 250 MB (emulator, debug build: 217 MB); during a word
+  pass while playing, peaks ≤ 400 MB lasting a few seconds (emulator: at most 360 MB, ≤ 4 s).
+

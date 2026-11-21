@@ -398,7 +398,10 @@ class BookViewModel(
         val next = starts.getOrNull(i + 1)?.startMs ?: chapters[audioChapter].endMs
         val clauses = syncStore.clauseStarts(bookId, sentence.chapter..sentence.chapter).filter { it.id == sentence }
             .map { it.charStart to it.startMs - starts[i].startMs }
-        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed, spokenLength.value, clauses))
+        // Step 46: the sentence's word times, when its chapter has them (exact instead of estimated)
+        val words = syncStore.wordTimings(bookId, audioChapter).filter { it.id == sentence }
+            .map { com.trnzdeus.reed.sync.timing.SweepTiming.Word(it.char, it.startMs - starts[i].startMs, it.endMs?.let { e -> e - starts[i].startMs }) }
+        return ClipAnswer.Ready(WordClipMath.clip(sentenceText, wordStart, wordEnd, starts[i].startMs, next, speed, spokenLength.value, clauses, words))
     }
 
     /** Puts audio chapter [audioChapter] at the front of the preparing queue (the chip said "Preparing…"). */
@@ -599,7 +602,8 @@ class BookViewModel(
             val range = ChapterSync.textFor(chapters, audioChapter)
             val starts = if (range == null) emptyList() else syncStore.sentenceStarts(bookId, range)
             val clauses = if (range == null) emptyList() else syncStore.clauseStarts(bookId, range)
-            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses))
+            val words = if (range == null) emptyList() else syncStore.wordTimings(bookId, audioChapter) // Step 46
+            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses, words))
         }
     }
 

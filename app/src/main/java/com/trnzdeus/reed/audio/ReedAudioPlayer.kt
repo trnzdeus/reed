@@ -330,6 +330,8 @@ class ReedAudioPlayer(
         val bookId = state.bookId ?: return
         val chapter = state.currentChapterIndex ?: return
         if (state.chapters.isAudioOnly()) return // Step 42b: an audiobook alone has nothing to sync, so it never takes the queue
+        // Step 46: where playback is (for catch-up bursts of word times); the queue looks only on a jump or every 15 s
+        if (!state.wordClip) syncQueue.playhead(bookId, chapter, state.positionMs, state.isPlaying)
         if (requestedSync == bookId to chapter) return
         requestedSync = bookId to chapter
         syncQueue.playing(bookId, chapter)

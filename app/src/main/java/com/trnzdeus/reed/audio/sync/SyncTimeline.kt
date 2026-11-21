@@ -2,14 +2,16 @@ package com.trnzdeus.reed.audio.sync
 
 import com.trnzdeus.reed.data.ClauseStart
 import com.trnzdeus.reed.data.SentenceStart
+import com.trnzdeus.reed.data.WordTiming
 import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.sync.timing.SweepTiming
 
 /**
  * The sync map of one audio chapter, ready for fast look-ups: which sentence is being spoken at a moment of the audio.
  * The Listen view asks this every screen frame (60 times a second), so it's a binary search: halving the list each step,
  * ~10 steps for 640 sentences, instead of checking every sentence. Pure, so it's tested on the Mac.
  */
-class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emptyList()) {
+class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emptyList(), words: List<WordTiming> = emptyList()) {
     /** Sorted by start time (the aligner keeps reading order, so normally it already is). */
     private val sorted = starts.sortedBy { it.startMs }
     private val times = LongArray(sorted.size) { sorted[it].startMs }
@@ -54,5 +56,19 @@ class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emp
     fun clausesAt(index: Int): List<Pair<Int, Long>> {
         val start = times.getOrNull(index) ?: return emptyList()
         return clausesById[sorted[index].id].orEmpty().map { it.charStart to it.startMs - start }
+    }
+
+    private val wordsById = words.groupBy { it.id }
+
+    /** Step 46: how many words of this chapter have times (the developer screen). */
+    val timedWords: Int = words.size
+
+    /**
+     * Step 46: the word times of the sentence at [index] (ms after the sentence's start), for the eye-flow sweep; empty
+     * when it has none (not done yet, a failed piece, or a "sync unsure" chapter).
+     */
+    fun wordsAt(index: Int): List<SweepTiming.Word> {
+        val start = times.getOrNull(index) ?: return emptyList()
+        return wordsById[sorted[index].id].orEmpty().map { SweepTiming.Word(it.char, it.startMs - start, it.endMs?.let { e -> e - start }) }
     }
 }

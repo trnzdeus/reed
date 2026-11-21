@@ -112,7 +112,16 @@ internal class RealChapters(
      */
     class WordErrors(val following: List<Long>, val shape: List<Long>)
 
-    fun wordErrors(aligned: Map<Int, List<Long>>, length: SpokenLength?, full: Map<Int, List<AlignedSentence<String>>>? = null): WordErrors {
+    /**
+     * @param wordTimes Step 46: word times found by the speech model, chapter → sentence index → its words (ms after the
+     *   sentence's start); the sweep follows them where there are any
+     */
+    fun wordErrors(
+        aligned: Map<Int, List<Long>>,
+        length: SpokenLength?,
+        full: Map<Int, List<AlignedSentence<String>>>? = null,
+        wordTimes: Map<Int, Map<Int, List<SweepTiming.Word>>>? = null,
+    ): WordErrors {
         val following = mutableListOf<Long>()
         val shape = mutableListOf<Long>()
         for (c in chapters) {
@@ -121,10 +130,10 @@ internal class RealChapters(
             for ((k, s) in c.sentences.withIndex()) {
                 val heard = heardIn[s.id]?.sortedBy { it.first } ?: continue
                 val anchors = full?.get(c.index)?.get(k)?.clauses.orEmpty().map { it.char to it.startMs - starts[k] }
-                val timing = SweepTiming.of(s.text, length, anchors)
                 val firstChar = s.text.indexOfFirst { it.isLetterOrDigit() }
                 val spanEnd = if (k + 1 < starts.size) starts[k + 1] else c.endMs
                 val span = spanEnd - starts[k]
+                val timing = SweepTiming.of(s.text, length, anchors, wordTimes?.get(c.index)?.get(k).orEmpty(), span)
                 for ((char, trueMs) in heard) {
                     if (char <= firstChar) continue
                     following += abs(starts[k] + timing.startMsOf(char, span) - trueMs)

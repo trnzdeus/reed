@@ -1449,3 +1449,39 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Found:** Step 45's `noCompress "onnx"` in :speech never reached the app's packaging, so the model has always been
   stored compressed (19 MB in the APK). Kept that way (storing it uncompressed would add 27 MB and save no memory, since
   onnxruntime copies the weights). The model is unpacked into a direct buffer only while loading.
+
+## 21 Nov 2026 – The memory check, bursts and work in progress (Terry)
+- **Memory check:** swap limit raised from 2 GB to 3 GB (a full session of builds and the emulator leaves ~1.4 GB of swap
+  that macOS keeps until a restart). It also refuses now when the Mac is swapping right now (anything written to swap
+  during a 10-second sample) or macOS reports memory pressure "warning" or "critical": those, not old swap, are what
+  slowed the emulator.
+- **Catch-up bursts:** playback never waits on them (until a stretch is timed, the sweep uses the estimate), so 12× real
+  time on the emulator is their target (they keep up at 3×) and 4× their minimum (they keep up at 1×).
+- **Work in progress:** each verified piece of a step is saved as a WIP commit on a branch, never on main, so a bad
+  edit can always be undone (in Step 46 a bad edit had to be repaired by hand); merged into main when the step passes.
+
+## 21 Nov 2026 – Step 46: word timings for the eye-flow sweep (kept)
+- **Decision:** after a chapter's landmark pass, the speech model times every word (forced alignment in 15 s pieces,
+  2 s overlap, the text window from the sync map plus one sentence each side; no onset snap, chosen on Dawnshard's
+  tuning set). The sweep crosses each word from its start to its end, waits at the word's end through a pause, and
+  falls back to the estimate where a word has no time. "Hear the narrator say it" plays the word's measured stretch.
+  Sentence starts are not moved. DB v27: `word_timings`, `word_pieces`, `synced_chapters.word_version`.
+- **When:** a background pass after the landmarks, under the battery switches. A catch-up burst times the 3 minutes
+  ahead of the playhead when the next 2 minutes aren't done: it ignores "Only while charging" (playback is reaching
+  it), stops on "Pause below 20%", and waits until the chapter's landmarks are done.
+- **Why (keep rule written before measuring, docs/results-words.md):** every book improved on both figures.
+  - Dawnshard held-out: median 246 → 40 ms, within 100 ms 19.9 → 89.1%.
+  - Jekyll: 367 → 50 ms, 14.7 → 88.6%.
+  - The Call of the Wild: 279 → 30 ms, 18.3 → 89.4%.
+  - A Christmas Carol: 259 → 50 ms, 19.5 → 93.4%.
+  - Pride and Prejudice: 233 → 50 ms, 23.3 → 90.3%.
+  - 99.2–100% of words timed. Floors: + 10 ms / − 3 points.
+- **Emulator:**
+  - **Bursts:** 28–34× fresh, 5.9× after long load.
+  - **Background pass:** 17–33× in the app, but 3.3–4.5× when the app wasn't on screen. Below the 4× minimum once,
+    so it's on the phone checklist.
+  - **Memory:** 217 MB just playing (≤ 250), peaks ≤ 360 MB for ≤ 4 s (≤ 400).
+- **Not kept:** filter 4 against shifted landmark clips (lowered A Christmas Carol's landmark number by 0.5). Left off
+  for a later redesign, tuned on Dawnshard only and judged at the final re-test (Terry, 21 Nov).
+- **Found:** the loop where a burst request stopped the landmark pass it waited for (fixed, with a test); the Kotlin
+  compiler's daemon outlives `./gradlew --stop` (device-test.sh stops it); a sleeping Mac froze the emulator.

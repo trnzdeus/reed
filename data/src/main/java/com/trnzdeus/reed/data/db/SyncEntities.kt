@@ -105,6 +105,53 @@ data class SyncedChapterEntity(
      * improved with; null = not yet (only the pause-rhythm pass).
      */
     @ColumnInfo(name = "landmark_version") val landmarkVersion: Int? = null,
+    /**
+     * Version 27 (Step 46): the word-timing rules' version this chapter's word pass finished with; null = not yet (its
+     * words may be partly timed: see `word_pieces`).
+     */
+    @ColumnInfo(name = "word_version") val wordVersion: Int? = null,
+)
+
+/**
+ * Step 46, version 27: when one word is spoken (forced alignment with the speech model). The word is the one starting at
+ * character [char] of sentence ([chapter], [sentence]) (the stable sentence ID). Times in whole-book audio ms; [endMs]
+ * only when a pause follows the word. They belong to the chapter's current sync: syncing the chapter again deletes them.
+ */
+@Entity(
+    tableName = "word_timings",
+    primaryKeys = ["book_id", "chapter", "sentence", "char"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["book_id", "audio_chapter"])],
+)
+data class WordTimingEntity(
+    @ColumnInfo(name = "book_id") val bookId: String,
+    @ColumnInfo(name = "audio_chapter") val audioChapter: Int,
+    val chapter: Int,
+    val sentence: Int,
+    val char: Int,
+    @ColumnInfo(name = "start_ms") val startMs: Long,
+    @ColumnInfo(name = "end_ms") val endMs: Long?,
+)
+
+/**
+ * Step 46, version 27: one 15 s piece of a chapter that the word pass (or a catch-up burst) has done: how many words it
+ * timed, or why it failed ([failed]). The pass's progress, and what the developer screen shows.
+ */
+@Entity(
+    tableName = "word_pieces",
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["book_id", "audio_chapter"])],
+)
+data class WordPieceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "book_id") val bookId: String,
+    @ColumnInfo(name = "audio_chapter") val audioChapter: Int,
+    /** The stretch of whole-book audio whose words it kept. */
+    @ColumnInfo(name = "start_ms") val startMs: Long,
+    @ColumnInfo(name = "end_ms") val endMs: Long,
+    val words: Int,
+    val failed: String?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
 /**
@@ -231,6 +278,36 @@ interface SyncDao {
     @Insert
     suspend fun insertAutoLandmarks(rows: List<AutoLandmarkEntity>)
 
+    // ---- Step 46: word timings ----
+
+    @Query("SELECT * FROM word_timings WHERE book_id = :bookId AND audio_chapter = :audioChapter ORDER BY chapter, sentence, char")
+    suspend fun wordTimings(bookId: String, audioChapter: Int): List<WordTimingEntity>
+
+    @Query("SELECT * FROM word_pieces WHERE book_id = :bookId AND audio_chapter = :audioChapter ORDER BY start_ms")
+    suspend fun wordPieces(bookId: String, audioChapter: Int): List<WordPieceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWordTimings(rows: List<WordTimingEntity>)
+
+    @Insert
+    suspend fun insertWordPiece(row: WordPieceEntity)
+
+    @Query("DELETE FROM word_timings WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deleteWordTimings(bookId: String, audioChapter: Int)
+
+    @Query("DELETE FROM word_pieces WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deleteWordPieces(bookId: String, audioChapter: Int)
+
+    @Query("UPDATE synced_chapters SET word_version = :version WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun setWordVersion(bookId: String, audioChapter: Int, version: Int?)
+
+    /** Step 46: one piece's words, in one go (a cancelled pass keeps every piece it finished). */
+    @Transaction
+    suspend fun saveWordPiece(piece: WordPieceEntity, words: List<WordTimingEntity>) {
+        insertWordTimings(words)
+        insertWordPiece(piece)
+    }
+
     /**
      * Step 45: a chapter improved by its landmarks, in one go: its new timings ([saveChapter]) and what the landmark pass
      * heard. Until this is saved, the chapter keeps its earlier timings.
@@ -274,6 +351,9 @@ interface SyncDao {
         habits?.let { upsertHabits(it) }
         // a chapter synced again forgets what an earlier landmark pass heard (its next pass hears it afresh)
         deleteAutoLandmarks(chapter.bookId, chapter.audioChapter)
+        // …and its word times (they belong to the old timings; the word pass does them again)
+        deleteWordTimings(chapter.bookId, chapter.audioChapter)
+        deleteWordPieces(chapter.bookId, chapter.audioChapter)
         upsertChapter(chapter)
     }
 }

@@ -39,6 +39,9 @@ interface SpeechSession : AutoCloseable {
 /** Opens sessions; an interface so the app's tests can use a fake one (the native library isn't on the Mac). */
 fun interface Speech {
     fun open(): SpeechSession
+
+    /** Step 46: with a chosen number of threads (a catch-up burst, which playback waits for, gets more). */
+    fun open(threads: Int): SpeechSession = open()
 }
 
 /**
@@ -46,7 +49,9 @@ fun interface Speech {
  * clips of all five books: the landmark numbers are the same. 2 threads: the phone also plays the audio and draws the page.
  */
 class ModelSpeech(private val assets: AssetManager, private val threads: Int = THREADS) : Speech {
-    override fun open(): SpeechSession {
+    override fun open(): SpeechSession = open(threads)
+
+    override fun open(threads: Int): SpeechSession {
         val t0 = SystemClock.elapsedRealtime()
         val env = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply {
@@ -112,6 +117,8 @@ class ModelSpeech(private val assets: AssetManager, private val threads: Int = T
         const val TAG = "Speech"
         const val RATE = 16_000
         const val THREADS = 2
+        /** Step 46: a catch-up burst (playback waits for it): all four cores. */
+        const val BURST_THREADS = 4
         private const val DIR = "speech"
         /** The model file's size (fixed by its checksum in speech/build.gradle.kts). */
         private const val MODEL_BYTES = 46_419_854

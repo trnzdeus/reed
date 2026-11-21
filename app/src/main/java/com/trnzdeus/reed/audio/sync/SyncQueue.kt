@@ -6,6 +6,7 @@ import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.SyncedChapter
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -57,6 +58,14 @@ class SyncQueue(
         val landmarksOn: Boolean get() = false
         /** Step 45: the landmark pass of a synced chapter (saved in one go; its timings stay until then). */
         suspend fun landmarks(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
+        /** Step 46: do synced chapters get word timings? */
+        val wordsOn: Boolean get() = false
+        /** Step 46: the word pass of a chapter, or with [fromMs]..[toMs] (whole-book ms) a catch-up burst of that stretch. */
+        suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
+        /** Step 46: the stretches of an audio chapter that already have word times (whole-book ms). */
+        suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = emptyList()
+        /** Step 46: may a catch-up burst run now? ("Pause below 20%"; "Only while charging" doesn't stop it: playback is waiting.) */
+        suspend fun burstAllowed(): Boolean = true
     }
 
     /** The chapter being prepared right now, and how far it got (0…1), for the Chapters panel. */
@@ -108,6 +117,72 @@ class SyncQueue(
     /** The chapter playing in [bookId] changed (or playback started): sync it now if needed, then the next one. */
     fun playing(bookId: String, audioChapter: Int) = changeFocus(bookId) { playing = audioChapter }
 
+    // ---- Step 46: the playhead, for catch-up bursts ----
+
+    private class Playhead(val bookId: String, val audioChapter: Int, val positionMs: Long, val isPlaying: Boolean)
+    private var playhead: Playhead? = null // (guarded by [lock])
+    private var lastBurstCheckMs = Long.MIN_VALUE
+
+    /**
+     * Step 46: where playback is (whole-book ms), told by the player several times a second. On a jump (a seek, a
+     * chapter change, play or pause) or every [BURST_CHECK_MS] of listening, the queue looks whether the next minutes have
+     * word times; if not, a catch-up burst goes first (a word pass running ahead of the playhead is stopped for it; what
+     * it finished is kept).
+     */
+    fun playhead(bookId: String, audioChapter: Int, positionMs: Long, isPlaying: Boolean) {
+        if (!source.wordsOn) return
+        val (look, stopBurst) = synchronized(lock) {
+            val prev = playhead
+            playhead = Playhead(bookId, audioChapter, positionMs, isPlaying)
+            val jumped = prev == null || prev.bookId != bookId || prev.audioChapter != audioChapter || prev.isPlaying != isPlaying ||
+                abs(positionMs - prev.positionMs) > JUMP_MS
+            val due = isPlaying && positionMs - lastBurstCheckMs >= BURST_CHECK_MS
+            if (jumped || due) lastBurstCheckMs = positionMs
+            // a burst for a place you've left (a seek, a chapter change, a pause) stops; the next one starts where you are
+            val r = running
+            val leftBurst = jumped && r != null && r.first.burst && (r.first.bookId != bookId || r.first.audioChapter != audioChapter ||
+                !isPlaying || positionMs !in (r.first.fromMs ?: 0)..(r.first.toMs ?: 0))
+            (jumped || due) to (if (leftBurst) r else null)
+        }
+        stopBurst?.let { log("Stopped the catch-up burst of audio chapter ${it.first.audioChapter} (you moved)"); it.second.cancel() }
+        if (!look) return
+        scope.launch {
+            val need = burstFor(bookId, audioChapter) ?: return@launch
+            if (!source.burstAllowed()) return@launch
+            synchronized(lock) {
+                val r = running
+                // the burst can't wait for work prepared ahead: stop it (it resumes after, keeping what it finished)
+                if (r != null && r.first.kind == SyncPlan.Kind.AHEAD) {
+                    log("Paused ${r.first.kind} work on audio chapter ${r.first.audioChapter} for a catch-up burst at ${need.fromMs / 1000} s")
+                    r.second.cancel()
+                }
+            }
+            kick()
+        }
+    }
+
+    /** The stretch ahead of the playhead that needs a burst, or null (it's timed, not playing, or not this chapter). */
+    private suspend fun burstFor(bookId: String, audioChapter: Int): SyncPlan.Burst? {
+        val p = synchronized(lock) { playhead }?.takeIf { it.bookId == bookId && it.audioChapter == audioChapter && it.isPlaying } ?: return null
+        val chapter = source.chapters(bookId).getOrNull(audioChapter) ?: return null
+        // only a chapter ready for word times: synced now, its landmark pass done (or landmarks off), its word pass not
+        // complete. (Found in Step 46's playback check: asking for a burst before the landmarks were done stopped the
+        // landmark pass every 15 s, and the burst it waited for could never start.)
+        val synced = source.synced(bookId).firstOrNull { it.audioChapter == audioChapter && it.startMs == chapter.startMs && it.endMs == chapter.endMs }
+            ?: return null
+        if (synced.engineVersion != PauseRhythmAligner.ENGINE_VERSION) return null
+        if (source.landmarksOn && synced.landmarkVersion != com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) return null
+        if (synced.wordVersion == com.trnzdeus.reed.sync.words.WordAligner.VERSION) return null
+        val end = minOf(p.positionMs + BURST_AHEAD_MS, chapter.endMs)
+        if (end <= p.positionMs) return null
+        // how far from the playhead the word times reach with no gap
+        var at = p.positionMs
+        for (r in source.wordCoverage(bookId, audioChapter).sortedBy { it.first }) if (r.first <= at + COVER_SLACK_MS && r.last >= at) at = r.last + 1
+        if (at >= end) return null
+        val from = maxOf(p.positionMs, at - COVER_SLACK_MS)
+        return SyncPlan.Burst(audioChapter, from, minOf(from + BURST_MS, chapter.endMs))
+    }
+
     /** You opened [bookId], or jumped to another chapter of it while reading: that chapter goes to the front. */
     fun reading(bookId: String, audioChapter: Int?) = changeFocus(bookId) { reading = audioChapter }
 
@@ -136,6 +211,37 @@ class SyncQueue(
     private fun forget(key: Pair<String, Int>) { // (under [lock])
         failures.remove(key)
         retryTimers.remove(key)?.cancel()
+    }
+
+    /** Step 46: a word pass or a catch-up burst; quiet like a landmark pass (the chapter is already usable). */
+    private suspend fun words(pick: SyncPlan.Pick) {
+        val waitedFor = pick.burst || synchronized(lock) { focusBook == pick.bookId && playing == pick.audioChapter }
+        log(if (pick.burst) "Catch-up burst for audio chapter ${pick.audioChapter} of ${pick.bookId}, ${(pick.fromMs ?: 0) / 1000}–${(pick.toMs ?: 0) / 1000} s"
+            else "Words for audio chapter ${pick.audioChapter} of ${pick.bookId}")
+        val status = coroutineScope {
+            val job = async { source.words(pick.bookId, pick.audioChapter, pick.fromMs, pick.toMs, waitedFor) }
+            synchronized(lock) { running = pick to job }
+            try {
+                job.await()
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                log("Stopped the word work of audio chapter ${pick.audioChapter} (something more urgent, or the background work paused)")
+                null
+            } finally {
+                synchronized(lock) { running = null }
+            }
+        }
+        when (status) {
+            null -> {}
+            is SyncStatus.Failed -> {
+                log("Words for audio chapter ${pick.audioChapter} failed (${status.reason}); its sweep keeps the estimate")
+                synchronized(lock) { wordSkip += pick.bookId to pick.audioChapter }
+            }
+            else -> _finished.value++
+        }
+        // a burst done: look again soon (the playhead may be near the next untimed stretch)
+        if (pick.burst && status != null) synchronized(lock) { lastBurstCheckMs = Long.MIN_VALUE }
+        lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
     }
 
     private fun publishFailed() { // (under [lock])
@@ -288,17 +394,20 @@ class SyncQueue(
         }
     }
 
-    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>, val skipLandmarks: Set<Pair<String, Int>>)
+    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>, val skipLandmarks: Set<Pair<String, Int>>, val skipWords: Set<Pair<String, Int>>)
 
     /** Step 45: chapters whose landmark pass failed this session (tried again after a restart; their sync is fine). */
     private val landmarkSkip = HashSet<Pair<String, Int>>()
+
+    /** Step 46: chapters whose word pass failed this session (the same). */
+    private val wordSkip = HashSet<Pair<String, Int>>()
 
     private suspend fun nextPick(): SyncPlan.Pick? {
         val now = synchronized(lock) {
             again = false
             // A failed chapter waits for its next try (or for Retry, once it gave up)
             val notNow = skip + failures.filterValues { it.waiting }.keys
-            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet(), landmarkSkip.toSet())
+            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet(), landmarkSkip.toSet(), wordSkip.toSet())
         }
         val ahead = now.ahead && source.aheadAllowed()
         val books = source.books()
@@ -316,6 +425,12 @@ class SyncQueue(
                 needsLandmarks = if (!source.landmarksOn) emptySet() else matching.filter {
                     it.engineVersion == PauseRhythmAligner.ENGINE_VERSION && it.landmarkVersion != com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION
                 }.map { it.audioChapter }.toSet(),
+                needsWords = if (!source.wordsOn) emptySet() else matching.filter {
+                    it.engineVersion == PauseRhythmAligner.ENGINE_VERSION &&
+                        (!source.landmarksOn || it.landmarkVersion == com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) &&
+                        it.wordVersion != com.trnzdeus.reed.sync.words.WordAligner.VERSION
+                }.map { it.audioChapter }.toSet(),
+                burst = if (inIt && source.wordsOn && now.playing != null && source.burstAllowed()) burstFor(book.id, now.playing) else null,
                 saved = matching.map { it.audioChapter }.toSet(),
                 playing = if (inIt) now.playing else null,
                 reading = if (inIt) now.reading else null,
@@ -324,8 +439,8 @@ class SyncQueue(
                 requests = source.requests(book.id),
             )
         }
-        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip, skipLandmarks = now.skipLandmarks)
-        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip, skipLandmarks = now.skipLandmarks) != null) {
+        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords)
+        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords) != null) {
             synchronized(lock) { heldBack = true } // there's work ahead, but the battery switches say wait
         }
         return pick
@@ -333,6 +448,7 @@ class SyncQueue(
 
     private suspend fun prepare(pick: SyncPlan.Pick) {
         if (pick.landmarks) return landmarks(pick)
+        if (pick.words) return words(pick)
         val isPlaying = { synchronized(lock) { focusBook == pick.bookId && playing == pick.audioChapter } }
         // Only the chapter you're in (and waiting for) gets full speed; the rest is prepared ahead at low priority
         val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }
@@ -421,6 +537,14 @@ class SyncQueue(
     companion object {
         /** Step 41h: the waits before the 2nd, 3rd and 4th try of a chapter that failed (then: "Retry"). */
         val RETRY_WAITS_MS = listOf(30_000L, 120_000L, 600_000L)
+        /** Step 46: a catch-up burst when the next [BURST_AHEAD_MS] aren't timed; it times [BURST_MS] from there. */
+        const val BURST_AHEAD_MS = 120_000L
+        const val BURST_MS = 180_000L
+        /** How often (in listening) the queue looks again, and what counts as a jump of the playhead. */
+        const val BURST_CHECK_MS = 15_000L
+        const val JUMP_MS = 5_000L
+        /** Gaps this small between timed stretches don't count (piece edges). */
+        const val COVER_SLACK_MS = 2_000L
         val MAX_TRIES = RETRY_WAITS_MS.size + 1
     }
 }

@@ -65,6 +65,26 @@ abstract class LandmarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun putClauses(clauses: List<SyncClauseEntity>)
 
+    @Query(
+        "UPDATE synced_chapters SET word_version = NULL WHERE book_id = :bookId AND audio_chapter IN " +
+            "(SELECT DISTINCT audio_chapter FROM word_timings WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence)",
+    )
+    protected abstract suspend fun wordsNotDone(bookId: String, chapter: Int, sentence: Int)
+
+    @Query("DELETE FROM word_timings WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence")
+    protected abstract suspend fun deleteWordsOf(bookId: String, chapter: Int, sentence: Int)
+
+    /**
+     * Step 46: sentences whose starts a correction (or its Undo) moved lose their word times, and their chapter's word pass
+     * is done again (the times were found in a window placed by the old starts).
+     */
+    private suspend fun forgetWords(sentences: List<SyncMapEntity>) {
+        for (s in sentences) {
+            wordsNotDone(s.bookId, s.chapter, s.sentence)
+            deleteWordsOf(s.bookId, s.chapter, s.sentence)
+        }
+    }
+
     /** The clause rows of [sentences] ([SyncMapEntity] used as a key; its start is ignored) replaced by [clauses]. */
     private suspend fun replaceClauses(sentences: List<SyncMapEntity>, clauses: List<SyncClauseEntity>) {
         for (s in sentences) deleteClausesOf(s.bookId, s.chapter, s.sentence)
@@ -84,6 +104,7 @@ abstract class LandmarkDao {
         newClauses: List<SyncClauseEntity> = emptyList(),
     ): Long {
         if (removeIds.isNotEmpty()) delete(removeIds)
+        forgetWords(newStarts)
         putStarts(newStarts)
         replaceClauses(clauseSentences, newClauses)
         return insert(landmark)
@@ -98,6 +119,7 @@ abstract class LandmarkDao {
         clauseSentences: List<SyncMapEntity> = emptyList(),
         oldClauses: List<SyncClauseEntity> = emptyList(),
     ) {
+        forgetWords(oldStarts)
         putStarts(oldStarts)
         replaceClauses(clauseSentences, oldClauses)
         delete(listOf(id))

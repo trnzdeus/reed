@@ -163,6 +163,11 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
    Model chosen in Experiment 2: the same Conformer-CTC model as landmarks (see Step 4).
+   DONE in Step 46 (21 Nov 2026, docs/results-words.md): a background word pass after each chapter's landmarks (15 s
+   pieces, the model loaded per batch only) and catch-up bursts ahead of the playhead; DB v27 (`word_timings`,
+   `word_pieces`). Sweep word-start error, every book better: median ~230–370 ms → 30–50 ms, within 100 ms ~15–23% →
+   89–93%; sentence starts unchanged. Logged for Step 47: 3–10% of sentences' first words start > 0.3 s from the sync
+   map's sentence start.
 3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
    (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);
@@ -271,8 +276,9 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
   - Now: estimated word/character timing inside each sentence, spread between the sentence's
     start and the next sentence's start by each word's phoneme length (Step 40; syllables before),
     with a fixed extra weight at commas and dashes.
-  - Later (Milestone 8): true word timings from just-in-time forced alignment replace the
-    estimate without changing the visual style.
+  - Since Step 46: true word timings from forced alignment replace the estimate wherever a word has a time (the sweep
+    crosses a word from its start to its end and waits at its end through a pause); stretches without them keep the
+    estimate. A sentence keeps the timing it started with, so new word times never make the sweep jump.
 - Optional tiny lead (~100–150 ms) so the sweep sits just ahead of the voice, as eyes do.
 - Works smoothly at 0.5x–3x (frame-based timing, no per-word animations being created).
 - Settings: highlight style "Flow" (default) / "Sentence" / "Off"; respect the system
@@ -322,15 +328,21 @@ highlight ✅ (design build done, 9 Nov 2026).
   finish a chapter before it's reached even at 3×). Measured Step 30: ~80× (40× at background priority); decoding is
   ~90% of the time. Time a chapter without saving: the debug-only TimeSyncReceiver (see its file).
   Background bonuses on an already-usable chapter (landmarks, the word pass) only need ≥ 4× real time on the emulator
-  (Terry, 20 Nov 2026); the 12× rule stays for anything playback waits for (syncing, a word catch-up burst).
+  (Terry, 20 Nov 2026); the 12× rule stays for anything playback waits for (syncing). A word catch-up burst: playback never
+  waits on it (the sweep falls back to the estimate), so 12× is its target (keeps up at 3×) and 4× its minimum (keeps up
+  at 1×) (Terry, 21 Nov 2026).
 - Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it refuses less). The Mac (16 GB) was swapping, which made
   speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
   (`-no-snapshot-load`) before long tests.
 - One heavy job at a time on the Mac (decided 20 Nov 2026, Step 45 froze the emulator while the Mac swapped 12 GB): run
-  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 2 GB or something
-  heavy is running, and says what to close); never the ear check (Whisper) and the emulator at the same time;
-  `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself); Gradle's and Kotlin's
-  daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min).
+  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
+  swapping right now (a 10 s sample), macOS reports memory pressure "warning" or "critical", or something heavy is
+  running, and says what to close; Terry, 21 Nov 2026); never the ear check (Whisper) and the emulator at the same time;
+  `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself, and stops the Kotlin daemon);
+  Gradle's and Kotlin's daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min). The Mac must stay awake
+  for long runs (on the charger, `caffeinate`): a sleeping Mac froze the emulator twice.
+- Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
+  (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):

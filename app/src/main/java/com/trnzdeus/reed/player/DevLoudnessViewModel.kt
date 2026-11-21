@@ -51,7 +51,36 @@ data class DevSync(
     val range: com.trnzdeus.reed.data.TextRange?,
     /** Step 45: what the chapter's last landmark pass heard: used, rejected (with why) and clips that gave none. */
     val landmarks: List<com.trnzdeus.reed.data.AutoLandmark> = emptyList(),
-)
+    /** Step 46: the chapter's word times and the pieces its word pass has done (or that failed). */
+    val wordTimings: List<com.trnzdeus.reed.data.WordTiming> = emptyList(),
+    val wordPieces: List<com.trnzdeus.reed.data.WordPiece> = emptyList(),
+) {
+    /** Step 46: every word of the chapter's text (as the word pass counts them). */
+    val totalWords: Int get() = sentences.sumOf { s -> com.trnzdeus.reed.sync.landmarks.SpokenWords.of(s.text).distinctBy { it.char }.size }
+
+    /**
+     * Step 46: sentences whose first word starts more than 0.3 s from the sentence's start (sentence ID, ms: first word
+     * minus sentence start), largest first; logged for Step 47, the sync map isn't changed by them.
+     */
+    val firstWordGaps: List<Pair<SentenceId, Long>> get() {
+        val byId = wordTimings.groupBy { it.id }
+        return sentences.mapNotNull { s ->
+            val start = s.startMs ?: return@mapNotNull null
+            val firstChar = com.trnzdeus.reed.sync.landmarks.SpokenWords.of(s.text).firstOrNull()?.char ?: return@mapNotNull null
+            val w = byId[s.id]?.firstOrNull { it.char == firstChar } ?: return@mapNotNull null
+            (s.id to w.startMs - start).takeIf { kotlin.math.abs(it.second) > 300 }
+        }.sortedByDescending { kotlin.math.abs(it.second) }
+    }
+
+    /** Step 46: sentences with a timed first word (what [firstWordGaps] is out of). */
+    val sentencesWithFirstWord: Int get() {
+        val ids = wordTimings.groupBy { it.id }
+        return sentences.count { s ->
+            val firstChar = com.trnzdeus.reed.sync.landmarks.SpokenWords.of(s.text).firstOrNull()?.char
+            s.startMs != null && firstChar != null && ids[s.id]?.any { it.char == firstChar } == true
+        }
+    }
+}
 
 /** Runs the loudness measurement for the developer screen, in the background; it can be cancelled. */
 class DevLoudnessViewModel(
@@ -102,6 +131,8 @@ class DevLoudnessViewModel(
                 text?.sentences.orEmpty().map { DevSentence(it.id, it.text, starts[it.id]) },
                 text?.range,
                 syncStore.autoLandmarks(bookId, audioChapter),
+                syncStore.wordTimings(bookId, audioChapter),
+                syncStore.wordPieces(bookId, audioChapter),
             )
         }
     }
