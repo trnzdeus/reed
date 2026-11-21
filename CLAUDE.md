@@ -163,6 +163,11 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
 2. Just-in-time word alignment (Milestone 8): while playing, forced-align the next ~30 s of
    audio against the known upcoming sentences with a small on-device speech model → word timings.
    Model chosen in Experiment 2: the same Conformer-CTC model as landmarks (see Step 4).
+   DONE in Step 46 (21 Nov 2026, docs/results-words.md): a background word pass after each chapter's landmarks (15 s
+   pieces, the model loaded per batch only) and catch-up bursts ahead of the playhead; DB v27 (`word_timings`,
+   `word_pieces`). Sweep word-start error, every book better: median ~230–370 ms → 30–50 ms, within 100 ms ~15–23% →
+   89–93%; sentence starts unchanged. Logged for Step 47: 3–10% of sentences' first words start > 0.3 s from the sync
+   map's sentence start.
 3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
    (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);
@@ -271,8 +276,9 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
   - Now: estimated word/character timing inside each sentence, spread between the sentence's
     start and the next sentence's start by each word's phoneme length (Step 40; syllables before),
     with a fixed extra weight at commas and dashes.
-  - Later (Milestone 8): true word timings from just-in-time forced alignment replace the
-    estimate without changing the visual style.
+  - Since Step 46: true word timings from forced alignment replace the estimate wherever a word has a time (the sweep
+    crosses a word from its start to its end and waits at its end through a pause); stretches without them keep the
+    estimate. A sentence keeps the timing it started with, so new word times never make the sweep jump.
 - Optional tiny lead (~100–150 ms) so the sweep sits just ahead of the voice, as eyes do.
 - Works smoothly at 0.5x–3x (frame-based timing, no per-word animations being created).
 - Settings: highlight style "Flow" (default) / "Sentence" / "Off"; respect the system

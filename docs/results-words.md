@@ -136,3 +136,63 @@ Every heard word of a landmark clip was checked against the sound: its start sho
 - **Terry's decision (21 Nov):** leave it off. It's a candidate for a later redesign (for instance, judging a clip by
   how its pause pattern lines up as a whole), tuned on Dawnshard's tuning set only and judged at the final re-test.
   60% would pass the rule, but choosing it after seeing Carol's result would be tuning on a book that isn't the tuning set.
+
+## 4. On the emulator (Pixel_8 AVD, debug build, 20–21 Nov 2026)
+**Reed's data:** database v26 → v27 on the real install (first installed 4 Nov; the integrity and foreign-key checks
+pass). Dawnshard's place (chapter 10, sentence 311, 4,837,100 ms), settings, Timing, bookmarks, highlights, notes and
+"Narrator is here" correction are identical to the copy taken before v27 (`~/.reed-keep/pre-v27`), and so is its sync
+map (the word pass never writes it). Its files are untouched (dated 4 Nov). Its 24 chapters got word times in the
+background (55,965 words).
+
+**Tests:** data 109 and app 79 emulator tests pass (9 on-request tools skipped), including the migration 26 → 27 and
+"the app opening a v26 database".
+
+### Speed (the Mac's memory checked before every run: pressure normal, no swapping)
+| run | speed | bar (Terry, 20–21 Nov) |
+|---|---|---|
+| burst, Carol (MP3), emulator freshly booted | **33.8×** | target 12×, minimum 4× |
+| burst, Dawnshard (M4B), freshly booted | **28.4×** | |
+| the 6 bursts in the playback check (the real app, its own queue) | ~30× (180 s in ~6 s each) | |
+| burst, after ~35 min of continuous heavy work | 5.9× | above the minimum, below the target |
+| background pass in the real app (on screen, its own queue): Carol 4, 1, 3; Dawnshard 7–24 | **17–33×** | minimum 4× |
+| background pass run by the timing tool (app not on screen): Carol 2 | 4.5× | |
+| background pass run by the timing tool (app not on screen): Dawnshard 5 | **3.3×** | **below the 4× minimum** |
+
+- **Bursts:** at first they decoded one piece at a time and ran at 2.3–3.3×. Now a batch's pieces are decoded with up to
+  4 decoders at once (2 for background work, as the normal sync does), and a burst gives the model 4 threads.
+- **Speed swings with the emulator's state.** The same work was 4–6× slower after 10–30 minutes of continuous load
+  (the emulator then used ~1 GB of its own swap; the Mac showed no pressure and no heat warning).
+- **The background pass was fast in the real app** (17–33×) **but slow when the timing tool ran it with Reed not on
+  screen** (3.3–4.5×). Off screen is how most background preparing happens (charging, screen off), so this is a phone
+  item. If the phones are slow too, the word pass could use normal thread priority while charging.
+
+### How often a burst is needed (the playback check, the real app with its queue running normally)
+- **Playing a new chapter from its start:** the chapter's sync (35×), its landmark pass, then **one** burst covering the
+  first 3 min at the playhead (6 s). The background pass then timed the rest of the chapter in 23 s. No further burst in
+  5 minutes of listening.
+- **Starting in the middle of an untimed chapter:** one burst after its landmarks.
+- **A seek forward into an untimed stretch:** the background pass paused at once, one burst at the new place (6 s), and
+  the background pass carried on.
+- **At 3× after a seek:** one burst; the background pass finished the chapter 71 s later.
+- So a burst follows each jump (a new chapter, a seek) once. In these checks it never had to repeat during normal
+  listening, because the background pass outruns playback.
+
+### Playback checks (screenshots and logcat)
+- **Seek, 3× speed, a 15-minute sleep timer (it paused playback when it ran out), playing on into the next chapter, and a
+  chapter change during a burst** (the burst stopped: "you moved"; the background pass resumed). No audio underrun and
+  no skipped frames logged.
+- **The highlight** at 3×: the current sentence tinted, the sweep part way through it, and the page following into the
+  next chapter. No jump when word times arrived: a sentence keeps the timing it started with.
+- **Found and fixed:** asking for a burst before the chapter's landmark pass was done stopped that landmark pass every
+  15 s (it restarted 14 times in 3 minutes). Now a burst waits until the chapter is ready for word times. A queue test
+  (`theChapterPlayingGetsItsLandmarksThenABurstNotALoopOfStops`) fails without the fix and passes with it.
+
+### Memory (Reed's process, PSS, every second; debug build)
+| | target | measured |
+|---|---|---|
+| **just playing** (queue idle) | ≤ 250 MB | **217 MB** (median; at most 228) |
+| **playing while background word passes run** | peaks ≤ 400 MB, a few seconds | median 213 MB, **at most 360 MB**; every stretch above 300 MB lasted ≤ 4 s |
+
+"Just playing" is ~50 MB above Step 45's 166 MB: native memory is 72 MB (was 43). onnxruntime keeps part of its
+memory after the model is closed, and its library is larger. That is still under the 250 MB target. A later trim could
+switch off onnxruntime's memory arena or release its environment when idle.
