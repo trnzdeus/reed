@@ -165,6 +165,14 @@ class SyncQueue(
     private suspend fun burstFor(bookId: String, audioChapter: Int): SyncPlan.Burst? {
         val p = synchronized(lock) { playhead }?.takeIf { it.bookId == bookId && it.audioChapter == audioChapter && it.isPlaying } ?: return null
         val chapter = source.chapters(bookId).getOrNull(audioChapter) ?: return null
+        // only a chapter ready for word times: synced now, its landmark pass done (or landmarks off), its word pass not
+        // complete. (Found in Step 46's playback check: asking for a burst before the landmarks were done stopped the
+        // landmark pass every 15 s, and the burst it waited for could never start.)
+        val synced = source.synced(bookId).firstOrNull { it.audioChapter == audioChapter && it.startMs == chapter.startMs && it.endMs == chapter.endMs }
+            ?: return null
+        if (synced.engineVersion != PauseRhythmAligner.ENGINE_VERSION) return null
+        if (source.landmarksOn && synced.landmarkVersion != com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) return null
+        if (synced.wordVersion == com.trnzdeus.reed.sync.words.WordAligner.VERSION) return null
         val end = minOf(p.positionMs + BURST_AHEAD_MS, chapter.endMs)
         if (end <= p.positionMs) return null
         // how far from the playhead the word times reach with no gap

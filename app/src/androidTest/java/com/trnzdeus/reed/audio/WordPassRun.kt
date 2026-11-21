@@ -16,8 +16,8 @@ import java.io.File
 /**
  * Step 46 (docs/results-words.md): runs the word pass on chosen audio chapters of one book, in Reed's own process,
  * without changing any setting. With `burst=<seconds into the chapter>` it runs a catch-up burst there instead (the 3 min a
- * burst covers); with `prepare=true` it first syncs the chapters and runs their landmark pass (a new test copy). Only on
- * request:
+ * burst covers); with `prepare=true` it first syncs the chapters and runs their landmark pass (a new test copy); with
+ * `ahead=true` it runs as the background queue does (low-priority threads, 2 decoders). Only on request:
  *
  *   tools/device-test.sh :app:connectedDebugAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=com.trnzdeus.reed.audio.WordPassRun \
@@ -59,7 +59,11 @@ class WordPassRun {
             val from = burstAtS?.let { chapter.startMs + it * 1000 }
             val to = from?.let { minOf(it + 180_000, chapter.endMs) }
             val t0 = System.currentTimeMillis()
-            val status = app.chapterSyncer.wordPass(book.id, index, from, to)
+            // `ahead=true`: as the background queue runs it (low-priority threads, 2 decoders)
+            val status = if (args.getString("ahead") == "true") {
+                app.chapterSyncer.wordPass(book.id, index, from, to, dispatcher = com.trnzdeus.reed.audio.sync.AppSyncSource.background,
+                    decodeDispatcher = com.trnzdeus.reed.audio.sync.AppSyncSource.background, maxDecoders = com.trnzdeus.reed.audio.sync.AppSyncSource.AHEAD_DECODERS)
+            } else app.chapterSyncer.wordPass(book.id, index, from, to)
             val ms = System.currentTimeMillis() - t0
             val heard = if (from != null) to!! - from else chapter.endMs - chapter.startMs
             audio += heard

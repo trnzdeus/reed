@@ -47,6 +47,37 @@ class SyncQueueTest {
         override suspend fun clearRequest(bookId: String, audioChapter: Int) { requested[bookId]?.remove(audioChapter) }
         override suspend fun aheadAllowed() = allowed
 
+        // ---- Step 46: landmark passes and word passes (off unless a test switches them on)
+        var landmarksAreOn = false
+        var wordsAreOn = false
+        override val landmarksOn get() = landmarksAreOn
+        override val wordsOn get() = wordsAreOn
+        /** Every landmark pass started, and those that finished. */
+        val landmarkStarts = mutableListOf<Int>()
+        val landmarkDone = mutableListOf<Int>()
+        /** Every word job: (chapter, fromMs or null for a whole pass). */
+        val wordJobs = mutableListOf<Pair<Int, Long?>>()
+        val covered = mutableMapOf<Int, MutableList<LongRange>>()
+
+        override suspend fun landmarks(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus {
+            landmarkStarts += audioChapter
+            delay(20_000) // a landmark pass takes a while (longer than the queue's 15 s look at the playhead)
+            saved[bookId]?.replaceAll { if (it.audioChapter == audioChapter) it.copy(landmarkVersion = com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) else it }
+            landmarkDone += audioChapter
+            return SyncStatus.Synced
+        }
+
+        override suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus {
+            wordJobs += audioChapter to fromMs
+            delay(2_000)
+            val c = chapters[audioChapter]
+            covered.getOrPut(audioChapter) { mutableListOf() } += if (fromMs != null) fromMs until toMs!! else c.startMs until c.endMs
+            if (fromMs == null) saved[bookId]?.replaceAll { if (it.audioChapter == audioChapter) it.copy(wordVersion = com.trnzdeus.reed.sync.words.WordAligner.VERSION) else it }
+            return SyncStatus.Synced
+        }
+
+        override suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = covered[audioChapter].orEmpty()
+
         override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
             started += bookId to audioChapter
             tries += audioChapter to clock()
@@ -281,5 +312,27 @@ class SyncQueueTest {
         work.cancel()
         advanceUntilIdle()
         assertEquals(null, queue.working.value)
+    }
+
+    // ---- Step 46: catch-up bursts never stop the landmark pass they wait for ----
+
+    @Test
+    fun theChapterPlayingGetsItsLandmarksThenABurstNotALoopOfStops() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.landmarksAreOn = true
+        library.wordsAreOn = true
+        val queue = queue(library)
+        queue.playing("a", 1)
+        // playback reports its place 4× a second for a minute and a half (the chapter's sync, then its landmark pass)
+        val ticks = launch {
+            var at = 60_000L
+            repeat(360) { queue.playhead("a", 1, at, isPlaying = true); delay(250); at += 250 }
+        }
+        val ahead = launch { queue.prepareAhead() }
+        advanceTimeBy(90_000)
+        ticks.cancel(); ahead.cancel()
+        assertEquals("the landmark pass ran once, to the end (not stopped every 15 s)", listOf(1), library.landmarkStarts.filter { it == 1 })
+        assertTrue("…and finished", 1 in library.landmarkDone)
+        assertTrue("then a catch-up burst ahead of the playhead", library.wordJobs.any { it.first == 1 && it.second != null })
     }
 }
