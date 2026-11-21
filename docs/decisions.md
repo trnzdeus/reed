@@ -1449,3 +1449,13 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
 - **Found:** Step 45's `noCompress "onnx"` in :speech never reached the app's packaging, so the model has always been
   stored compressed (19 MB in the APK). Kept that way (storing it uncompressed would add 27 MB and save no memory, since
   onnxruntime copies the weights). The model is unpacked into a direct buffer only while loading.
+
+## 21 Nov 2026 – The memory check, bursts and work in progress (Terry)
+- **Memory check:** swap limit raised from 2 GB to 3 GB (a full session of builds and the emulator leaves ~1.4 GB of swap
+  that macOS keeps until a restart). It also refuses now when the Mac is swapping right now (anything written to swap
+  during a 10-second sample) or macOS reports memory pressure "warning" or "critical": those, not old swap, are what
+  slowed the emulator.
+- **Catch-up bursts:** playback never waits on them (until a stretch is timed, the sweep uses the estimate), so 12× real
+  time on the emulator is their target (they keep up at 3×) and 4× their minimum (they keep up at 1×).
+- **Work in progress:** each verified piece of a step is saved as a WIP commit on a branch, never on main, so a bad
+  edit can always be undone (in Step 46 a bad edit had to be repaired by hand); merged into main when the step passes.

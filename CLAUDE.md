@@ -322,15 +322,21 @@ highlight ✅ (design build done, 9 Nov 2026).
   finish a chapter before it's reached even at 3×). Measured Step 30: ~80× (40× at background priority); decoding is
   ~90% of the time. Time a chapter without saving: the debug-only TimeSyncReceiver (see its file).
   Background bonuses on an already-usable chapter (landmarks, the word pass) only need ≥ 4× real time on the emulator
-  (Terry, 20 Nov 2026); the 12× rule stays for anything playback waits for (syncing, a word catch-up burst).
+  (Terry, 20 Nov 2026); the 12× rule stays for anything playback waits for (syncing). A word catch-up burst: playback never
+  waits on it (the sweep falls back to the estimate), so 12× is its target (keeps up at 3×) and 4× its minimum (keeps up
+  at 1×) (Terry, 21 Nov 2026).
 - Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it refuses less). The Mac (16 GB) was swapping, which made
   speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
   (`-no-snapshot-load`) before long tests.
 - One heavy job at a time on the Mac (decided 20 Nov 2026, Step 45 froze the emulator while the Mac swapped 12 GB): run
-  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 2 GB or something
-  heavy is running, and says what to close); never the ear check (Whisper) and the emulator at the same time;
-  `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself); Gradle's and Kotlin's
-  daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min).
+  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
+  swapping right now (a 10 s sample), macOS reports memory pressure "warning" or "critical", or something heavy is
+  running, and says what to close; Terry, 21 Nov 2026); never the ear check (Whisper) and the emulator at the same time;
+  `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself, and stops the Kotlin daemon);
+  Gradle's and Kotlin's daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min). The Mac must stay awake
+  for long runs (on the charger, `caffeinate`): a sleeping Mac froze the emulator twice.
+- Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
+  (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):
