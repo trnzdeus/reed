@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.trnzdeus.reed.data.db.SyncClauseEntity
 import com.trnzdeus.reed.data.db.SyncMapEntity
+import com.trnzdeus.reed.data.db.WordTimingEntity
+import com.trnzdeus.reed.data.db.WordPieceEntity
 import com.trnzdeus.reed.data.db.SyncedChapterEntity
 import com.trnzdeus.reed.epub.SentenceId
 
@@ -27,6 +29,8 @@ data class SyncedChapter(
     val words: Int? = null,
     /** Step 45: the landmark rules' version its timings were improved with; null = not yet. */
     val landmarkVersion: Int? = null,
+    /** Step 46: the word-timing rules' version this chapter's word pass finished with; null = not (yet) complete. */
+    val wordVersion: Int? = null,
 )
 
 /**
@@ -61,6 +65,15 @@ data class ChapterHabits(
     val framesPerUnit: Double,
     val learnedFrom: Int,
 )
+
+/**
+ * Step 46: when the word starting at character [char] of sentence [id] is spoken (whole-book ms); [endMs] when a pause
+ * follows it.
+ */
+data class WordTiming(val id: SentenceId, val char: Int, val startMs: Long, val endMs: Long?)
+
+/** Step 46: one piece of a chapter the word pass has done ([startMs]..[endMs], whole-book), or why it failed. */
+data class WordPiece(val startMs: Long, val endMs: Long, val words: Int, val failed: String?, val createdAt: Long)
 
 /** Step 40c: where a clause inside sentence [id] starts: at character [charStart] of its text, at [startMs] (whole-book). */
 data class ClauseStart(val id: SentenceId, val charStart: Int, val startMs: Long)
@@ -106,6 +119,7 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         it.firstChapter?.let { c -> TextRange(SentenceId(c, it.firstSentence ?: 0), it.endChapter?.let { e -> SentenceId(e, it.endSentence ?: 0) }) },
         it.words,
         it.landmarkVersion,
+        it.wordVersion,
     )
 
     /** The sentences of [range] that have a start, in reading order. */
@@ -181,6 +195,33 @@ class SyncStore internal constructor(private val dao: SyncDao) {
             AutoLandmarkEntity(0, bookId, chapter.audioChapter, it.sentence?.chapter, it.sentence?.sentence, it.atMs, it.heardMs,
                 it.inside, it.kept, it.reason, it.score, it.clipStartMs, it.createdAt)
         })
+        changed()
+    }
+
+    // ---- Step 46: word timings ----
+
+    /** The word times of an audio chapter, in reading order. */
+    suspend fun wordTimings(bookId: String, audioChapter: Int): List<WordTiming> = dao.wordTimings(bookId, audioChapter).map {
+        WordTiming(SentenceId(it.chapter, it.sentence), it.char, it.startMs, it.endMs)
+    }
+
+    /** The pieces the word pass has done in an audio chapter (its progress), in time order. */
+    suspend fun wordPieces(bookId: String, audioChapter: Int): List<WordPiece> = dao.wordPieces(bookId, audioChapter).map {
+        WordPiece(it.startMs, it.endMs, it.words, it.failed, it.createdAt)
+    }
+
+    /** One piece's words, all or nothing. Screens are told only when [announce] (a whole pass at its end, a burst at once). */
+    suspend fun saveWordPiece(bookId: String, audioChapter: Int, piece: WordPiece, words: List<WordTiming>, announce: Boolean = false) {
+        dao.saveWordPiece(
+            WordPieceEntity(0, bookId, audioChapter, piece.startMs, piece.endMs, piece.words, piece.failed, piece.createdAt),
+            words.map { WordTimingEntity(bookId, audioChapter, it.id.chapter, it.id.sentence, it.char, it.startMs, it.endMs) },
+        )
+        if (announce) changed()
+    }
+
+    /** Marks an audio chapter's word pass complete with rules [version] (null: not complete). */
+    suspend fun setWordVersion(bookId: String, audioChapter: Int, version: Int?) {
+        dao.setWordVersion(bookId, audioChapter, version)
         changed()
     }
 

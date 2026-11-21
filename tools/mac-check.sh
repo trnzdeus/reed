@@ -68,7 +68,7 @@ fi
 n_emu=$(printf "%s" "$emulators" | grep -c . || true)
 if [ "$MODE" = emulator ]; then
   if [ -n "$gradle$kotlin" ]; then
-    problems+=("Gradle/Kotlin daemons are still running. Run: ./gradlew --stop   (tools/device-test.sh does this itself)")
+    problems+=("Gradle/Kotlin daemons are still running. Run: ./gradlew --stop; pkill -f KotlinCompileDaemon   (tools/device-test.sh does both itself)")
   fi
   if [ "$n_emu" -gt 1 ]; then
     problems+=("$n_emu emulators are running. Keep one: adb -s <serial> emu kill for the others (adb devices lists them).")

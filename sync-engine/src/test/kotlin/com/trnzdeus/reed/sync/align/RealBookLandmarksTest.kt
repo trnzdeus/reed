@@ -21,6 +21,9 @@ import kotlin.test.Test
 class RealBookLandmarksTest {
     private val testdata = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
 
+    /** Step 46: REED_LM_AGREE=0.8 switches filter 4 on with that share (docs/results-words.md). */
+    private val lm = Landmarks.Settings(minWordAgreement = System.getenv("REED_LM_AGREE")?.toDouble() ?: 0.0)
+
     /** folder, the truth files to score (first = the one the keep rule uses) */
     private val books = listOf(
         "dawnshard-aligner" to listOf("truth-heldout.tsv", "truth.tsv"),
@@ -79,7 +82,7 @@ class RealBookLandmarksTest {
                 val book = load(folder, truth) ?: continue
                 val before = book.alignFull(learning = true)
                 val found = HashMap<Int, Landmarks.Result>()
-                val after = book.alignWithLandmarks(clips, found = found, before = before)
+                val after = book.alignWithLandmarks(clips, landmarkSettings = lm, found = found, before = before)
                 val unfiltered = book.alignWithLandmarks(clips, filters = false, before = before)
                 val b = book.score(aligned = book.starts(before))
                 val a = book.score(aligned = book.starts(after))
@@ -226,7 +229,7 @@ class RealBookLandmarksTest {
                     var refused = 0; var rejected = 0; var used = 0
                     for ((c, starts, clip) in cases) {
                         val r = Landmarks.find(c.sentences.map { it.text }, starts, Pauses.detect(c.loudness), c.endMs - c.startMs, listOf(clip),
-                            fileStart = c.windowMs >= 60_000, filters = filters)
+                            fileStart = c.windowMs >= 60_000, settings = lm, filters = filters)
                         val bad = r.kept.filter { wrong(it, c) }
                         if (filters && bad.isNotEmpty() && label.startsWith("clip from")) bad.forEach { l ->
                             println("   used from another chapter: $folder ch ${c.index} s${l.sentenceIndex} '${c.sentences[l.sentenceIndex].text.take(60)}' heard " +

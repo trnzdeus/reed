@@ -161,4 +161,67 @@ class SyncPlanTest {
         val next = SyncPlan.next(listOf(state), ahead = true, skipLandmarks = setOf("b" to 4))
         assertEquals(SyncPlan.Pick("b", 5, Kind.NOW), next)
     }
+
+    // ---- Step 46: word passes and catch-up bursts
+
+    private fun steps46(state: BookState) = SyncPlan.order(state).map {
+        (when { it.burst -> "B"; it.words -> "W"; it.landmarks -> "L"; else -> "S" }) + it.audioChapter + if (it.kind == Kind.NOW) "!" else ""
+    }
+
+    @Test
+    fun wordPassesComeRightAfterTheLandmarkPassesOfTheChaptersYoureIn() {
+        // 4 playing: its landmarks done, words wanted; 5 needs landmarks; nothing else synced
+        val state = BookState("b", book, upToDate = setOf(4, 5), playing = 4, needsLandmarks = setOf(5), needsWords = setOf(4))
+        assertEquals(listOf("L5", "W4", "S6", "S1", "S2", "S3"), steps46(state))
+    }
+
+    @Test
+    fun theRestGetWordsAfterTheirLandmarksInAutomaticModeOnly() {
+        val auto = BookState("b", book, upToDate = (1..6).toSet(), playing = 1, needsLandmarks = setOf(3), needsWords = setOf(2, 5))
+        assertEquals(listOf("W2", "L3", "W5"), steps46(auto))
+        assertEquals(listOf("W2"), steps46(auto.copy(mode = PrepareMode.PICK)))
+    }
+
+    @Test
+    fun aCatchUpBurstIsNowWorkRightAfterTheSyncs() {
+        val state = BookState("b", book, upToDate = setOf(3), playing = 3, needsWords = setOf(3), burst = SyncPlan.Burst(3, 600_000, 780_000))
+        val order = SyncPlan.order(state)
+        assertEquals("S4!", steps46(state)[0]) // the next chapter's sync still goes first (a chapter start never waits)
+        val burst = order.first { it.burst }
+        assertEquals(Kind.NOW, burst.kind)
+        assertEquals(600_000L to 780_000L, burst.fromMs to burst.toMs)
+        // NOW: it runs even when preparing ahead waits for the charger
+        assertEquals(burst, SyncPlan.next(listOf(state.copy(upToDate = setOf(3, 4))), ahead = false))
+    }
+
+    @Test
+    fun aBurstIsOnlyForTheChapterPlayingAndOnlyIfItStillWantsWords() {
+        val other = BookState("b", book, upToDate = setOf(3, 4), playing = 3, needsWords = setOf(3, 4), burst = SyncPlan.Burst(4, 0, 180_000))
+        assertTrue(SyncPlan.order(other).none { it.burst })
+        val done = BookState("b", book, upToDate = setOf(3, 4), playing = 3, needsWords = emptySet(), burst = SyncPlan.Burst(3, 0, 180_000))
+        assertTrue(SyncPlan.order(done).none { it.burst })
+    }
+
+    @Test
+    fun withWordsOffNothingChanges() {
+        val state = BookState("b", book, upToDate = setOf(2, 5, 6), saved = setOf(2, 3, 4, 5, 6), playing = 4, needsLandmarks = setOf(5))
+        assertEquals(SyncPlan.order(state), SyncPlan.order(state.copy(needsWords = emptySet(), burst = null)))
+        assertTrue(SyncPlan.order(state).none { it.words })
+    }
+
+    @Test
+    fun aFailedWordPassIsSkippedWithoutSkippingAnythingElse() {
+        val state = BookState("b", book, upToDate = setOf(4, 5), playing = 4, needsLandmarks = setOf(5), needsWords = setOf(4))
+        val next = SyncPlan.next(listOf(state), ahead = true, skipWords = setOf("b" to 4))
+        assertEquals(SyncPlan.Pick("b", 5, Kind.AHEAD, landmarks = true), next)
+    }
+
+    @Test
+    fun aBurstRunsOnLowBatteryOnlyIfPauseBelow20IsOff() {
+        val pause = com.trnzdeus.reed.data.PrepareSettings(onlyWhileCharging = true, pauseBelow20 = true)
+        assertTrue(PrepareRules.burstAllowed(pause, 50, charging = false)) // not stopped by "only while charging"
+        assertTrue(!PrepareRules.burstAllowed(pause, 15, charging = false))
+        assertTrue(PrepareRules.burstAllowed(pause, 15, charging = true))
+        assertTrue(PrepareRules.burstAllowed(pause.copy(pauseBelow20 = false), 15, charging = false))
+    }
 }

@@ -20,6 +20,9 @@ import com.trnzdeus.reed.data.PrepareMode
  * sync: for the chapter playing, the one you're reading and the one after playing right after their syncs (and chapters
  * you asked for); in Automatic mode the rest after every chapter's normal sync, before the older engines' redos. Always
  * [Kind.AHEAD] (the battery switches apply).
+ * Step 46: a word pass ([Pick.words]) times each word of a chapter whose landmark pass is done, in the same order as the
+ * landmark passes, right after them (and AHEAD too). A catch-up burst ([Pick.fromMs]) is the word pass of the next few
+ * minutes ahead of the playhead when that stretch isn't timed yet: [Kind.NOW] (playback is waiting), right after the syncs.
  * Other books follow, each from its own bookmark onwards. 1–3 are [Kind.NOW]: done straight away, even on low battery.
  * 4–5 are [Kind.AHEAD]: only while the background work runs (the battery switches can pause it), on low-priority threads.
  */
@@ -31,7 +34,22 @@ object SyncPlan {
      * [resync]: sync it again although it's synced (asked for in the Chapters panel; the old sync is used until then).
      * [landmarks]: not a sync but its landmark pass (Step 45).
      */
-    data class Pick(val bookId: String, val audioChapter: Int, val kind: Kind, val resync: Boolean = false, val landmarks: Boolean = false)
+    data class Pick(
+        val bookId: String,
+        val audioChapter: Int,
+        val kind: Kind,
+        val resync: Boolean = false,
+        val landmarks: Boolean = false,
+        /** Step 46: not a sync but its word pass; with [fromMs]..[toMs] (whole-book ms) a catch-up burst of that stretch. */
+        val words: Boolean = false,
+        val fromMs: Long? = null,
+        val toMs: Long? = null,
+    ) {
+        val burst: Boolean get() = words && fromMs != null
+    }
+
+    /** Step 46: the stretch ahead of the playhead (whole-book ms) that playback will reach before it has word times. */
+    data class Burst(val audioChapter: Int, val fromMs: Long, val toMs: Long)
 
     /**
      * One book as the plan sees it.
@@ -53,6 +71,10 @@ object SyncPlan {
         val requests: Map<Int, Boolean> = emptyMap(),
         /** Step 45: chapters synced by the current engine that still want a landmark pass (empty = landmarks off). */
         val needsLandmarks: Set<Int> = emptySet(),
+        /** Step 46: chapters whose landmark pass is done (or landmarks are off) that still want their word pass. */
+        val needsWords: Set<Int> = emptySet(),
+        /** Step 46: only for the book you're in, while playing. */
+        val burst: Burst? = null,
     )
 
     /** Can this chapter be synced at all? Not audio-only chapters (credits), not text the audio doesn't cover. */
@@ -87,6 +109,18 @@ object SyncPlan {
         addLandmarks(book.playing)
         addLandmarks(book.reading)
         book.playing?.let { addLandmarks(it + 1) }
+        // Step 46: the word passes, after the landmark passes they follow
+        val wordPicks = LinkedHashMap<Int, Pick>()
+        fun addWords(i: Int?) {
+            if (i != null && i in book.needsWords && i !in wordPicks && hasText(book.chapters, i)) {
+                wordPicks[i] = Pick(book.bookId, i, Kind.AHEAD, words = true)
+            }
+        }
+        addWords(book.playing)
+        addWords(book.reading)
+        book.playing?.let { addWords(it + 1) }
+        val burst = book.burst?.takeIf { it.audioChapter == book.playing && it.audioChapter in book.needsWords }
+            ?.let { Pick(book.bookId, it.audioChapter, Kind.NOW, words = true, fromMs = it.fromMs, toMs = it.toMs) }
         val from = (book.playing ?: book.reading ?: book.bookmark ?: 0).coerceIn(0, maxOf(n - 1, 0))
         val fromHere = (0 until n).map { (from + it) % n }
         // What you asked for: picked chapters (if not ready yet), and re-syncs (even though they're synced)
@@ -96,9 +130,12 @@ object SyncPlan {
             if (resync) picks[i] = Pick(book.bookId, i, Kind.AHEAD, resync = true) else add(i, Kind.AHEAD)
         }
         for (i in fromHere) if (i in book.requests) addLandmarks(i)
+        for (i in fromHere) if (i in book.requests) addWords(i)
         val now = picks.values.filter { it.kind == Kind.NOW }
         val asked = picks.values.filter { it.kind != Kind.NOW }
         val yours = landmarkPicks.values.toList()
+        val yourWords = wordPicks.values.toList()
+        val restWords = ArrayList<Pick>()
         val rest = LinkedHashMap<Int, Pick>()
         val restLandmarks = ArrayList<Pick>()
         val outdated = ArrayList<Pick>()
@@ -108,11 +145,13 @@ object SyncPlan {
             picks.filterKeys { it !in before }.forEach { (k, v) -> rest[k] = v }
             for (i in fromHere) addLandmarks(i)
             restLandmarks += landmarkPicks.values.filter { it !in yours }
+            for (i in fromHere) addWords(i)
+            restWords += wordPicks.values.filter { it !in yourWords }
             val beforeOutdated = picks.keys.toSet()
             for (i in fromHere) add(i, Kind.AHEAD, outdatedToo = true)
             outdated += picks.filterKeys { it !in beforeOutdated }.values
         }
-        return now + yours + asked + rest.values + restLandmarks + outdated
+        return now + listOfNotNull(burst) + yours + yourWords + asked + rest.values + restLandmarks + restWords + outdated
     }
 
     /**
@@ -120,8 +159,16 @@ object SyncPlan {
      * [ahead] = whether the background work is running (else only [Kind.NOW] chapters are picked).
      * [skip]: chapters that failed or were found empty this session (not tried again until the app restarts).
      */
-    fun next(books: List<BookState>, ahead: Boolean, skip: Set<Pair<String, Int>> = emptySet(), skipLandmarks: Set<Pair<String, Int>> = emptySet()): Pick? {
-        val all = books.flatMap(::order).filter { (it.bookId to it.audioChapter) !in if (it.landmarks) skipLandmarks else skip }
+    fun next(
+        books: List<BookState>,
+        ahead: Boolean,
+        skip: Set<Pair<String, Int>> = emptySet(),
+        skipLandmarks: Set<Pair<String, Int>> = emptySet(),
+        skipWords: Set<Pair<String, Int>> = emptySet(),
+    ): Pick? {
+        val all = books.flatMap(::order).filter {
+            (it.bookId to it.audioChapter) !in when { it.landmarks -> skipLandmarks; it.words -> skipWords; else -> skip }
+        }
         return all.firstOrNull { it.kind == Kind.NOW } ?: if (ahead) all.firstOrNull() else null
     }
 }

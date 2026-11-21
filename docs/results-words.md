@@ -66,3 +66,73 @@ and an app holds one file of that name. Terry chose to switch engines (docs/deci
 ### Settings chosen on Dawnshard's tuning set only
 - Snapping a word that follows a pause to the voice onset (on/off; the onset window, from Step 45's `onsetNear`).
 - The overlap of the 15 s pieces and the sentence margin of the text window.
+
+## 3. Results (measured 20–21 Nov 2026, after everything above was written down)
+The part above (sections 1 and 2) is unchanged since it was written: its first bytes still match the checksum in
+`~/.reed-keep/step46-preregistered.sha256`, whose length is in `step46-preregistered.bytes`.
+
+### Settings, chosen on Dawnshard's tuning set only (`RealBookWordsTest.tuneOnDawnshardsTuningSet`)
+| setting | median | within 100 ms |
+|---|---|---|
+| before (the estimate) | 232 ms | 21.9% |
+| snap after a pause, margin 1 sentence | 47 ms | 90.0% |
+| snap after a pause, margin 2 | 47 ms | 90.0% |
+| **no snap, margin 1** (chosen) | **40 ms** | **90.4%** |
+| no snap, margin 2 | 40 ms | 90.4% |
+
+Pieces of 15 s overlapping by 2 s. Snapping to the voice onset made it worse here. The Whisper truth is itself Whisper's
+own time minus 110 ms, not snapped, so the raw CTC time agrees with it better. Margin 2 changed nothing.
+
+### Before → after, the five books (Mac, the app's Kotlin path on each chapter's 16 kHz sound)
+| book | before: median / within 100 ms | after: median / within 100 ms | words timed |
+|---|---|---|---|
+| **Dawnshard held-out** (judged) | 246 ms / 19.9% | **40 ms / 89.1%** | 99.8% |
+| Dawnshard tuning set | 232 ms / 21.9% | 40 ms / 90.4% | 99.8% |
+| Jekyll | 367 ms / 14.7% | **50 ms / 88.6%** | 99.8% |
+| The Call of the Wild | 279 ms / 18.3% | **30 ms / 89.4%** | 99.7% |
+| A Christmas Carol | 259 ms / 19.5% | **50 ms / 93.4%** | 100.0% |
+| Pride and Prejudice | 233 ms / 23.3% | **50 ms / 90.3%** | 99.2% |
+
+- **The keep rule passes:** every book has a lower median AND a higher share within 100 ms. Word timings are kept
+  (`ReedApplication.WORDS_ON`).
+- **Sentence starts unchanged:** the sync map isn't touched by the word pass. `RealBookAlignmentTest` and the landmark
+  numbers are identical (all Mac tests pass with the same figures).
+- **Floors** (in `RealBookWordsTest`, run with `REED_WORDS=1`): each book's median + 10 ms and its % within 100 ms − 3
+  points.
+- **Words not timed** (0.2–0.8%): words the model's word-pieces can't spell (24 in all, e.g. odd spellings), and words
+  where a piece's best path started late or ended early. Those keep the estimate between their timed neighbours.
+- **Mac speed:** 87–88× real time (features + onnxruntime + alignment, 2 threads).
+
+### C. How often a sentence's first word starts more than 0.3 s from its sentence start (logged only, for Step 47)
+| book | sentences with a timed first word | first word > 0.3 s away |
+|---|---|---|
+| Dawnshard | 5,657 | 446 (7.9%) |
+| Jekyll | 1,117 | 81 (7.3%) |
+| The Call of the Wild | 1,680 | 168 (10.0%) |
+| A Christmas Carol | 1,776 | 55 (3.1%) |
+| Pride and Prejudice | 5,865 | 437 (7.5%) |
+
+These are places where the word pass and the sync map disagree about a sentence's start. Some of them are the
+pause-rhythm misses (the sync map is right for ~94–97% of sentences within 0.5 s); others are a word the model put
+late. Step 47 can test using the first word's time as a sentence start, judged on the sentence-start keys.
+
+### F. The ±20 s weakness: a 4th landmark filter, tried and NOT kept
+Every heard word of a landmark clip was checked against the sound: its start shouldn't be inside a pause, and a gap of
+600 ms+ between heard words should hold a pause. A clip is rejected when fewer than a set share of its checks agree.
+
+| share required | Dawnshard tuning | shifted ±20 s clips still used (Dawnshard) | any book's landmark number lower? |
+|---|---|---|---|
+| off (today) | 95.9% | 24 / 24 of 190 | |
+| 60% | 95.9% | 17 / 21 | no |
+| 70% | 95.9% | 7 / 11 | A Christmas Carol 97.3 → 96.9 |
+| **80%** (chosen on the tuning set) | **95.9%** | **2 / 4** | **A Christmas Carol 97.3 → 96.8** |
+| 90% | 95.7% | 0 / 1 | Dawnshard tuning, The Call of the Wild, Carol, P&P |
+
+- **Why 80% was chosen:** it is the strictest share that costs nothing on Dawnshard's tuning set. On all five books it
+  removes most shifted clips: Jekyll 17 / 7 → 3 / 4, The Call of the Wild 19 / 14 → 7 / 6, Carol 11 / 10 → 1 / 3,
+  P&P 54 / 27 → 26 / 15.
+- **Why it isn't kept:** it lowers A Christmas Carol's landmark number by 0.5 points, and the rule was "kept only if no
+  book's landmark number drops". So it stays in the code, switched off (`Landmarks.Settings.minWordAgreement = 0`).
+- **Terry's decision (21 Nov):** leave it off. It's a candidate for a later redesign (for instance, judging a clip by
+  how its pause pattern lines up as a whole), tuned on Dawnshard's tuning set only and judged at the final re-test.
+  60% would pass the rule, but choosing it after seeing Carol's result would be tuning on a book that isn't the tuning set.

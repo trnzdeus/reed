@@ -214,6 +214,31 @@ fun DevLoudnessScreen(
                 }
             }
 
+            // ---- Word timings (Step 46): what the word pass timed, which pieces failed, sentence starts vs first words ----
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Word timings", style = MaterialTheme.typography.titleSmall)
+                    val s = sync
+                    InfoRow("Version", "${s?.chapter?.wordVersion ?: "not complete"} (current ${com.trnzdeus.reed.sync.words.WordAligner.VERSION})")
+                    val timed = s?.wordTimings?.size ?: 0
+                    val total = s?.totalWords ?: 0
+                    InfoRow("Words timed", "$timed of $total" + if (total > 0) " (%.1f%%)".format(100.0 * timed / total) else "")
+                    val pieces = s?.wordPieces.orEmpty()
+                    val failed = pieces.filter { it.failed != null }
+                    InfoRow("Pieces", "${pieces.size - failed.size} done, ${failed.size} failed")
+                    for (p in failed.take(10)) {
+                        Text("✗ %8.1f s  %s".format(p.startMs / 1000.0, p.failed), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val gaps = s?.firstWordGaps.orEmpty()
+                    InfoRow("First word > 0.3 s from its sentence start", "${gaps.size} of ${s?.sentencesWithFirstWord ?: 0} sentences")
+                    for ((id, d) in gaps.take(8)) {
+                        Text("  %-12s %+7.2f s".format(id.toString(), d / 1000.0), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
+
             // ---- Loudness ----
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

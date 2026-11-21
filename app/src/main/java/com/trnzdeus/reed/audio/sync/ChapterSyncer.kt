@@ -73,9 +73,14 @@ class ChapterSyncer(
      * the whole chapter again; about 1.4 MB an hour of audio, deleted after the pass). Null = always measure again.
      */
     private val loudnessCache: File? = null,
+    /** Step 46: word timings on (docs/results-words.md decides; off = landmarks only). */
+    private val wordsEnabled: Boolean = true,
 ) {
     /** Step 45: whether chapters get a landmark pass after their normal sync. */
     val landmarksOn: Boolean get() = speech != null
+
+    /** Step 46: whether synced chapters get word timings (the same speech model). */
+    val wordsOn: Boolean get() = speech != null && wordsEnabled
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
     val state: StateFlow<ChapterSyncState?> = _state.asStateFlow()
@@ -283,6 +288,147 @@ class ChapterSyncer(
         EpubFile.open(epubFile).use { epub -> ChapterSentences(range, ChapterText.sentences(epub.chapters().toList(), range)) }
     }
 
+    // ---- Step 46: word timings ---------------------------------------------------------------------------------------
+
+    /**
+     * Step 46: when each word of a synced chapter is spoken (forced alignment with the speech model). After the chapter's
+     * landmark pass. In 15 s pieces, a batch at a time: the batch's pieces are decoded first (into a scratch file), then the
+     * model is loaded only to score them and closed again (short memory peaks, as in Step 45), and every piece is saved
+     * as soon as it's done, so a stopped pass keeps what it finished and pieces already done are never done twice.
+     *
+     * [fromMs]..[toMs] (whole-book ms): only that stretch, a catch-up burst ahead of the playhead; null = the whole chapter,
+     * after which the chapter's word pass counts as complete. A piece that fails is recorded (the developer screen shows
+     * it) and its words keep the estimate.
+     */
+    suspend fun wordPass(
+        bookId: String,
+        audioChapter: Int,
+        fromMs: Long? = null,
+        toMs: Long? = null,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        decodeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        /** Decoders at once (each on its own piece); a burst and a chapter you wait for get all of them. */
+        maxDecoders: Int = LoudnessMeter.MAX_PARTS,
+    ): SyncStatus {
+        val model = speech ?: return SyncStatus.Synced
+        val began = SystemClock.elapsedRealtime()
+        val burst = fromMs != null
+        return try {
+            val chapters = chapterLoader.chapters(bookId)
+            val chapter = chapters.getOrNull(audioChapter) ?: return SyncStatus.NoText
+            val synced = store.syncedChapter(bookId, audioChapter)
+            if (!ChapterText.isUpToDate(synced, chapter)) return SyncStatus.Synced // its normal sync comes first
+            val text = chapterSentences(bookId, chapter) ?: return SyncStatus.Failed("Couldn't read the book")
+            val chapterMs = chapter.endMs - chapter.startMs
+            if (SectionCheck.check(ChapterText.words(text.sentences), chapterMs).unsure) {
+                // no sentence highlight in a "sync unsure" chapter, so no word times either
+                if (!burst) store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+                return SyncStatus.Synced
+            }
+            val book = repository.bookForListening(bookId) ?: return SyncStatus.Failed("Book not found")
+            val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
+            val saved = store.sentenceStarts(bookId, text.range).associate { it.id to it.startMs - chapter.startMs }
+            val starts = text.sentences.map { saved[it.id] ?: return SyncStatus.Synced }
+            val texts = text.sentences.map { it.text }
+            // what's done already (pieces that worked): never done twice
+            val done = store.wordPieces(bookId, audioChapter).filter { it.failed == null }.map { (it.startMs - chapter.startMs) until (it.endMs - chapter.startMs) }
+            val from = ((fromMs ?: chapter.startMs) - chapter.startMs).coerceIn(0, chapterMs)
+            val to = ((toMs ?: chapter.endMs) - chapter.startMs).coerceIn(from, chapterMs)
+            val pieces = com.trnzdeus.reed.sync.words.WordPlan.pieces(chapterMs, starts, fromMs = from, toMs = to)
+                .filter { p -> done.none { p.keepFromMs >= it.first && p.keepToMs <= it.last + 1 } }
+            var timed = 0
+            var failed = 0
+            var decodeMs = 0L
+            var scoreMs = 0L
+            var loadMs = 0L
+            var batches = 0
+            // one scratch file per piece, so several decoders can fill them at once (deleted at the end)
+            val spool = (loudnessCache ?: File(System.getProperty("java.io.tmpdir") ?: ".")).resolve("words-$bookId-$audioChapter")
+            try {
+                withContext(dispatcher) {
+                    spool.mkdirs()
+                    for (batch in pieces.chunked(WORD_BATCH)) {
+                        // 1. decode the batch's pieces, [maxDecoders] at once (a piece that can't be decoded is recorded as failed)
+                        val sizes = IntArray(batch.size) { -1 }
+                        val next = java.util.concurrent.atomic.AtomicInteger(0)
+                        val d0 = SystemClock.elapsedRealtime()
+                        kotlinx.coroutines.coroutineScope {
+                            repeat(maxDecoders.coerceIn(1, batch.size)) {
+                                launch(decodeDispatcher) {
+                                    ClipDecoder().use { decoder ->
+                                        while (true) {
+                                            val i = next.getAndIncrement()
+                                            if (i >= batch.size) break
+                                            val p = batch[i]
+                                            try {
+                                                val x = decoder.decode(book.audioFiles, durations, chapter.startMs + p.startMs, chapter.startMs + p.endMs)
+                                                val bytes = java.nio.ByteBuffer.allocate(x.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                                                bytes.asFloatBuffer().put(x)
+                                                spool.resolve("$i.f32").writeBytes(bytes.array())
+                                                sizes[i] = x.size
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Log.w(TAG, "Words: piece at ${(chapter.startMs + p.startMs) / 1000} s couldn't be decoded: $e")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        decodeMs += SystemClock.elapsedRealtime() - d0
+                        for ((i, p) in batch.withIndex()) if (sizes[i] < 0) {
+                            failed++
+                            store.saveWordPiece(bookId, audioChapter, com.trnzdeus.reed.data.WordPiece(chapter.startMs + p.keepFromMs,
+                                chapter.startMs + p.keepToMs, 0, "couldn't decode", System.currentTimeMillis()), emptyList())
+                        }
+                        // 2. the model only for scoring them, then closed (a burst, which playback waits for, gets 4 threads)
+                        model.open(if (burst) com.trnzdeus.reed.speech.ModelSpeech.BURST_THREADS else com.trnzdeus.reed.speech.ModelSpeech.THREADS).use { session ->
+                            loadMs += session.loadMs
+                            batches++
+                            for ((i, p) in batch.withIndex()) {
+                                if (sizes[i] < 0) continue
+                                val file = spool.resolve("$i.f32")
+                                val x = FloatArray(sizes[i])
+                                java.nio.ByteBuffer.wrap(file.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(x)
+                                file.delete()
+                                val s0 = SystemClock.elapsedRealtime()
+                                val r = com.trnzdeus.reed.sync.words.WordAligner.align(p, texts, x, session.scores(x), session.tokens)
+                                scoreMs += SystemClock.elapsedRealtime() - s0
+                                val rows = com.trnzdeus.reed.sync.words.WordAligner.merge(r.words).map { w ->
+                                    com.trnzdeus.reed.data.WordTiming(text.sentences[w.sentenceIndex].id, w.char,
+                                        chapter.startMs + w.startMs, w.endMs?.let { chapter.startMs + it })
+                                }
+                                timed += rows.size
+                                store.saveWordPiece(bookId, audioChapter, com.trnzdeus.reed.data.WordPiece(chapter.startMs + p.keepFromMs,
+                                    chapter.startMs + p.keepToMs, rows.size, null, System.currentTimeMillis()), rows, announce = burst)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                spool.deleteRecursively()
+            }
+            if (!burst) store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+            val totalMs = SystemClock.elapsedRealtime() - began
+            val audioMs = pieces.sumOf { it.keepToMs - it.keepFromMs }
+            Log.i(TAG, "Words for audio chapter $audioChapter${if (burst) " (catch-up ${from / 1000}–${to / 1000} s)" else ""}: " +
+                "${pieces.size} pieces, $timed words timed, $failed pieces failed | decode $decodeMs ms | model load $loadMs ms " +
+                "($batches batches) | score+align $scoreMs ms | total $totalMs ms | %.1f× real time | peak memory %d MB".format(
+                    audioMs.toDouble() / totalMs.coerceAtLeast(1), com.trnzdeus.reed.speech.ModelSpeech.peakMemoryMb()))
+            SyncStatus.Synced
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Words for audio chapter $audioChapter failed", e)
+            SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** The word times of an audio chapter, and the stretches already done (whole-book ms), for the queue and the screen. */
+    suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> =
+        store.wordPieces(bookId, audioChapter).filter { it.failed == null }.map { it.startMs until it.endMs }
+
     // ---- Step 45: landmarks ------------------------------------------------------------------------------------------
 
     private fun cacheFile(bookId: String, chapter: BookChapter) =
@@ -471,5 +617,7 @@ class ChapterSyncer(
 
     private companion object {
         const val TAG = "ChapterSyncer"
+        /** Step 46: pieces decoded per batch before the model is loaded to score them (~3.5 min of audio, ~15 MB of scratch). */
+        const val WORD_BATCH = 16
     }
 }

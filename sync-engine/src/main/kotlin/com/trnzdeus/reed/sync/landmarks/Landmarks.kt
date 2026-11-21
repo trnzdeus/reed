@@ -41,6 +41,11 @@ object Landmarks {
         val nearUserMs: Long = 20_000,
         /** Where today's timing expects a clip, give or take this much audio. */
         val expectedWithinMs: Long = 180_000,
+        /**
+         * Step 46, filter 4 (0 = off): the least share of a clip's word checks that must agree with the sound (a heard word
+         * doesn't start inside a pause; a long gap between heard words holds a pause). See [wordAgreement].
+         */
+        val minWordAgreement: Double = 0.0,
     )
 
     /** A clip the recogniser heard: [startMs, endMs) and its words (times in chapter ms). */
@@ -118,8 +123,15 @@ object Landmarks {
                     val heardStarts = found.filter { !it.first.inside }
                     val onPauses = heardStarts.count { it.second }
                     val linesUp = heardStarts.size < MIN_STARTS_TO_JUDGE || onPauses * 2 >= heardStarts.size
-                    if (linesUp || !filters) candidates += found.map { it.first }
-                    else for ((l, _) in found) offPauses += l.copy(reason = "doesn't line up with the pauses ($onPauses of ${heardStarts.size} starts)")
+                    // Filter 4 (Step 46): every heard word checked against the sound, not only the sentence starts
+                    val (agree, checks) = wordAgreement(clip, pauses)
+                    val wordsAgree = settings.minWordAgreement <= 0.0 || checks < MIN_WORD_CHECKS || agree >= settings.minWordAgreement * checks
+                    when {
+                        !filters -> candidates += found.map { it.first }
+                        !linesUp -> for ((l, _) in found) offPauses += l.copy(reason = "doesn't line up with the pauses ($onPauses of ${heardStarts.size} starts)")
+                        !wordsAgree -> for ((l, _) in found) offPauses += l.copy(reason = "words don't line up with the sound ($agree of $checks)")
+                        else -> candidates += found.map { it.first }
+                    }
                 }
             }
         }
@@ -143,6 +155,39 @@ object Landmarks {
     }
 
     private const val CANDIDATE_MARGIN_MS = 100L
+
+    /** Filter 4 judges a clip only with at least this many word checks. */
+    const val MIN_WORD_CHECKS = 8
+
+    /** A gap this long between two heard word starts holds a pause in real speech (a word rarely lasts this long). */
+    const val LONG_GAP_MS = 600L
+
+    /**
+     * Step 46, filter 4: how many of a clip's word checks agree with the sound, of how many. For each heard word: its start
+     * (just after where CTC hears it) is not inside a pause; for each gap of [LONG_GAP_MS]+ between heard words: a pause
+     * lies in it. A clip at the right time agrees almost everywhere; one whose time is wrong agrees by chance only.
+     */
+    fun wordAgreement(clip: Clip, pauses: PauseMap): Pair<Int, Int> {
+        val real = pauses.pauses.filter { it.frames >= pauses.minPauseFrames }
+        fun inPause(ms: Long): Boolean { val f = (ms / FRAME_MS).toInt(); return real.any { f >= it.start && f < it.end } }
+        fun pauseBetween(a: Long, b: Long): Boolean { val fa = (a / FRAME_MS).toInt(); val fb = (b / FRAME_MS).toInt(); return real.any { it.start >= fa && it.end <= fb } }
+        var agree = 0
+        var checks = 0
+        val heard = clip.words.sortedBy { it.startMs }
+        for ((i, w) in heard.withIndex()) {
+            checks++
+            if (!inPause(w.startMs + WORD_INTO_MS)) agree++
+            val next = heard.getOrNull(i + 1) ?: continue
+            if (next.startMs - w.startMs >= LONG_GAP_MS) {
+                checks++
+                if (pauseBetween(w.startMs + WORD_INTO_MS, next.startMs + WORD_INTO_MS)) agree++
+            }
+        }
+        return agree to checks
+    }
+
+    /** CTC hears a word ~68 ms before its voice (Step 44): the check looks a little after the heard time. */
+    private const val WORD_INTO_MS = 80L
 
     /** How far the nearest possible sentence start (a pause's end, as the aligner sees them) is from [atMs]. */
     fun nearestCandidateMs(pauses: PauseMap, atMs: Long): Long =

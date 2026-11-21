@@ -135,6 +135,7 @@ class ReedApplication : Application() {
             // Step 45: landmarks (the speech model, docs/results-landmarks.md); the loudness waits in the cache between passes
             speech = if (LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
             loudnessCache = cacheDir.resolve("loudness"),
+            wordsEnabled = WORDS_ON,
         )
     }
 
@@ -214,5 +215,8 @@ class ReedApplication : Application() {
     companion object {
         /** Step 45: landmarks on (they passed the keep rule, docs/results-landmarks.md). */
         const val LANDMARKS_ON = true
+
+        /** Step 46: word timings for the eye-flow sweep (the same speech model; docs/results-words.md). */
+        const val WORDS_ON = true
     }
 }

@@ -167,4 +167,58 @@ class SyncStoreTest {
         db.bookDao().removeEverything("b1")
         assertEquals(emptyList<AutoLandmark>(), store.autoLandmarks("b1", 3))
     }
+
+    // ---- Step 46: word timings ----
+
+    private fun words() = listOf(
+        WordTiming(SentenceId(7, 0), 0, 251_200, null),
+        WordTiming(SentenceId(7, 0), 4, 251_500, 251_900),
+        WordTiming(SentenceId(7, 1), 0, 254_900, null),
+    )
+
+    @Test
+    fun aWordPieceSavesItsWordsAndItsProgressTogether() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), words())
+        store.saveWordPiece("b1", 3, WordPiece(264_000, 277_000, 0, "decoder error", 6), emptyList())
+        assertEquals(words(), store.wordTimings("b1", 3))
+        assertEquals(listOf(3, 0), store.wordPieces("b1", 3).map { it.words })
+        assertEquals("decoder error", store.wordPieces("b1", 3).last().failed)
+        assertNull(store.syncedChapter("b1", 3)?.wordVersion)
+        store.setWordVersion("b1", 3, 1)
+        assertEquals(1, store.syncedChapter("b1", 3)?.wordVersion)
+    }
+
+    @Test
+    fun aChapterSyncedAgainForgetsItsWordTimes() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), words())
+        store.setWordVersion("b1", 3, 1)
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveLandmarkPass("b1", chapter().copy(landmarkVersion = 1), range, starts, emptyList(), null, emptyList()) // timings changed
+        assertEquals(emptyList<WordTiming>(), store.wordTimings("b1", 3))
+        assertEquals(emptyList<WordPiece>(), store.wordPieces("b1", 3))
+        assertNull(store.syncedChapter("b1", 3)?.wordVersion)
+    }
+
+    @Test
+    fun aCorrectionForgetsTheWordTimesOfTheSentencesItMoves() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), words())
+        store.setWordVersion("b1", 3, 1)
+        val landmarks = LandmarkStore(db.landmarkDao(), store)
+        val moved = SentenceStart(SentenceId(7, 1), 255_400)
+        landmarks.addUser("b1", SentenceId(7, 1), 255_400, 7, listOf(starts[1]), listOf(moved), emptyList(), 99)
+        assertEquals(words().filter { it.id != SentenceId(7, 1) }, store.wordTimings("b1", 3)) // only the moved sentence's
+        assertNull(store.syncedChapter("b1", 3)?.wordVersion) // and the chapter's pass is done again
+    }
+
+    @Test
+    fun removingTheBookRemovesItsWordTimes() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), words())
+        db.bookDao().removeEverything("b1")
+        assertEquals(emptyList<WordTiming>(), store.wordTimings("b1", 3))
+        assertEquals(emptyList<WordPiece>(), store.wordPieces("b1", 3))
+    }
 }

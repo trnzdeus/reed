@@ -55,6 +55,19 @@ class AppSyncSource(
         if (waitedFor) syncer.landmarkPass(bookId, audioChapter)
         else syncer.landmarkPass(bookId, audioChapter, dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS)
 
+    override val wordsOn: Boolean get() = syncer.wordsOn
+
+    override suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus =
+        if (waitedFor) syncer.wordPass(bookId, audioChapter, fromMs, toMs)
+        else syncer.wordPass(bookId, audioChapter, fromMs, toMs, dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS)
+
+    override suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = syncer.wordCoverage(bookId, audioChapter)
+
+    override suspend fun burstAllowed(): Boolean {
+        val battery = battery()
+        return PrepareRules.burstAllowed(settings(), battery.first, battery.second)
+    }
+
     override suspend fun requests(bookId: String): Map<Int, Boolean> = store.requests(bookId)
 
     override suspend fun clearRequest(bookId: String, audioChapter: Int) = store.clearRequest(bookId, audioChapter)

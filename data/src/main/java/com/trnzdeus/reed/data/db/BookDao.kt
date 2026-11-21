@@ -108,6 +108,10 @@ interface BookDao {
         deleteNarratorHabits(id)
         deleteSyncedChapters(id)
         deletePrepareRequests(id)
+        // what the speech model found belongs to the old chapters too (Step 45's landmarks were missed here until Step 46)
+        deleteAutoLandmarks(id)
+        deleteWordTimings(id)
+        deleteWordPieces(id)
     }
 
     /** Adds a book; if one with the same id already exists, it is replaced. */
@@ -158,6 +162,12 @@ interface BookDao {
     @Query("DELETE FROM auto_landmarks WHERE book_id = :id")
     suspend fun deleteAutoLandmarks(id: String)
 
+    @Query("DELETE FROM word_timings WHERE book_id = :id")
+    suspend fun deleteWordTimings(id: String)
+
+    @Query("DELETE FROM word_pieces WHERE book_id = :id")
+    suspend fun deleteWordPieces(id: String)
+
     /** The book's own row: its title, files, bookmark, listening place and speed. */
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteBook(id: String)
@@ -177,6 +187,8 @@ interface BookDao {
         deleteWordIndexDone(id)
         deleteLandmarks(id)
         deleteAutoLandmarks(id)
+        deleteWordTimings(id)
+        deleteWordPieces(id)
         deleteAudioChapters(id)
         deleteBook(id)
     }

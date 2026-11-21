@@ -31,4 +31,18 @@ class WordClipMathTest {
     fun theFirstWordNeverStartsBeforeTheBook() {
         assertEquals(0L, WordClipMath.clip(text, 0, 3, 0, 4_000, 1f).fromMs)
     }
+
+    /** Step 46: with word times the clip is the word's own measured stretch, a quarter second each side. */
+    @Test
+    fun withWordTimesTheClipIsTheMeasuredWord() {
+        // "The storm laughed at them.": The 0, storm 4 (at 600 ms, a pause after it from 1,100 ms), laughed 10 (at 1,500 ms)
+        val words = listOf(
+            com.trnzdeus.reed.sync.timing.SweepTiming.Word(0, 0),
+            com.trnzdeus.reed.sync.timing.SweepTiming.Word(4, 600, endMs = 1_100),
+            com.trnzdeus.reed.sync.timing.SweepTiming.Word(10, 1_500),
+        )
+        val clip = WordClipMath.clip(text, 4, 9, 10_000, 14_000, 1f, words = words)
+        assertEquals(10_600L - 250, clip.fromMs)
+        assertEquals(11_100L + 250, clip.toMs)
+    }
 }

@@ -38,6 +38,9 @@ fi
 # One heavy job at a time on the Mac (16 GB): a fresh Gradle (no daemons left over), then the memory check, which
 # refuses when swap is over 2 GB, Whisper is running or there is more than one emulator (tools/mac-check.sh)
 ./gradlew --stop -q
+# The Kotlin compiler's daemon outlives Gradle's (it quits by itself later): stop it too. Safe: it only keeps compiled
+# code cached, so the next build is a little slower.
+pkill -f KotlinCompileDaemon 2>/dev/null && sleep 2
 if ! tools/mac-check.sh emulator; then
   echo "STOP: the Mac isn't ready for an emulator run (see above). Nothing was installed or run." >&2
   exit 3
