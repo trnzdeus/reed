@@ -335,7 +335,7 @@ highlight ✅ (design build done, 9 Nov 2026).
   speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
   (`-no-snapshot-load`) before long tests.
 - One heavy job at a time on the Mac (decided 20 Nov 2026, Step 45 froze the emulator while the Mac swapped 12 GB): run
-  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
+  `tools/mac-check.sh emulator|mac` (`strict` for a stage's timing session) before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
   swapping right now (a 10 s sample), macOS reports memory pressure "warning" or "critical", or something heavy is
   running, and says what to close; Terry, 21 Nov 2026); never the ear check (Whisper) and the emulator at the same time;
   `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself, and stops the Kotlin daemon);
@@ -343,6 +343,16 @@ highlight ✅ (design build done, 9 Nov 2026).
   for long runs (on the charger, `caffeinate`): a sleeping Mac froze the emulator twice.
 - Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
   (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
+- Working rhythm (from Step 47):
+  - Every step: Mac work, the five-book Mac tests and the Mac speed benchmark (`REED_BENCH=1 ./gradlew :sync-engine:test
+    --tests '*SpeedBenchmarkTest*'`: CPU time per minute of audio for the sync engine, landmarks and the word pass; fails
+    when one is > 25% slower than `sync-engine/src/test/resources/speed-baseline.tsv`). Then only a SHORT emulator check
+    that the feature works and Dawnshard's data is unchanged: no emulator timing runs.
+  - End of each stage (a group of steps, e.g. the speech-model steps 44–47): ONE emulator timing session (chapter sync,
+    landmarks, the background word pass on and off screen, bursts, model load, memory), after a fresh Mac restart and
+    `tools/mac-check.sh strict` (up < 60 min, swap < 512 MB, no swapping, pressure normal, charger, caffeinate).
+    Its results are indicative (the emulator swings): compare them with the Mac benchmark, and put what needs the phones
+    on docs/phone-checklist.md.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):

@@ -3,6 +3,8 @@
 #
 #   tools/mac-check.sh emulator   before an emulator run (tests, timings, the ear check's clips)
 #   tools/mac-check.sh mac        before a heavy Mac-side job (Whisper / the ear check, the five-book Gradle tests)
+#   tools/mac-check.sh strict     before a stage's timing session (Step 47): the emulator checks, and also a freshly
+#                                 restarted Mac (up < 60 min), swap < 512 MB, on the charger, caffeinate running
 #
 # It prints free memory and swap, lists leftover emulators, Gradle and Kotlin daemons and Python (Whisper) processes,
 # and the biggest programs. It refuses (exit 1) and says what to close when:
@@ -16,10 +18,14 @@
 # tools/device-test.sh runs `./gradlew --stop` and this check (emulator mode) by itself before every emulator run.
 set -u
 MODE=${1:-}
-if [ "$MODE" != emulator ] && [ "$MODE" != mac ]; then
-  echo "Usage: tools/mac-check.sh emulator|mac" >&2
+if [ "$MODE" != emulator ] && [ "$MODE" != mac ] && [ "$MODE" != strict ]; then
+  echo "Usage: tools/mac-check.sh emulator|mac|strict" >&2
   exit 2
 fi
+STRICT=0
+if [ "$MODE" = strict ]; then STRICT=1; MODE=emulator; fi
+STRICT_SWAP_MB=512
+STRICT_UP_MIN=60
 SWAP_LIMIT_MB=3072
 SAMPLE_S=10
 
@@ -97,9 +103,21 @@ else
   fi
 fi
 
+if [ "$STRICT" = 1 ]; then
+  boot=$(sysctl -n kern.boottime | sed -E 's/^[{] sec = ([0-9]+),.*/\1/')
+  up_min=$(( ($(date +%s) - boot) / 60 ))
+  power=$(pmset -g batt | head -1 | sed -E "s/.*'(.*)'.*/\1/")
+  caff=$(pgrep -x caffeinate >/dev/null && echo running || echo "not running")
+  echo "Strict (a stage's timing session): Mac up ${up_min} min (limit ${STRICT_UP_MIN}), power: ${power}, caffeinate: ${caff}"
+  [ "$up_min" -ge "$STRICT_UP_MIN" ] && problems+=("The Mac has been up ${up_min} min: a timing session starts from a fresh restart (< ${STRICT_UP_MIN} min).")
+  [ "${swap_mb:-0}" -ge "$STRICT_SWAP_MB" ] && problems+=("Swap is ${swap_mb} MB: a timing session needs < ${STRICT_SWAP_MB} MB (restart the Mac).")
+  [ "$power" != "AC Power" ] && problems+=("Not on the charger (${power}). Plug it in.")
+  [ "$caff" = running ] || problems+=("caffeinate isn't running: run 'caffeinate -dims &' so the Mac stays awake.")
+fi
+LABEL=$MODE; [ "$STRICT" = 1 ] && LABEL="strict (timing session)"
 if [ ${#problems[@]} -gt 0 ]; then
-  echo "NOT STARTING ($MODE run):"
+  echo "NOT STARTING ($LABEL run):"
   for p in "${problems[@]}"; do echo "  - $p"; done
   exit 1
 fi
-echo "OK to start the $MODE run."
+echo "OK to start the $LABEL run."
