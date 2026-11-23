@@ -239,6 +239,23 @@ fun DevLoudnessScreen(
                 }
             }
 
+            // ---- Sentence starts from the first words (Step 47) ----
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Starts from words", style = MaterialTheme.typography.titleSmall)
+                    val s = sync
+                    InfoRow("Version", "${s?.chapter?.startVersion ?: "not yet"} (current ${com.trnzdeus.reed.sync.words.StartRule.VERSION})")
+                    val moved = s?.movedStarts.orEmpty()
+                    InfoRow("Moved to their first word", "${moved.size} of ${s?.startRows?.size ?: 0} (${moved.count { kotlin.math.abs(it.second) > 300 }} by > 0.3 s)")
+                    for ((id, d) in moved.take(8)) {
+                        Text("  %-12s %+7.2f s".format(id.toString(), d / 1000.0), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                    Text("Why the others weren't moved: logcat, tag ChapterSyncer (\"Starts for audio chapter …\").",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
             // ---- Loudness ----
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

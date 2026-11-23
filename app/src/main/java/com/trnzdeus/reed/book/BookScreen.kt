@@ -857,7 +857,13 @@ private fun BookScreen(
             val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, correction.value)
             val i = hold.index(timeline, timeline.indexAt(at), at)
             if (i >= 0) { lastShown.id = timeline.idAt(i); lastShown.startMs = timeline.startAt(i) ?: 0 }
-            if (i != spoken) spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+            if (i != spoken) {
+                spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+                // Step 47: when the highlight changes sentence vs that sentence's start (to check it's on time; one line per
+                // sentence, so cheap)
+                if (i >= 0 && com.trnzdeus.reed.BuildConfig.DEBUG) Log.d("Highlight", "sentence ${timeline.idAt(i)} shown at ${at} ms (eye time), " +
+                    "its start ${timeline.startAt(i)} ms, ${at - (timeline.startAt(i) ?: at)} ms after; player ${s.positionMs} ms, speed ${s.speed}")
+            }
             val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
             if (h != heard) heard = h
             // The sweep: written every frame, read only while drawing the row being spoken

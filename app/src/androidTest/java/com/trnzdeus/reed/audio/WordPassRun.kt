@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.trnzdeus.reed.ReedApplication
 import com.trnzdeus.reed.audio.sync.SyncStatus
 import com.trnzdeus.reed.speech.ModelSpeech
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -17,7 +18,9 @@ import java.io.File
  * Step 46 (docs/results-words.md): runs the word pass on chosen audio chapters of one book, in Reed's own process,
  * without changing any setting. With `burst=<seconds into the chapter>` it runs a catch-up burst there instead (the 3 min a
  * burst covers); with `prepare=true` it first syncs the chapters and runs their landmark pass (a new test copy); with
- * `ahead=true` it runs as the background queue does (low-priority threads, 2 decoders). Only on request:
+ * `ahead=true` it runs as the background queue does (low-priority threads, 2 decoders); Step 47: `priority=normal` with it
+ * runs the same 2 decoders on normal-priority threads (is the background priority why it's slow off screen?). Only on
+ * request:
  *
  *   tools/device-test.sh :app:connectedDebugAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=com.trnzdeus.reed.audio.WordPassRun \
@@ -61,8 +64,9 @@ class WordPassRun {
             val t0 = System.currentTimeMillis()
             // `ahead=true`: as the background queue runs it (low-priority threads, 2 decoders)
             val status = if (args.getString("ahead") == "true") {
-                app.chapterSyncer.wordPass(book.id, index, from, to, dispatcher = com.trnzdeus.reed.audio.sync.AppSyncSource.background,
-                    decodeDispatcher = com.trnzdeus.reed.audio.sync.AppSyncSource.background, maxDecoders = com.trnzdeus.reed.audio.sync.AppSyncSource.AHEAD_DECODERS)
+                val pool = if (args.getString("priority") == "normal") normalPriority else com.trnzdeus.reed.audio.sync.AppSyncSource.background
+                app.chapterSyncer.wordPass(book.id, index, from, to, dispatcher = pool,
+                    decodeDispatcher = pool, maxDecoders = com.trnzdeus.reed.audio.sync.AppSyncSource.AHEAD_DECODERS)
             } else app.chapterSyncer.wordPass(book.id, index, from, to)
             val ms = System.currentTimeMillis() - t0
             val heard = if (from != null) to!! - from else chapter.endMs - chapter.startMs
@@ -80,6 +84,13 @@ class WordPassRun {
     }
 
     private companion object {
+        /** Step 47: the background pool's size, on normal-priority threads. */
+        val normalPriority = java.util.concurrent.Executors.newFixedThreadPool(com.trnzdeus.reed.audio.sync.AppSyncSource.AHEAD_DECODERS + 1) { r ->
+            Thread {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
+                r.run()
+            }
+        }.asCoroutineDispatcher()
         const val TAG = "WordPassRun"
     }
 }
