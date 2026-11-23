@@ -211,6 +211,8 @@ class SyncStoreTest {
         landmarks.addUser("b1", SentenceId(7, 1), 255_400, 7, listOf(starts[1]), listOf(moved), emptyList(), 99)
         assertEquals(words().filter { it.id != SentenceId(7, 1) }, store.wordTimings("b1", 3)) // only the moved sentence's
         assertNull(store.syncedChapter("b1", 3)?.wordVersion) // and the chapter's pass is done again
+        // Step 47: …really again: its pieces no longer count as done, or the moved sentence's words would never come back
+        assertEquals(emptyList<WordPiece>(), store.wordPieces("b1", 3))
     }
 
     @Test
@@ -220,5 +222,46 @@ class SyncStoreTest {
         db.bookDao().removeEverything("b1")
         assertEquals(emptyList<WordTiming>(), store.wordTimings("b1", 3))
         assertEquals(emptyList<WordPiece>(), store.wordPieces("b1", 3))
+    }
+
+    // ---- Step 47: sentence starts from the word times ----
+
+    @Test
+    fun correctedStartsKeepTheWordTimesAndTheAlignersStart() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        val w = words().map { it.copy(confidence = -0.2f) }
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), w)
+        store.setWordVersion("b1", 3, 2)
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveStartCorrections("b1", 3, listOf(StartRow(SentenceId(7, 1), 255_350, 254_900)), version = 1)
+        assertEquals(listOf(251_200L, 255_350L, 600_000L), store.sentenceStarts("b1", range).map { it.startMs })
+        assertEquals(listOf(null, 254_900L, null), store.startRows("b1", range).map { it.alignedMs })
+        assertEquals(w, store.wordTimings("b1", 3)) // the word times stay
+        assertEquals(1, store.syncedChapter("b1", 3)?.startVersion)
+        assertEquals(2, store.syncedChapter("b1", 3)?.wordVersion)
+    }
+
+    @Test
+    fun syncingAgainResetsTheCorrectedStarts() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveStartCorrections("b1", 3, listOf(StartRow(SentenceId(7, 1), 255_350, 254_900)), version = 1)
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        store.saveLandmarkPass("b1", store.syncedChapter("b1", 3)!!.copy(landmarkVersion = 1), range, starts, emptyList(), null, emptyList())
+        assertEquals(listOf(null, null, null), store.startRows("b1", range).map { it.alignedMs })
+        assertEquals(254_900L, store.sentenceStarts("b1", range)[1].startMs)
+        assertNull(store.syncedChapter("b1", 3)?.startVersion)
+    }
+
+    @Test
+    fun wordTimesFromOlderRulesAreForgottenTogether() = runTest {
+        store.save("b1", chapter(), 7..8, starts)
+        store.saveWordPiece("b1", 3, WordPiece(251_000, 264_000, 3, null, 5), words()) // no confidence: word rules v1
+        store.setWordVersion("b1", 3, 1)
+        assertEquals(true, store.hasOldWordTimings("b1", 3))
+        store.forgetOldWords("b1", 3)
+        assertEquals(emptyList<WordTiming>(), store.wordTimings("b1", 3))
+        assertEquals(emptyList<WordPiece>(), store.wordPieces("b1", 3))
+        assertNull(store.syncedChapter("b1", 3)?.wordVersion)
+        assertEquals(false, store.hasOldWordTimings("b1", 3))
     }
 }

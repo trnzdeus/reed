@@ -56,6 +56,7 @@ class AppSyncSource(
         else syncer.landmarkPass(bookId, audioChapter, dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS)
 
     override val wordsOn: Boolean get() = syncer.wordsOn
+    override val startsOn: Boolean get() = syncer.startsOn
 
     override suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus =
         if (waitedFor) syncer.wordPass(bookId, audioChapter, fromMs, toMs)

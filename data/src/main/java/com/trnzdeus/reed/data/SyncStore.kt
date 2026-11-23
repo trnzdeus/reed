@@ -31,6 +31,8 @@ data class SyncedChapter(
     val landmarkVersion: Int? = null,
     /** Step 46: the word-timing rules' version this chapter's word pass finished with; null = not (yet) complete. */
     val wordVersion: Int? = null,
+    /** Step 47: the start rules' version its sentence starts were corrected with from the word times; null = not yet. */
+    val startVersion: Int? = null,
 )
 
 /**
@@ -70,7 +72,19 @@ data class ChapterHabits(
  * Step 46: when the word starting at character [char] of sentence [id] is spoken (whole-book ms); [endMs] when a pause
  * follows it.
  */
-data class WordTiming(val id: SentenceId, val char: Int, val startMs: Long, val endMs: Long?)
+data class WordTiming(
+    val id: SentenceId,
+    val char: Int,
+    val startMs: Long,
+    val endMs: Long?,
+    /** Step 47: how sure the model is (mean log-probability of the word's pieces); null = found by older word rules. */
+    val confidence: Float? = null,
+    /** Step 47: for a word after a pause, the voice onset there (whole-book ms). */
+    val onsetMs: Long? = null,
+)
+
+/** Step 47: a sentence's start in the sync map and, when the word times moved it, the aligner's start ([alignedMs]). */
+data class StartRow(val id: SentenceId, val startMs: Long, val alignedMs: Long?)
 
 /** Step 46: one piece of a chapter the word pass has done ([startMs]..[endMs], whole-book), or why it failed. */
 data class WordPiece(val startMs: Long, val endMs: Long, val words: Int, val failed: String?, val createdAt: Long)
@@ -120,6 +134,7 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         it.words,
         it.landmarkVersion,
         it.wordVersion,
+        it.startVersion,
     )
 
     /** The sentences of [range] that have a start, in reading order. */
@@ -202,7 +217,7 @@ class SyncStore internal constructor(private val dao: SyncDao) {
 
     /** The word times of an audio chapter, in reading order. */
     suspend fun wordTimings(bookId: String, audioChapter: Int): List<WordTiming> = dao.wordTimings(bookId, audioChapter).map {
-        WordTiming(SentenceId(it.chapter, it.sentence), it.char, it.startMs, it.endMs)
+        WordTiming(SentenceId(it.chapter, it.sentence), it.char, it.startMs, it.endMs, it.confidence, it.onsetMs)
     }
 
     /** The pieces the word pass has done in an audio chapter (its progress), in time order. */
@@ -214,7 +229,7 @@ class SyncStore internal constructor(private val dao: SyncDao) {
     suspend fun saveWordPiece(bookId: String, audioChapter: Int, piece: WordPiece, words: List<WordTiming>, announce: Boolean = false) {
         dao.saveWordPiece(
             WordPieceEntity(0, bookId, audioChapter, piece.startMs, piece.endMs, piece.words, piece.failed, piece.createdAt),
-            words.map { WordTimingEntity(bookId, audioChapter, it.id.chapter, it.id.sentence, it.char, it.startMs, it.endMs) },
+            words.map { WordTimingEntity(bookId, audioChapter, it.id.chapter, it.id.sentence, it.char, it.startMs, it.endMs, it.confidence, it.onsetMs) },
         )
         if (announce) changed()
     }
@@ -224,6 +239,27 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         dao.setWordVersion(bookId, audioChapter, version)
         changed()
     }
+
+    // ---- Step 47: sentence starts from word times ----
+
+    /** The sync map's rows of [range] with the aligner's start beside each start the word times moved. */
+    suspend fun startRows(bookId: String, range: TextRange): List<StartRow> = range.bounds().let { (c0, s0, c1, s1) ->
+        dao.sentenceStarts(bookId, c0, s0, c1, s1).map { StartRow(SentenceId(it.chapter, it.sentence), it.startMs, it.alignedMs) }
+    }
+
+    /**
+     * Saves sentence starts corrected from the word times (only those rows; word times, clauses and landmarks stay), and
+     * when [version] isn't null marks the chapter's starts done with those rules. Screens are told.
+     */
+    suspend fun saveStartCorrections(bookId: String, audioChapter: Int, rows: List<StartRow>, version: Int?) {
+        dao.saveStartCorrections(bookId, audioChapter, rows.map { SyncMapEntity(bookId, it.id.chapter, it.id.sentence, it.startMs, it.alignedMs) }, version)
+        changed()
+    }
+
+    /** True when an audio chapter has word times from older word rules (they are done again from scratch). */
+    suspend fun hasOldWordTimings(bookId: String, audioChapter: Int): Boolean = dao.oldWordTimings(bookId, audioChapter) > 0
+
+    suspend fun forgetOldWords(bookId: String, audioChapter: Int) = dao.forgetOldWords(bookId, audioChapter)
 
     /** What the last landmark pass heard in an audio chapter (for the developer screen). */
     suspend fun autoLandmarks(bookId: String, audioChapter: Int): List<AutoLandmark> = dao.autoLandmarks(bookId, audioChapter).map {

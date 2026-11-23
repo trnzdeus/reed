@@ -44,6 +44,9 @@ class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emp
 
     fun idAt(index: Int): SentenceId = sorted[index].id
 
+    /** Where [id] is in this timeline, or null. */
+    fun indexOf(id: SentenceId): Int? = byId[id]
+
     /** Where the sentence at [index] starts (whole-book audio ms), or null past either end. */
     fun startAt(index: Int): Long? = times.getOrNull(index)
 
@@ -70,5 +73,23 @@ class SyncTimeline(starts: List<SentenceStart>, clauses: List<ClauseStart> = emp
     fun wordsAt(index: Int): List<SweepTiming.Word> {
         val start = times.getOrNull(index) ?: return emptyList()
         return wordsById[sorted[index].id].orEmpty().map { SweepTiming.Word(it.char, it.startMs - start, it.endMs?.let { e -> e - start }) }
+    }
+}
+
+/**
+ * Step 47: when a new timeline replaces the old one while a sentence is being spoken (starts corrected from the word
+ * times, a catch-up burst), the highlight never goes back: the sentence being spoken ([id], which started at [fromMs] in
+ * the old timeline) stays until the new timeline reaches a later one. A jump back in the audio (to before [fromMs]) ends
+ * the hold at once. Pure, so it's tested on the Mac.
+ */
+class SentenceHold(private var id: SentenceId?, private val fromMs: Long) {
+    /** The index to show at [atMs], given the new timeline's own answer [index]. */
+    fun index(timeline: SyncTimeline, index: Int, atMs: Long): Int {
+        val held = id?.let { timeline.indexOf(it) } ?: return index
+        if (atMs < fromMs || index >= held) {
+            id = null
+            return index
+        }
+        return held
     }
 }

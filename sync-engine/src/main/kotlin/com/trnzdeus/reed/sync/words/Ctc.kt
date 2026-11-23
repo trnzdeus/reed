@@ -105,7 +105,17 @@ object CtcGreedy {
 object CtcAligner {
     private const val NEG = -1e30f
 
-    fun firstFrames(s: Scores, tokens: IntArray, wordOf: IntArray, first: BooleanArray, blank: Int): Map<Int, Int> {
+    fun firstFrames(s: Scores, tokens: IntArray, wordOf: IntArray, first: BooleanArray, blank: Int): Map<Int, Int> =
+        align(s, tokens, wordOf, first, blank).mapValues { it.value.frame }
+
+    /**
+     * Step 47: where a word starts ([frame]) and how sure the model is of it ([confidence]: the mean log-probability of
+     * the word's own pieces on the frames the best path gives them; 0 = certain, more negative = less sure).
+     */
+    data class Aligned(val frame: Int, val confidence: Float)
+
+    /** [firstFrames] with each word's [Aligned.confidence]. */
+    fun align(s: Scores, tokens: IntArray, wordOf: IntArray, first: BooleanArray, blank: Int): Map<Int, Aligned> {
         val l = tokens.size
         if (l == 0 || s.frames == 0) return emptyMap()
         val n = 2 * l + 1
@@ -136,15 +146,20 @@ object CtcAligner {
         var st = -1
         var bestEnd = NEG
         for (i in 0 until n) if (endOk[i] && (st < 0 || delta[i] > bestEnd)) { bestEnd = delta[i]; st = i }
-        val out = HashMap<Int, Int>()
+        val firstFrame = HashMap<Int, Int>()
+        val sum = HashMap<Int, Float>()
+        val count = HashMap<Int, Int>()
         for (f in s.frames - 1 downTo 0) {
             if (st % 2 == 1) {
                 val k = (st - 1) / 2
-                if (first[k]) out[wordOf[k]] = f
+                val w = wordOf[k]
+                sum[w] = (sum[w] ?: 0f) + lp[f * v + lab[st]]
+                count[w] = (count[w] ?: 0) + 1
+                if (first[k]) firstFrame[w] = f
             }
             val a = back[f][st].toInt()
             if (a == 1 || a == 2) st -= a
         }
-        return out
+        return firstFrame.mapValues { (w, f) -> Aligned(f, sum.getValue(w) / count.getValue(w)) }
     }
 }

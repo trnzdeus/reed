@@ -136,6 +136,7 @@ class ReedApplication : Application() {
             speech = if (LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
             loudnessCache = cacheDir.resolve("loudness"),
             wordsEnabled = WORDS_ON,
+            startsEnabled = STARTS_ON,
         )
     }
 
@@ -218,5 +219,7 @@ class ReedApplication : Application() {
 
         /** Step 46: word timings for the eye-flow sweep (the same speech model; docs/results-words.md). */
         const val WORDS_ON = true
+        /** Step 47: sentence starts corrected from the word times (docs/results-starts.md's keep rule decides). */
+        const val STARTS_ON = true
     }
 }
