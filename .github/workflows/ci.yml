@@ -49,7 +49,7 @@ jobs:
         run: python3 tools/check-16kb.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Tests (no phone needed)
-        run: ./gradlew --no-daemon --continue :sync-engine:test :epub:test :data:testDebugUnitTest :speech:testDebugUnitTest :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --continue :sync-engine:test :epub:test :data:testDebugUnitTest :speech:testDebugUnitTest :archive:testDebugUnitTest :app:testDebugUnitTest
 
       - name: Test reports (when something fails)
         if: failure()
