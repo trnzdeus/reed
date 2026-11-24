@@ -1,0 +1,73 @@
+# CI (Continuous Integration): on every push and pull request, GitHub's computers build Reed and run the tests that work
+# without a phone. Set up 24 Nov 2026 (docs/decisions.md).
+# - The emulator tests (src/androidTest) stay on the Mac (tools/device-test.sh): an emulator on GitHub is slow and flaky.
+# - Tests that need the copyrighted books (testdata/, git-ignored) skip themselves here.
+# - The Mac speed benchmark never runs here: it only runs with REED_BENCH=1 and needs testdata (different computers give
+#   different speeds, so it is not a pass/fail check on GitHub).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch cancels the older run, to save free minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Caches Gradle itself, the downloaded libraries and the build cache between runs (only main writes the cache;
+      # other branches read it).
+      - name: Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v6
+
+      # The speech model (46 MB) is downloaded by speech/build.gradle.kts and checked against fixed checksums. Keep it
+      # between runs; the key changes only when that file (and so the model's checksums) changes.
+      - name: Speech model cache
+        uses: actions/cache@v6
+        with:
+          path: speech/src/main/assets/speech
+          key: speech-model-${{ hashFiles('speech/build.gradle.kts') }}
+
+      - name: Build the app
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Tests (no phone needed)
+        run: ./gradlew --no-daemon --continue :sync-engine:test :epub:test :data:testDebugUnitTest :speech:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Test reports (when something fails)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          retention-days: 7
+
+      # A small table on the run's page: how many tests passed, were skipped (need the test books) or failed, per module.
+      - name: Test counts
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          rows = {}
+          for f in glob.glob("*/build/test-results/**/*.xml", recursive=True):
+              r = ET.parse(f).getroot(); m = f.split("/")[0]
+              t, s, e = (int(r.get(k, 0)) for k in ("tests", "skipped", "failures"))
+              e += int(r.get("errors", 0)); a = rows.setdefault(m, [0, 0, 0])
+              a[0] += t - s - e; a[1] += s; a[2] += e
+          print("| Module | Passed | Skipped | Failed |\n|---|---|---|---|")
+          for m, (p, s, e) in sorted(rows.items()):
+              print(f"| {m} | {p} | {s} | {e} |")
+          PY
