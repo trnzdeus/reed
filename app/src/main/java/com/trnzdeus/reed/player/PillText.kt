@@ -1,6 +1,7 @@
 package com.trnzdeus.reed.player
 
 import com.trnzdeus.reed.audio.BookChapters
+import com.trnzdeus.reed.audio.ChapterNumbers
 import com.trnzdeus.reed.audio.formatTime
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
@@ -9,40 +10,35 @@ import com.trnzdeus.reed.library.LibraryModel
 
 /** The player pill's words and numbers (pure, tested on the Mac). */
 object PillText {
-    private val NUMBER = Regex("\\d+")
-
-    /** "Ch 18": the number in the chapter's name, else its place in the list; null without chapters. */
+    /** "Ch 18": the chapter's number; a part that isn't a chapter by its name ("Prologue"); null without chapters. */
     fun chapterShort(chapters: List<BookChapter>, positionMs: Long): String? {
         val index = BookChapters.indexAt(chapters, positionMs) ?: return null
-        return "Ch ${number(chapters, index)}"
+        return number(chapters, index)?.let { "Ch $it" } ?: name(chapters, index)
     }
 
-    /** "CHAPTER 18 OF 26" (the eyebrow over the chapter's name in the open sheet). */
-    fun eyebrow(chapters: List<BookChapter>, index: Int): String = "CHAPTER ${number(chapters, index)} OF ${chapters.count(::hasAudio)}"
+    /**
+     * "CHAPTER 18 OF 26" (the eyebrow over the chapter's name in the open sheet; 26 = the real chapters only, Step 48);
+     * null for a part that isn't a chapter (its name is right below).
+     */
+    fun eyebrow(chapters: List<BookChapter>, index: Int): String? =
+        number(chapters, index)?.let { "CHAPTER $it OF ${ChapterNumbers.count(ChapterNumbers.parts(chapters))}" }
 
     /**
      * A short label for a place in the book ("Ch 03"): the chapter's number when its name has one; else its name
      * ("Prologue", "Epilogue"), so a chapter without a number isn't labelled with its place in the list.
      */
-    fun chapterLabel(chapters: List<BookChapter>, index: Int, numbered: (Int) -> String): String {
-        val c = chapters[index]
-        val number = listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() }
-        return if (number != null) numbered(number) else (c.epubTitle ?: c.audioTitle)?.trim()?.takeIf { it.isNotEmpty() } ?: numbered(place(chapters, index))
-    }
-
-    /** A chapter's number as the pill shows it: the number in its name ("Chapter 18" → 18), else its place in the list. */
-    fun number(chapters: List<BookChapter>, index: Int): Int {
-        val c = chapters[index]
-        return listOfNotNull(c.epubTitle, c.audioTitle).firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() } ?: place(chapters, index)
-    }
+    fun chapterLabel(chapters: List<BookChapter>, index: Int, numbered: (Int) -> String): String =
+        number(chapters, index)?.let(numbered) ?: name(chapters, index) ?: ""
 
     /**
-     * A chapter's place in the list, not counting empty ones (Step 39c: a one-file book whose intro runs straight into
-     * chapter 1 gets opening credits of no length; its first chapter is still "Chapter 1").
+     * A chapter's number ([ChapterNumbers], Step 48): the number in its name ("Chapter 18" → 18), else its place among the
+     * real chapters (empty ones, credits, a prologue, a title page… don't count); null for a part that isn't a chapter.
      */
-    private fun place(chapters: List<BookChapter>, index: Int): Int = chapters.take(index + 1).count(::hasAudio).coerceAtLeast(1)
+    fun number(chapters: List<BookChapter>, index: Int): Int? = ChapterNumbers.of(ChapterNumbers.parts(chapters))[index]
 
-    private fun hasAudio(c: BookChapter) = c.endMs > c.startMs
+    /** A chapter's own name (its EPUB name, else its audio title); null if it has none. */
+    fun name(chapters: List<BookChapter>, index: Int): String? =
+        chapters[index].let { it.epubTitle?.takeIf(String::isNotBlank) ?: it.audioTitle }?.trim()?.takeIf(String::isNotEmpty)
 
     /** "0:41": real time left in the chapter at [speed] (CLAUDE.md: divided by the speed); null without a chapter. */
     fun chapterLeft(chapters: List<BookChapter>, positionMs: Long, speed: Float): String? =

@@ -60,7 +60,7 @@ class LibraryModelTest {
     fun chapterLabelUsesTheNumberInTheName() {
         assertEquals("CH 01", LibraryModel.chapterLabel(facts.chapters, 2 * hour))
         assertEquals("CH 18", LibraryModel.chapterLabel(facts.chapters, 5 * hour))
-        assertEquals("CH 01", LibraryModel.chapterLabel(facts.chapters, 10_000)) // "Opening Credits": its place, 1st
+        assertEquals("Opening Credits", LibraryModel.chapterLabel(facts.chapters, 10_000)) // Step 48: not a chapter, its name
         assertNull(LibraryModel.chapterLabel(emptyList(), 0))
     }
 

@@ -36,40 +36,21 @@ class TextFactsLoader(private val epubOf: suspend (bookId: String) -> File?) {
     }
 
     companion object {
-        /** The facts of these sections: where each starts, its words, and the number in its name. */
-        fun of(sections: List<BookSections.Section>): TextFacts =
-            TextFacts(sections.map { TextChapter(it.range.start, it.section.words, numberIn(it.name)) })
+        /**
+         * The facts of these sections: where each starts, its words, its name and its chapter number (Step 48: only real
+         * chapters are numbered, [com.trnzdeus.reed.audio.ChapterNumbers]; null = title page, contents… shown by name).
+         */
+        fun of(sections: List<BookSections.Section>): TextFacts {
+            val numbers = com.trnzdeus.reed.audio.ChapterNumbers.of(sections.map(::part))
+            return TextFacts(sections.mapIndexed { i, s -> TextChapter(s.range.start, s.section.words, numbers[i], s.name) })
+        }
+
+        /** A section as [com.trnzdeus.reed.audio.ChapterNumbers] sees it: its heading, its contents entry and its words. */
+        fun part(s: BookSections.Section) = com.trnzdeus.reed.audio.ChapterNumbers.Part(
+            listOf(s.name, s.entry.title).filter(String::isNotBlank), hasContent = s.range.start != s.range.end, words = s.section.words,
+        )
 
         /** "Chapter 14", "14", "Chapter XIV", "Stave Three" → 14 / 14 / 14 / 3; null if the name has no number. */
-        fun numberIn(name: String): Int? {
-            DIGITS.find(name)?.value?.toIntOrNull()?.let { return it }
-            val words = name.split(Regex("[\\s.:,]+")).filter(String::isNotBlank)
-            for ((i, w) in words.withIndex()) {
-                val after = words.getOrNull(i + 1) ?: continue
-                if (w.lowercase() !in LABELS) continue
-                roman(after)?.let { return it }
-                SPELLED.indexOf(after.lowercase()).takeIf { it >= 0 }?.let { return it + 1 }
-            }
-            return null
-        }
-
-        private fun roman(word: String): Int? {
-            if (word.isEmpty() || word.any { it.uppercaseChar() !in ROMAN }) return null
-            var total = 0
-            var previous = 0
-            for (c in word.uppercase().reversed()) {
-                val v = ROMAN.getValue(c)
-                if (v < previous) total -= v else { total += v; previous = v }
-            }
-            return total.takeIf { it > 0 }
-        }
-
-        private val DIGITS = Regex("\\d+")
-        private val LABELS = setOf("chapter", "stave", "part", "book", "letter")
-        private val ROMAN = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
-        private val SPELLED = listOf(
-            "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-        )
+        fun numberIn(name: String): Int? = com.trnzdeus.reed.audio.ChapterNumbers.numberIn(name)
     }
 }

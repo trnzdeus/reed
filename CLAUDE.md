@@ -266,6 +266,9 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
      note · Remove · Play from here); the Note panel rises above the keyboard. Saved as sentence + offset (never pixels).
    - Bookmarks: a ribbon in the right margin; added from the menu, the player sheet's ribbon chip, or the notification /
      lock screen's Bookmark button; a toast with Undo.
+   - Chapter numbers (Step 48, `ChapterNumbers`, one rule for every screen): only real chapters are numbered, by the number
+     in their name, else their place among the real chapters; the title page, contents, copyright, credits, a prologue,
+     "Also by"… show their name (Jekyll's "Story of the Door" is CH 01). Labels only: sentence IDs and sections unchanged.
    - Chapters panel: tabs Chapters · Bookmarks · Highlights; a dot = not ready yet, a thin line = being prepared; the book's mode, "Prepare…" (choose chapters),
      long-press a ready chapter → "Re-sync this chapter" (design.md "Preparing books").
    - Mini player bar at the bottom. Tap or swipe up → a bottom sheet covering ~25% of the

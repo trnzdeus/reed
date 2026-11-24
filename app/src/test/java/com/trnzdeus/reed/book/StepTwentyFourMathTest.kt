@@ -78,7 +78,9 @@ class StepTwentyFourMathTest {
         assertEquals("Ch 18", PillText.chapterShort(chapters, 3 * hour + 5))
         assertEquals("Ch 1", PillText.chapterShort(chapters, 2 * hour))
         assertNull(PillText.chapterShort(emptyList(), 0))
-        assertEquals("CHAPTER 18 OF 3", PillText.eyebrow(chapters, 2))
+        assertEquals("CHAPTER 18 OF 2", PillText.eyebrow(chapters, 2)) // Step 48: the opening credits aren't counted
+        assertNull(PillText.eyebrow(chapters, 0))
+        assertEquals("Opening Credits", PillText.chapterShort(chapters, 10_000))
         // 30 min of the chapter left: at 1× "30:00", at 1.75× 17:08 (1,028.57 s, rounded down)
         val position = 4 * hour - 30 * 60_000
         assertEquals("30:00", PillText.chapterLeft(chapters, position, 1f))

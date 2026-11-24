@@ -1532,3 +1532,15 @@ debug app and runs the tests that need no phone on every push (first runs: 449 p
 - Pushing a CI file needs the GitHub login's `workflow` permission (`gh auth refresh -h github.com -s workflow`).
 - From now on main and the step branch are pushed after every merged step, and the CI result is reported.
 Why: catches it at once if a change breaks the build or a test, and GitHub keeps a copy of every finished step.
+
+## 24 Nov 2026 – Step 48: chapter numbers count only real chapters
+One shared rule (`ChapterNumbers`) for the pill, the Chapters panel, the Library cards, bookmarks and the listening view.
+Not a chapter (shown by its name): no text or audio; a whole name like Title Page, Contents, Copyright, Dedication,
+Acknowledgments, Credits, Preface, Prologue, Epilogue, Notes, Appendix, Map; a name starting "Also by", "About the author",
+"Copyright…", "Prologue:…"; anything with "Project Gutenberg"; in a book whose chapters are numbered in their names (≥ 3),
+whatever comes before the first or after the last; a piece under 200 words before the first or after the last long one.
+A real chapter keeps the number in its name, else its place among real chapters (Jekyll's "Story of the Door" = CH 01).
+Whole names only, so "The Map" or "Notes from the Cellar" stay chapters. Labels only: sentence IDs, sections and sync are
+untouched. Checked on all five test books (ChapterNumbersTest.theRealBooks). Small leftover: a bookmark or highlight
+inside a part that isn't a chapter shows just its time (no "Ch"), not the part's name.
+Why: "CH 03" for the first chapter of a Gutenberg book (title page and contents counted) looked broken.
