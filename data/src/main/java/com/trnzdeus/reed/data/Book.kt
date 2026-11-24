@@ -47,6 +47,8 @@ data class Book(
     val pageCount: Int = 0,
     val comicPage: Int? = null,
     val comicAt: Long? = null,
+    /** Which page a comic's cover is (0 = the first; Step 48b): the cover only flies into page 1 when it is page 1. */
+    val comicCoverPage: Int = 0,
 ) {
     /**
      * Ebook, audiobook, both, or a comic: from its files, never saved (Steps 42, 48). A book always has at least one half;

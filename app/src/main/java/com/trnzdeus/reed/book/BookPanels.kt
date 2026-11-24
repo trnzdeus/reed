@@ -206,7 +206,7 @@ object PanelTiming {
 
 /** One labelled row of the Aa panel: "SIZE", "THEME", "HIGHLIGHT" in mono on the left (one line). */
 @Composable
-private fun PanelRow(label: String, content: @Composable RowScope.() -> Unit) {
+internal fun PanelRow(label: String, content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), color = Key, style = ReedText.mono.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Normal),
             maxLines = 1, softWrap = false, modifier = Modifier.width(82.dp))

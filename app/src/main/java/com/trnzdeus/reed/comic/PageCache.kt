@@ -26,16 +26,18 @@ class PageCache(private val pages: List<ComicPage>, private val scope: Coroutine
     private val jobs = HashMap<Int, Job>()
     private var areaW = 0f
     private var areaH = 0f
+    private var fit = com.trnzdeus.reed.data.ComicFit.SCREEN
 
     /** Page [index]'s picture if it's ready (null while it's being decoded). Read while drawing: redraws when it arrives. */
     operator fun get(index: Int): ImageBitmap? = decoded[index]
     fun failed(index: Int): Boolean = failed[index] == true
 
-    /** The reader's size changed (rotation, a fold): pages are decoded again at the new size. */
-    fun resize(w: Float, h: Float, current: Int) {
-        if (w == areaW && h == areaH) return
+    /** The reader's size or the fit changed (rotation, a fold, Page view's Fit): pages are decoded again at the new size. */
+    fun resize(w: Float, h: Float, current: Int, fit: com.trnzdeus.reed.data.ComicFit = this.fit) {
+        if (w == areaW && h == areaH && fit == this.fit) return
         areaW = w
         areaH = h
+        this.fit = fit
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         decoded.clear()
@@ -53,7 +55,9 @@ class PageCache(private val pages: List<ComicPage>, private val scope: Coroutine
             if (i in decoded || failed[i] == true || jobs[i]?.isActive == true) continue
             jobs[i] = scope.launch {
                 val page = pages[i]
-                val (w, h) = PageFit.decodeSize(page.width, page.height, PageFit.screen(page.width, page.height, areaW, areaH))
+                // at the fitted size, never more than twice the screen's area (Width / Height of a big page: the sharp
+                // piece shows the detail when needed)
+                val (w, h) = PageFit.decodeSize(page.width, page.height, PageFit.of(fit, page.width, page.height, areaW, areaH), 2f * areaW * areaH)
                 val bitmap: Bitmap? = withContext(Dispatchers.IO) { PageDecoder.decode(page.file, w, h) }
                 if (bitmap == null) failed[i] = true else decoded[i] = bitmap.asImageBitmap()
                 jobs.remove(i)

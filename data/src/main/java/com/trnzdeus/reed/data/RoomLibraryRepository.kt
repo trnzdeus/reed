@@ -103,4 +103,5 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     pageCount = pageCount,
     comicPage = comicPage,
     comicAt = comicUpdatedAt,
+    comicCoverPage = comicCoverPage,
 )
