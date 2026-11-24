@@ -513,3 +513,24 @@ After a chapter's word pass, sentence starts move to their first word's voice on
 - [ ] **Step 48 memory (debug build).** `adb -s <serial> shell am broadcast -n com.trnzdeus.reed/.dev.SpeechMemoryReceiver`
   while a chapter plays; `adb -s <serial> logcat -s SpeechMemory`. **Note:** PSS before / open / closed, and TOTAL PSS
   just playing a minute later (emulator: 160 MB before the model was ever loaded, ~192 MB after). **Pass:** ≤ 250 MB.
+
+## Step 48: comics, part 1 (both phones: the Redmi and the Fold8's cover screen)
+Import "Reed Test Comic.cbz" (made by `python3 tools/make-test-comic.py`, see docs/test-material.md) and, if there's room,
+the real public-domain comic (Bride's Diary #7, 300 DPI scans).
+- [ ] **Import.** "+ Import" → Comic → Choose → "Files…" → the CBZ. **Pass:** the row says "Reed Test Comic.cbz · 24
+  pages", the Ebook and Audiobook rows are dimmed, the note says a comic is added on its own; "Add to Library" adds it with
+  the comic badge. Choose → "A folder…" works with each phone's own file manager (MIUI's and Samsung's My Files).
+- [ ] **Swipe feel. Do:** swipe slowly and quickly through 10 pages, both ways; tug past page 1 and the last page; flick
+  forwards then back before letting go. **Pass:** the page follows the finger without lag; a quick flick turns, a slow
+  drag turns past about a sixth of the width, a flick back cancels; past the ends the page gives a little and springs
+  back; at the last page "The end of Reed Test Comic". Tapping the outer edges turns; the middle shows/hides the controls.
+- [ ] **Big scans on the Redmi. Do:** open the real comic, turn 10 pages at a normal pace; then page 7 of the test comic
+  (4000 × 6000). logcat `ComicPages` "Decoded … in N ms". **Note:** the decode times. **Pass:** the next page is always
+  already there when you turn (never a blank page flash at a normal pace); first appearance of a page you jumped to with
+  the scrubber under ~1 s.
+- [ ] **Memory while reading a comic, MIUI and One UI.** Flip 20 pages quickly, then `adb shell dumpsys meminfo
+  com.trnzdeus.reed | grep -E "TOTAL PSS|Native Heap|Graphics"`. **Pass:** TOTAL PSS ≤ 250 MB (emulator: see the Step 48
+  report). Also check the app isn't killed when you switch away and back (the page you were on comes back).
+- [ ] **The place.** Leave the comic on page 9, close Reed from Recents, open it again. **Pass:** the Continue card says
+  "PAGE 9 OF 24" and "15 PAGES LEFT"; the comic reopens at page 9 (fading in); a comic at page 1 opens with its cover
+  flying into the page.
