@@ -28,3 +28,4 @@ include(":sync-engine")  // pure Kotlin: lines up text with audio (no Android)
 include(":epub")         // pure Kotlin: reads EPUB files and splits text into sentences
 include(":data")         // Android library: the Room database (library, bookmarks, sync maps)
 include(":speech")       // Android library: the on-device speech model (onnxruntime; the only native code)
+include(":archive")      // Android library: opens CBR, CB7 and CBT comics (libarchive, in a helper process)

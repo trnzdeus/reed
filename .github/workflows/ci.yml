@@ -44,6 +44,10 @@ jobs:
       - name: Build the app
         run: ./gradlew --no-daemon assembleDebug
 
+      # Step 49: every native library in the APK must work on phones with 16 KB memory pages (Android 15+)
+      - name: 16 KB page check
+        run: python3 tools/check-16kb.py app/build/outputs/apk/debug/app-debug.apk
+
       - name: Tests (no phone needed)
         run: ./gradlew --no-daemon --continue :sync-engine:test :epub:test :data:testDebugUnitTest :speech:testDebugUnitTest :app:testDebugUnitTest
 

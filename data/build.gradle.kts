@@ -28,6 +28,7 @@ room {
 }
 
 dependencies {
+    implementation(project(":archive")) // Step 49: CBR, CB7, CBT comics (libarchive, in the ":archive" helper process)
     // "api" (not "implementation") because our public LibraryRepository returns a Flow,
     // so modules using :data need to see the Flow type too.
     api(libs.kotlinx.coroutines.core)
