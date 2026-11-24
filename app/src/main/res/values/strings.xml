@@ -226,8 +226,8 @@
     <string name="menu_remove">Remove</string>
     <string name="remove_title">Remove %1$s?</string>
     <string name="remove_body">Deletes Reed\'s copies of the book and audio (%1$s), your reading place and the sync data. The original files in Downloads aren\'t touched.</string>
-    <string name="remove_body_comic">Deletes Reed\'s copies of the comic\'s pages (%1$s) and your place. The original files in Downloads aren\'t touched.</string>
-    <string name="remove_body_comic_sizing">Deletes Reed\'s copies of the comic\'s pages and your place. The original files in Downloads aren\'t touched.</string>
+    <string name="remove_body_comic">Deletes Reed\'s copies of the comic\'s pages (%1$s), your place and your page bookmarks. The original files in Downloads aren\'t touched.</string>
+    <string name="remove_body_comic_sizing">Deletes Reed\'s copies of the comic\'s pages, your place and your page bookmarks. The original files in Downloads aren\'t touched.</string>
     <string name="remove_body_sizing">Deletes Reed\'s copies of the book and audio, your reading place and the sync data. The original files in Downloads aren\'t touched.</string>
     <string name="remove_confirm">Remove</string>
     <string name="remove_cancel">Cancel</string>

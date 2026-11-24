@@ -199,7 +199,8 @@ private fun Thumb(i: Int, current: Boolean, bookmarked: Boolean, thumbnails: Thu
                 .background(PagePaper),
         ) {
             PageThumbnail(i, thumbnails)
-            if (bookmarked) Ribbon(Cream, 8.dp, 13.dp, Modifier.align(Alignment.TopEnd).padding(end = 6.dp))
+            // the ribbon sits on the page's top-right corner, like on the page itself, also when the grid runs right to left
+            if (bookmarked) Ribbon(Cream, 8.dp, 13.dp, Modifier.align(Alignment.TopEnd.let { if (LocalLayoutDirection.current == LayoutDirection.Rtl) Alignment.TopStart else it }).padding(end = 6.dp, start = 6.dp))
         }
         Text(
             "%02d".format(i + 1), color = if (current) Cream else PanelKey,

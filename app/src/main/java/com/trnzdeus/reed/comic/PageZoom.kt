@@ -26,7 +26,7 @@ object PageZoom {
     const val DOUBLE_TAP_MS = 300L
     const val DOUBLE_TAP_SLOP_DP = 30f
     /** The sharp piece is decoded this long after zooming or panning stops. */
-    const val SHARP_AFTER_MS = 150L
+    const val SHARP_AFTER_MS = 100L
 
     data class View(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
         val zoomed: Boolean get() = zoom > ZOOMED

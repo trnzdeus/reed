@@ -424,6 +424,10 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   comic_pages): CBZ (Android's own zip) and sets of pictures or a folder, pages copied into books/<id>/pages/ in natural
   order with the junk skipped, sizes read from the headers; the page reader decodes at screen size and keeps only the page
   and its two neighbours (Reed ~150 MB while flipping). Test comic: `python3 tools/make-test-comic.py`.
+- Step 48b DONE 24 Nov (DB v30: comic_bookmarks, comic_pages.label, books.comic_cover_page): zoom (double-tap, pinch,
+  sharp pieces from BitmapRegionDecoder, ~30–55 ms on the emulator; Reed 196 MB at 4× on the 4000 × 6000 page), Fit
+  Screen / Width / Height, right to left, the Pages panel and page bookmarks, ComicInfo.xml (title, writer, manga
+  direction, FrontCover, Bookmark names; a broken one falls back to file names). Test manga: the same script.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
