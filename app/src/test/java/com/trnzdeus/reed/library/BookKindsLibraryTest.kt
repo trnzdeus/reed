@@ -74,7 +74,7 @@ class BookKindsLibraryTest {
     @Test
     fun theChapterNumberComesFromItsNameElseItsPlace() {
         assertNull(LibraryModel.textChapterNumber(text, SentenceId(0, 3)))  // before the first chapter
-        assertEquals(1, LibraryModel.textChapterNumber(text, SentenceId(1, 5))) // no number in the name: its place (1st)
+        assertNull(LibraryModel.textChapterNumber(text, SentenceId(1, 5))) // Step 48: the title page isn't a chapter (no number)
         assertEquals(1, LibraryModel.textChapterNumber(text, SentenceId(2, 79)))
         assertEquals(2, LibraryModel.textChapterNumber(text, SentenceId(2, 80)))
         assertEquals(14, LibraryModel.textChapterNumber(text, SentenceId(9, 0)))

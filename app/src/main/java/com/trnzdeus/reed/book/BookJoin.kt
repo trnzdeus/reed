@@ -31,7 +31,7 @@ sealed interface JoinEvent {
     data class Joined(val bookId: String, val adding: JoinHalf) : JoinEvent
 
     /** The chapter you're in (synced first after a join) is ready: the toast "Synced · chapter [number] ready". */
-    data class FirstChapterReady(val bookId: String, val number: Int) : JoinEvent
+    data class FirstChapterReady(val bookId: String, val number: Int?) : JoinEvent
 
     /** An audiobook that gained its text: its chapter is synced, so the page glides to the sentence spoken at the saved time. */
     data class GlideTo(val bookId: String, val sentence: com.trnzdeus.reed.epub.SentenceId) : JoinEvent

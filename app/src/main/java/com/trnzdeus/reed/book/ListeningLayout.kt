@@ -40,7 +40,7 @@ object ListeningLayout {
         val index = (positionMs?.let { BookChapters.indexAt(chapters, it) } ?: 0).takeIf { it in chapters.indices } ?: return ""
         val name = BookChapters.name(chapters[index], index, numbered)
         if (chapters.size == 1) return name
-        val number = numbered(PillText.number(chapters, index).toString())
+        val number = numbered(PillText.number(chapters, index)?.toString() ?: return name)
         return if (name.startsWith(number, ignoreCase = true) || name.startsWith("chapter", ignoreCase = true)) name else "$number · $name"
     }
 }

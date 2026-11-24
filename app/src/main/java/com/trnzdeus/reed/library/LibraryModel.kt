@@ -39,8 +39,11 @@ data class TextFacts(val chapters: List<TextChapter>) {
     val totalWords: Int get() = chapters.sumOf { it.words }
 }
 
-/** One chapter (a contents section): where it starts, its words, and its number ("Chapter 14" → 14; null = none). */
-data class TextChapter(val start: com.trnzdeus.reed.epub.SentenceId, val words: Int, val number: Int?)
+/**
+ * One contents section: where it starts, its words, its chapter number ("Chapter 14" → 14, else its place among the real
+ * chapters; null = not a chapter, Step 48) and its name (shown instead of a number).
+ */
+data class TextChapter(val start: com.trnzdeus.reed.epub.SentenceId, val words: Int, val number: Int?, val name: String = "")
 
 /**
  * What the Library knows about a book's audio (only looked up for books opened or played): the files' lengths, the
@@ -119,16 +122,21 @@ object LibraryModel {
         }
     }
 
-    /** "CH 18": the number in the chapter's name ("Chapter 18", "18"), else its place in the list; "CH 07" style. */
-    fun chapterLabel(chapters: List<BookChapter>, positionMs: Long): String? =
-        chapterNumber(chapters, positionMs)?.let { "CH %02d".format(it) }
+    /**
+     * "CH 18": the chapter's number ([com.trnzdeus.reed.audio.ChapterNumbers]: the number in its name, else its place among
+     * the real chapters); a part that isn't a chapter (opening credits, a prologue…) by its name (Step 48).
+     */
+    fun chapterLabel(chapters: List<BookChapter>, positionMs: Long): String? {
+        val index = BookChapters.indexAt(chapters, positionMs) ?: return null
+        return com.trnzdeus.reed.audio.ChapterNumbers.of(com.trnzdeus.reed.audio.ChapterNumbers.parts(chapters))[index]
+            ?.let { "CH %02d".format(it) }
+            ?: chapters[index].let { it.epubTitle ?: it.audioTitle }?.trim()?.takeIf(String::isNotEmpty)
+    }
 
-    /** The number in the name of the chapter at [positionMs] ("Chapter 18", "18"), else its place in the list. */
+    /** The number of the chapter at [positionMs] (see [chapterLabel]); null before the first or for a part that isn't one. */
     fun chapterNumber(chapters: List<BookChapter>, positionMs: Long): Int? {
         val index = BookChapters.indexAt(chapters, positionMs) ?: return null
-        val chapter = chapters[index]
-        return listOfNotNull(chapter.epubTitle, chapter.audioTitle)
-            .firstNotNullOfOrNull { NUMBER.find(it)?.value?.toIntOrNull() } ?: (index + 1)
+        return com.trnzdeus.reed.audio.ChapterNumbers.of(com.trnzdeus.reed.audio.ChapterNumbers.parts(chapters))[index]
     }
 
     /** "1:14" (hours:minutes) of real time left at [speed] (CLAUDE.md: time left is divided by the speed). */
@@ -149,11 +157,12 @@ object LibraryModel {
         return "%d:%02d".format(minutes / 60, minutes % 60)
     }
 
-    /** The number of the chapter [at] is in ("Chapter 14" → 14, else its place in the list); null before the first. */
-    fun textChapterNumber(facts: TextFacts, at: com.trnzdeus.reed.epub.SentenceId): Int? {
-        val index = facts.chapters.indexOfLast { it.start <= at }.takeIf { it >= 0 } ?: return null
-        return facts.chapters[index].number ?: (index + 1)
-    }
+    /** The text chapter [at] is in; null before the first. */
+    fun textChapter(facts: TextFacts, at: com.trnzdeus.reed.epub.SentenceId): TextChapter? =
+        facts.chapters.lastOrNull { it.start <= at }
+
+    /** The number of the chapter [at] is in ([TextChapter.number]); null before the first or in a part that isn't one. */
+    fun textChapterNumber(facts: TextFacts, at: com.trnzdeus.reed.epub.SentenceId): Int? = textChapter(facts, at)?.number
 
     /**
      * An ebook-only book ([Book.kind] EBOOK; Step 42) for the Library: in the deck, "CH 14 · 73%" and the reading time
@@ -165,8 +174,9 @@ object LibraryModel {
         var chapterLine: String? = null
         var timeLeft: String? = null
         if (inDeck) {
-            val chapter = text?.let { t -> book.bookmark?.let { textChapterNumber(t, it) } }
-            chapterLine = listOfNotNull(chapter?.let { "CH %02d".format(it) }, percent(progress)).joinToString(" · ")
+            val chapter = text?.let { t -> book.bookmark?.let { textChapter(t, it) } }
+            val label = chapter?.let { c -> c.number?.let { "CH %02d".format(it) } ?: c.name.takeIf(String::isNotBlank) }
+            chapterLine = listOfNotNull(label, percent(progress)).joinToString(" · ")
             timeLeft = text?.let { readingLeft(it.totalWords, progress) }
         }
         return LibraryBook(book, progress, status, percent(progress), lastUsed(book), chapterLine, timeLeft, toRead = true)
@@ -221,5 +231,4 @@ object LibraryModel {
     fun counts(books: List<LibraryBook>): Map<ShelfFilter, Int> =
         ShelfFilter.entries.associateWith { f -> books.count { matches(it, f) } }
 
-    private val NUMBER = Regex("\\d+")
 }

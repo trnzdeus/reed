@@ -282,7 +282,7 @@ fun BookRoute(
                     // An ebook that gained its audio: closing it later flies out of the pill (the pill rises by itself)
                     (viewModel.state.value as? BookUiState.Ready)?.book?.let { transition?.joined(it) }
                 }
-                is JoinEvent.FirstChapterReady -> toast.show(context.getString(R.string.toast_synced), mono = context.getString(R.string.toast_synced_mono, event.number))
+                is JoinEvent.FirstChapterReady -> toast.show(context.getString(R.string.toast_synced), mono = event.number?.let { context.getString(R.string.toast_synced_mono, it) })
                 is JoinEvent.GlideTo -> glides.tryEmit(event.sentence)
                 is JoinEvent.NotAnEpub -> toast.show(context.getString(R.string.import_not_an_epub, event.fileName))
                 is JoinEvent.Protected -> toast.show(context.getString(R.string.import_protected, event.fileName))
@@ -1403,13 +1403,19 @@ private fun BookScreen(
                         .map { line -> line.withReadiness(audioChapters, readiness) }
                 } else {
                     val current = currentChapter?.let { TableOfContents.current(toc, it) }
+                    // Step 48: only real chapters are numbered (the title page, contents, licence… show just their name)
+                    val numbers = toc.map { e -> sections.firstOrNull { it.entry == e } }.let { found ->
+                        com.trnzdeus.reed.audio.ChapterNumbers.of(found.mapIndexed { i, s ->
+                            s?.let(TextFactsLoader::part) ?: com.trnzdeus.reed.audio.ChapterNumbers.Part(listOf(toc[i].title))
+                        })
+                    }
                     toc.mapIndexed { i, e ->
                         // Step 41h: an entry that starts a chapter is named by that chapter's own heading
                         val name = sections.firstOrNull { it.entry == e }?.name ?: com.trnzdeus.reed.audio.BookSections.tidyName(e.title)
                         // Step 42: a book with no audio shows each chapter's reading time ("19 MIN") instead of its length
                         val minutes = if (hasAudio) null else sections.firstOrNull { it.entry == e }?.section?.words
                             ?.let { context.getString(R.string.chapters_reading_minutes, LibraryModel.readingMinutes(it)).uppercase() }
-                        ChapterLine("%02d".format(i + 1), ChapterTitles.display(name, numbered), minutes, 0f, e == current, null, e.chapterIndex)
+                        ChapterLine(numbers[i]?.let { "%02d".format(it) }.orEmpty(), ChapterTitles.display(name, numbered), minutes, 0f, e == current, null, e.chapterIndex)
                     }
                 }
             }
