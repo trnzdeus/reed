@@ -510,3 +510,6 @@ After a chapter's word pass, sentence starts move to their first word's voice on
   and the Library card say "Ch 3" / "CH 03" in chapter 3; in the Prologue they say "Prologue".
 - [ ] **Jekyll (if imported for another check). Pass:** "Story of the Door" is 01 and CH 01 everywhere (pill, Library
   card, bookmarks); the Gutenberg title page, contents and licence show their names.
+- [ ] **Step 48 memory (debug build).** `adb -s <serial> shell am broadcast -n com.trnzdeus.reed/.dev.SpeechMemoryReceiver`
+  while a chapter plays; `adb -s <serial> logcat -s SpeechMemory`. **Note:** PSS before / open / closed, and TOTAL PSS
+  just playing a minute later (emulator: 160 MB before the model was ever loaded, ~192 MB after). **Pass:** ≤ 250 MB.

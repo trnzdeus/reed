@@ -14,5 +14,9 @@
         <receiver
             android:name=".dev.NarratorHereReceiver"
             android:exported="true" />
+        <!-- Step 48: load, use and close the speech model, logging memory (see SpeechMemoryReceiver) -->
+        <receiver
+            android:name=".dev.SpeechMemoryReceiver"
+            android:exported="true" />
     </application>
 </manifest>
