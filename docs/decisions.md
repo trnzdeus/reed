@@ -1544,3 +1544,22 @@ Whole names only, so "The Map" or "Notes from the Cellar" stay chapters. Labels 
 untouched. Checked on all five test books (ChapterNumbersTest.theRealBooks). Small leftover: a bookmark or highlight
 inside a part that isn't a chapter shows just its time (no "Ch"), not the part's name.
 Why: "CH 03" for the first chapter of a Gutenberg book (title page and contents counted) looked broken.
+
+## 24 Nov 2026 – Step 48: memory after the speech model closes (tried, nothing kept)
+Measured on the emulator with the new debug tool `SpeechMemoryReceiver` (loads the model, runs four 15 s pieces, closes
+it; touches no book), Dawnshard playing, Reed's PSS every second:
+| | just playing, model never loaded | just playing, after the model closed |
+|---|---|---|
+| today's code | 160 MB | 193 MB |
+| V1: `System.gc()` after closing | 160 MB | 192 MB |
+| V2: V1 + onnxruntime's memory arena off | 160 MB | 192 MB (and the pieces ~20% slower) |
+| reading the model from the APK with plain file reads | 160 MB | 191 MB |
+None helped, so none is kept (Terry's rule: keep it only if nothing else changes and it helps). What the ~32 MB is:
+- ~16 MB: onnxruntime's own library code (libonnxruntime.so, 28.6 MB, loaded straight from the APK the first time the
+  model opens). A loaded native library can't be unloaded from Java. These are clean file pages: Android can drop them
+  when it needs memory, so they cost less than the number suggests.
+- ~15 MB: native memory onnxruntime freed but the system's allocator (scudo) keeps for reuse.
+- The Java heap goes back by itself within a minute; the arena only matters while the model is open (peak 339 → 325 MB).
+Both "just playing" numbers stay under the 250 MB bar (Step 47's 224 MB was measured with more of the app warmed up).
+Options left for Terry (not done, each a bigger change): run the model in its own short-lived process (all of it
+returned when that process ends), or a small native call that asks the allocator to give freed memory back (~15 MB).
