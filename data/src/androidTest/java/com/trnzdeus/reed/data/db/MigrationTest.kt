@@ -1064,4 +1064,73 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    // ---- version 29 (Step 48: comics) ----
+
+    private fun fillVersion28(db: SupportSQLiteDatabase) = fillVersion27(db).apply {
+        execSQL("UPDATE sync_map SET aligned_ms = start_ms - 40 WHERE book_id = 'b4'")
+        execSQL("UPDATE synced_chapters SET start_version = 1 WHERE book_id = 'b4'")
+    }
+
+    @Test
+    fun version28To29AddsComicsAndKeepsEveryRow() {
+        val name = "migration-test-29.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        lateinit var syncedBefore: List<List<String?>>
+        lateinit var mapBefore: List<List<String?>>
+        lateinit var wordsBefore: List<List<String?>>
+        helper.createDatabase(name, 28).apply {
+            fillVersion28(this)
+            countsBefore = counts27(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this); syncedBefore = syncedRows26(this)
+            mapBefore = syncMapRows(this); wordsBefore = wordRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 29, true, MIGRATION_28_29)
+        assertEquals(countsBefore, counts27(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(marksBefore, bookmarkRows(db))
+        assertEquals(syncedBefore, syncedRows26(db))
+        assertEquals(mapBefore, syncMapRows(db))
+        assertEquals(wordsBefore, wordRows(db))
+        assertTrue("the test really filled the books", rowsBefore.isNotEmpty())
+        // every book so far is not a comic, has no comic place, and there are no pages yet
+        db.query("SELECT COUNT(*) FROM books WHERE page_count = 0 AND comic_page IS NULL AND comic_fit IS NULL AND comic_direction IS NULL AND comic_sha256 IS NULL")
+            .use { c -> c.moveToFirst(); assertEquals(rowsBefore.size, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM comic_pages").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        // the pages table takes a comic's pages, and removing the book removes them (the foreign key cascades)
+        db.execSQL("PRAGMA foreign_keys = ON")
+        db.execSQL("INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, page_count) VALUES ('c1', 'Comic', '', NULL, NULL, '', 0, 1, 2)")
+        db.execSQL("INSERT INTO comic_pages (book_id, page_index, path, width, height) VALUES ('c1', 0, 'books/c1/pages/0001.jpg', 800, 1200), ('c1', 1, 'books/c1/pages/0002.png', 800, 1200)")
+        db.execSQL("DELETE FROM books WHERE id = 'c1'")
+        db.query("SELECT COUNT(*) FROM comic_pages").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-28 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion28DatabaseKeepsEveryRow() {
+        val name = "migration-test-29-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var mapBefore: List<List<String?>>
+        lateinit var rowsBefore: List<List<String?>>
+        helper.createDatabase(name, 28).apply {
+            fillVersion28(this)
+            countsBefore = counts27(this); mapBefore = syncMapRows(this); rowsBefore = bookRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts27(db))
+            assertEquals(mapBefore, syncMapRows(db))
+            assertEquals(rowsBefore, bookRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

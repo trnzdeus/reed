@@ -74,6 +74,8 @@ data class LibraryBook(
     val timeLeft: String? = null,
     /** Step 42: [timeLeft] is reading time ("TO READ"), not listening time ("LEFT"): an ebook-only book. */
     val toRead: Boolean = false,
+    /** Step 48: [timeLeft] is a number of pages ("8 PAGES LEFT"): a comic. */
+    val pagesLeft: Boolean = false,
 ) {
     val id: String get() = book.id
 }
@@ -104,7 +106,7 @@ object LibraryModel {
     /** "42%". Rounded down, so a book is only "100%" when it's really finished. */
     fun percent(progress: Float): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
 
-    fun lastUsed(book: Book): Long = maxOf(book.bookmarkAt ?: 0L, book.listenedAt ?: 0L)
+    fun lastUsed(book: Book): Long = maxOf(book.bookmarkAt ?: 0L, book.listenedAt ?: 0L, book.comicAt ?: 0L)
 
     /**
      * Where the book is in its audio (whole-book ms): the listening position if listening was last; else the bookmark's
@@ -180,6 +182,19 @@ object LibraryModel {
             timeLeft = text?.let { readingLeft(it.totalWords, progress) }
         }
         return LibraryBook(book, progress, status, percent(progress), lastUsed(book), chapterLine, timeLeft, toRead = true)
+    }
+
+    /**
+     * A comic (Step 48) for the Library: its progress is the share of pages reached (page 4 of 12 = 33%, the last page =
+     * Finished); in the deck, mono "PAGE 4 OF 12" and the pages left ("8 PAGES LEFT").
+     */
+    fun describeComic(book: Book, inDeck: Boolean): LibraryBook {
+        val progress = book.progress
+        val status = status(book, progress)
+        val page = (book.comicPage ?: 0).coerceIn(0, (book.pageCount - 1).coerceAtLeast(0))
+        val line = if (inDeck) "PAGE ${page + 1} OF ${book.pageCount}" else null
+        val left = if (inDeck) (book.pageCount - page - 1).coerceAtLeast(0).toString() else null
+        return LibraryBook(book, progress, status, percent(progress), lastUsed(book), line, left, pagesLeft = true)
     }
 
     /** Whether [book] is shown for the kind filter [kind]. */

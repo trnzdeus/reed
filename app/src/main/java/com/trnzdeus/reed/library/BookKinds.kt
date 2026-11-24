@@ -43,6 +43,7 @@ data class PartLook(
         fun of(part: BookPart): PartLook = when (part) {
             BookPart.TEXT -> PartLook(R.drawable.ic_book_open, R.string.import_ebook, R.string.import_ebook_types, R.string.import_choose_ebook)
             BookPart.AUDIO -> PartLook(R.drawable.ic_headphones, R.string.import_audiobook, R.string.import_audio_types, R.string.import_choose_audiobook)
+            BookPart.PAGES -> PartLook(R.drawable.ic_comic, R.string.import_comic, R.string.import_comic_types, R.string.import_choose_comic)
         }
     }
 }
@@ -54,6 +55,7 @@ data class KindWords(@StringRes val name: Int, @StringRes val mono: Int, @String
             BookKind.EBOOK -> KindWords(R.string.kind_ebook, R.string.kind_ebook_mono, R.string.shelf_empty_ebook)
             BookKind.AUDIOBOOK -> KindWords(R.string.kind_audiobook, R.string.kind_audiobook_mono, R.string.shelf_empty_audiobook)
             BookKind.BOTH -> KindWords(R.string.kind_both, R.string.kind_both_mono, R.string.shelf_empty_both)
+            BookKind.COMIC -> KindWords(R.string.kind_comic, R.string.kind_comic_mono, R.string.shelf_empty_comic)
         }
     }
 }

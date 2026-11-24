@@ -90,6 +90,15 @@ import java.util.Locale
 /** File types each picker shows. Android greys out everything else. */
 private val EPUB_TYPES = arrayOf("application/epub+zip")
 private val AUDIO_TYPES = arrayOf("audio/*")
+/**
+ * Step 48: a comic is a CBZ or pictures. Many file managers call a .cbz "application/octet-stream" or plain zip, so those
+ * are offered too and Reed checks the file itself (CBR, CB7, PDF… get "Coming soon").
+ */
+private val COMIC_TYPES = arrayOf(
+    "application/vnd.comicbook+zip", "application/x-cbz", "application/zip", "application/x-zip-compressed",
+    "application/octet-stream", "image/*", "application/vnd.comicbook-rar", "application/x-cbr", "application/x-rar-compressed",
+    "application/x-7z-compressed", "application/x-cb7", "application/x-tar", "application/x-cbt", "application/pdf",
+)
 
 /** Side padding of the whole page (docs/design.md: screen edge padding 22 dp). */
 private val Edge = 22.dp
@@ -122,6 +131,12 @@ fun LibraryRoute(
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.onAudioPicked(uris)
     }
+    val comicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.onComicPicked(com.trnzdeus.reed.data.importing.ComicPick.Files(uris))
+    }
+    val comicFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        viewModel.onComicPicked(tree?.let { com.trnzdeus.reed.data.importing.ComicPick.Folder(it) })
+    }
     val justAdded by viewModel.justAdded.collectAsStateWithLifecycle()
     val importActions = remember(viewModel) {
         ImportActions(
@@ -129,14 +144,18 @@ fun LibraryRoute(
                 when (part) {
                     BookPart.TEXT -> epubPicker.launch(EPUB_TYPES)
                     BookPart.AUDIO -> audioPicker.launch(AUDIO_TYPES)
+                    BookPart.PAGES -> comicPicker.launch(COMIC_TYPES)
                 }
             },
             onRemove = { part ->
                 when (part) {
                     BookPart.TEXT -> viewModel.onRemoveEbook()
                     BookPart.AUDIO -> viewModel.onRemoveAudio()
+                    BookPart.PAGES -> viewModel.onRemoveComic()
                 }
             },
+            onChooseComicFiles = { comicPicker.launch(COMIC_TYPES) },
+            onChooseComicFolder = { comicFolderPicker.launch(null) },
             onAdd = viewModel::onAdd,
             onClose = viewModel::onAddClosed,
             onHelpShown = viewModel::onImportHelpSeen,
@@ -497,8 +516,9 @@ private fun SectionLabel(left: String, right: String) {
 }
 
 /**
- * "SHELF · 7" and, on the right, the kind filter (Step 42): All · book · headphones · both, on a faint ink track; the
- * chosen one ink-filled. Segments are 36 dp tall in 48 dp touch targets.
+ * "SHELF · 7" and, on the right, the kind filter (Step 42; comics Step 48): All · book · headphones · both · comic, on a
+ * faint ink track; the chosen one ink-filled. Segments are 36 dp tall in 48 dp touch targets, with thin 1 dp dividers
+ * (ink at 22%, 10 dp in from top and bottom) between neighbours, hidden on both sides of the chosen one (Terry, 24 Nov).
  */
 @Composable
 private fun ShelfLabel(count: Int, kind: KindFilter, onKind: (KindFilter) -> Unit) {
@@ -513,10 +533,23 @@ private fun ShelfLabel(count: Int, kind: KindFilter, onKind: (KindFilter) -> Uni
         Row(
             Modifier.background(colors.onBackground.copy(alpha = 0.07f), CircleShape).padding(horizontal = 3.dp)
                 .semantics { contentDescription = filterName },
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            KindFilter.entries.forEach { k -> KindSegment(k, k == kind) { onKind(k) } }
+            val entries = KindFilter.entries
+            entries.forEachIndexed { i, k ->
+                if (i > 0) SegmentDivider(hidden = k == kind || entries[i - 1] == kind)
+                KindSegment(k, k == kind) { onKind(k) }
+            }
         }
+    }
+}
+
+/** The 2 dp gap between two segments, with its 1 dp line (36 dp segment − 10 dp top and bottom = 16 dp tall). */
+@Composable
+private fun SegmentDivider(hidden: Boolean) {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (hidden) 0f else 1f, tween(200), label = "divider")
+    Box(Modifier.width(2.dp).height(36.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(1.dp).height(16.dp).graphicsLayer { this.alpha = alpha }.background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)))
     }
 }
 
@@ -538,7 +571,7 @@ private fun KindSegment(kind: KindFilter, on: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.height(36.dp).widthIn(min = 42.dp).background(fill, CircleShape).padding(horizontal = 10.dp),
+            Modifier.height(36.dp).widthIn(min = 38.dp).background(fill, CircleShape).padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             when (kind) {
@@ -608,8 +641,11 @@ private fun LibraryMessage.toText(context: Context): String = when (this) {
             BookKind.EBOOK -> R.string.import_added_ready
             BookKind.AUDIOBOOK -> R.string.import_added_listen
             BookKind.BOTH -> R.string.import_added_preparing
+            BookKind.COMIC -> R.string.import_added_ready
         },
     )
+    is LibraryMessage.NoPictures ->
+        if (name != null) context.getString(R.string.import_no_pictures, name) else context.getString(R.string.import_no_pictures_unnamed)
     LibraryMessage.Cancelled -> context.getString(R.string.import_cancelled)
     is LibraryMessage.NotAnEpub -> context.getString(R.string.import_not_an_epub, fileName)
     is LibraryMessage.Protected -> context.getString(R.string.import_protected, fileName)

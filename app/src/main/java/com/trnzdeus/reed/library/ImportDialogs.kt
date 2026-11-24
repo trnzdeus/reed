@@ -24,7 +24,8 @@ import com.trnzdeus.reed.R
 fun CopyingDialog(state: ImportUiState.Copying, onCancel: () -> Unit) {
     val context = LocalContext.current
     val total = state.totalBytes
-    val fraction = if (total != null && total > 0) (state.copiedBytes.toFloat() / total).coerceIn(0f, 1f) else null
+    val fraction = if (state.pages) (state.fileNumber.toFloat() / state.fileCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+        else if (total != null && total > 0) (state.copiedBytes.toFloat() / total).coerceIn(0f, 1f) else null
 
     AlertDialog(
         onDismissRequest = {},
@@ -33,7 +34,9 @@ fun CopyingDialog(state: ImportUiState.Copying, onCancel: () -> Unit) {
         text = {
             Column {
                 Text(
-                    text = stringResource(R.string.import_copying_file, state.fileNumber, state.fileCount, state.fileName),
+                    text = stringResource(
+                        if (state.pages) R.string.import_copying_page else R.string.import_copying_file, state.fileNumber, state.fileCount, state.fileName,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -58,7 +61,7 @@ fun CopyingDialog(state: ImportUiState.Copying, onCancel: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 val copied = Formatter.formatShortFileSize(context, state.copiedBytes)
-                Text(
+                if (!state.pages) Text(
                     text = if (total != null) {
                         stringResource(R.string.import_copying_amount, copied, Formatter.formatShortFileSize(context, total))
                     } else {
@@ -69,7 +72,7 @@ fun CopyingDialog(state: ImportUiState.Copying, onCancel: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = stringResource(R.string.import_copying_note),
+                    text = stringResource(if (state.pages) R.string.import_copying_comic_note else R.string.import_copying_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

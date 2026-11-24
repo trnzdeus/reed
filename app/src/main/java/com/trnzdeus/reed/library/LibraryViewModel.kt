@@ -49,25 +49,34 @@ sealed interface ImportUiState {
         val audio: PickedAudio? = null,
         val readingEpub: Boolean = false,
         val readingAudio: Boolean = false,
+        /** A comic (Step 48): always on its own, so picking it clears the other two rows, and the reverse. */
+        val comic: PickedComic? = null,
+        val readingComic: Boolean = false,
+        /** The Comic row's line after a format that isn't read yet was picked ("Coming soon: CBR files"); null = none. */
+        val comicSoon: String? = null,
     ) : ImportUiState {
         /** The parts picked so far. */
         val parts: Set<BookPart> get() = BookPart.entries.filter(::has).toSet()
         fun has(part: BookPart): Boolean = when (part) {
             BookPart.TEXT -> ebook != null
             BookPart.AUDIO -> audio != null
+            BookPart.PAGES -> comic != null
         }
         fun reading(part: BookPart): Boolean = when (part) {
             BookPart.TEXT -> readingEpub
             BookPart.AUDIO -> readingAudio
+            BookPart.PAGES -> readingComic
         }
+        /** A row dimmed because the other kind is picked (a comic is never paired; design.md "Comics"). */
+        fun dimmed(part: BookPart): Boolean = if (part == BookPart.PAGES) ebook != null || audio != null else comic != null
         /** What would be added, from what's picked (null = nothing yet). */
         val kind: BookKind? get() = BookKind.of(parts)
         /** A kind Reed can add now ([ADDABLE]), with nothing still being checked. */
         val canAdd: Boolean get() = kind in ADDABLE && BookPart.entries.none(::reading)
 
         companion object {
-            /** The kinds "Add to Library" takes (all of them since Step 42b; a later kind can join when it's built). */
-            val ADDABLE = setOf(BookKind.EBOOK, BookKind.AUDIOBOOK, BookKind.BOTH)
+            /** The kinds "Add to Library" takes (all of them: comics since Step 48). */
+            val ADDABLE = setOf(BookKind.EBOOK, BookKind.AUDIOBOOK, BookKind.BOTH, BookKind.COMIC)
         }
     }
     data class Copying(
@@ -76,11 +85,23 @@ sealed interface ImportUiState {
         val fileCount: Int,
         val copiedBytes: Long,
         val totalBytes: Long?,
+        /** A comic's pages are being copied (Step 48): [fileNumber] of [fileCount] are pages, [fileName] its title. */
+        val pages: Boolean = false,
     ) : ImportUiState
 }
 
 /** The EPUB picked in the panel (checked and read, so it can be added). */
 data class PickedEbook(val fileName: String, val title: String, val author: String)
+
+/** The comic picked in the panel (Step 48): the row's line ("harbour.cbz", "24 pictures") and how many pages. */
+data class PickedComic(val label: String, val title: String, val pages: Int)
+
+/** What the Library needs to import comics (Step 48; the app's [com.trnzdeus.reed.data.importing.ComicImporter]). */
+interface ComicImports {
+    suspend fun prepare(pick: com.trnzdeus.reed.data.importing.ComicPick): com.trnzdeus.reed.data.importing.ComicPrepareResult
+    fun discard(comic: com.trnzdeus.reed.data.importing.PreparedComic)
+    suspend fun import(comic: com.trnzdeus.reed.data.importing.PreparedComic, onProgress: (Int, Int) -> Unit): ImportResult
+}
 
 /** The audio picked in the panel: [count] files, the first one [firstName], [totalMs] long in all (null if unknown). */
 data class PickedAudio(val count: Int, val firstName: String, val totalMs: Long?)
@@ -123,6 +144,8 @@ sealed interface LibraryMessage {
     data class UnsupportedAudio(val fileName: String) : LibraryMessage
     data class NotEnoughSpace(val neededBytes: Long, val availableBytes: Long) : LibraryMessage
     data class Failed(val fileName: String?) : LibraryMessage
+    /** A comic file with no picture Reed can show (Step 48). */
+    data class NoPictures(val name: String?) : LibraryMessage
 }
 
 /**
@@ -155,6 +178,8 @@ class LibraryViewModel(
     private val output: kotlinx.coroutines.flow.Flow<com.trnzdeus.reed.audio.AudioOutput>? = null,
     /** Opens "Match the pulse" (Step 37). */
     private val openPulseCheck: () -> Unit = {},
+    /** Comics (Step 48); null in tests without them. */
+    private val comics: ComicImports? = null,
 ) : ViewModel() {
 
     /** Settings → Earphones: speaker and wired always, then the other profiles, most recently used first. */
@@ -221,7 +246,11 @@ class LibraryViewModel(
         // Audio facts (lengths, chapters) only for books that were opened or played: the others are simply "New"
         val facts = books.associate { it.id to if (it.kind.hasAudio && (it.started || it.listening != null)) factsFor(it) else null }
         fun describe(book: Book, inDeck: Boolean, text: TextFacts? = null) =
-            if (book.kind.hasAudio) LibraryModel.describe(book, facts[book.id], inDeck) else LibraryModel.describeEbook(book, text, inDeck)
+            when {
+                book.kind == BookKind.COMIC -> LibraryModel.describeComic(book, inDeck)
+                book.kind.hasAudio -> LibraryModel.describe(book, facts[book.id], inDeck)
+                else -> LibraryModel.describeEbook(book, text, inDeck)
+            }
         val all = books.map { describe(it, inDeck = false) }
         // The deck's cards also show chapter, place and time left (an ebook alone: its reading time, from its text)
         val inDeck = LibraryModel.deck(all).toSet()
@@ -341,6 +370,7 @@ class LibraryViewModel(
 
     private var preparedEpub: PreparedEpub? = null
     private var pickedAudio: AudioChoice? = null
+    private var preparedComic: com.trnzdeus.reed.data.importing.PreparedComic? = null
     private var copyJob: Job? = null
 
     /** "+ Import": the "Add a book" panel opens, nothing picked yet (Step 42). */
@@ -363,7 +393,10 @@ class LibraryViewModel(
             if (result is PrepareResult.Ready) {
                 preparedEpub?.let(importer::discard)
                 preparedEpub = result.epub
-                _importState.value = now.copy(readingEpub = false, ebook = PickedEbook(result.epub.fileName, result.epub.title, result.epub.author))
+                dropComic()
+                _importState.value = now.copy(
+                    readingEpub = false, ebook = PickedEbook(result.epub.fileName, result.epub.title, result.epub.author), comic = null, comicSoon = null,
+                )
                 return@launch
             }
             _importState.value = now.copy(readingEpub = false)
@@ -394,7 +427,10 @@ class LibraryViewModel(
                 return@launch
             }
             pickedAudio = choice
-            _importState.value = now.copy(readingAudio = false, audio = PickedAudio(choice.files.size, choice.files.first().name, choice.totalMs))
+            dropComic()
+            _importState.value = now.copy(
+                readingAudio = false, audio = PickedAudio(choice.files.size, choice.files.first().name, choice.totalMs), comic = null, comicSoon = null,
+            )
         }
     }
 
@@ -412,6 +448,64 @@ class LibraryViewModel(
         _importState.value = adding.copy(audio = null)
     }
 
+    /**
+     * The comic picker came back (Step 48): a CBZ, several pictures, or a folder (null = backed out). Picking a comic
+     * clears the ebook and audiobook rows (a comic is always on its own).
+     */
+    fun onComicPicked(pick: com.trnzdeus.reed.data.importing.ComicPick?) {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        val comics = comics ?: return
+        if (pick == null || (pick is com.trnzdeus.reed.data.importing.ComicPick.Files && pick.uris.isEmpty())) return
+        _importState.value = adding.copy(readingComic = true, comicSoon = null)
+        viewModelScope.launch {
+            val result = comics.prepare(pick)
+            val now = _importState.value as? ImportUiState.Adding
+            if (now == null) {
+                if (result is com.trnzdeus.reed.data.importing.ComicPrepareResult.Ready) comics.discard(result.comic)
+                return@launch
+            }
+            when (result) {
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.Ready -> {
+                    dropComic()
+                    preparedComic = result.comic
+                    preparedEpub?.let(importer::discard)
+                    preparedEpub = null
+                    pickedAudio = null
+                    _importState.value = now.copy(
+                        readingComic = false, comic = PickedComic(result.comic.label, result.comic.title, result.comic.pageCount),
+                        ebook = null, audio = null,
+                    )
+                }
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.ComingSoon ->
+                    _importState.value = now.copy(readingComic = false, comicSoon = result.format.label)
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.NoPictures -> {
+                    _importState.value = now.copy(readingComic = false)
+                    _messages.trySend(LibraryMessage.NoPictures(result.name))
+                }
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.AlreadyInLibrary -> {
+                    _importState.value = now.copy(readingComic = false)
+                    _messages.trySend(LibraryMessage.AlreadyInLibrary(result.title))
+                }
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.Unreadable -> {
+                    _importState.value = now.copy(readingComic = false)
+                    _messages.trySend(LibraryMessage.Failed(result.name))
+                }
+            }
+        }
+    }
+
+    /** "Remove" on the Comic row: only Reed's temporary copy goes. */
+    fun onRemoveComic() {
+        val adding = _importState.value as? ImportUiState.Adding ?: return
+        dropComic()
+        _importState.value = adding.copy(comic = null, comicSoon = null)
+    }
+
+    private fun dropComic() {
+        preparedComic?.let { c -> comics?.discard(c) }
+        preparedComic = null
+    }
+
     /** The "Which files work" help was opened (Step 42: only behind "?"; noted as seen). */
     fun onImportHelpSeen() {
         viewModelScope.launch { runCatching { markImportHelpSeen() } }
@@ -421,14 +515,16 @@ class LibraryViewModel(
     fun onAddClosed() {
         if (_importState.value !is ImportUiState.Adding) return
         preparedEpub?.let(importer::discard)
+        dropComic()
         finishImport()
     }
 
-    /** "Add to Library": an ebook alone, an audiobook alone (Step 42b), or both. */
+    /** "Add to Library": an ebook alone, an audiobook alone (Step 42b), both, or a comic (Step 48). */
     fun onAdd() {
         val adding = _importState.value as? ImportUiState.Adding ?: return
         if (!adding.canAdd) return
         val kind = adding.kind ?: return
+        if (kind == BookKind.COMIC) return addComic()
         val epub = preparedEpub
         if (kind.hasEbook && epub == null) return
         val uris = pickedAudio?.uris.orEmpty()
@@ -457,6 +553,25 @@ class LibraryViewModel(
         }
     }
 
+    private fun addComic() {
+        val comic = preparedComic ?: return
+        val comics = comics ?: return
+        preparedComic = null // the import owns it now (it deletes the temporary copy)
+        copyJob = viewModelScope.launch {
+            _importState.value = ImportUiState.Copying(comic.title, 1, comic.pageCount, 0, null, pages = true)
+            val result = comics.import(comic) { done, total ->
+                _importState.value = ImportUiState.Copying(comic.title, done.coerceAtLeast(1), total, 0, null, pages = true)
+            }
+            finishImport()
+            if (result is ImportResult.Success) {
+                filter.value = ShelfFilter.ALL
+                kindFilter.value = KindFilter.All
+                _justAdded.value = result.bookId
+            }
+            _messages.send(result.toMessage(BookKind.COMIC))
+        }
+    }
+
     /** The book just added (its shelf tile fades and rises in once); cleared when that's done. */
     private val _justAdded = MutableStateFlow<String?>(null)
     val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
@@ -473,12 +588,16 @@ class LibraryViewModel(
 
     override fun onCleared() {
         // The screen is gone for good (not just rotated): don't leave a prepared EPUB behind
-        if (copyJob == null) preparedEpub?.let(importer::discard)
+        if (copyJob == null) {
+            preparedEpub?.let(importer::discard)
+            dropComic()
+        }
     }
 
     private fun finishImport() {
         preparedEpub = null
         pickedAudio = null
+        preparedComic = null
         copyJob = null
         _importState.value = ImportUiState.Idle
     }
@@ -510,6 +629,12 @@ class LibraryViewModel(
                     timingStore = app.timingStore,
                     output = app.audioOutput.output,
                     openPulseCheck = { app.pulseCheck.value = true },
+                    comics = object : ComicImports {
+                        override suspend fun prepare(pick: com.trnzdeus.reed.data.importing.ComicPick) = app.comicImporter.prepare(pick)
+                        override fun discard(comic: com.trnzdeus.reed.data.importing.PreparedComic) = app.comicImporter.discard(comic)
+                        override suspend fun import(comic: com.trnzdeus.reed.data.importing.PreparedComic, onProgress: (Int, Int) -> Unit) =
+                            app.comicImporter.import(comic, onProgress)
+                    },
                 )
             }
         }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
@@ -68,6 +70,9 @@ class ImportActions(
     val onAdd: () -> Unit = {},
     val onClose: () -> Unit = {},
     val onHelpShown: () -> Unit = {},
+    /** The Comic row's menu (Step 48): pick files (a CBZ or several pictures) or a folder. */
+    val onChooseComicFiles: () -> Unit = {},
+    val onChooseComicFolder: () -> Unit = {},
 )
 
 /**
@@ -102,27 +107,43 @@ fun BoxScope.AddBookPanel(state: ImportUiState.Adding?, actions: ImportActions) 
 private fun AddBookContent(state: ImportUiState.Adding, actions: ImportActions) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // One row per part a book can have (Step 42: the ebook and the audiobook; a later kind's part gets its own row)
+    // The Comic row's Choose opens a small menu (Step 48, Terry: Android has separate pickers for files and for folders)
+    var comicMenu by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     BookPart.entries.forEachIndexed { i, part ->
         val look = PartLook.of(part)
         if (i > 0) Spacer(Modifier.height(10.dp))
+        val soon = state.comicSoon.takeIf { part == BookPart.PAGES && !state.has(part) && !state.reading(part) }
         PickRow(
             icon = look.icon,
             label = stringResource(look.label),
             detail = when {
                 state.reading(part) -> stringResource(R.string.import_checking)
                 state.has(part) -> pickedDetail(context, state, part)
+                soon != null -> stringResource(R.string.import_comic_soon, soon)
                 else -> stringResource(look.types)
             },
             picked = state.has(part),
             busy = state.reading(part),
             chooseLabel = stringResource(look.choose),
-            onChoose = { actions.onChoose(part) },
+            onChoose = { at -> if (part == BookPart.PAGES) comicMenu = at else actions.onChoose(part) },
             onRemove = { actions.onRemove(part) },
+            dimmed = state.dimmed(part),
             modifier = Modifier.testTag(IMPORT_ROW_TAG + part.name),
         )
     }
+    comicMenu?.let { at ->
+        com.trnzdeus.reed.ui.DarkMenu(
+            at,
+            listOf(
+                com.trnzdeus.reed.ui.MenuAction(stringResource(R.string.import_comic_files), actions.onChooseComicFiles),
+                com.trnzdeus.reed.ui.MenuAction(stringResource(R.string.import_comic_folder), actions.onChooseComicFolder),
+            ),
+            onDismiss = { comicMenu = null },
+            overDarkPanel = true,
+        )
+    }
     Text(
-        stringResource(R.string.import_note),
+        stringResource(if (state.comic != null) R.string.import_note_comic else R.string.import_note),
         color = PanelSecondary, fontFamily = Manrope, fontSize = 13.sp, lineHeight = 19.sp,
         modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 18.dp),
     )
@@ -146,6 +167,7 @@ private fun AddBookContent(state: ImportUiState.Adding, actions: ImportActions) 
 private fun pickedDetail(context: android.content.Context, state: ImportUiState.Adding, part: BookPart): String = when (part) {
     BookPart.TEXT -> state.ebook?.fileName.orEmpty()
     BookPart.AUDIO -> state.audio?.let { audioDetail(context, it) }.orEmpty()
+    BookPart.PAGES -> state.comic?.let { context.getString(R.string.import_comic_pages, it.label, it.pages) }.orEmpty()
 }
 
 /** "12 files · 6 h 12 m", or the one file's name. */
@@ -169,13 +191,17 @@ private fun PickRow(
     picked: Boolean,
     busy: Boolean,
     chooseLabel: String,
-    onChoose: () -> Unit,
+    onChoose: (androidx.compose.ui.geometry.Offset) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Dimmed (40%) while the other kind is picked; Choose still works and switches (design.md "Comics"). */
+    dimmed: Boolean = false,
 ) {
     val shape = RoundedCornerShape(18.dp)
+    var buttonAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Row(
         modifier
+            .graphicsLayer { alpha = if (dimmed) 0.4f else 1f }
             .fillMaxWidth()
             .clip(shape)
             .background(PanelTrack)
@@ -203,7 +229,8 @@ private fun PickRow(
             Modifier
                 .heightIn(min = 48.dp)
                 .clip(CircleShape)
-                .clickable(enabled = !busy, role = Role.Button, onClick = if (picked) onRemove else onChoose)
+                .onGloballyPositioned { buttonAt = it.boundsInWindow().center }
+                .clickable(enabled = !busy, role = Role.Button, onClick = if (picked) onRemove else ({ onChoose(buttonAt) }))
                 .semantics { contentDescription = if (picked) "$action $label: $detail" else chooseLabel }
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
@@ -220,7 +247,7 @@ private fun PickRow(
 private fun ImportHelp(onDone: () -> Unit) {
     val points = listOf(
         R.string.import_help_same_book, R.string.import_help_unabridged, R.string.import_help_drm_free,
-        R.string.import_help_parts, R.string.import_help_omnibus,
+        R.string.import_help_parts, R.string.import_help_omnibus, R.string.import_help_comics,
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         points.forEach { point ->

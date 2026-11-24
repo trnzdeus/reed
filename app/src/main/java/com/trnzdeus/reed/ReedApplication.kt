@@ -64,6 +64,7 @@ class ReedApplication : Application() {
     val libraryRepository: LibraryRepository get() = data.libraryRepository
 
     val bookImporter: BookImporter get() = data.bookImporter
+    val comicImporter: com.trnzdeus.reed.data.importing.ComicImporter get() = data.comicImporter
 
     val settingsRepository: SettingsRepository get() = data.settingsRepository
 
