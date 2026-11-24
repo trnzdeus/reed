@@ -36,7 +36,13 @@ The owner (Terry) is a complete beginner at app development and is using this pr
   - :app – Compose screens, Media3 player, Android glue.
 - Automated tests: unit tests for :sync-engine and :epub from the start; Experiment 1 becomes a
   regression test (accuracy must not get worse).
-- GitHub Actions CI: build + run tests on every push.
+- GitHub Actions CI (set up 24 Nov 2026, `.github/workflows/ci.yml`): every push and pull request builds the debug app and
+  runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :app; ~450 pass, ~33 that
+  need testdata/ skip themselves). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
+  never runs there (REED_BENCH only, needs testdata). Gradle and the speech model are cached: a typical run ~4 min (first
+  run on a new branch or after a model change ~6–8 min). A test-count table is on each run's page and in its log.
+- After every step that's merged into main: push main and the step branch to GitHub, then check that CI passes and
+  report it (Terry, 24 Nov 2026).
 - docs/decisions.md: one short entry per big decision (date, decision, why).
 
 ## Core concept: the sync map

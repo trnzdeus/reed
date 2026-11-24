@@ -1521,3 +1521,14 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   - one emulator timing session at the end of each stage, after a fresh Mac restart and `tools/mac-check.sh strict`.
   - In practice the session needs the other big apps closed: with them open, the Mac reached "warning" within
     20 minutes.
+
+## 24 Nov 2026 – CI on GitHub, and pushing after every step
+Planned on 2 Nov but never built until now (Steps 45–47 had also not been pushed). `.github/workflows/ci.yml` builds the
+debug app and runs the tests that need no phone on every push (first runs: 449 passed, 33 skipped, 0 failed).
+- Not on GitHub: the emulator tests (an emulator there is slow and flaky) and the Mac speed benchmark (other computers
+  give other speeds, so it can't be pass/fail; it needs testdata anyway).
+- Gradle and the speech model are cached (the model's cache key is speech/build.gradle.kts, which holds its checksums):
+  ~4 min per run instead of ~6–8 min, well inside the free monthly minutes.
+- Pushing a CI file needs the GitHub login's `workflow` permission (`gh auth refresh -h github.com -s workflow`).
+- From now on main and the step branch are pushed after every merged step, and the CI result is reported.
+Why: catches it at once if a change breaks the build or a test, and GitHub keeps a copy of every finished step.
