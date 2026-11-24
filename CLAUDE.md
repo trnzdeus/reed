@@ -420,6 +420,10 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   right-to-left, Pages + Bookmarks panel, page bookmarks, place = page number). Build split: 48 import +
   Library + core reader for CBZ and image sets; 48b zoom, fit, right-to-left, Pages panel, page bookmarks,
   ComicInfo.xml; 49 CBR/CB7/CBT (licence check first); 50 PDF comics.
+- Step 48 DONE 24 Nov (DB v29: books.page_count / comic_page / comic_fit / comic_direction / comic_sha256 + table
+  comic_pages): CBZ (Android's own zip) and sets of pictures or a folder, pages copied into books/<id>/pages/ in natural
+  order with the junk skipped, sizes read from the headers; the page reader decodes at screen size and keeps only the page
+  and its two neighbours (Reed ~150 MB while flipping). Test comic: `python3 tools/make-test-comic.py`.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

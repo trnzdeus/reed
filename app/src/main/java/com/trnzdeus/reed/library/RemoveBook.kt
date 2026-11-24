@@ -67,8 +67,9 @@ fun BoxScope.RemovePanel(ask: RemoveAsk?, onRemove: () -> Unit, onCancel: () -> 
     BackHandler(enabled = ask != null, onBack = onCancel) // Back = Cancel
     Panel(ask != null, stringResource(R.string.remove_title, shown.title), onDismiss = onCancel) {
         Text(
-            text = shown.bytes?.let { stringResource(R.string.remove_body, Formatter.formatShortFileSize(context, it).replace(' ', '\u00A0')) }
-                ?: stringResource(R.string.remove_body_sizing),
+            text = shown.bytes?.let {
+                stringResource(if (shown.comic) R.string.remove_body_comic else R.string.remove_body, Formatter.formatShortFileSize(context, it).replace(' ', '\u00A0'))
+            } ?: stringResource(if (shown.comic) R.string.remove_body_comic_sizing else R.string.remove_body_sizing),
             color = PanelSecondary,
             fontFamily = Manrope,
             fontSize = 15.sp,

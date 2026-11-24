@@ -1580,3 +1580,7 @@ the core reader for CBZ and sets of pictures; 48b zoom, fit, right-to-left, Page
   24 Nov: Android has separate pickers for files and folders).
 Why: the kind system was built to take a fourth kind; copying pages out keeps the reader simple and fast and memory
 small with big scans.
+Results (emulator, no timing session): page order and junk skipping as designed (24 pages from a CBZ whose entries were
+stored scrambled, two folders, page2 / page10; __MACOSX, ._ files, .DS_Store, Thumbs.db and a .txt skipped); the
+4000 × 6000 page decoded at 1080 × 1620 (52 ms), real 2171 × 3056 scans at ~1080 × 1520 (≤ 63 ms); Reed after 20 quick
+turns 151 MB (test comic) / 154 MB (real comic) TOTAL PSS, bar 250 MB. DB 28 → 29 kept every row (fingerprint).

@@ -314,6 +314,20 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
 **Pages panel (grid icon).** Dark panel with tabs Pages · Bookmarks. Pages: a 4-column grid of page thumbnails (2:3, 4 dp corners) with mono page numbers; the current page outlined in cream and scrolled into view; bookmarked pages carry a small cream ribbon; tap → that page. Bookmarks: rows with a small thumbnail, "Page 7" and a mono note (the page's ComicInfo title, if any), × to remove; tap → that page. Empty: "No page bookmarks yet. Tap the ribbon at the bottom of the page view."
 
 **Place.** A comic's place is its page number. Removing a comic removes its bookmarks. Two-page spreads on wide screens come with the Fold8 layouts.
+- Built in Step 48 (24 Nov 2026): import, Library and the core reader (fit Screen, swipe / taps / arrows, controls, the
+  pill's "4 / 12" + scrubber, the progress line, "The end of <title>", the open and close transitions). Zoom, Fit Width /
+  Height, right-to-left, the grid button, the Pages panel, the ribbon and page bookmarks come in Step 48b. As built:
+  - The Comic row's "Choose" opens a small dark menu, "Files…" (a CBZ, or several pictures) / "A folder…" (Terry, 24 Nov:
+    Android has separate pickers for files and folders). CBR / CB7 / CBT / PDF picked: the row's mono line says
+    "Coming soon: CBR files". The row's mono "CBZ · CBR · CB7 · PDF · images" is cut short with "…" on a phone (as in the
+    prototype's CSS).
+  - The page fits inside the safe area (clear of the status bar and the gesture bar), so it sits a little smaller than
+    the prototype's full-height page.
+  - The Aa panel is titled "Page view" and has Theme only for now.
+  - The scrubber is Material 3's slider in cream (the prototype's is a plain range input).
+  - A comic has no author: the Continue card leaves that line empty, TalkBack says "<title>, comic, 16%".
+  - Remove says "Deletes Reed's copies of the comic's pages (1.7 MB) and your place."
+  - A quick swipe during a turn's glide finishes that turn at once (no turn is lost when flipping fast).
 
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with

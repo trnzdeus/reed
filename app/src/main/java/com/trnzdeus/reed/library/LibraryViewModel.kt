@@ -131,7 +131,8 @@ data class LibraryUi(
 private class Described(val books: List<LibraryBook>, val pills: Map<String, PillBook>, val lastPlayedId: String?)
 
 /** "Remove <title>?" is being asked; [bytes] = the space Reed's copies take (null while it's being added up). */
-data class RemoveAsk(val bookId: String, val title: String, val bytes: Long?)
+/** [comic]: the panel says what a comic loses (its pages and place; there's no audio or sync data). */
+data class RemoveAsk(val bookId: String, val title: String, val bytes: Long?, val comic: Boolean = false)
 
 /** One-off messages shown in the snackbar. The screen turns them into words (strings.xml). */
 sealed interface LibraryMessage {
@@ -314,7 +315,7 @@ class LibraryViewModel(
 
     /** "Remove" was chosen in a book's menu: ask first. */
     fun onRemoveAsked(book: LibraryBook) {
-        val ask = RemoveAsk(book.id, book.book.title, null)
+        val ask = RemoveAsk(book.id, book.book.title, null, comic = book.book.kind == BookKind.COMIC)
         _removeAsk.value = ask
         viewModelScope.launch {
             val bytes = sizeOf(book.id)
