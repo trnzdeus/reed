@@ -1,4 +1,4 @@
-# Reed – UI design spec (v5.0, 17 Nov 2026)
+# Reed – UI design spec (v5.1, 24 Nov 2026)
 
 Reference: the interactive prototype "Reed Prototype" (claude.ai artifact) shows every screen and transition below. When the spec and the prototype differ, the prototype wins.
 
@@ -236,7 +236,7 @@ A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", th
 
 **Kind badge.** On every cover in the shelf and the Continue deck, top-right, 6 dp in: a small dark pill (22 dp tall, ~6 dp side padding, fully rounded; #1C1214 at ~74% with a light blur, soft shadow) holding cream line icons (13 dp, ~1.9 dp stroke): an open book = Ebook, headphones = Audiobook, both icons side by side (3 dp gap) = Ebook + audiobook. TalkBack names: "Ebook", "Audiobook", "Ebook and audiobook". No words on covers. The badge is hidden with the cover while the cover is flying.
 
-**Kind filter.** The Shelf label row: mono "SHELF · 7" on the left; on the right a small segmented control on a faint ink track (7%): "All" (text) · book icon · headphones icon · both icons. Segments 36 dp tall with 48 dp touch targets; the active one ink-filled with background-coloured text/icons. It filters the Shelf only (the Continue deck always shows the three latest books) and combines with the chips (Reading / Finished / To start). It is a filter, not separate sections, because a book's kind changes when its other half is added and most books are both. Empty result: one plain sentence ("No ebooks here yet." / "No audiobooks here yet." / "No ebook + audiobook pairs here yet."). Resets to All after an import.
+**Kind filter.** The Shelf label row: mono "SHELF · 7" on the left; on the right a small segmented control on a faint ink track (7%): "All" (text) · book icon · headphones icon · both icons · comic icon. Segments 36 dp tall with 48 dp touch targets; the active one ink-filled with background-coloured text/icons; thin 1 dp dividers (ink at ~22%, inset 10 dp top and bottom) between neighbouring segments, hidden on both sides of the active one (Terry, 24 Nov). It filters the Shelf only (the Continue deck always shows the three latest books) and combines with the chips (Reading / Finished / To start). It is a filter, not separate sections, because a book's kind changes when its other half is added and most books are both. Empty result: one plain sentence ("No ebooks here yet." / "No audiobooks here yet." / "No ebook + audiobook pairs here yet." / "No comics here yet."). Resets to All after an import.
 
 **+ Import.** Tapping "+ Import" opens a dark bottom panel "Add a book" (replaces the old first import screens):
 - Two rows (night background, 18 dp corners): book icon · "Ebook" · mono "EPUB" · "Choose" outline pill; headphones icon · "Audiobook" · mono "MP3 · M4A · M4B" · "Choose" (several files allowed). Choose opens Android's file picker. Once picked, the row gets a cream outline, the mono line shows the file name (several files: "12 files · 6 h 12 m"), and the button becomes "Remove".
@@ -291,6 +291,29 @@ A book can be an ebook only, an audiobook only, or both ("Ebook + audiobook", th
   - An ebook with no cover keeps the audio's cover.
   - Until converted, audio bookmarks sit among the sentence bookmarks in place order, with their "CH 02 · 27:21" label;
     tapping one moves the audio there and the page to its chapter.
+
+## Comics (prototype v13, 24 Nov 2026; owner: "I love the design")
+A comic is a fourth kind of book. It is always added on its own (never paired with an ebook or audiobook) and opens in a page reader instead of the text page. No player pill, no sync, no narrator.
+
+**Library.** Kind badge = a page-with-panels icon (rounded square split into three panels), same badge style as the other kinds; TalkBack "Comic". The Shelf kind filter gains a fifth segment with that icon. The cover is the comic's first page (or the cover image a ComicInfo.xml names). Shelf progress shows the percentage of pages read. Continue card: like the ebook card, with a thin progress bar, mono "PAGE 4 OF 12" and the pages left in Doto with a small "PAGES LEFT".
+
+**+ Import.** A third row in "Add a book": comic icon · "Comic" · mono "CBZ · CBR · CB7 · PDF · images" · "Choose" (CBT too, and several image files or a folder of pictures). Choosing a comic clears and dims the ebook and audiobook rows, and choosing either of those clears and dims the comic row. When a comic is chosen the note reads "A comic is added on its own and opens in Reed's page reader." The bottom-left kind label shows the comic icon + "COMIC". The "?" help adds one sentence about comic formats.
+
+**Opening and closing.** If the comic opens at page 1, the tapped cover flies straight into the page (it is the same picture), ~520 ms; otherwise the reader fades up from 22 dp while the Library fades and scales to 0.97. Closing is the reverse (the page flies back into its cover when on page 1). The player pill is hidden while a comic is open.
+
+**Page reader.**
+- The page is shown whole on a surround a little darker than the theme's background (Paper #E4D9C3, Sepia #D8C6A4, Night #110B0C), with a soft shadow. Pages are decoded at screen size (never the full-resolution image unless zoomed), and the neighbours are prepared ahead so turning never waits.
+- Turning: swipe sideways (the page strip follows the finger; a light rubber band at the first and last page; a quick flick turns, a slow drag turns past ~16% of the width; flicking back cancels), or tap the outer 28% on either side. Keyboard / d-pad arrows also turn. At the last page a toast says "The end of <title>".
+- Tap the middle to show or hide the controls. They show on opening and hide by themselves after ~3 s and on every page turn, so the art gets the whole screen.
+- Zoom: double-tap zooms to ~2.2× around the tapped point (double-tap again to zoom out); pinch zooms 1–4×. While zoomed, dragging moves around the page and a sideways drag only turns the page once the page edge is reached. A small dark pill near the top shows "2.2× · double-tap to reset" while zoomed.
+- Top bar (on a gradient of the surround colour): back, mono caption "<TITLE> · PAGE 4 OF 12", "Aa" (Page view), and a grid icon (Pages).
+- Bottom: a dark floating pill (60 dp, like the player pill) with mono "4 / 12", a page scrubber, and a ribbon button that bookmarks the current page (filled when bookmarked; Undo toast "Page bookmarked · page 4"). A bookmarked page shows a small accent ribbon at its top-right corner. A 2 dp accent progress line runs along the very bottom of the screen at all times.
+
+**Page view panel (Aa).** "Fit": Screen (whole page) · Width · Height (pan sideways/up-down when larger than the screen). "Reading": Left → right · Right → left (manga). Right-to-left flips everything that has a direction: swipe right for the next page, the page strip, the scrubber, the progress line, the thumbnail grid and the tap zones. A toast confirms the direction ("swipe right for the next page"). "Theme": the same Paper / Sepia / Night swatches as the book (one shared theme). Fit and direction are remembered per comic; ComicInfo.xml "Manga: YesAndRightToLeft" sets right-to-left by default.
+
+**Pages panel (grid icon).** Dark panel with tabs Pages · Bookmarks. Pages: a 4-column grid of page thumbnails (2:3, 4 dp corners) with mono page numbers; the current page outlined in cream and scrolled into view; bookmarked pages carry a small cream ribbon; tap → that page. Bookmarks: rows with a small thumbnail, "Page 7" and a mono note (the page's ComicInfo title, if any), × to remove; tap → that page. Empty: "No page bookmarks yet. Tap the ribbon at the bottom of the page view."
+
+**Place.** A comic's place is its page number. Removing a comic removes its bookmarks. Two-page spreads on wide screens come with the Fold8 layouts.
 
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with

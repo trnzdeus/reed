@@ -415,6 +415,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   audio tags); the book keeps its Library place and progress; the join is all-or-nothing (one database
   transaction); audio-time bookmarks become sentence bookmarks once their chapter is synced and are
   never deleted before that; the confirm panel notes a clear title mismatch but never blocks.
+- Comics look confirmed 24 Nov (prototype v13; docs/design.md "Comics"): a fourth kind, always on its own,
+  page-with-panels badge, page reader (swipe/tap edges, double-tap + pinch zoom, Fit Screen/Width/Height,
+  right-to-left, Pages + Bookmarks panel, page bookmarks, place = page number). Build split: 48 import +
+  Library + core reader for CBZ and image sets; 48b zoom, fit, right-to-left, Pages panel, page bookmarks,
+  ComicInfo.xml; 49 CBR/CB7/CBT (licence check first); 50 PDF comics.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

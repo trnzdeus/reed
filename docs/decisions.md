@@ -1563,3 +1563,20 @@ None helped, so none is kept (Terry's rule: keep it only if nothing else changes
 Both "just playing" numbers stay under the 250 MB bar (Step 47's 224 MB was measured with more of the app warmed up).
 Options left for Terry (not done, each a bigger change): run the model in its own short-lived process (all of it
 returned when that process ends), or a small native call that asks the allocator to give freed memory back (~15 MB).
+
+## 24 Nov 2026 – Step 48: comics, part 1 (import, Library, the core page reader)
+Decision: comics are a fourth kind (`BookKind.COMIC`, a book made of pages), built in four steps: 48 import + Library +
+the core reader for CBZ and sets of pictures; 48b zoom, fit, right-to-left, Pages panel, page bookmarks, ComicInfo.xml;
+49 CBR/CB7/CBT (licence check first); 50 PDF. How:
+- Pages are copied out of the CBZ (Android's own zip support, no new library) into Reed's storage at import
+  (`books/<id>/pages/0001.jpg…`, names chosen by Reed, so an archive can't write outside the folder); a ComicInfo.xml is
+  kept beside them for 48b. Reading then needs no archive at all, and CBR/CB7/PDF can later fill the same page folder.
+- The page list (reading order, each page's width and height read from its header) is its own table `comic_pages`
+  (DB v29, additive); the book row gains the page count, the place (page number), and fit / direction for 48b, so 48b
+  needs no second migration.
+- Page order: natural file-name order, one path part at a time (page2 before page10, folders in order); junk skipped.
+- Pages are decoded at screen size, only the current page and its two neighbours, prepared ahead.
+- Picking: the Comic row's Choose opens a small menu, "Files…" (a CBZ or several pictures) or "A folder…" (Terry,
+  24 Nov: Android has separate pickers for files and folders).
+Why: the kind system was built to take a fourth kind; copying pages out keeps the reader simple and fast and memory
+small with big scans.
