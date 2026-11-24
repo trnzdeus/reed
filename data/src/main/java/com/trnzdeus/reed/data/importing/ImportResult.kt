@@ -55,7 +55,12 @@ sealed interface ImportResult {
     data class AlreadyInLibrary(val title: String) : ImportResult
     /** Something else went wrong, e.g. a file couldn't be read. [fileName] is the file involved, if known. */
     data class Failed(val fileName: String?) : ImportResult
+    /** A comic archive that can't be added (Step 49): locked, split, damaged, too big… */
+    data class ComicCantOpen(val problem: ComicProblem) : ImportResult
 }
+
+/** Why a comic can't be added (Step 49); each has its own sentence in the Library. */
+enum class ComicProblem { PROTECTED, SPLIT, DAMAGED, TOO_BIG, NOT_A_COMIC, NO_PAGES }
 
 /** Step 43: audio picked to join an ebook-only book; [tagTitle] = the album its tags say (null if none). */
 data class JoinAudio(val choice: AudioChoice, val tagTitle: String?)

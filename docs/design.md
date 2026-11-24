@@ -343,6 +343,18 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
   - The Comic row's mono line is "CBZ · CBR · PDF · pictures", which fits on a phone.
   - Remove says "…the comic's pages (1.7 MB), your place and your page bookmarks."
 
+- Built in Step 49 (24 Nov 2026): CBR (RAR4 and RAR5), CB7 and CBT, imported exactly like a CBZ (same row, same picker,
+  same reader). As built:
+  - "Coming soon" now only for PDF; the "?" help says "A comic can be a CBZ, CBR, CB7 or CBT file, or several pictures
+    (JPG, PNG, WebP) or a folder of them. PDF comics are coming soon."
+  - While adding, the dialog says "Adding… 12 of 24 pages" (every comic format).
+  - A file that can't be added says why, in the Library's snackbar (now drawn above the "Add a book" panel, so it's seen
+    while the panel is open): "This comic is password-protected. Reed can't open protected files." · "This comic is split
+    into several files. Reed can't open split comics yet." · "This file looks damaged. Nothing was added." · "No pages
+    found in this comic." · "Reed can't open this file. It isn't a comic archive Reed knows." · added: "This comic is too
+    big for Reed (over 2,000 pages or 4 GB). Nothing was added."
+  - Settings' credits gain "Comic archives: libarchive (BSD 2-Clause) · XZ Utils liblzma (0BSD) · bzip2 (bzip2
+    licence)" under the speech model's.
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with
   one text box (the keyboard raises the panel, as for a note) and the sentences found below it: mono "CH 07" on the left and

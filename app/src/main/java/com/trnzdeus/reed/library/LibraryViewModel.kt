@@ -147,6 +147,8 @@ sealed interface LibraryMessage {
     data class Failed(val fileName: String?) : LibraryMessage
     /** A comic file with no picture Reed can show (Step 48). */
     data class NoPictures(val name: String?) : LibraryMessage
+    /** A comic archive Reed can't add (Step 49): locked, split, damaged, too big, not a comic, no pages. */
+    data class ComicCantOpen(val problem: com.trnzdeus.reed.data.importing.ComicProblem) : LibraryMessage
 }
 
 /**
@@ -491,6 +493,14 @@ class LibraryViewModel(
                     _importState.value = now.copy(readingComic = false)
                     _messages.trySend(LibraryMessage.Failed(result.name))
                 }
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.CantOpen -> {
+                    _importState.value = now.copy(readingComic = false)
+                    _messages.trySend(LibraryMessage.ComicCantOpen(result.problem))
+                }
+                is com.trnzdeus.reed.data.importing.ComicPrepareResult.NotEnoughSpace -> {
+                    _importState.value = now.copy(readingComic = false)
+                    _messages.trySend(LibraryMessage.NotEnoughSpace(result.neededBytes, result.availableBytes))
+                }
             }
         }
     }
@@ -609,6 +619,7 @@ class LibraryViewModel(
         is ImportResult.NotEnoughSpace -> LibraryMessage.NotEnoughSpace(neededBytes, availableBytes)
         is ImportResult.AlreadyInLibrary -> LibraryMessage.AlreadyInLibrary(title)
         is ImportResult.Failed -> LibraryMessage.Failed(fileName)
+        is ImportResult.ComicCantOpen -> LibraryMessage.ComicCantOpen(problem)
     }
 
     companion object {

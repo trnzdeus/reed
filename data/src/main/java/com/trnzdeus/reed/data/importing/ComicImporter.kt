@@ -9,6 +9,11 @@ import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
+import com.trnzdeus.reed.archive.ArchiveClient
+import com.trnzdeus.reed.archive.ArchiveException
+import com.trnzdeus.reed.archive.ArchiveListing
+import com.trnzdeus.reed.archive.ArchiveProblem
+import com.trnzdeus.reed.archive.ArchiveWalk
 import com.trnzdeus.reed.data.comics.ComicFormat
 import com.trnzdeus.reed.data.comics.ComicInfo
 import com.trnzdeus.reed.data.comics.ComicPageWriter
@@ -16,6 +21,7 @@ import com.trnzdeus.reed.data.comics.ComicPages
 import com.trnzdeus.reed.data.comics.ComicTitle
 import com.trnzdeus.reed.data.comics.NoPagesException
 import com.trnzdeus.reed.data.comics.PageSource
+import com.trnzdeus.reed.data.comics.RarHead
 import com.trnzdeus.reed.data.comics.WrittenPages
 import com.trnzdeus.reed.data.db.BookDao
 import com.trnzdeus.reed.data.db.BookEntity
@@ -52,6 +58,9 @@ class PreparedComic internal constructor(
     internal val bytes: Long,
     /** The comic's ComicInfo.xml, if it has a readable one (Step 48b): title, writer, direction, cover, page names. */
     val info: ComicInfo? = null,
+    /** A CBR / CB7 / CBT (Step 49): Reed's temporary copy and what its headers pass found. */
+    internal val archive: File? = null,
+    internal val listing: ArchiveListing? = null,
 )
 
 /** Step 1's answer for a picked comic. */
@@ -62,6 +71,9 @@ sealed interface ComicPrepareResult {
     data class NoPictures(val name: String?) : ComicPrepareResult
     data class AlreadyInLibrary(val title: String) : ComicPrepareResult
     data class Unreadable(val name: String?) : ComicPrepareResult
+    /** Step 49: a comic archive Reed can't add (locked, split, damaged, too big, not a comic, no pages). */
+    data class CantOpen(val problem: ComicProblem) : ComicPrepareResult
+    data class NotEnoughSpace(val neededBytes: Long, val availableBytes: Long) : ComicPrepareResult
 }
 
 /**
@@ -78,6 +90,8 @@ class ComicImporter internal constructor(
     private val pageDao: ComicPageDao,
     private val bookmarkDao: ComicBookmarkDao? = null,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Step 49: opens CBR, CB7 and CBT in the ":archive" helper process (null = those say "Coming soon"). */
+    private val archives: ArchiveClient? = null,
 ) {
     private val resolver: ContentResolver = context.contentResolver
     private val filesDir: File = context.filesDir
@@ -92,16 +106,23 @@ class ComicImporter internal constructor(
                     val picked = pick.uris.map { uri -> uri to (describe(uri) ?: return@withContext ComicPrepareResult.Unreadable(null)) }
                     if (picked.size == 1) {
                         val (uri, f) = picked.single()
-                        when (val format = ComicFormat.of(f.name, head(uri))) {
+                        val head = head(uri)
+                        when (val format = ComicFormat.of(f.name, head)) {
                             ComicFormat.CBZ -> prepareCbz(uri, f)
                             ComicFormat.PICTURE -> preparePictures(picked.map { (u, p) -> p.name to (u to p.sizeBytes) }, null)
-                            ComicFormat.UNKNOWN -> ComicPrepareResult.NoPictures(f.name)
+                            ComicFormat.CBR, ComicFormat.CB7, ComicFormat.CBT -> prepareArchive(uri, f, format, head)
+                            ComicFormat.UNKNOWN ->
+                                ComicPrepareResult.CantOpen(if (ComicFormat.isSplitName(f.name)) ComicProblem.SPLIT else ComicProblem.NOT_A_COMIC)
                             else -> ComicPrepareResult.ComingSoon(format)
                         }
                     } else {
                         // several files: the pictures among them (anything else is skipped like junk in an archive)
-                        val notPictures = picked.map { (u, p) -> ComicFormat.of(p.name, head(u)) }.filter { it != ComicFormat.PICTURE }
-                        notPictures.firstOrNull { it != ComicFormat.UNKNOWN && it != ComicFormat.CBZ }?.let { return@withContext ComicPrepareResult.ComingSoon(it) }
+                        val formats = picked.map { (u, p) -> ComicFormat.of(p.name, head(u)) }
+                        // the parts of a split comic picked together
+                        if (formats.none { it == ComicFormat.PICTURE } && picked.any { ComicFormat.isSplitName(it.second.name) }) {
+                            return@withContext ComicPrepareResult.CantOpen(ComicProblem.SPLIT)
+                        }
+                        formats.firstOrNull { it == ComicFormat.PDF }?.let { return@withContext ComicPrepareResult.ComingSoon(it) }
                         preparePictures(picked.map { (u, p) -> p.name to (u to p.sizeBytes) }, null)
                     }
                 }
@@ -115,25 +136,30 @@ class ComicImporter internal constructor(
         }
     }
 
-    private suspend fun prepareCbz(uri: Uri, f: PickedFile): ComicPrepareResult {
+    /** Copies the picked file to Reed's temporary folder, computing its SHA-256 on the way; null if it can't be read. */
+    private suspend fun copyToTemp(uri: Uri, temp: File): String? {
         tempDir.mkdirs()
+        val sha = MessageDigest.getInstance("SHA-256")
+        (resolver.openInputStream(uri) ?: return null).use { input ->
+            temp.outputStream().use { out ->
+                val buf = ByteArray(256 * 1024)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    sha.update(buf, 0, n)
+                }
+            }
+        }
+        return sha.digest().toHex()
+    }
+
+    private suspend fun prepareCbz(uri: Uri, f: PickedFile): ComicPrepareResult {
         val temp = File(tempDir, "${UUID.randomUUID()}.cbz")
         var keep = false
         try {
-            val sha = MessageDigest.getInstance("SHA-256")
-            (resolver.openInputStream(uri) ?: return ComicPrepareResult.Unreadable(f.name)).use { input ->
-                temp.outputStream().use { out ->
-                    val buf = ByteArray(256 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        sha.update(buf, 0, n)
-                    }
-                }
-            }
-            val fingerprint = sha.digest().toHex()
+            val fingerprint = copyToTemp(uri, temp) ?: return ComicPrepareResult.Unreadable(f.name)
             bookDao.findComicDuplicate(fingerprint)?.let { return ComicPrepareResult.AlreadyInLibrary(it.title) }
             var info: ComicInfo? = null
             val pages = ZipFile(temp).use { zip ->
@@ -143,7 +169,7 @@ class ComicImporter internal constructor(
                     ?.let(ComicInfo::parse)
                 ComicPages.order(entries.map { it.name }).size
             }
-            if (pages == 0) return ComicPrepareResult.NoPictures(f.name)
+            if (pages == 0) return ComicPrepareResult.CantOpen(ComicProblem.NO_PAGES)
             keep = true
             logInfo(f.name, info)
             return ComicPrepareResult.Ready(
@@ -152,6 +178,48 @@ class ComicImporter internal constructor(
         } catch (e: java.util.zip.ZipException) {
             Log.i(TAG, "Not a readable CBZ: ${f.name}", e)
             return ComicPrepareResult.Unreadable(f.name)
+        } finally {
+            if (!keep) temp.delete()
+        }
+    }
+
+    /**
+     * A CBR, CB7 or CBT (Step 49): split and fully locked RARs are told apart by their first header at once; then the
+     * file is copied to the temporary folder and the helper process lists its pictures and reads its ComicInfo.xml.
+     */
+    private suspend fun prepareArchive(uri: Uri, f: PickedFile, format: ComicFormat, head: ByteArray): ComicPrepareResult {
+        if (ComicFormat.isSplitName(f.name) || RarHead.isVolume(head)) return ComicPrepareResult.CantOpen(ComicProblem.SPLIT)
+        if (RarHead.isLocked(head)) return ComicPrepareResult.CantOpen(ComicProblem.PROTECTED)
+        val client = archives ?: return ComicPrepareResult.ComingSoon(format)
+        // room for the temporary copy and the pages it unpacks to (comic pictures hardly compress: about its size again)
+        val size = f.sizeBytes ?: 0L
+        val free = StatFs(filesDir.path).availableBytes
+        if (!ImportRules.hasEnoughSpace(size * 2, free)) return ComicPrepareResult.NotEnoughSpace(size * 2, free)
+        val temp = File(tempDir, "${UUID.randomUUID()}.${format.label.lowercase()}")
+        var keep = false
+        try {
+            val started = System.nanoTime()
+            val fingerprint = copyToTemp(uri, temp) ?: return ComicPrepareResult.Unreadable(f.name)
+            bookDao.findComicDuplicate(fingerprint)?.let { return ComicPrepareResult.AlreadyInLibrary(it.title) }
+            val copied = System.nanoTime()
+            val listing = client.list(temp, ComicPages.PICTURE_EXTENSIONS)
+            val pages = ComicPages.order(listing.pictures.map { it.name }.distinct()).size
+            Log.i(TAG, "${format.label} ${f.name}: copied in ${(copied - started) / 1_000_000} ms, listed in ${(System.nanoTime() - copied) / 1_000_000} ms, $pages pages")
+            if (pages == 0) return ComicPrepareResult.CantOpen(ComicProblem.NO_PAGES)
+            if (pages > ComicPageWriter.MAX_PAGES) return ComicPrepareResult.CantOpen(ComicProblem.TOO_BIG)
+            val info = listing.comicInfo?.let(ComicInfo::parse)
+            logInfo(f.name, info)
+            keep = true
+            val unpacked = if (listing.unpackedBytes > 0) listing.unpackedBytes else temp.length() * 6 / 5
+            return ComicPrepareResult.Ready(
+                PreparedComic(f.name, info?.displayTitle ?: ComicTitle.fromName(f.name), pages, null, fingerprint, emptyList(), unpacked, info, temp, listing),
+            )
+        } catch (e: ArchiveException) {
+            Log.i(TAG, "Can't open ${f.name}: ${e.problem} (${e.message})")
+            return when (e.problem) {
+                ArchiveProblem.NO_SPACE -> ComicPrepareResult.NotEnoughSpace(size * 2, StatFs(filesDir.path).availableBytes)
+                else -> ComicPrepareResult.CantOpen(e.problem.toComicProblem())
+            }
         } finally {
             if (!keep) temp.delete()
         }
@@ -178,6 +246,7 @@ class ComicImporter internal constructor(
     /** The user cancelled after step 1: throw the temporary CBZ away. */
     fun discard(comic: PreparedComic) {
         comic.cbz?.delete()
+        comic.archive?.delete()
     }
 
     /** Step 2: copies the pages in and saves the comic. [onProgress] gets (pages done, pages). */
@@ -194,6 +263,8 @@ class ComicImporter internal constructor(
             val progress: (Int, Int) -> Unit = { done, total -> job?.ensureActive(); onProgress(done, total) }
             val written: WrittenPages = if (comic.cbz != null) {
                 ComicPageWriter.writeCbz(comic.cbz, partialDir, progress)
+            } else if (comic.archive != null && comic.listing != null) {
+                unpackArchive(comic.archive, comic.listing, partialDir, progress)
             } else {
                 val sources = comic.pictures.map { (name, uri) -> PageSource(name) { resolver.openInputStream(uri) ?: throw IOException("Can't open $name") } }
                 ComicPageWriter.write(sources, File(partialDir, ComicPageWriter.PAGES_FOLDER), progress)
@@ -239,17 +310,54 @@ class ComicImporter internal constructor(
             Log.i(TAG, "Imported comic \"${comic.title}\": ${pages.size} pages, ${written.skipped} skipped")
             ImportResult.Success(bookId, comic.title)
         } catch (e: NoPagesException) {
-            ImportResult.Failed(comic.label)
+            if (comic.archive != null) ImportResult.ComicCantOpen(ComicProblem.NO_PAGES) else ImportResult.Failed(comic.label)
+        } catch (e: ArchiveException) {
+            Log.i(TAG, "Couldn't unpack ${comic.label}: ${e.problem} (${e.message})")
+            if (e.problem == ArchiveProblem.NO_SPACE) ImportResult.NotEnoughSpace(comic.bytes, StatFs(filesDir.path).availableBytes)
+            else ImportResult.ComicCantOpen(e.problem.toComicProblem())
         } catch (e: IOException) {
             Log.w(TAG, "Comic import failed", e)
             ImportResult.Failed(null)
         } finally {
             comic.cbz?.delete()
+            comic.archive?.delete()
             if (!saved) {
                 partialDir.deleteRecursively()
                 finalDir.deleteRecursively()
             }
         }
+    }
+
+    /**
+     * Step 49: the helper process unpacks the pictures (in the archive's own order, one pass) into "raw/" inside the
+     * partial folder; then they're moved into "pages/" in reading order ([ComicPageWriter.adopt]). The helper only
+     * writes "00012.part" files there, named by entry number, never by the names inside the archive.
+     */
+    private suspend fun unpackArchive(archive: File, listing: ArchiveListing, partialDir: File, progress: (Int, Int) -> Unit): WrittenPages {
+        val client = archives ?: throw IOException("No archive reader")
+        val started = System.nanoTime()
+        val indexOf = LinkedHashMap<String, Int>()
+        listing.pictures.forEach { indexOf.putIfAbsent(it.name, it.index) } // the first of two entries with one name
+        val ordered = ComicPages.order(indexOf.keys.toList()).take(ComicPageWriter.MAX_PAGES)
+        val wanted = ordered.map(indexOf::getValue)
+        val rawDir = File(partialDir, RAW_FOLDER)
+        listing.comicInfo?.let { File(partialDir, COMIC_INFO).writeBytes(it) }
+        val result = client.extract(archive, rawDir, wanted.toIntArray()) { done, _ -> progress(done, wanted.size) }
+        val nameOf = indexOf.entries.associate { (name, index) -> index to name }
+        val raw = result.written.mapNotNull { i -> nameOf[i]?.let { it to File(rawDir, ArchiveWalk.rawName(i)) } }
+        if (result.skipped.isNotEmpty()) Log.i(TAG, "${result.skipped.size} pictures over ${ComicPageWriter.MAX_PAGE_BYTES / (1024 * 1024)} MB left out")
+        val pages = ComicPageWriter.adopt(raw, File(partialDir, ComicPageWriter.PAGES_FOLDER))
+        rawDir.deleteRecursively()
+        Log.i(TAG, "Unpacked ${pages.pages.size} pages in ${(System.nanoTime() - started) / 1_000_000} ms")
+        return pages.copy(skipped = pages.skipped + result.skipped.size)
+    }
+
+    private fun ArchiveProblem.toComicProblem(): ComicProblem = when (this) {
+        ArchiveProblem.PROTECTED -> ComicProblem.PROTECTED
+        ArchiveProblem.SPLIT -> ComicProblem.SPLIT
+        ArchiveProblem.TOO_BIG -> ComicProblem.TOO_BIG
+        ArchiveProblem.NOT_AN_ARCHIVE -> ComicProblem.NOT_A_COMIC
+        ArchiveProblem.DAMAGED, ArchiveProblem.NO_SPACE -> ComicProblem.DAMAGED
     }
 
     /** Page 1, decoded small (about [COVER_WIDTH] px wide, never at full size) and saved as the cover. */
@@ -361,6 +469,7 @@ class ComicImporter internal constructor(
         private const val TAG = "ComicImporter"
         const val COVER_NAME = "cover.jpg"
         private const val COMIC_INFO = "ComicInfo.xml"
+        private const val RAW_FOLDER = "raw"
         private const val COVER_WIDTH = 600
     }
 }

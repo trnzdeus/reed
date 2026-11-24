@@ -74,13 +74,16 @@ object ComicPages {
     private val JUNK_FILES = setOf("thumbs.db", "desktop.ini", ".ds_store")
 }
 
-/** What kind of file a picked comic is, by its first bytes, then its name (Step 48). */
+/**
+ * What kind of file a picked comic is, by its first bytes, then its name (Step 48). The bytes always win: a ".cbr" that
+ * is really a zip is read as a CBZ, a ".cbz" that is really RAR as a CBR (Step 49).
+ */
 enum class ComicFormat(val label: String, val supported: Boolean) {
     CBZ("CBZ", true),
     PICTURE("picture", true),
-    CBR("CBR", false),
-    CB7("CB7", false),
-    CBT("CBT", false),
+    CBR("CBR", true),
+    CB7("CB7", true),
+    CBT("CBT", true),
     PDF("PDF", false),
     UNKNOWN("file", false),
     ;
@@ -104,8 +107,87 @@ enum class ComicFormat(val label: String, val supported: Boolean) {
             }
         }
 
+        /** CBR, CB7 and CBT: opened by libarchive in the ":archive" helper process (Step 49). */
+        val ARCHIVES = setOf(CBR, CB7, CBT)
+
+        /** Whether [name] is one part of a comic split into several files: "x.part2.rar", "x.r00", "x.7z.001", "x.cbr.002". */
+        fun isSplitName(name: String): Boolean {
+            val n = name.lowercase()
+            return Regex("""\.part\d+\.(rar|cbr)$""").containsMatchIn(n) ||
+                Regex("""\.r\d{2}$""").containsMatchIn(n) ||
+                Regex("""\.(7z|cb7|rar|cbr|zip|cbz|tar|cbt)\.\d{3}$""").containsMatchIn(n)
+        }
+
         private fun ByteArray.startsWith(vararg b: Int): Boolean = size >= b.size && b.indices.all { this[it] == b[it].toByte() }
     }
+}
+
+/**
+ * What a RAR file's first header says (Step 49), read by Reed itself before libarchive sees the file, so a split or
+ * fully locked comic gets its own message at once. Pure Kotlin, tested on the Mac.
+ */
+object RarHead {
+    enum class Kind { RAR4, RAR5, NOT_RAR }
+
+    /** RAR4 = "Rar!\x1A\x07\x00", RAR5 = "Rar!\x1A\x07\x01\x00". */
+    fun kind(head: ByteArray): Kind = when {
+        head.size >= 7 && head.sliceEq(0, 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00) -> Kind.RAR4
+        head.size >= 8 && head.sliceEq(0, 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) -> Kind.RAR5
+        else -> Kind.NOT_RAR
+    }
+
+    /** The archive is one part of several ("volume" flag in its main header). */
+    fun isVolume(head: ByteArray): Boolean = when (kind(head)) {
+        // RAR4: after the 7-byte mark, the main header: CRC (2), type 0x73 (1), flags (2, little-endian); 0x0001 = volume
+        Kind.RAR4 -> head.size >= 12 && (head[9].toInt() and 0xFF) == 0x73 && (head.u8(10) and 0x01) != 0
+        Kind.RAR5 -> rar5Main(head)?.let { (it.archiveFlags and 0x01L) != 0L } ?: false
+        Kind.NOT_RAR -> false
+    }
+
+    /** Even the file list is locked with a password (RAR4 main flag 0x0080; RAR5 starts with an encryption header). */
+    fun isLocked(head: ByteArray): Boolean = when (kind(head)) {
+        Kind.RAR4 -> head.size >= 12 && (head[9].toInt() and 0xFF) == 0x73 && (head.u8(10) and 0x80) != 0
+        Kind.RAR5 -> firstRar5Type(head) == 4L
+        Kind.NOT_RAR -> false
+    }
+
+    private class Rar5Main(val archiveFlags: Long)
+
+    /** RAR5 header: CRC32 (4), size (vint), type (vint), flags (vint), [extra size], [data size], then the main header's flags. */
+    private fun rar5Main(head: ByteArray): Rar5Main? {
+        var p = 8 + 4
+        val (_, a) = vint(head, p) ?: return null; p = a
+        val (type, b) = vint(head, p) ?: return null; p = b
+        if (type != 1L) return null
+        val (flags, c) = vint(head, p) ?: return null; p = c
+        if (flags and 0x01L != 0L) { val (_, d) = vint(head, p) ?: return null; p = d }
+        if (flags and 0x02L != 0L) { val (_, e) = vint(head, p) ?: return null; p = e }
+        val (archiveFlags, _) = vint(head, p) ?: return null
+        return Rar5Main(archiveFlags)
+    }
+
+    private fun firstRar5Type(head: ByteArray): Long? {
+        var p = 8 + 4
+        val (_, a) = vint(head, p) ?: return null; p = a
+        return vint(head, p)?.first
+    }
+
+    /** RAR5's variable-length number: 7 bits per byte, low first, top bit = more. (value, position after it) */
+    private fun vint(b: ByteArray, start: Int): Pair<Long, Int>? {
+        var v = 0L
+        var shift = 0
+        var p = start
+        while (p < b.size && shift < 63) {
+            val x = b[p++].toInt() and 0xFF
+            v = v or ((x and 0x7F).toLong() shl shift)
+            if (x and 0x80 == 0) return v to p
+            shift += 7
+        }
+        return null
+    }
+
+    private fun ByteArray.u8(i: Int) = this[i].toInt() and 0xFF
+    private fun ByteArray.sliceEq(from: Int, vararg b: Int) = b.indices.all { this[from + it] == b[it].toByte() }
 }
 
 /** A comic's title from the names it came with (Step 48). */

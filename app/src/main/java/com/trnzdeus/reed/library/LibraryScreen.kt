@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,6 +99,7 @@ private val COMIC_TYPES = arrayOf(
     "application/vnd.comicbook+zip", "application/x-cbz", "application/zip", "application/x-zip-compressed",
     "application/octet-stream", "image/*", "application/vnd.comicbook-rar", "application/x-cbr", "application/x-rar-compressed",
     "application/x-7z-compressed", "application/x-cb7", "application/x-tar", "application/x-cbt", "application/pdf",
+    "application/x-rar", "application/vnd.rar", "application/x-gtar", // Step 49: more names phones give RAR and tar
 )
 
 /** Side padding of the whole page (docs/design.md: screen edge padding 22 dp). */
@@ -275,8 +277,7 @@ fun LibraryScreen(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        // Above the player pill
-        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = 96.dp)) },
+        // (the snackbar is drawn at the end, above the panels: see below)
     ) { inner ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -347,6 +348,10 @@ fun LibraryScreen(
     SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false },
         earphones = earphones, onRemoveEarphones = onRemoveEarphones,
         onCheckTiming = { settingsOpen = false; onCheckTiming() })
+
+    // Messages, above the player pill AND above the panels (Step 49): a problem found while "Add a book" is open ("This
+    // comic is password-protected…", "already in your Library") used to show behind the panel, where nobody saw it
+    SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
     }
 
     when (importState) {
@@ -659,4 +664,14 @@ private fun LibraryMessage.toText(context: Context): String = when (this) {
     is LibraryMessage.Failed ->
         if (fileName != null) context.getString(R.string.import_failed_file, fileName)
         else context.getString(R.string.import_failed)
+    is LibraryMessage.ComicCantOpen -> context.getString(
+        when (problem) {
+            com.trnzdeus.reed.data.importing.ComicProblem.PROTECTED -> R.string.comic_cant_protected
+            com.trnzdeus.reed.data.importing.ComicProblem.SPLIT -> R.string.comic_cant_split
+            com.trnzdeus.reed.data.importing.ComicProblem.DAMAGED -> R.string.comic_cant_damaged
+            com.trnzdeus.reed.data.importing.ComicProblem.TOO_BIG -> R.string.comic_cant_too_big
+            com.trnzdeus.reed.data.importing.ComicProblem.NOT_A_COMIC -> R.string.comic_cant_unknown
+            com.trnzdeus.reed.data.importing.ComicProblem.NO_PAGES -> R.string.comic_cant_no_pages
+        },
+    )
 }

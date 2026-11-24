@@ -58,6 +58,7 @@ dependencies {
     implementation(project(":sync-engine"))
     implementation(project(":epub"))
     implementation(project(":data"))
+    implementation(project(":archive")) // Step 49: the comic-archive helper process (ArchiveProcess)
     implementation(project(":speech")) // the on-device speech model (Step 45 landmarks, Step 46 word timings)
 
     // Jetpack Compose (Material 3)

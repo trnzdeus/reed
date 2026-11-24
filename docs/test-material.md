@@ -181,3 +181,20 @@ arrows pointing left, a ComicInfo.xml: "Reed Test Manga #3: The Paper Lantern", 
 Manga = YesAndRightToLeft, FrontCover = page 3, Bookmark names on pages 5 and 11) and `Reed Test Manga (broken).cbz`
 (the same pages, its ComicInfo.xml cut off mid-tag: must import fine, named from the file). Made up by the script, so free
 to use; never committed (testdata/ is git-ignored). Imported for the Step 48b check and removed afterwards.
+
+## Comic archives (Step 49)
+- **Atomic War #3** (Ace Magazines, February 1953; "ctc" scan): `testdata/comics/real/Atomic War 003 (Ace 1953).cbr`,
+  RAR4, 37 MB, 36 pictures in nested folders, from the Internet Archive item `atomic-war-003`
+  (`Atomic_War_003_195302_ctc.cbr`). Public domain: a US work of 1953 needed its copyright renewed in its 28th year
+  (1981) to stay protected, and Ace Magazines' comics were not renewed; the Digital Comic Museum, which hosts only comics
+  its staff have checked are public domain, lists Atomic War. Never committed.
+- **Reed Test Comic as archives:** `python3 tools/make-test-archives.py comics --rar <rar>` writes
+  `testdata/comics/Reed Test Comic (solid).cb7`, `(not solid).cb7`, `.cbt`, `(RAR5).cbr` and, in `bad/`, a locked CB7
+  and CBR, a CB7 cut short and a CBR split into four parts. RAR4 can't be made any more (RARLAB's rar 7 dropped it), so
+  the RAR4 checks use Atomic War and libarchive's own small test files.
+- **Brides Diary 007 TEST 49 (RAR5).cbr** (`testdata/comics/`): Bride's Diary's pages repacked as a 201 MB solid RAR5
+  with rar 7.23, for the big-import and kill-the-helper checks.
+- **Tiny test files** (committed, made up or from libarchive's tests, BSD): `data/src/androidTest/assets/archives/`
+  (its README says where each comes from).
+- Tools used only on the Mac: 7-Zip 26.06 (`brew install sevenzip`), RARLAB rar 7.23 for macOS (trial, from
+  rarlab.com: Homebrew turned its cask off in Sep 2026), kept in the session's scratch folder, never in the repo.

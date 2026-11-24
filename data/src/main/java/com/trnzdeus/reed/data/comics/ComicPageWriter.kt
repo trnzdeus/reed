@@ -68,6 +68,48 @@ object ComicPageWriter {
         return WrittenPages(pages, skipped, all.digest().toHex())
     }
 
+    /**
+     * Pages already unpacked by the archive helper (Step 49): [raw] = (name inside the archive, its unpacked file).
+     * They're put in reading order ([ComicPages.order]) and MOVED into [pagesDir] as "0001.jpg"… (never copied again),
+     * each checked like [write]'s (a real picture, within the limits); the rest are deleted and counted as skipped. The
+     * fingerprint is computed exactly like [write]'s, so the same pages give the same fingerprint in every format.
+     */
+    fun adopt(raw: List<Pair<String, File>>, pagesDir: File, onPage: (Int, Int) -> Unit = { _, _ -> }): WrittenPages {
+        val byName = raw.toMap()
+        val ordered = ComicPages.order(raw.map { it.first }).take(MAX_PAGES)
+        pagesDir.mkdirs()
+        val pages = mutableListOf<WrittenPage>()
+        val all = MessageDigest.getInstance("SHA-256")
+        var skipped = 0
+        for ((i, name) in ordered.withIndex()) {
+            val file = byName.getValue(name)
+            val page = adoptOne(file, pagesDir, pages.size + 1)
+            if (page == null) { file.delete(); skipped++ } else {
+                pages += page.first.copy(sourceIndex = i)
+                all.update(page.second)
+            }
+            onPage(i + 1, ordered.size)
+        }
+        raw.forEach { (_, f) -> if (f.exists()) f.delete() } // pictures past MAX_PAGES, or not in the order
+        if (pages.isEmpty()) throw NoPagesException()
+        return WrittenPages(pages, skipped, all.digest().toHex())
+    }
+
+    private fun adoptOne(file: File, dir: File, number: Int): Pair<WrittenPage, ByteArray>? {
+        if (!file.isFile || file.length() > MAX_PAGE_BYTES) return null
+        val size = file.inputStream().use { ImageSize.of(readUpTo(it, HEAD_BYTES)) } ?: return null
+        if (size.pixels > MAX_PIXELS) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+        }
+        val ext = when (size.type) { "jpeg" -> "jpg"; else -> size.type }
+        val out = File(dir, "%04d.%s".format(number, ext))
+        if (!file.renameTo(out)) throw IOException("Couldn't move page $number")
+        return WrittenPage(out, size.width, size.height) to digest.digest()
+    }
+
     /** One picture → "NNNN.ext" with its size and its own SHA-256; null if it isn't a picture Reed can show. */
     private fun copyOne(source: PageSource, dir: File, number: Int): Pair<WrittenPage, ByteArray>? {
         val digest = MessageDigest.getInstance("SHA-256")

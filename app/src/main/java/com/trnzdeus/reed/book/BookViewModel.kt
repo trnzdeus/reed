@@ -259,6 +259,7 @@ class BookViewModel(
                 is ImportResult.NotEnoughSpace -> _joinEvents.tryEmit(JoinEvent.NotEnoughSpace)
                 is ImportResult.AlreadyInLibrary -> _joinEvents.tryEmit(JoinEvent.AlreadyInLibrary(result.title))
                 is ImportResult.Failed -> _joinEvents.tryEmit(JoinEvent.Failed(result.fileName))
+                is ImportResult.ComicCantOpen -> _joinEvents.tryEmit(JoinEvent.Failed(null)) // comics are never joined
             }
         }
     }

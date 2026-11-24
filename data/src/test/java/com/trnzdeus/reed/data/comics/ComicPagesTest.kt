@@ -46,7 +46,7 @@ class ComicPagesTest {
         assertEquals(ComicFormat.CBT, ComicFormat.of("x.cbt", ByteArray(10)))
         assertEquals(ComicFormat.PICTURE, ComicFormat.of("p.jpg", TestPictures.png(10, 20)))
         assertEquals(ComicFormat.UNKNOWN, ComicFormat.of("x.txt", "hello".toByteArray()))
-        assertFalse(ComicFormat.CBR.supported)
+        assertTrue(ComicFormat.CBR.supported) // Step 49
         assertTrue(ComicFormat.CBZ.supported)
     }
 
