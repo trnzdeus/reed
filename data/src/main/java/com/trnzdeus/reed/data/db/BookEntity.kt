@@ -60,4 +60,18 @@ data class BookEntity(
      * "audio-003.mp3". Empty = not known (books imported before Step 43, version 25).
      */
     @ColumnInfo(name = "audio_names", defaultValue = "") val audioNames: List<String> = emptyList(),
+    /** A comic's number of pages (Step 48, version 29); 0 = not a comic. The pages are in [ComicPageEntity]. */
+    @ColumnInfo(name = "page_count", defaultValue = "0") val pageCount: Int = 0,
+    /** A comic's place: the page it's at (0 = the first); null = never opened (version 29). */
+    @ColumnInfo(name = "comic_page") val comicPage: Int? = null,
+    @ColumnInfo(name = "comic_updated_at") val comicUpdatedAt: Long? = null,
+    /** How a comic's pages fit the screen: "SCREEN" / "WIDTH" / "HEIGHT"; null = Screen (version 29, used from Step 48b). */
+    @ColumnInfo(name = "comic_fit") val comicFit: String? = null,
+    /** A comic's reading direction: "LTR" / "RTL"; null = left to right (version 29, used from Step 48b). */
+    @ColumnInfo(name = "comic_direction") val comicDirection: String? = null,
+    /**
+     * A fingerprint of a comic, to spot the same one imported twice (version 29): the CBZ file's SHA-256, or for a set of
+     * pictures the SHA-256 of their own fingerprints in page order.
+     */
+    @ColumnInfo(name = "comic_sha256") val comicSha256: String? = null,
 )

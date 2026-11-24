@@ -190,6 +190,25 @@ interface BookDao {
         deleteWordTimings(id)
         deleteWordPieces(id)
         deleteAudioChapters(id)
+        deleteComicPages(id)
         deleteBook(id)
+    }
+
+    @Query("DELETE FROM comic_pages WHERE book_id = :id")
+    suspend fun deleteComicPages(id: String)
+
+    /** A comic already in the library with this fingerprint (Step 48); null if there is none. */
+    @Query("SELECT * FROM books WHERE comic_sha256 = :sha256 LIMIT 1")
+    suspend fun findComicDuplicate(sha256: String): BookEntity?
+
+    /** Saves a comic's place (the page it's at, 0 = the first) and its progress (Step 48). */
+    @Query("UPDATE books SET comic_page = :page, comic_updated_at = :updatedAt, progress = :progress WHERE id = :id")
+    suspend fun saveComicPage(id: String, page: Int, progress: Float, updatedAt: Long)
+
+    /** A new comic and its pages, all or nothing (Step 48). */
+    @Transaction
+    suspend fun insertComic(book: BookEntity, pages: List<ComicPageEntity>, pageDao: ComicPageDao) {
+        insert(book)
+        pageDao.insertAll(pages)
     }
 }

@@ -377,9 +377,32 @@ internal val MIGRATION_27_28 = object : Migration(27, 28) {
     }
 }
 
+/**
+ * Version 29 (Step 48): comics. The books table gains a comic's page count (0 for every book so far), its place (the page
+ * it's at), how its pages fit and which way it reads (used from Step 48b) and its fingerprint; a new table holds each
+ * comic's pages in reading order. Additive: new columns with defaults and one new table, no row changes.
+ */
+internal val MIGRATION_28_29 = object : Migration(28, 29) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `page_count` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `comic_page` INTEGER")
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `comic_updated_at` INTEGER")
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `comic_fit` TEXT")
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `comic_direction` TEXT")
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `comic_sha256` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `comic_pages` (`book_id` TEXT NOT NULL, `page_index` INTEGER NOT NULL, " +
+                "`path` TEXT NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`book_id`, `page_index`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
     MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28,
+    MIGRATION_28_29,
 )
