@@ -503,3 +503,10 @@ After a chapter's word pass, sentence starts move to their first word's voice on
   there). If the phones fall below 4× in the background, try normal thread priority while charging (Step 47 report).
 - [ ] **Memory.** TOTAL PSS just playing ≤ 250 MB (emulator: 224 MB); word-pass peaks ≤ 400 MB lasting a few seconds
   (emulator: at most 317 MB, ≤ 8 s).
+
+## Step 48: chapter numbers count only real chapters (either phone)
+- [ ] **Dawnshard. Do:** open the Chapters panel. **Pass:** Opening Credits, Dedication, Acknowledgments and Prologue have
+  no number; "Chapter 1" is 01 … "Chapter 19" is 19; Epilogue, About the Author and End Credits have no number. The pill
+  and the Library card say "Ch 3" / "CH 03" in chapter 3; in the Prologue they say "Prologue".
+- [ ] **Jekyll (if imported for another check). Pass:** "Story of the Door" is 01 and CH 01 everywhere (pill, Library
+  card, bookmarks); the Gutenberg title page, contents and licence show their names.
