@@ -52,6 +52,8 @@ class SyncQueueTest {
         var wordsAreOn = false
         override val landmarksOn get() = landmarksAreOn
         override val wordsOn get() = wordsAreOn
+        var startsAreOn = false
+        override val startsOn get() = startsAreOn
         /** Every landmark pass started, and those that finished. */
         val landmarkStarts = mutableListOf<Int>()
         val landmarkDone = mutableListOf<Int>()
@@ -72,7 +74,10 @@ class SyncQueueTest {
             delay(2_000)
             val c = chapters[audioChapter]
             covered.getOrPut(audioChapter) { mutableListOf() } += if (fromMs != null) fromMs until toMs!! else c.startMs until c.endMs
-            if (fromMs == null) saved[bookId]?.replaceAll { if (it.audioChapter == audioChapter) it.copy(wordVersion = com.trnzdeus.reed.sync.words.WordAligner.VERSION) else it }
+            if (fromMs == null) saved[bookId]?.replaceAll {
+                if (it.audioChapter == audioChapter) it.copy(wordVersion = com.trnzdeus.reed.sync.words.WordAligner.VERSION,
+                    startVersion = if (startsAreOn) com.trnzdeus.reed.sync.words.StartRule.VERSION else it.startVersion) else it
+            }
             return SyncStatus.Synced
         }
 
@@ -334,5 +339,38 @@ class SyncQueueTest {
         assertEquals("the landmark pass ran once, to the end (not stopped every 15 s)", listOf(1), library.landmarkStarts.filter { it == 1 })
         assertTrue("…and finished", 1 in library.landmarkDone)
         assertTrue("then a catch-up burst ahead of the playhead", library.wordJobs.any { it.first == 1 && it.second != null })
+    }
+
+    // ---- Step 47: sentence starts from the word times ----
+
+    @Test
+    fun chaptersWordTimedBeforeStep47GetTheirStartsCorrectedOnceInTheBackground() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.wordsAreOn = true
+        library.startsAreOn = true
+        // every chapter synced and word-timed already, its starts not yet corrected (as on the phones after the update)
+        library.saved["a"] = chapters.drop(1).mapIndexed { k, c ->
+            SyncedChapter(k + 1, c.startMs, c.endMs, PauseRhythmAligner.ENGINE_VERSION, 0, 1, 0, 0,
+                wordVersion = com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+        }.toMutableList()
+        val queue = queue(library)
+        queue.prepareAhead()
+        assertEquals("one word job per chapter (it finds the words done and corrects the starts)", (1..5).toList(), library.wordJobs.map { it.first }.sorted())
+        assertTrue(library.saved.getValue("a").all { it.startVersion == com.trnzdeus.reed.sync.words.StartRule.VERSION })
+        library.wordJobs.clear()
+        queue.prepareAhead()
+        assertEquals("never redone", emptyList<Pair<Int, Long?>>(), library.wordJobs)
+    }
+
+    @Test
+    fun startsOffMeansNoExtraWork() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.wordsAreOn = true
+        library.saved["a"] = chapters.drop(1).mapIndexed { k, c ->
+            SyncedChapter(k + 1, c.startMs, c.endMs, PauseRhythmAligner.ENGINE_VERSION, 0, 1, 0, 0,
+                wordVersion = com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+        }.toMutableList()
+        queue(library).prepareAhead()
+        assertEquals(emptyList<Pair<Int, Long?>>(), library.wordJobs)
     }
 }

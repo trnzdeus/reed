@@ -42,13 +42,15 @@ import androidx.room.TypeConverters
  *  25 = + books.audio_names (picked file names), bookmarks.from_audio_ms (converted audio bookmarks; Step 43)
  *  26 = + auto_landmarks table, synced_chapters.landmark_version (landmarks heard by the speech model; Step 45)
  *  27 = + word_timings, word_pieces tables, synced_chapters.word_version (word timings from the speech model; Step 46)
+ *  28 = + sync_map.aligned_ms, synced_chapters.start_version, word_timings.confidence / onset_ms (sentence starts from
+ *       the word times; Step 47)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class,
         AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class],
-    version = 27,
+    version = 28,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

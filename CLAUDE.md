@@ -166,8 +166,12 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    DONE in Step 46 (21 Nov 2026, docs/results-words.md): a background word pass after each chapter's landmarks (15 s
    pieces, the model loaded per batch only) and catch-up bursts ahead of the playhead; DB v27 (`word_timings`,
    `word_pieces`). Sweep word-start error, every book better: median ~230–370 ms → 30–50 ms, within 100 ms ~15–23% →
-   89–93%; sentence starts unchanged. Logged for Step 47: 3–10% of sentences' first words start > 0.3 s from the sync
-   map's sentence start.
+   89–93%; sentence starts unchanged.
+   Step 47 (24 Nov 2026, docs/results-starts.md): after a chapter's word pass, sentence starts move to their first word's
+   voice onset when the words agree (`StartRule` v1: first 3 words in order, between the neighbours' words, ≤ 5 s;
+   corrections and kept landmarks never move; chosen on Dawnshard's tuning set). Old start kept in `sync_map.aligned_ms`;
+   word rules v2; DB v28. Within 0.5 s, every book +2.0–4.4 points (mean 94.9 → 98.3%); within 50 ms 69 → 91%; median
+   gap 5–10 ms. The highlight never goes back a sentence when corrected starts arrive (`SentenceHold`).
 3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
    (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);
@@ -335,7 +339,7 @@ highlight ✅ (design build done, 9 Nov 2026).
   speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
   (`-no-snapshot-load`) before long tests.
 - One heavy job at a time on the Mac (decided 20 Nov 2026, Step 45 froze the emulator while the Mac swapped 12 GB): run
-  `tools/mac-check.sh emulator|mac` before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
+  `tools/mac-check.sh emulator|mac` (`strict` for a stage's timing session) before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
   swapping right now (a 10 s sample), macOS reports memory pressure "warning" or "critical", or something heavy is
   running, and says what to close; Terry, 21 Nov 2026); never the ear check (Whisper) and the emulator at the same time;
   `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself, and stops the Kotlin daemon);
@@ -343,6 +347,16 @@ highlight ✅ (design build done, 9 Nov 2026).
   for long runs (on the charger, `caffeinate`): a sleeping Mac froze the emulator twice.
 - Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
   (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
+- Working rhythm (from Step 47):
+  - Every step: Mac work, the five-book Mac tests and the Mac speed benchmark (`REED_BENCH=1 ./gradlew :sync-engine:test
+    --tests '*SpeedBenchmarkTest*'`: CPU time per minute of audio for the sync engine, landmarks and the word pass; fails
+    when one is > 25% slower than `sync-engine/src/test/resources/speed-baseline.tsv`). Then only a SHORT emulator check
+    that the feature works and Dawnshard's data is unchanged: no emulator timing runs.
+  - End of each stage (a group of steps, e.g. the speech-model steps 44–47): ONE emulator timing session (chapter sync,
+    landmarks, the background word pass on and off screen, bursts, model load, memory), after a fresh Mac restart and
+    `tools/mac-check.sh strict` (up < 60 min, swap < 512 MB, no swapping, pressure normal, charger, caffeinate).
+    Its results are indicative (the emulator swings): compare them with the Mac benchmark, and put what needs the phones
+    on docs/phone-checklist.md.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):

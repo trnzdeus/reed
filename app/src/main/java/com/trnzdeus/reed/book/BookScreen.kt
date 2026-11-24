@@ -774,7 +774,8 @@ private fun BookScreen(
         val tl = timeline?.takeIf { i >= 0 && i < it.size } ?: return null
         val id = tl.idAt(i)
         val start = tl.startAt(i)
-        if (id != sweepTiming.id || start != sweepTiming.startMs || sweepTiming.timing == null) {
+        // Step 47: keyed by the sentence alone, so a corrected start arriving mid-sentence doesn't restart its sweep
+        if (id != sweepTiming.id || sweepTiming.timing == null) {
             sweepTiming.id = id
             sweepTiming.startMs = start
             sweepTiming.timing = currentWhere[id]?.let { (r, k) ->
@@ -844,23 +845,35 @@ private fun BookScreen(
         if (view.lastUsedKey != null) toast.show(profileWord, mono = view.name) // playing on a different output than last time
         onTimingUsed(view)
     }
+    // Step 47: the sentence shown last (across timelines), so a new timeline never sends the highlight back
+    val lastShown = remember { object { var id: SentenceId? = null; var startMs: Long = 0 } }
     LaunchedEffect(timeline, audio.playing) {
         if (timeline == null || timeline.isEmpty) return@LaunchedEffect
+        val hold = com.trnzdeus.reed.audio.sync.SentenceHold(lastShown.id, lastShown.startMs)
         fun update(nowNanos: Long) {
             val s = live.value
             predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
             val predicted = predictor.predict(nowNanos)
             val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, correction.value)
-            val i = timeline.indexAt(at)
-            if (i != spoken) spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+            val i = hold.index(timeline, timeline.indexAt(at), at)
+            if (i >= 0) { lastShown.id = timeline.idAt(i); lastShown.startMs = timeline.startAt(i) ?: 0 }
+            if (i != spoken) {
+                spoken = i // only a CHANGE recomposes (and only the marks are repainted)
+                // Step 47: when the highlight changes sentence vs that sentence's start (to check it's on time; one line per
+                // sentence, so cheap)
+                if (i >= 0 && com.trnzdeus.reed.BuildConfig.DEBUG) Log.d("Highlight", "sentence ${timeline.idAt(i)} shown at ${at} ms (eye time), " +
+                    "its start ${timeline.startAt(i)} ms, ${at - (timeline.startAt(i) ?: at)} ms after; player ${s.positionMs} ms, speed ${s.speed}")
+            }
             val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
             if (h != heard) heard = h
             // The sweep: written every frame, read only while drawing the row being spoken
             if (highlight.style == HighlightStyle.FLOW && i >= 0) {
-                val start = timeline.startAt(i)
-                if (start != null) {
+                val nowStart = timeline.startAt(i)
+                if (nowStart != null) {
                     val next = timeline.startAt(i + 1) ?: s.currentChapterIndex?.let { s.chapters.getOrNull(it) }?.endMs
-                    val timing = sweepTimingFor(i, (next ?: start) - start)
+                    val timing = sweepTimingFor(i, (next ?: nowStart) - nowStart)
+                    // the sweep keeps the start its timing was made with (Step 47: a corrected start mid-sentence)
+                    val start = sweepTiming.startMs ?: nowStart
                     if (timing != null) {
                         val end = next ?: (start + (timing.total * 250).toLong())
                         highlight.sweep.floatValue = timing.position(at - start, end - start)

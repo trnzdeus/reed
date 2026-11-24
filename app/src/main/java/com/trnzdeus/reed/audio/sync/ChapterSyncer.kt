@@ -75,12 +75,17 @@ class ChapterSyncer(
     private val loudnessCache: File? = null,
     /** Step 46: word timings on (docs/results-words.md decides; off = landmarks only). */
     private val wordsEnabled: Boolean = true,
+    /** Step 47: sentence starts corrected from the word times (docs/results-starts.md decides). */
+    private val startsEnabled: Boolean = true,
 ) {
     /** Step 45: whether chapters get a landmark pass after their normal sync. */
     val landmarksOn: Boolean get() = speech != null
 
     /** Step 46: whether synced chapters get word timings (the same speech model). */
     val wordsOn: Boolean get() = speech != null && wordsEnabled
+
+    /** Step 47: whether word-timed chapters get their sentence starts corrected from the first words. */
+    val startsOn: Boolean get() = wordsOn && startsEnabled
     private val _state = MutableStateFlow<ChapterSyncState?>(null)
     /** The chapter asked for most recently, and how its sync stands. */
     val state: StateFlow<ChapterSyncState?> = _state.asStateFlow()
@@ -322,12 +327,18 @@ class ChapterSyncer(
             val chapterMs = chapter.endMs - chapter.startMs
             if (SectionCheck.check(ChapterText.words(text.sentences), chapterMs).unsure) {
                 // no sentence highlight in a "sync unsure" chapter, so no word times either
-                if (!burst) store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+                if (!burst) {
+                    store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+                    if (startsOn) store.saveStartCorrections(bookId, audioChapter, emptyList(), com.trnzdeus.reed.sync.words.StartRule.VERSION)
+                }
                 return SyncStatus.Synced
             }
             val book = repository.bookForListening(bookId) ?: return SyncStatus.Failed("Book not found")
             val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
-            val saved = store.sentenceStarts(bookId, text.range).associate { it.id to it.startMs - chapter.startMs }
+            // Step 47: word times from older word rules (no confidence or onset) are done again from scratch
+            if (store.hasOldWordTimings(bookId, audioChapter)) store.forgetOldWords(bookId, audioChapter)
+            // the pieces' text windows come from the aligner's starts (before any correction from the word times)
+            val saved = store.startRows(bookId, text.range).associate { it.id to (it.alignedMs ?: it.startMs) - chapter.startMs }
             val starts = text.sentences.map { saved[it.id] ?: return SyncStatus.Synced }
             val texts = text.sentences.map { it.text }
             // what's done already (pieces that worked): never done twice
@@ -397,7 +408,8 @@ class ChapterSyncer(
                                 scoreMs += SystemClock.elapsedRealtime() - s0
                                 val rows = com.trnzdeus.reed.sync.words.WordAligner.merge(r.words).map { w ->
                                     com.trnzdeus.reed.data.WordTiming(text.sentences[w.sentenceIndex].id, w.char,
-                                        chapter.startMs + w.startMs, w.endMs?.let { chapter.startMs + it })
+                                        chapter.startMs + w.startMs, w.endMs?.let { chapter.startMs + it }, w.confidence,
+                                        w.onsetMs?.let { chapter.startMs + it })
                                 }
                                 timed += rows.size
                                 store.saveWordPiece(bookId, audioChapter, com.trnzdeus.reed.data.WordPiece(chapter.startMs + p.keepFromMs,
@@ -410,6 +422,8 @@ class ChapterSyncer(
                 spool.deleteRecursively()
             }
             if (!burst) store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+            // Step 47: sentence starts from the first words (after a burst too, so a place you jumped to gets them at once)
+            if (startsOn) correctStarts(bookId, audioChapter, chapter, text, complete = !burst)
             val totalMs = SystemClock.elapsedRealtime() - began
             val audioMs = pieces.sumOf { it.keepToMs - it.keepFromMs }
             Log.i(TAG, "Words for audio chapter $audioChapter${if (burst) " (catch-up ${from / 1000}–${to / 1000} s)" else ""}: " +
@@ -423,6 +437,54 @@ class ChapterSyncer(
             Log.w(TAG, "Words for audio chapter $audioChapter failed", e)
             SyncStatus.Failed(e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * Step 47 (docs/results-starts.md): moves sentence starts to their first spoken words where the word times are sure
+     * (sync-engine `StartRule`), always from the aligner's own starts (`aligned_ms`), so it can be redone. The listener's
+     * corrections (and the sentences next to them) and kept landmarks keep their starts. Only the starts change; [complete]
+     * (a whole word pass, not a burst) also marks the chapter done with these rules. No model, no decoding: database and
+     * maths only.
+     */
+    suspend fun correctStarts(bookId: String, audioChapter: Int, chapter: BookChapter, text: ChapterSentences, complete: Boolean) {
+        val t0 = SystemClock.elapsedRealtime()
+        val rows = store.startRows(bookId, text.range).associateBy { it.id }
+        val base = text.sentences.map { (rows[it.id] ?: return).let { r -> (r.alignedMs ?: r.startMs) - chapter.startMs } }
+        val index = text.sentences.withIndex().associate { it.value.id to it.index }
+        val words = store.wordTimings(bookId, audioChapter).mapNotNull { w ->
+            index[w.id]?.let { k ->
+                com.trnzdeus.reed.sync.words.WordTime(k, w.char, w.startMs - chapter.startMs, w.endMs?.minus(chapter.startMs), w.confidence,
+                    w.onsetMs?.minus(chapter.startMs))
+            }
+        }
+        val firstClause = store.clauseStarts(bookId, text.range).groupBy { it.id }.mapValues { (_, c) -> c.minOf { it.startMs } - chapter.startMs }
+        val fixed = HashSet<Int>()
+        // the listener's corrections win (and keep the sentences on either side), landmarks stay anchors
+        for (l in landmarks?.forRange(bookId, text.range).orEmpty()) index[l.sentence]?.let { k -> fixed += (k - 1)..(k + 1) }
+        for (l in store.autoLandmarks(bookId, audioChapter)) if (l.kept) l.sentence?.let { index[it] }?.let { fixed += it }
+        val result = com.trnzdeus.reed.sync.words.StartRule.apply(
+            com.trnzdeus.reed.sync.words.StartRule.Input(
+                base,
+                text.sentences.map { s -> com.trnzdeus.reed.sync.landmarks.SpokenWords.of(s.text).map { it.char }.distinct() },
+                words,
+                text.sentences.map { firstClause[it.id] },
+                fixed,
+            ),
+        )
+        val changed = text.sentences.mapIndexedNotNull { k, s ->
+            val moved = result.why[k] == com.trnzdeus.reed.sync.words.StartRule.Why.MOVED
+            val row = com.trnzdeus.reed.data.StartRow(s.id, chapter.startMs + result.starts[k], if (moved) chapter.startMs + base[k] else null)
+            row.takeIf { rows[s.id] != it }
+        }
+        if (changed.isNotEmpty() || complete) {
+            store.saveStartCorrections(bookId, audioChapter, changed, if (complete) com.trnzdeus.reed.sync.words.StartRule.VERSION else null)
+        }
+        val shifts = text.sentences.indices.filter { result.why[it] == com.trnzdeus.reed.sync.words.StartRule.Why.MOVED }
+            .map { kotlin.math.abs(result.starts[it] - base[it]) }
+        Log.i(TAG, "Starts for audio chapter $audioChapter${if (complete) "" else " (after a catch-up)"}: ${result.moved} of " +
+            "${text.sentences.size} moved to their first word (${shifts.count { it > 300 }} by > 0.3 s, largest ${shifts.maxOrNull() ?: 0} ms), " +
+            "${changed.size} rows saved; " + result.why.groupingBy { it }.eachCount().entries.joinToString { "${it.key} ${it.value}" } +
+            " | ${SystemClock.elapsedRealtime() - t0} ms")
     }
 
     /** The word times of an audio chapter, and the stretches already done (whole-book ms), for the queue and the screen. */

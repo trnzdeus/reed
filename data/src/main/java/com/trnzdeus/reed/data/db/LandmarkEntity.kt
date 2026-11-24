@@ -75,12 +75,23 @@ abstract class LandmarkDao {
     protected abstract suspend fun deleteWordsOf(bookId: String, chapter: Int, sentence: Int)
 
     /**
+     * Step 47 (a Step 46 gap): the chapter's word pieces go too, or the pass would count them as done and never time
+     * those sentences' words again. Its other words stay until the pass replaces them.
+     */
+    @Query(
+        "DELETE FROM word_pieces WHERE book_id = :bookId AND audio_chapter IN " +
+            "(SELECT DISTINCT audio_chapter FROM word_timings WHERE book_id = :bookId AND chapter = :chapter AND sentence = :sentence)",
+    )
+    protected abstract suspend fun deletePiecesOf(bookId: String, chapter: Int, sentence: Int)
+
+    /**
      * Step 46: sentences whose starts a correction (or its Undo) moved lose their word times, and their chapter's word pass
      * is done again (the times were found in a window placed by the old starts).
      */
     private suspend fun forgetWords(sentences: List<SyncMapEntity>) {
         for (s in sentences) {
             wordsNotDone(s.bookId, s.chapter, s.sentence)
+            deletePiecesOf(s.bookId, s.chapter, s.sentence)
             deleteWordsOf(s.bookId, s.chapter, s.sentence)
         }
     }

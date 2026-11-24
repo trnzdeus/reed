@@ -25,6 +25,11 @@ data class SyncMapEntity(
     val chapter: Int,
     val sentence: Int,
     @ColumnInfo(name = "start_ms") val startMs: Long,
+    /**
+     * Version 28 (Step 47): when the word pass moved this start to the sentence's first spoken word, the start the aligner
+     * (and landmarks) gave it, so the correction can always be redone from it; null = not moved.
+     */
+    @ColumnInfo(name = "aligned_ms") val alignedMs: Long? = null,
 )
 
 /**
@@ -110,6 +115,11 @@ data class SyncedChapterEntity(
      * words may be partly timed: see `word_pieces`).
      */
     @ColumnInfo(name = "word_version") val wordVersion: Int? = null,
+    /**
+     * Version 28 (Step 47): the start rules' version (sync-engine `StartRule.VERSION`) its sentence starts were corrected
+     * with from the word times; null = not yet.
+     */
+    @ColumnInfo(name = "start_version") val startVersion: Int? = null,
 )
 
 /**
@@ -131,6 +141,10 @@ data class WordTimingEntity(
     val char: Int,
     @ColumnInfo(name = "start_ms") val startMs: Long,
     @ColumnInfo(name = "end_ms") val endMs: Long?,
+    /** Version 28 (Step 47): how sure the model is (mean log-probability of the word's pieces); null = found before. */
+    val confidence: Float? = null,
+    /** Version 28: for a word after a pause, the voice onset there (whole-book ms), else null. */
+    @ColumnInfo(name = "onset_ms") val onsetMs: Long? = null,
 )
 
 /**
@@ -300,6 +314,32 @@ interface SyncDao {
 
     @Query("UPDATE synced_chapters SET word_version = :version WHERE book_id = :bookId AND audio_chapter = :audioChapter")
     suspend fun setWordVersion(bookId: String, audioChapter: Int, version: Int?)
+
+    // ---- Step 47: sentence starts from word times ----
+
+    /** Word times found by older word rules (no confidence): the chapter's pass is redone from scratch. */
+    @Query("SELECT COUNT(*) FROM word_timings WHERE book_id = :bookId AND audio_chapter = :audioChapter AND confidence IS NULL")
+    suspend fun oldWordTimings(bookId: String, audioChapter: Int): Int
+
+    @Transaction
+    suspend fun forgetOldWords(bookId: String, audioChapter: Int) {
+        deleteWordTimings(bookId, audioChapter)
+        deleteWordPieces(bookId, audioChapter)
+        setWordVersion(bookId, audioChapter, null)
+    }
+
+    @Query("UPDATE synced_chapters SET start_version = :version WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun setStartVersion(bookId: String, audioChapter: Int, version: Int?)
+
+    /**
+     * Step 47: a chapter's sentence starts corrected from its word times, in one go. Only the starts change (and
+     * [version], when given): the word times, clauses, habits and landmarks stay.
+     */
+    @Transaction
+    suspend fun saveStartCorrections(bookId: String, audioChapter: Int, starts: List<SyncMapEntity>, version: Int?) {
+        insertStarts(starts)
+        if (version != null) setStartVersion(bookId, audioChapter, version)
+    }
 
     /** Step 46: one piece's words, in one go (a cancelled pass keeps every piece it finished). */
     @Transaction

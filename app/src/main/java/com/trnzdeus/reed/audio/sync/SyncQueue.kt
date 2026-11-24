@@ -60,6 +60,9 @@ class SyncQueue(
         suspend fun landmarks(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
         /** Step 46: do synced chapters get word timings? */
         val wordsOn: Boolean get() = false
+
+        /** Step 47: whether word-timed chapters get their sentence starts corrected (done by the word pick). */
+        val startsOn: Boolean get() = false
         /** Step 46: the word pass of a chapter, or with [fromMs]..[toMs] (whole-book ms) a catch-up burst of that stretch. */
         suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
         /** Step 46: the stretches of an audio chapter that already have word times (whole-book ms). */
@@ -428,7 +431,10 @@ class SyncQueue(
                 needsWords = if (!source.wordsOn) emptySet() else matching.filter {
                     it.engineVersion == PauseRhythmAligner.ENGINE_VERSION &&
                         (!source.landmarksOn || it.landmarkVersion == com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) &&
-                        it.wordVersion != com.trnzdeus.reed.sync.words.WordAligner.VERSION
+                        (it.wordVersion != com.trnzdeus.reed.sync.words.WordAligner.VERSION ||
+                            // Step 47: a chapter whose starts were corrected with older rules (or not yet): the word pick
+                            // finds every piece done and only corrects the starts (no model, no decoding)
+                            (source.startsOn && it.startVersion != com.trnzdeus.reed.sync.words.StartRule.VERSION))
                 }.map { it.audioChapter }.toSet(),
                 burst = if (inIt && source.wordsOn && now.playing != null && source.burstAllowed()) burstFor(book.id, now.playing) else null,
                 saved = matching.map { it.audioChapter }.toSet(),

@@ -992,4 +992,76 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    // ---- version 28 (Step 47: sentence starts from the word times) ----
+
+    private fun fillVersion27(db: SupportSQLiteDatabase) = fillVersion26(db).apply {
+        execSQL("UPDATE synced_chapters SET word_version = 1 WHERE book_id = 'b4'")
+        execSQL("INSERT INTO word_timings (book_id, audio_chapter, chapter, sentence, char, start_ms, end_ms) VALUES ('b4', 0, 3, 7, 4, 2486250, NULL)")
+        execSQL("INSERT INTO word_pieces (book_id, audio_chapter, start_ms, end_ms, words, failed, created_at) VALUES ('b4', 0, 2480000, 2494000, 31, NULL, 14)")
+    }
+
+    private fun counts27(db: SupportSQLiteDatabase) = counts26(db) +
+        ("word_timings" to db.query("SELECT COUNT(*) FROM word_timings").use { c -> c.moveToFirst(); c.getInt(0) }) +
+        ("word_pieces" to db.query("SELECT COUNT(*) FROM word_pieces").use { c -> c.moveToFirst(); c.getInt(0) })
+
+    private fun syncMapRows(db: SupportSQLiteDatabase) = db.query("SELECT book_id, chapter, sentence, start_ms FROM sync_map ORDER BY book_id, chapter, sentence")
+        .use { c -> buildList { while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }) } }
+
+    private fun wordRows(db: SupportSQLiteDatabase) = db.query("SELECT book_id, audio_chapter, chapter, sentence, char, start_ms, end_ms FROM word_timings ORDER BY 1, 3, 4, 5")
+        .use { c -> buildList { while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }) } }
+
+    @Test
+    fun version27To28AddsTheStartColumnsAndKeepsEveryRow() {
+        val name = "migration-test-28.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        lateinit var syncedBefore: List<List<String?>>
+        lateinit var mapBefore: List<List<String?>>
+        lateinit var wordsBefore: List<List<String?>>
+        helper.createDatabase(name, 27).apply {
+            fillVersion27(this)
+            countsBefore = counts27(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this); syncedBefore = syncedRows26(this)
+            mapBefore = syncMapRows(this); wordsBefore = wordRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 28, true, MIGRATION_27_28)
+        assertEquals(countsBefore, counts27(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(marksBefore, bookmarkRows(db))
+        assertEquals(syncedBefore, syncedRows26(db))
+        assertEquals(mapBefore, syncMapRows(db))
+        assertEquals(wordsBefore, wordRows(db))
+        assertTrue("the test really filled the sync map and word times", mapBefore.isNotEmpty() && wordsBefore.size == 1)
+        // the new columns start empty: no start corrected, no confidence (so those words are found again)
+        db.query("SELECT COUNT(*) FROM sync_map WHERE aligned_ms IS NOT NULL").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM synced_chapters WHERE start_version IS NOT NULL").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM word_timings WHERE confidence IS NULL AND onset_ms IS NULL").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-27 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion27DatabaseKeepsEveryRow() {
+        val name = "migration-test-28-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var mapBefore: List<List<String?>>
+        helper.createDatabase(name, 27).apply {
+            fillVersion27(this)
+            countsBefore = counts27(this); mapBefore = syncMapRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts27(db))
+            assertEquals(mapBefore, syncMapRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

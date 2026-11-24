@@ -54,7 +54,13 @@ data class DevSync(
     /** Step 46: the chapter's word times and the pieces its word pass has done (or that failed). */
     val wordTimings: List<com.trnzdeus.reed.data.WordTiming> = emptyList(),
     val wordPieces: List<com.trnzdeus.reed.data.WordPiece> = emptyList(),
+    /** Step 47: the sync map's rows with the aligner's start beside each start moved to its first word. */
+    val startRows: List<com.trnzdeus.reed.data.StartRow> = emptyList(),
 ) {
+    /** Step 47: starts moved to their first word (sentence ID, ms moved: new minus the aligner's), largest first. */
+    val movedStarts: List<Pair<SentenceId, Long>> get() =
+        startRows.mapNotNull { r -> r.alignedMs?.let { r.id to r.startMs - it } }.sortedByDescending { kotlin.math.abs(it.second) }
+
     /** Step 46: every word of the chapter's text (as the word pass counts them). */
     val totalWords: Int get() = sentences.sumOf { s -> com.trnzdeus.reed.sync.landmarks.SpokenWords.of(s.text).distinctBy { it.char }.size }
 
@@ -133,6 +139,7 @@ class DevLoudnessViewModel(
                 syncStore.autoLandmarks(bookId, audioChapter),
                 syncStore.wordTimings(bookId, audioChapter),
                 syncStore.wordPieces(bookId, audioChapter),
+                text?.let { syncStore.startRows(bookId, it.range) }.orEmpty(),
             )
         }
     }

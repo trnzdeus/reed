@@ -1485,3 +1485,39 @@ strip per line, the letters' height, 6 dp corners; the theme's tint at 34% on Pa
   for a later redesign, tuned on Dawnshard only and judged at the final re-test (Terry, 21 Nov).
 - **Found:** the loop where a burst request stopped the landmark pass it waited for (fixed, with a test); the Kotlin
   compiler's daemon outlives `./gradlew --stop` (device-test.sh stops it); a sleeping Mac froze the emulator.
+
+## 24 Nov 2026 – Step 47: sentence starts from the first word's voice onset (kept), and the working rhythm
+- **Decision:** after a chapter's word pass, each sentence start moves to its first word's voice onset when the words
+  agree (`StartRule` v1): the first 3 words timed in order with gaps < 1.5 s, the new start after the previous
+  sentence's last word and before the next sentence's first word and the sentence's first clause, a shift of at most
+  5 s, any confidence. Never moved: a "Narrator is here" correction and the sentences next to it (the user wins) and
+  kept automatic landmarks (they stay anchors). Settings chosen on Dawnshard's tuning set only. The old start is kept
+  in `sync_map.aligned_ms`; a re-sync, landmark pass, correction or Undo rewrites the rows as before. Word rules v2
+  (each word's confidence and voice onset), so every chapter's word pass is redone in the background, last. DB v28.
+  The highlight never goes back a sentence when a chapter's corrected starts arrive while it plays (`SentenceHold`).
+- **Why:**
+  - The diagnosis was written down before running it. Where the first word and the sync map disagreed by > 0.3 s, the
+    word was right 97% of the time (628 / 646, every book).
+  - Then the keep rule was written down before measuring, and it passed. Within 0.5 s / within 50 ms, before → after:
+    - Dawnshard held-out: 95.6 → 98.9% / 77.9 → 85.9%.
+    - Jekyll: 94.4 → 97.8% / 69.8 → 92.7%.
+    - The Call of the Wild: 92.9 → 97.3% / 60.0 → 90.0%.
+    - A Christmas Carol: 97.3 → 99.3% / 74.3 → 94.9%.
+    - Pride and Prejudice: 94.4 → 98.1% / 63.9 → 91.9%.
+  - The median gap is now 5–10 ms, and the word sweep is no worse anywhere. docs/results-starts.md.
+- **Emulator:**
+  - **Highlight:** at 1× and 3×, it changes sentence on the corrected starts exactly as stored.
+  - **Speed:** sync 80× / 46.5× ahead, word pass 17–24× on and off screen, burst 37×.
+  - **Memory:** 224 MB just playing, peaks ≤ 317 MB.
+- **Off screen (F):** Step 46's slow off-screen numbers came from the Mac being short of memory, not from Android.
+  Measured properly (Reed's own queue, Reed in Android's background group), the word pass ran as fast as on screen. The
+  timing tool can't measure off screen, because instrumentation keeps the app in the foreground group. No priority
+  change was made; the phones' slow-core limit is on the checklist.
+- **Also fixed:** after a "Narrator is here" correction, the moved sentences' word times were never redone (the
+  pieces stayed marked done; Step 46 gap).
+- **Working rhythm (Terry, from Step 47):**
+  - every step: Mac tests, the Mac speed benchmark (fails at > 25% slower than its baseline), and a short emulator check
+    only;
+  - one emulator timing session at the end of each stage, after a fresh Mac restart and `tools/mac-check.sh strict`.
+  - In practice the session needs the other big apps closed: with them open, the Mac reached "warning" within
+    20 minutes.

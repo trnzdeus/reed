@@ -10,8 +10,17 @@ import com.trnzdeus.reed.sync.landmarks.SpokenWords
 /**
  * When one word is spoken (Step 46): word [char] of sentence [sentenceIndex] (its place in the chapter) starts at
  * [startMs] (chapter ms), and its voice ends at [endMs] when a real pause follows it (null: the speech runs straight on).
+ * Step 47 (word rules v2): [confidence], how sure the model is (mean log-probability of the word's pieces, 0 = certain);
+ * [onsetMs], for a word that follows a pause, the voice onset there (chapter ms; the landmark snap), else null.
  */
-data class WordTime(val sentenceIndex: Int, val char: Int, val startMs: Long, val endMs: Long?)
+data class WordTime(
+    val sentenceIndex: Int,
+    val char: Int,
+    val startMs: Long,
+    val endMs: Long?,
+    val confidence: Float? = null,
+    val onsetMs: Long? = null,
+)
 
 /** The 15 s pieces a chapter is aligned in (docs/results-words.md). */
 object WordPlan {
@@ -55,7 +64,7 @@ object WordPlan {
 /** Aligns the known words of one piece to its sound (Step 46). */
 object WordAligner {
     /** Raise when the word rules change in a way that changes results: chapters done with an older one are redone. */
-    const val VERSION = 1
+    const val VERSION = 2 // 2 (Step 47): each word's confidence and voice onset, for sentence starts
 
     data class Settings(
         /** Snap a word that follows a pause to the voice onset (CTC hears starts ~68 ms early after a pause; Step 44). */
@@ -93,23 +102,24 @@ object WordAligner {
             }
         }
         if (pieceTokens.isEmpty() || scores.frames == 0) return Result(emptyList(), unspellable)
-        val frames = CtcAligner.firstFrames(scores, pieceTokens.toIntArray(), wordOf.toIntArray(), first.toBooleanArray(), tokens.blank)
+        val aligned = CtcAligner.align(scores, pieceTokens.toIntArray(), wordOf.toIntArray(), first.toBooleanArray(), tokens.blank)
         // the piece's own loudness: pauses for snapping and for where a word's voice ends
         val pauses = pausesOf(samples)
-        val timed = frames.entries.sortedBy { it.key }.filter { charOf[it.key] >= 0 }.map { (wi, f) ->
-            val heard = f.toLong() * Scores.FRAME_MS
+        val timed = aligned.entries.sortedBy { it.key }.filter { charOf[it.key] >= 0 }.map { (wi, a) ->
+            val heard = a.frame.toLong() * Scores.FRAME_MS
             val at = if (settings.snapAfterPause) Landmarks.onsetNear(heard, pauses, settings.snap, pauses.minPauseFrames) ?: heard else heard
             Triple(wi, at, heard)
         }
         val out = ArrayList<WordTime>()
         for ((k, t) in timed.withIndex()) {
-            val (wi, at, _) = t
+            val (wi, at, heard) = t
             val ms = piece.startMs + at
             if (ms < piece.keepFromMs || ms >= piece.keepToMs) continue
             // the voice ends where a real pause starts before the next timed word
             val nextAt = timed.getOrNull(k + 1)?.second
             val end = nextAt?.let { n -> pauses.pauses.firstOrNull { it.start * FRAME_MS >= at && it.end * FRAME_MS <= n }?.let { it.start * FRAME_MS } }
-            out += WordTime(sentenceOf[wi], charOf[wi], ms, end?.let { piece.startMs + it })
+            val onset = Landmarks.onsetNear(heard, pauses, settings.snap, pauses.minPauseFrames)
+            out += WordTime(sentenceOf[wi], charOf[wi], ms, end?.let { piece.startMs + it }, aligned.getValue(wi).confidence, onset?.let { piece.startMs + it })
         }
         return Result(out, unspellable)
     }
