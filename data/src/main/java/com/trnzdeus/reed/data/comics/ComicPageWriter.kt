@@ -9,8 +9,11 @@ import java.util.zip.ZipFile
 /** One picture a comic's pages may come from: its name (a path inside an archive, or a file name) and how to read it. */
 class PageSource(val name: String, val open: () -> InputStream)
 
-/** One page written into Reed's storage: its file and size (from its header). */
-data class WrittenPage(val file: File, val width: Int, val height: Int)
+/**
+ * One page written into Reed's storage: its file and size (from its header), and [sourceIndex], its place among the
+ * comic's pictures in reading order before any unreadable one was skipped (a ComicInfo.xml's Image="n" counts those).
+ */
+data class WrittenPage(val file: File, val width: Int, val height: Int, val sourceIndex: Int = 0)
 
 /** What [ComicPageWriter.write] did: the pages, how many pictures were skipped, and a fingerprint of the pages in order. */
 data class WrittenPages(val pages: List<WrittenPage>, val skipped: Int, val sha256: String)
@@ -56,7 +59,7 @@ object ComicPageWriter {
         for ((i, name) in ordered.withIndex()) {
             val page = copyOne(byName.getValue(name), pagesDir, pages.size + 1)
             if (page == null) skipped++ else {
-                pages += page.first
+                pages += page.first.copy(sourceIndex = i)
                 all.update(page.second)
             }
             onPage(i + 1, ordered.size)

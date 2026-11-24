@@ -25,6 +25,8 @@ data class ComicPageEntity(
     val path: String,
     val width: Int,
     val height: Int,
+    /** The page's name from the comic's ComicInfo.xml "Bookmark" (Step 48b, version 30): the note in the Bookmarks tab. */
+    val label: String? = null,
 )
 
 @Dao

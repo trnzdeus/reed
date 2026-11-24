@@ -191,11 +191,19 @@ interface BookDao {
         deleteWordPieces(id)
         deleteAudioChapters(id)
         deleteComicPages(id)
+        deleteComicBookmarks(id)
         deleteBook(id)
     }
 
     @Query("DELETE FROM comic_pages WHERE book_id = :id")
     suspend fun deleteComicPages(id: String)
+
+    @Query("DELETE FROM comic_bookmarks WHERE book_id = :id")
+    suspend fun deleteComicBookmarks(id: String)
+
+    /** Saves how a comic is shown: its fit ("SCREEN" / "WIDTH" / "HEIGHT") and direction ("LTR" / "RTL") (Step 48b). */
+    @Query("UPDATE books SET comic_fit = :fit, comic_direction = :direction WHERE id = :id")
+    suspend fun saveComicView(id: String, fit: String, direction: String)
 
     /** A comic already in the library with this fingerprint (Step 48); null if there is none. */
     @Query("SELECT * FROM books WHERE comic_sha256 = :sha256 LIMIT 1")
@@ -207,8 +215,15 @@ interface BookDao {
 
     /** A new comic and its pages, all or nothing (Step 48). */
     @Transaction
-    suspend fun insertComic(book: BookEntity, pages: List<ComicPageEntity>, pageDao: ComicPageDao) {
+    suspend fun insertComic(
+        book: BookEntity,
+        pages: List<ComicPageEntity>,
+        pageDao: ComicPageDao,
+        bookmarks: List<ComicBookmarkEntity> = emptyList(),
+        bookmarkDao: ComicBookmarkDao? = null,
+    ) {
         insert(book)
         pageDao.insertAll(pages)
+        if (bookmarks.isNotEmpty()) bookmarkDao?.insertAll(bookmarks)
     }
 }

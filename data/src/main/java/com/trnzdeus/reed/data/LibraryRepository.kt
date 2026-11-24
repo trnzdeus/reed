@@ -34,10 +34,41 @@ data class ListenableBook(
  * What the page reader needs to open a comic (Step 48): its pages in reading order and its place (null = never opened:
  * open at page 1).
  */
-data class ReadableComic(val id: String, val title: String, val pages: List<ComicPage>, val page: Int?)
+data class ReadableComic(
+    val id: String,
+    val title: String,
+    val pages: List<ComicPage>,
+    val page: Int?,
+    /** How the pages fit the screen and which way they're read, remembered per comic (Step 48b). */
+    val fit: ComicFit = ComicFit.SCREEN,
+    val direction: ComicDirection = ComicDirection.LTR,
+    /** Which page the cover is (0 = the first; a ComicInfo.xml FrontCover can name another): the cover flies only to it. */
+    val coverPage: Int = 0,
+)
 
-/** One page of a comic: Reed's own copy of the picture and its size in pixels (read from the picture's header). */
-data class ComicPage(val file: File, val width: Int, val height: Int)
+/**
+ * One page of a comic: Reed's own copy of the picture and its size in pixels (read from the picture's header), and its
+ * name from the comic's ComicInfo.xml, if any (Step 48b: the note in the Bookmarks tab).
+ */
+data class ComicPage(val file: File, val width: Int, val height: Int, val label: String? = null)
+
+/** How a comic's page fits the screen (Step 48b, the Page view panel): whole, the full width, or the full height. */
+enum class ComicFit {
+    SCREEN, WIDTH, HEIGHT;
+
+    companion object {
+        fun of(saved: String?): ComicFit = entries.firstOrNull { it.name == saved } ?: SCREEN
+    }
+}
+
+/** Which way a comic is read (Step 48b): left to right, or right to left (manga). */
+enum class ComicDirection {
+    LTR, RTL;
+
+    companion object {
+        fun of(saved: String?): ComicDirection = entries.firstOrNull { it.name == saved } ?: LTR
+    }
+}
 
 /**
  * The one "door" the app uses to ask for the user's books.
@@ -75,4 +106,7 @@ interface LibraryRepository {
 
     /** Saves a comic's place: the page it's at (0 = the first) out of [pageCount]; its progress follows (Step 48). */
     suspend fun saveComicPage(bookId: String, page: Int, pageCount: Int) {}
+
+    /** Remembers how a comic is shown: its fit and reading direction (Step 48b). */
+    suspend fun saveComicView(bookId: String, fit: ComicFit, direction: ComicDirection) {}
 }

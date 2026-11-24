@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import com.trnzdeus.reed.data.comics.ComicFormat
+import com.trnzdeus.reed.data.comics.ComicInfo
 import com.trnzdeus.reed.data.comics.ComicPageWriter
 import com.trnzdeus.reed.data.comics.ComicPages
 import com.trnzdeus.reed.data.comics.ComicTitle
@@ -18,6 +19,8 @@ import com.trnzdeus.reed.data.comics.PageSource
 import com.trnzdeus.reed.data.comics.WrittenPages
 import com.trnzdeus.reed.data.db.BookDao
 import com.trnzdeus.reed.data.db.BookEntity
+import com.trnzdeus.reed.data.db.ComicBookmarkDao
+import com.trnzdeus.reed.data.db.ComicBookmarkEntity
 import com.trnzdeus.reed.data.db.ComicPageDao
 import com.trnzdeus.reed.data.db.ComicPageEntity
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +50,8 @@ class PreparedComic internal constructor(
     internal val cbzSha256: String?,
     internal val pictures: List<Pair<String, Uri>>,
     internal val bytes: Long,
+    /** The comic's ComicInfo.xml, if it has a readable one (Step 48b): title, writer, direction, cover, page names. */
+    val info: ComicInfo? = null,
 )
 
 /** Step 1's answer for a picked comic. */
@@ -71,6 +76,7 @@ class ComicImporter internal constructor(
     context: Context,
     private val bookDao: BookDao,
     private val pageDao: ComicPageDao,
+    private val bookmarkDao: ComicBookmarkDao? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val resolver: ContentResolver = context.contentResolver
@@ -129,11 +135,19 @@ class ComicImporter internal constructor(
             }
             val fingerprint = sha.digest().toHex()
             bookDao.findComicDuplicate(fingerprint)?.let { return ComicPrepareResult.AlreadyInLibrary(it.title) }
-            val pages = ZipFile(temp).use { zip -> ComicPages.order(zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()).size }
+            var info: ComicInfo? = null
+            val pages = ZipFile(temp).use { zip ->
+                val entries = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
+                info = entries.firstOrNull { it.name.substringAfterLast('/').equals(COMIC_INFO, ignoreCase = true) && it.size in 0..ComicInfo.MAX_BYTES }
+                    ?.let { e -> runCatching { zip.getInputStream(e).use { it.readBytes() } }.getOrNull() }
+                    ?.let(ComicInfo::parse)
+                ComicPages.order(entries.map { it.name }).size
+            }
             if (pages == 0) return ComicPrepareResult.NoPictures(f.name)
             keep = true
+            logInfo(f.name, info)
             return ComicPrepareResult.Ready(
-                PreparedComic(f.name, ComicTitle.fromName(f.name), pages, temp, fingerprint, emptyList(), temp.length()),
+                PreparedComic(f.name, info?.displayTitle ?: ComicTitle.fromName(f.name), pages, temp, fingerprint, emptyList(), temp.length(), info),
             )
         } catch (e: java.util.zip.ZipException) {
             Log.i(TAG, "Not a readable CBZ: ${f.name}", e)
@@ -148,9 +162,16 @@ class ComicImporter internal constructor(
         val ordered = ComicPages.order(files.map { it.first })
         if (ordered.isEmpty()) return ComicPrepareResult.NoPictures(folder ?: files.firstOrNull()?.first)
         val pictures = ordered.map { it to byName.getValue(it).first }
-        val title = folder?.let(ComicTitle::fromName) ?: ComicTitle.fromPictures(ordered.map { it.substringAfterLast('/') })
+        // a ComicInfo.xml at the top of the folder (or among the picked files)
+        val info = files.firstOrNull { (name, f) -> name.equals(COMIC_INFO, ignoreCase = true) && (f.second ?: 0L) <= ComicInfo.MAX_BYTES }
+            ?.let { (_, f) -> readSmall(f.first) }
+            ?.let(ComicInfo::parse)
+        logInfo(folder ?: "pictures", info)
+        val title = info?.displayTitle
+            ?: folder?.let(ComicTitle::fromName)
+            ?: ComicTitle.fromPictures(ordered.map { it.substringAfterLast('/') })
         return ComicPrepareResult.Ready(
-            PreparedComic(folder ?: "${ordered.size} pictures", title, ordered.size, null, null, pictures, ordered.sumOf { byName.getValue(it).second ?: 0L }),
+            PreparedComic(folder ?: "${ordered.size} pictures", title, ordered.size, null, null, pictures, ordered.sumOf { byName.getValue(it).second ?: 0L }, info),
         )
     }
 
@@ -179,19 +200,26 @@ class ComicImporter internal constructor(
             }
             val fingerprint = comic.cbzSha256 ?: written.sha256
             if (written.skipped > 0) Log.i(TAG, "Skipped ${written.skipped} pictures that couldn't be shown")
-            val cover = makeCover(written.pages.first().file, File(partialDir, COVER_NAME))
+            val info = comic.info
+            // ComicInfo's Image="n" counts the pictures before any unreadable one was skipped
+            val pageOf = written.pages.withIndex().associate { (i, p) -> p.sourceIndex to i }
+            val coverPage = info?.frontCover?.let(pageOf::get) ?: 0
+            val cover = makeCover(written.pages[coverPage].file, File(partialDir, COVER_NAME))
 
             bookDao.findComicDuplicate(fingerprint)?.let { return@withContext ImportResult.AlreadyInLibrary(it.title) }
             if (!partialDir.renameTo(finalDir)) return@withContext ImportResult.Failed(null)
             val base = "${BookImporter.BOOKS_FOLDER}/$bookId"
+            val labels = info?.bookmarks.orEmpty().mapNotNull { (image, name) -> pageOf[image]?.let { it to name } }.toMap()
             val pages = written.pages.mapIndexed { i, p ->
-                ComicPageEntity(bookId, i, "$base/${ComicPageWriter.PAGES_FOLDER}/${p.file.name}", p.width, p.height)
+                ComicPageEntity(bookId, i, "$base/${ComicPageWriter.PAGES_FOLDER}/${p.file.name}", p.width, p.height, labels[i])
             }
+            // a ComicInfo Bookmark is a bookmarked page: those pages start in the Bookmarks tab
+            val bookmarks = labels.keys.sorted().map { ComicBookmarkEntity(bookId, it, now()) }
             bookDao.insertComic(
                 BookEntity(
                     id = bookId,
                     title = comic.title,
-                    author = "",
+                    author = info?.writer.orEmpty(),
                     coverPath = if (cover) "$base/$COVER_NAME" else null,
                     epubPath = null,
                     audioPaths = emptyList(),
@@ -199,9 +227,13 @@ class ComicImporter internal constructor(
                     addedAt = now(),
                     pageCount = pages.size,
                     comicSha256 = fingerprint,
+                    comicDirection = if (info?.rightToLeft == true) "RTL" else null,
+                    comicCoverPage = coverPage,
                 ),
                 pages,
                 pageDao,
+                bookmarks,
+                bookmarkDao,
             )
             saved = true
             Log.i(TAG, "Imported comic \"${comic.title}\": ${pages.size} pages, ${written.skipped} skipped")
@@ -298,11 +330,37 @@ class ComicImporter internal constructor(
         }
     }
 
+    /** A small file's bytes (a ComicInfo.xml), or null if it can't be read or is too big. */
+    private fun readSmall(uri: Uri): ByteArray? = try {
+        resolver.openInputStream(uri)?.use { input ->
+            val bytes = input.readNBytesCompat(ComicInfo.MAX_BYTES + 1)
+            bytes.takeIf { it.size <= ComicInfo.MAX_BYTES }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (out.size() < max) {
+            val n = read(buf, 0, minOf(buf.size, max - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun logInfo(name: String, info: ComicInfo?) {
+        if (info != null) Log.i(TAG, "ComicInfo.xml in $name: \"${info.displayTitle}\", writer ${info.writer}, right to left ${info.rightToLeft}, cover ${info.frontCover}, ${info.bookmarks.size} named pages")
+    }
+
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     companion object {
         private const val TAG = "ComicImporter"
         const val COVER_NAME = "cover.jpg"
+        private const val COMIC_INFO = "ComicInfo.xml"
         private const val COVER_WIDTH = 600
     }
 }
