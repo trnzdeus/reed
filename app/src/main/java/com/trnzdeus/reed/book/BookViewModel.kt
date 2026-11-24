@@ -155,6 +155,8 @@ class BookViewModel(
     private val convertAudioBookmarks: (bookId: String) -> Unit = {},
     /** Step 43: (re)starts the background preparing ([replace]: with new battery conditions). */
     private val schedulePreparing: (replace: Boolean) -> Unit = {},
+    /** A comic's page bookmarks (Step 48b); null in tests without them. */
+    private val comicBookmarkStore: com.trnzdeus.reed.data.ComicBookmarkStore? = null,
 ) : ViewModel() {
 
     // ---- Step 43: adding the missing half
@@ -459,6 +461,36 @@ class BookViewModel(
     }
 
     /** The open book's audio-time bookmarks (Step 42b), in listening order. */
+    /** Step 48b: the open comic's bookmarked pages (0 = the first), in page order. */
+    val comicBookmarks: StateFlow<List<Int>> by lazy {
+        openId
+            .flatMapLatest { id -> if (id == null || comicBookmarkStore == null) flowOf(emptyList()) else comicBookmarkStore.pages(id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    /** Step 48b: bookmarks a comic's page, or removes its bookmark. */
+    fun setComicBookmark(bookId: String, page: Int, on: Boolean) {
+        val store = comicBookmarkStore ?: return
+        appScope.launch {
+            try {
+                if (on) store.add(bookId, page) else store.remove(bookId, page)
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't save the page bookmark", e)
+            }
+        }
+    }
+
+    /** Step 48b: a comic's fit or reading direction changed (the Page view panel): remembered for that comic. */
+    fun saveComicView(bookId: String, fit: com.trnzdeus.reed.data.ComicFit, direction: com.trnzdeus.reed.data.ComicDirection) {
+        appScope.launch {
+            try {
+                repository.saveComicView(bookId, fit, direction)
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't save the comic's page view", e)
+            }
+        }
+    }
+
     val audioBookmarks: StateFlow<List<AudioBookmark>> by lazy {
         openId
             .flatMapLatest { id -> if (id == null || audioBookmarkStore == null) flowOf(emptyList()) else audioBookmarkStore.observe(id) }
@@ -797,6 +829,7 @@ class BookViewModel(
                     schedulePreparing = { replace -> PrepareSyncWorker.schedule(app, replace) },
                     chaptersVersion = app.chapterLoader.version,
                     output = app.audioOutput.output,
+                    comicBookmarkStore = app.comicBookmarkStore,
                 )
             }
         }

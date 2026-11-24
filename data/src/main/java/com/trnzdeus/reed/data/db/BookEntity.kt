@@ -74,4 +74,6 @@ data class BookEntity(
      * pictures the SHA-256 of their own fingerprints in page order.
      */
     @ColumnInfo(name = "comic_sha256") val comicSha256: String? = null,
+    /** Which page a comic's cover is (0 = the first; ComicInfo.xml's FrontCover; Step 48b, version 30). */
+    @ColumnInfo(name = "comic_cover_page", defaultValue = "0") val comicCoverPage: Int = 0,
 )

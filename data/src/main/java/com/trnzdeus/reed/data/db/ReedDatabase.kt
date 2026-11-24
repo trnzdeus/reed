@@ -46,13 +46,14 @@ import androidx.room.TypeConverters
  *       the word times; Step 47)
  *  29 = + books.page_count / comic_page / comic_updated_at / comic_fit / comic_direction / comic_sha256, comic_pages
  *       table (comics; Step 48)
+ *  30 = + books.comic_cover_page, comic_pages.label, comic_bookmarks table (page bookmarks, ComicInfo.xml; Step 48b)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class,
-        AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class, ComicPageEntity::class],
-    version = 29,
+        AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class, ComicPageEntity::class, ComicBookmarkEntity::class],
+    version = 30,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -61,6 +62,8 @@ abstract class ReedDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
 
     abstract fun comicPageDao(): ComicPageDao
+
+    abstract fun comicBookmarkDao(): ComicBookmarkDao
 
     abstract fun readerSettingsDao(): ReaderSettingsDao
 

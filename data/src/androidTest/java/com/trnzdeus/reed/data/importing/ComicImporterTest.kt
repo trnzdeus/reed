@@ -9,6 +9,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trnzdeus.reed.data.BookKind
 import com.trnzdeus.reed.data.BookStorage
+import com.trnzdeus.reed.data.ComicBookmarkStore
+import com.trnzdeus.reed.data.ComicDirection
 import com.trnzdeus.reed.data.RoomLibraryRepository
 import com.trnzdeus.reed.data.comics.ComicFormat
 import com.trnzdeus.reed.data.db.ReedDatabase
@@ -41,7 +43,7 @@ class ComicImporterTest {
     @Before
     fun setUp() {
         db = ReedDatabase.createInMemory(context)
-        importer = ComicImporter(context, db.bookDao(), db.comicPageDao(), now = { 1_000L })
+        importer = ComicImporter(context, db.bookDao(), db.comicPageDao(), db.comicBookmarkDao(), now = { 1_000L })
         repository = RoomLibraryRepository(db.bookDao(), context.filesDir, now = { 2_000L }, comicPageDao = db.comicPageDao())
         sourceDir = File(context.cacheDir, "comic-test").apply { deleteRecursively(); mkdirs() }
         booksDir.deleteRecursively()
@@ -134,5 +136,103 @@ class ComicImporterTest {
         assertEquals(ComicPrepareResult.ComingSoon(ComicFormat.PDF), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(pdf)))))
         val empty = cbz("empty.cbz", listOf("readme.txt" to "x".toByteArray()))
         assertTrue(importer.prepare(ComicPick.Files(listOf(Uri.fromFile(empty)))) is ComicPrepareResult.NoPictures)
+    }
+
+    private val mangaInfo = """<?xml version="1.0" encoding="utf-8"?>
+        <ComicInfo><Title>The Paper Lantern</Title><Series>Reed Test Manga</Series><Number>3</Number><Writer>R. Tester</Writer>
+        <Manga>YesAndRightToLeft</Manga><Pages><Page Image="2" Type="FrontCover"/><Page Image="1" Bookmark="Chapter 2"/>
+        <Page Image="3" Bookmark="The duel"/></Pages></ComicInfo>"""
+
+    @Test
+    fun aComicInfoGivesTitleWriterDirectionCoverAndStartingBookmarks() = runTest {
+        // page 2 is a broken picture: ComicInfo's Image numbers still point at the right pages
+        val file = cbz(
+            "manga.cbz",
+            listOf(
+                "01.png" to picture(300, 450),
+                "02.png" to picture(310, 450),
+                "02b.png" to "not a picture".toByteArray(),
+                "03.png" to picture(320, 450),
+                "04.png" to picture(330, 450),
+                "ComicInfo.xml" to mangaInfo.toByteArray(),
+            ),
+        )
+        val ready = importer.prepare(ComicPick.Files(listOf(Uri.fromFile(file)))) as ComicPrepareResult.Ready
+        assertEquals("Reed Test Manga #3: The Paper Lantern", ready.comic.title)
+        val result = importer.import(ready.comic) as ImportResult.Success
+        val book = repository.books().first().single()
+        assertEquals("R. Tester", book.author)
+        val comic = repository.comicForReading(result.bookId)!!
+        assertEquals(4, comic.pages.size)
+        assertEquals(ComicDirection.RTL, comic.direction)
+        // Images count the pictures in order (01 02 02b 03 04): Image 2 is 02b, broken and skipped, so the cover falls back
+        // to page 1; Image 1 is 02.png (page 2) and Image 3 is 03.png (page 3), not shifted by the skip
+        assertEquals(0, comic.coverPage)
+        assertEquals(listOf(null, "Chapter 2", "The duel", null), comic.pages.map { it.label })
+        assertEquals(listOf(1, 2), ComicBookmarkStore(db.comicBookmarkDao()).pages(result.bookId).first())
+    }
+
+    @Test
+    fun aFrontCoverThatIsntTheFirstPictureBecomesTheCover() = runTest {
+        val file = cbz(
+            "manga2.cbz",
+            listOf(
+                "01.png" to picture(300, 450),
+                "02.png" to picture(300, 450),
+                "03.png" to picture(1200, 1200), // the cover: square, so the cover file shows which page it came from
+                "ComicInfo.xml" to mangaInfo.toByteArray(),
+            ),
+        )
+        val ready = importer.prepare(ComicPick.Files(listOf(Uri.fromFile(file)))) as ComicPrepareResult.Ready
+        val result = importer.import(ready.comic) as ImportResult.Success
+        assertEquals(2, repository.comicForReading(result.bookId)!!.coverPage)
+        val book = repository.books().first().single()
+        val cover = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(book.coverImagePath, it) }
+        assertEquals(cover.outWidth, cover.outHeight)
+    }
+
+    @Test
+    fun aBrokenComicInfoNeverStopsTheImport() = runTest {
+        val file = cbz(
+            "Reed_Test_Manga_(broken).cbz",
+            listOf("01.png" to picture(300, 450), "02.png" to picture(300, 450), "ComicInfo.xml" to mangaInfo.take(120).toByteArray()),
+        )
+        val ready = importer.prepare(ComicPick.Files(listOf(Uri.fromFile(file)))) as ComicPrepareResult.Ready
+        assertEquals("Reed Test Manga (broken)", ready.comic.title)
+        val result = importer.import(ready.comic) as ImportResult.Success
+        val comic = repository.comicForReading(result.bookId)!!
+        assertEquals(2, comic.pages.size)
+        assertEquals(ComicDirection.LTR, comic.direction)
+        assertEquals("", repository.books().first().single().author)
+    }
+
+    @Test
+    fun aFolderOrPicturesWithAComicInfoUseIt() = runTest {
+        val files = listOf("a1.png", "a2.png").map { n -> File(sourceDir, n).apply { writeBytes(picture(200, 300)) } } +
+            File(sourceDir, "ComicInfo.xml").apply { writeText(mangaInfo) }
+        val ready = importer.prepare(ComicPick.Files(files.map(Uri::fromFile))) as ComicPrepareResult.Ready
+        assertEquals("Reed Test Manga #3: The Paper Lantern", ready.comic.title)
+        assertEquals(2, ready.comic.pageCount)
+    }
+
+    @Test
+    fun pageBookmarksAreAddedRemovedAndGoWithTheComic() = runTest {
+        val file = cbz("plain.cbz", listOf("1.png" to picture(100, 150), "2.png" to picture(100, 150), "3.png" to picture(100, 150)))
+        val ready = importer.prepare(ComicPick.Files(listOf(Uri.fromFile(file)))) as ComicPrepareResult.Ready
+        val id = (importer.import(ready.comic) as ImportResult.Success).bookId
+        val store = ComicBookmarkStore(db.comicBookmarkDao(), now = { 7L })
+        assertEquals(emptyList<Int>(), store.pages(id).first())
+        store.add(id, 2)
+        store.add(id, 0)
+        store.add(id, 2) // twice: still one
+        assertEquals(listOf(0, 2), store.pages(id).first())
+        store.remove(id, 2)
+        assertEquals(listOf(0), store.pages(id).first())
+        // fit and direction are remembered
+        repository.saveComicView(id, com.trnzdeus.reed.data.ComicFit.WIDTH, ComicDirection.RTL)
+        repository.comicForReading(id)!!.let { assertEquals(com.trnzdeus.reed.data.ComicFit.WIDTH, it.fit); assertEquals(ComicDirection.RTL, it.direction) }
+        // removing the comic removes its bookmarks
+        BookStorage(db.bookDao(), context.filesDir, context.cacheDir).remove(id)
+        assertEquals(0, db.comicBookmarkDao().count(id))
     }
 }

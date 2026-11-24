@@ -328,6 +328,20 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
   - A comic has no author: the Continue card leaves that line empty, TalkBack says "<title>, comic, 16%".
   - Remove says "Deletes Reed's copies of the comic's pages (1.7 MB) and your place."
   - A quick swipe during a turn's glide finishes that turn at once (no turn is lost when flipping fast).
+- Built in Step 48b (24 Nov 2026): zoom (double-tap 2.2×, pinch 1–4×, the pill, pan and turn at the edge; a zoomed page
+  is sharpened by decoding only its visible part), Fit Screen / Width / Height, right to left, the grid button and the
+  Pages panel (Pages · Bookmarks), the page ribbon and page bookmarks, ComicInfo.xml. As built:
+  - Fit Width starts at the page's top and Height at the side you start reading from (left, or right for right to left);
+    the prototype centres both.
+  - A tap on an edge never starts a double-tap, so tapping fast flips pages (in the prototype the second of two quick edge
+    taps zooms). Double-tap zoom is for the middle of the page, or anywhere once zoomed.
+  - Added (not in the design): Ctrl + = / − and the keyboard zoom keys zoom around the middle of the screen.
+  - After a pinch, the finger left on the screen only moves the page (it doesn't turn it).
+  - ComicInfo.xml: the title is "Series #3: Title" (or what's there), Writer is the author line; a FrontCover that isn't
+    page 1 is the cover, and such a comic opens with the fade (the cover isn't page 1, so it can't fly into it); a page's
+    Bookmark name makes it a bookmark from the start, with the name as its mono note.
+  - The Comic row's mono line is "CBZ · CBR · PDF · pictures", which fits on a phone.
+  - Remove says "…the comic's pages (1.7 MB), your place and your page bookmarks."
 
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with

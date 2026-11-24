@@ -1584,3 +1584,26 @@ Results (emulator, no timing session): page order and junk skipping as designed 
 stored scrambled, two folders, page2 / page10; __MACOSX, ._ files, .DS_Store, Thumbs.db and a .txt skipped); the
 4000 × 6000 page decoded at 1080 × 1620 (52 ms), real 2171 × 3056 scans at ~1080 × 1520 (≤ 63 ms); Reed after 20 quick
 turns 151 MB (test comic) / 154 MB (real comic) TOTAL PSS, bar 250 MB. DB 28 → 29 kept every row (fingerprint).
+
+## 24 Nov 2026 – Step 48b: comics, part 2 (zoom, fit, right to left, Pages panel, page bookmarks, ComicInfo.xml)
+Decision: the rest of the page reader as in design.md "Comics" (prototype v13). How:
+- Zoom keeps the screen-size picture and, a moment (100 ms) after zooming or panning stops, decodes only the part on
+  screen from the page's own file with Android's BitmapRegionDecoder (the largest power-of-two shrink that still gives a
+  picture pixel per screen pixel); one sharp piece at a time, dropped when zoomed out or turned. The maths (the point under
+  the finger stays put, pan limits, a sideways drag only moves the strip once the page's edge is reached) is the
+  prototype's, pure Kotlin (`PageZoom`).
+- Fit Width starts at the page's top, Height at the side you start reading from (the prototype centres both).
+- Right to left mirrors one sign (`PageSwipe.side`) so every rule (swipe, flick, rubber band, taps, keys) is the same code.
+- DB v30 (additive): `comic_bookmarks`, `comic_pages.label` (ComicInfo Bookmark names), `books.comic_cover_page`.
+- ComicInfo.xml: title "Series #N: Title", Writer as the author, Manga YesAndRightToLeft → right to left, FrontCover → the
+  cover (it then opens with a fade, not the flight into page 1), Bookmark names → those pages start bookmarked with the
+  name as their note. Read with DTDs and external entities off; anything broken falls back to file names.
+- Not in the design, added: Ctrl + = / − and the zoom keys zoom (keyboards on the Fold8; lets the emulator reach 4×); a
+  tap on an edge never starts a double-tap (fast tapping flips pages instead of zooming).
+Why: everything the design asks for, with memory bounded (three screen-size pages + one sharp piece + small thumbnails).
+Results (emulator, no timing session): sharp pieces of the 4000 × 6000 PNG page in 31 ms at 2.2× and 34–55 ms at 4×
+(the pieces 1000–1819 px wide at full detail); Reed at 4× on that page 196 MB TOTAL PSS (bar 250 MB). DB 29 → 30 kept
+every row (fingerprint; only the new columns and table differ). Reed Test Manga: opened right to left by itself, title
+"Reed Test Manga #3: The Paper Lantern", writer shown, cover = page 3, pages 5 and 11 bookmarked as "CHAPTER 2" /
+"THE DUEL"; the broken copy imported as "Reed Test Manga (broken)". Found and fixed on the emulator: in right to left the
+grid's little ribbons sat on the thumbnails' left corner.

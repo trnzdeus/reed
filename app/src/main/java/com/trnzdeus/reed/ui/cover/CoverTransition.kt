@@ -142,8 +142,9 @@ class CoverTransition internal constructor(
             this@CoverTransition.book = book
             if (reduceMotion || start == null) {
                 crossfadeOpen(showBook)
-            } else if (book.kind == BookKind.COMIC && (book.comicPage ?: 0) == 0) {
-                // Step 48: a comic opening at page 1: the cover flies straight into the page (it is the same picture)
+            } else if (book.kind == BookKind.COMIC && (book.comicPage ?: 0) == 0 && book.comicCoverPage == 0) {
+                // Step 48: a comic opening at page 1: the cover flies straight into the page (it is the same picture; Step 48b:
+                // only when its cover is page 1 — a ComicInfo FrontCover elsewhere fades like a comic opened further on)
                 openedSlot = slotKey
                 preparePicture(book)
                 bookAlpha.snapTo(0f)

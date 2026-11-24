@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pages (Step 48b): four small pages in a grid, the prototype's 1.6 stroke. The colour is set by the button that uses it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M5,4h4.5a1,1 0,0 1,1 1v5a1,1 0,0 1,-1 1h-4.5a1,1 0,0 1,-1 -1v-5a1,1 0,0 1,1 -1z M14.5,4h4.5a1,1 0,0 1,1 1v5a1,1 0,0 1,-1 1h-4.5a1,1 0,0 1,-1 -1v-5a1,1 0,0 1,1 -1z M5,14h4.5a1,1 0,0 1,1 1v5a1,1 0,0 1,-1 1h-4.5a1,1 0,0 1,-1 -1v-5a1,1 0,0 1,1 -1z M14.5,14h4.5a1,1 0,0 1,1 1v5a1,1 0,0 1,-1 1h-4.5a1,1 0,0 1,-1 -1v-5a1,1 0,0 1,1 -1z" />
+</vector>

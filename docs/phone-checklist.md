@@ -534,3 +534,22 @@ the real public-domain comic (Bride's Diary #7, 300 DPI scans).
 - [ ] **The place.** Leave the comic on page 9, close Reed from Recents, open it again. **Pass:** the Continue card says
   "PAGE 9 OF 24" and "15 PAGES LEFT"; the comic reopens at page 9 (fading in); a comic at page 1 opens with its cover
   flying into the page.
+
+## Step 48b: comics, part 2 (both phones: the Redmi and the Fold8's cover screen)
+Use "Reed Test Comic" (in the Library) and "Reed Test Manga.cbz" (`python3 tools/make-test-comic.py`).
+- [ ] **Pinch feel. Do:** pinch in and out on a page, slowly and fast; double-tap a speech balloon, drag around, double-tap
+  again. **Pass:** the point between your fingers (or under the double-tap) stays under them; zoom stops at 1× and 4×;
+  the "2.2× · DOUBLE-TAP TO RESET" pill shows while zoomed; dragging a zoomed page sideways turns only once its edge is
+  reached; a pinch never turns the page.
+- [ ] **How fast zoom turns sharp on the Redmi. Do:** page 7 of Reed Test Comic (the 4000 × 6000 PNG), double-tap, then
+  pinch to 4×; also a page of a real JPEG scan. logcat `ComicPages` "Sharp piece of … in N ms". **Note:** the times.
+  **Pass:** the soft zoomed page turns sharp within about half a second after you stop (the emulator: see the Step 48b
+  report); memory (`dumpsys meminfo com.trnzdeus.reed`, TOTAL PSS) ≤ 250 MB at 4×.
+- [ ] **Thumbnails. Do:** open the grid (top right), scroll the 24 pages up and down fast. **Pass:** thumbnails appear
+  within about a second, the current page is outlined and in view, bookmarked pages carry a ribbon; tapping one opens it.
+- [ ] **Right to left feel. Do:** open Reed Test Manga. **Pass:** it opens right to left by itself (the arrows on the
+  pages point the way you swipe: swipe right for the next page; the left edge's tap goes forward); the scrubber and the
+  progress line run from the right; the grid starts at the right; pages 5 and 11 are already bookmarked ("CHAPTER 2",
+  "THE DUEL"); its cover is page 3 (the oxblood frame); the Library shows "R. Tester".
+- [ ] **Fit. Do:** Aa → Fit Width on the spread (page 12), then Height. **Pass:** Width starts at the top and pans up and
+  down; Height starts at the left (right for the manga) and pans sideways; the choice is remembered after reopening.

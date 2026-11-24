@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Makes "Reed Test Comic" (Step 48): a made-up comic for testing Reed's page reader, as a CBZ and as a folder of pictures.
+Makes "Reed Test Comic" (Step 48): a made-up comic for testing Reed's page reader, as a CBZ and as a folder of pictures;
+and "Reed Test Manga" (Step 48b): a made-up manga with a ComicInfo.xml, plus a copy whose ComicInfo.xml is broken.
 
     python3 tools/make-test-comic.py [out_dir]      (default: testdata/comics; testdata/ is git-ignored)
 
@@ -13,6 +14,14 @@ What's in it, and what each part proves:
 - Page 12 is a landscape double-page spread (3600 × 1800).
 - Even pages are JPEG, odd ones PNG (the JPEGs are made with macOS's own `sips`). No WebP: nothing on the Mac writes it.
 - Junk that must be skipped: __MACOSX/ with "._" files, .DS_Store, Thumbs.db, notes.txt.
+
+"Reed Test Manga" (Step 48b), what each part proves:
+- 16 pages (1200 × 1800), each arrow pointing LEFT (read right to left).
+- ComicInfo.xml: Title "The Paper Lantern", Series "Reed Test Manga", Number 3, Writer "R. Tester" → the title
+  "Reed Test Manga #3: The Paper Lantern" and the writer as the author line; Manga = YesAndRightToLeft → opens right to
+  left by itself; the FrontCover is page 3's picture (Image="2", not the first file; page 3 has the thick oxblood frame) →
+  the cover; Bookmark names on page 5 ("Chapter 2") and page 11 ("The duel") → those pages start bookmarked with that note.
+- "Reed Test Manga (broken).cbz": the same pages, its ComicInfo.xml cut off mid-tag → imports fine, named from the file.
 
 Python's standard library only (PNGs written with zlib). Takes a minute (the huge page).
 """
@@ -66,6 +75,14 @@ class Canvas:
             reach = head * (1 - abs(dy) / head)
             self.rect(x0 + length - head, y + dy, x0 + length - head + reach, y + dy + 1, colour)
 
+    def arrow_left(self, x0, y, length, thick, colour):
+        """A thick arrow pointing left (the manga's reading direction)."""
+        head = thick * 3
+        self.rect(x0 + head, y - thick / 2, x0 + length, y + thick / 2, colour)
+        for dy in range(-int(head), int(head) + 1):
+            reach = head * (1 - abs(dy) / head)
+            self.rect(x0 + head - reach, y + dy, x0 + head, y + dy + 1, colour)
+
     def png(self):
         raw = bytearray()
         stride = self.w * 3
@@ -108,13 +125,13 @@ def number(c, text, cx, cy, h, colour):
         x += w + gap
 
 
-def page(n):
-    w, h = HUGE if n == HUGE_PAGE else SPREAD if n == SPREAD_PAGE else NORMAL
+def page(n, manga=False):
+    w, h = NORMAL if manga else HUGE if n == HUGE_PAGE else SPREAD if n == SPREAD_PAGE else NORMAL
     c = Canvas(w, h, PAPER)
     u = min(w, h) / 100  # one unit = 1% of the short side
     tint = TINTS[n % len(TINTS)]
     m, t = 5 * u, max(2, int(0.8 * u))
-    if n == SPREAD_PAGE:
+    if n == SPREAD_PAGE and not manga:
         # a spread: two pages side by side, a big panel across both
         c.rect(w / 2 - u / 4, 0, w / 2 + u / 4, h, (220, 210, 190))
         c.rect(m, m, w - m, h * 0.62, tint)
@@ -133,11 +150,15 @@ def page(n):
         c.frame(m, h * 0.48, w / 2 - u, h - m, t, INK)
         c.rect(w / 2 + u, h * 0.48, w - m, h - m, TINTS[(n + 4) % len(TINTS)])
         c.frame(w / 2 + u, h * 0.48, w - m, h - m, t, INK)
-        number(c, str(n), w / 2, h * 0.25, 30 * u, INK if n != 1 else OXBLOOD)
-        c.arrow_right(w * 0.18, h * 0.74, w * 0.64, 3 * u, OXBLOOD)
-        if n == 1:  # the cover: a thick oxblood frame, so it's easy to spot in the Library
+        cover = MANGA_COVER if manga else 1
+        number(c, str(n), w / 2, h * 0.25, 30 * u, INK if n != cover else OXBLOOD)
+        if manga:
+            c.arrow_left(w * 0.18, h * 0.74, w * 0.64, 3 * u, OXBLOOD)
+        else:
+            c.arrow_right(w * 0.18, h * 0.74, w * 0.64, 3 * u, OXBLOOD)
+        if n == cover:  # the cover: a thick oxblood frame, so it's easy to spot in the Library
             c.frame(0, 0, w, h, int(3 * u), OXBLOOD)
-        if n == HUGE_PAGE:  # the huge page: a fine checkerboard strip that would alias if decoded badly
+        if n == HUGE_PAGE and not manga:  # the huge page: a fine checkerboard strip that would alias if decoded badly
             for i in range(0, int(w - 2 * m), int(u)):
                 if (i // int(u)) % 2 == 0:
                     c.rect(m + i, h * 0.46, m + i + u, h * 0.47, INK)
@@ -148,6 +169,45 @@ def name_for(n):
     folder = "Part 1" if n <= 12 else "Part 2"
     ext = "jpg" if n % 2 == 0 else "png"
     return f"{folder}/page{n}.{ext}"
+
+
+MANGA = "Reed Test Manga"
+MANGA_PAGES = 16
+MANGA_COVER = 3  # page 3 (Image="2") is the FrontCover
+MANGA_INFO = """<?xml version="1.0" encoding="utf-8"?>
+<ComicInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Title>The Paper Lantern</Title>
+  <Series>Reed Test Manga</Series>
+  <Number>3</Number>
+  <Writer>R. Tester</Writer>
+  <Manga>YesAndRightToLeft</Manga>
+  <PageCount>16</PageCount>
+  <Pages>
+    <Page Image="0" ImageWidth="1200" ImageHeight="1800" />
+    <Page Image="2" Type="FrontCover" ImageWidth="1200" ImageHeight="1800" />
+    <Page Image="4" Bookmark="Chapter 2" />
+    <Page Image="10" Bookmark="The duel" />
+  </Pages>
+</ComicInfo>
+"""
+
+
+def make_manga(out, work):
+    """Reed Test Manga.cbz (with its ComicInfo.xml) and Reed Test Manga (broken).cbz (the same, ComicInfo.xml cut off)."""
+    pages = []
+    for n in range(1, MANGA_PAGES + 1):
+        png = os.path.join(work, f"m{n}.png")
+        with open(png, "wb") as f:
+            f.write(page(n, manga=True).png())
+        pages.append((f"{n:02d}.png", png))
+        print(f"manga page {n} → {n:02d}.png")
+    for name, info in ((f"{MANGA}.cbz", MANGA_INFO), (f"{MANGA} (broken).cbz", MANGA_INFO[:MANGA_INFO.index("<Writer>") + 12])):
+        path = os.path.join(out, name)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("ComicInfo.xml", info)
+            for k, v in pages:
+                z.write(v, k)
+        print(f"{path} ({os.path.getsize(path) // 1024} KB)")
 
 
 def main():
@@ -199,6 +259,7 @@ def main():
             with open(dst, "wb") as f:
                 f.write(v)
         print(f"\n{cbz} ({os.path.getsize(cbz) // 1024} KB)\n{folder}/")
+        make_manga(out, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

@@ -5,9 +5,11 @@ import kotlin.math.sign
 
 /**
  * How the page strip answers the finger (Step 48, design.md "Comics" › Page reader; the prototype's numbers). Pure Kotlin:
- * tested on the Mac. Left to right only for now (right to left comes in Step 48b and flips which way is "next").
+ * tested on the Mac.
  *
- * The strip's [offset] is in px: negative = pulled left (towards the next page), positive = pulled right (the previous).
+ * The strip's [offset] is in px as seen on screen: negative = pulled left, positive = pulled right. Left to right, pulling
+ * left brings the next page; right to left (`rtl`, manga; Step 48b) everything with a direction is mirrored: the next page
+ * lies to the left, so pulling right brings it, and the left edge's taps turn forward.
  * - The strip follows the finger; past the first or the last page it moves only [RUBBER_BAND] as far (a light rubber band).
  * - Let go: a quick flick turns ([FLICK] dp/ms the same way), a slow drag turns once past [TURN_AT] of the width, and a
  *   flick back ([BACKTRACK] dp/ms the other way) cancels.
@@ -27,8 +29,17 @@ object PageSwipe {
     /** The controls hide by themselves this long after they're shown (design: "~3 s"; the prototype's 2.8 s). */
     const val CONTROLS_MS = 2_800L
 
+    /** +1 left to right, −1 right to left: the screen's direction times this is the reading direction. */
+    fun side(rtl: Boolean): Float = if (rtl) -1f else 1f
+
     /** The strip's offset after the finger moved [dx] px on page [page] of [count]. */
-    fun drag(offset: Float, dx: Float, page: Int, count: Int): Float {
+    fun drag(offset: Float, dx: Float, page: Int, count: Int, rtl: Boolean = false): Float {
+        val s = side(rtl)
+        return dragReading(offset * s, dx * s, page, count) * s
+    }
+
+    /** [drag] in reading terms (negative = towards the next page). */
+    private fun dragReading(offset: Float, dx: Float, page: Int, count: Int): Float {
         val next = offset + dx
         val towardMissing = (next > 0f && page <= 0) || (next < 0f && page >= count - 1)
         if (!towardMissing) return next
@@ -38,7 +49,12 @@ object PageSwipe {
     }
 
     /** What letting go does. [velocity] in dp/ms (positive = moving right); [widthPx] the strip's width; [density] px per dp. */
-    fun release(offset: Float, velocity: Float, widthPx: Float, page: Int, count: Int, density: Float = 1f): Release {
+    fun release(offset: Float, velocity: Float, widthPx: Float, page: Int, count: Int, density: Float = 1f, rtl: Boolean = false): Release {
+        val s = side(rtl)
+        return releaseReading(offset * s, velocity * s, widthPx, page, count)
+    }
+
+    private fun releaseReading(offset: Float, velocity: Float, widthPx: Float, page: Int, count: Int): Release {
         if (offset == 0f) return Release.Stay
         val sameWay = sign(velocity) == sign(offset) && velocity != 0f
         val backtrack = !sameWay && abs(velocity) > BACKTRACK
@@ -52,12 +68,25 @@ object PageSwipe {
         }
     }
 
-    /** Where a tap at [x] (px) on a strip [widthPx] wide lands. */
-    fun tap(x: Float, widthPx: Float): Tap = when {
-        x < widthPx * EDGE -> Tap.Previous
-        x > widthPx * (1f - EDGE) -> Tap.Next
+    /** Where a tap at [x] (px) on a strip [widthPx] wide lands (right to left: the left edge is the next page). */
+    fun tap(x: Float, widthPx: Float, rtl: Boolean = false): Tap = when {
+        x < widthPx * EDGE -> if (rtl) Tap.Next else Tap.Previous
+        x > widthPx * (1f - EDGE) -> if (rtl) Tap.Previous else Tap.Next
         else -> Tap.Middle
     }
+
+    /** The pages a → or ← key moves (the prototype's: the key turns towards the page on that side of the screen). */
+    fun key(right: Boolean, rtl: Boolean): Int = if (right == !rtl) 1 else -1
+
+    /** Where the strip must glide to show page [to] from page [page] ([widthPx] wide): the next page lies on the reading side. */
+    fun target(to: Int, page: Int, widthPx: Float, rtl: Boolean): Float = when {
+        to > page -> -widthPx * side(rtl)
+        to < page -> widthPx * side(rtl)
+        else -> 0f
+    }
+
+    /** Where page [i] sits on the strip when page [page] is shown (px, before the finger's [offset]). */
+    fun slot(i: Int, page: Int, widthPx: Float, rtl: Boolean): Float = (i - page) * widthPx * side(rtl)
 
     sealed interface Release {
         data object Stay : Release
@@ -76,6 +105,23 @@ object PageSwipe {
 object PageFit {
     data class Box(val left: Float, val top: Float, val width: Float, val height: Float)
 
+    /**
+     * Where a page sits with [fit] (Step 48b): Screen = the whole page; Width = the screen's width (a taller page pans up and
+     * down); Height = the screen's height (a wider page, like a spread, pans sideways). Always centred on the area; the
+     * part shown first is [PageZoom.start].
+     */
+    fun of(fit: com.trnzdeus.reed.data.ComicFit, pageW: Int, pageH: Int, areaW: Float, areaH: Float): Box {
+        if (pageW <= 0 || pageH <= 0 || areaW <= 0f || areaH <= 0f) return Box(0f, 0f, areaW, areaH)
+        val scale = when (fit) {
+            com.trnzdeus.reed.data.ComicFit.SCREEN -> minOf(areaW / pageW, areaH / pageH)
+            com.trnzdeus.reed.data.ComicFit.WIDTH -> areaW / pageW
+            com.trnzdeus.reed.data.ComicFit.HEIGHT -> areaH / pageH
+        }
+        val w = pageW * scale
+        val h = pageH * scale
+        return Box((areaW - w) / 2, (areaH - h) / 2, w, h)
+    }
+
     fun screen(pageW: Int, pageH: Int, areaW: Float, areaH: Float): Box {
         if (pageW <= 0 || pageH <= 0 || areaW <= 0f || areaH <= 0f) return Box(0f, 0f, areaW, areaH)
         val scale = minOf(areaW / pageW, areaH / pageH)
@@ -88,8 +134,10 @@ object PageFit {
      * The size to decode a [pageW]×[pageH] picture at to fill [box] (never larger than the picture itself): never the full
      * resolution of a big scan.
      */
-    fun decodeSize(pageW: Int, pageH: Int, box: Box): Pair<Int, Int> {
-        val scale = minOf(1f, box.width / pageW, box.height / pageH)
+    fun decodeSize(pageW: Int, pageH: Int, box: Box, maxPixels: Float = Float.MAX_VALUE): Pair<Int, Int> {
+        // a page fitted larger than the screen (Width / Height) is capped: the sharp piece takes over beyond that
+        val cap = if (box.width * box.height > maxPixels) kotlin.math.sqrt(maxPixels / (box.width * box.height)) else 1f
+        val scale = minOf(1f, box.width * cap / pageW, box.height * cap / pageH)
         return (pageW * scale).toInt().coerceAtLeast(1) to (pageH * scale).toInt().coerceAtLeast(1)
     }
 }

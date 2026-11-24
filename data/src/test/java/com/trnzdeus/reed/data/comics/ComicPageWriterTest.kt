@@ -83,4 +83,18 @@ class ComicPageWriterTest {
         assertEquals(print("1.png" to a, "2.png" to b), print("p1.png" to a, "p2.png" to b)) // names don't matter
         assertNotEquals(print("1.png" to a, "2.png" to b), print("1.png" to b, "2.png" to a)) // order does
     }
+
+    @Test
+    fun eachPageKnowsItsPlaceAmongThePicturesBeforeSkipping() {
+        // ComicInfo.xml's Image="n" counts every picture; a broken one in between must not shift the later ones
+        val file = cbz(
+            listOf(
+                "p1.png" to TestPictures.png(100, 150),
+                "p2.jpg" to "broken".toByteArray(),
+                "p3.png" to TestPictures.png(100, 150),
+            ),
+        )
+        val result = ComicPageWriter.writeCbz(file, tmp.newFolder("book"))
+        assertEquals(listOf(0, 2), result.pages.map { it.sourceIndex })
+    }
 }

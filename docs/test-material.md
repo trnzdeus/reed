@@ -174,3 +174,10 @@ adb -s emulator-5554 push testdata/jekyll/jekyll_*_stevenson_64kb.mp3 /sdcard/Do
 adb -s emulator-5554 shell content call --uri content://media --method scan_volume --arg external_primary  # so the picker sees them
 ```
 Afterwards: remove the test books in the app (the Remove panel must name them), then delete the pushed files.
+
+### Reed Test Manga (Step 48b)
+Made by `python3 tools/make-test-comic.py` next to Reed Test Comic: `testdata/comics/Reed Test Manga.cbz` (16 pages,
+arrows pointing left, a ComicInfo.xml: "Reed Test Manga #3: The Paper Lantern", writer "R. Tester",
+Manga = YesAndRightToLeft, FrontCover = page 3, Bookmark names on pages 5 and 11) and `Reed Test Manga (broken).cbz`
+(the same pages, its ComicInfo.xml cut off mid-tag: must import fine, named from the file). Made up by the script, so free
+to use; never committed (testdata/ is git-ignored). Imported for the Step 48b check and removed afterwards.

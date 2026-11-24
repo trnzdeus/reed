@@ -1133,4 +1133,79 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** A version-29 file with a comic in it (pages, a place), on top of everything before. */
+    private fun fillVersion29(db: SupportSQLiteDatabase) = fillVersion28(db).apply {
+        execSQL("INSERT INTO books (id, title, author, cover_path, epub_path, audio_paths, progress, added_at, page_count, comic_page, comic_sha256) VALUES ('c9', 'Comic', '', 'books/c9/cover.jpg', NULL, '', 0.5, 9, 2, 1, 'abc')")
+        execSQL("INSERT INTO comic_pages (book_id, page_index, path, width, height) VALUES ('c9', 0, 'books/c9/pages/0001.jpg', 800, 1200), ('c9', 1, 'books/c9/pages/0002.png', 800, 1200)")
+    }
+
+    private fun comicPageRows(db: SupportSQLiteDatabase) = db.query("SELECT book_id, page_index, path, width, height FROM comic_pages ORDER BY 1, 2").use { c ->
+        buildList { while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) }) }
+    }
+
+    @Test
+    fun version29To30AddsPageBookmarksAndKeepsEveryRow() {
+        val name = "migration-test-30.db"
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var marksBefore: List<List<String?>>
+        lateinit var mapBefore: List<List<String?>>
+        lateinit var wordsBefore: List<List<String?>>
+        lateinit var pagesBefore: List<List<String?>>
+        helper.createDatabase(name, 29).apply {
+            fillVersion29(this)
+            countsBefore = counts27(this); rowsBefore = bookRows(this); marksBefore = bookmarkRows(this)
+            mapBefore = syncMapRows(this); wordsBefore = wordRows(this); pagesBefore = comicPageRows(this)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 30, true, MIGRATION_29_30)
+        assertEquals(countsBefore, counts27(db))
+        assertEquals(rowsBefore, bookRows(db))
+        assertEquals(marksBefore, bookmarkRows(db))
+        assertEquals(mapBefore, syncMapRows(db))
+        assertEquals(wordsBefore, wordRows(db))
+        assertEquals(pagesBefore, comicPageRows(db))
+        assertEquals(2, pagesBefore.size)
+        // every book's cover is its first page, no page has a name yet, there are no page bookmarks
+        db.query("SELECT COUNT(*) FROM books WHERE comic_cover_page = 0").use { c -> c.moveToFirst(); assertEquals(rowsBefore.size, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM comic_pages WHERE label IS NULL").use { c -> c.moveToFirst(); assertEquals(2, c.getInt(0)) }
+        db.query("SELECT comic_page FROM books WHERE id = 'c9'").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM comic_bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        // the bookmarks table takes page bookmarks, and removing the comic removes them (the foreign key cascades)
+        db.execSQL("PRAGMA foreign_keys = ON")
+        db.execSQL("INSERT INTO comic_bookmarks (book_id, page_index, created_at) VALUES ('c9', 0, 5), ('c9', 1, 6)")
+        db.execSQL("DELETE FROM books WHERE id = 'c9'")
+        db.query("SELECT COUNT(*) FROM comic_bookmarks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM comic_pages").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-29 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion29DatabaseKeepsEveryRow() {
+        val name = "migration-test-30-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var countsBefore: Map<String, Int>
+        lateinit var mapBefore: List<List<String?>>
+        lateinit var rowsBefore: List<List<String?>>
+        lateinit var pagesBefore: List<List<String?>>
+        helper.createDatabase(name, 29).apply {
+            fillVersion29(this)
+            countsBefore = counts27(this); mapBefore = syncMapRows(this); rowsBefore = bookRows(this); pagesBefore = comicPageRows(this)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(countsBefore, counts27(db))
+            assertEquals(mapBefore, syncMapRows(db))
+            assertEquals(rowsBefore, bookRows(db))
+            assertEquals(pagesBefore, comicPageRows(db))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

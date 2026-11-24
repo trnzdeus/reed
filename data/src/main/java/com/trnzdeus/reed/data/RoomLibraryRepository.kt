@@ -50,10 +50,18 @@ class RoomLibraryRepository(
 
     override suspend fun comicForReading(bookId: String): ReadableComic? {
         val row = bookDao.getById(bookId)?.takeIf { it.pageCount > 0 } ?: return null
-        val pages = comicPageDao?.pages(bookId).orEmpty().map { ComicPage(File(filesDir, it.path), it.width, it.height) }
+        val pages = comicPageDao?.pages(bookId).orEmpty().map { ComicPage(File(filesDir, it.path), it.width, it.height, it.label) }
         if (pages.isEmpty()) return null
-        return ReadableComic(row.id, row.title, pages, row.comicPage?.coerceIn(0, pages.size - 1))
+        return ReadableComic(
+            row.id, row.title, pages, row.comicPage?.coerceIn(0, pages.size - 1),
+            fit = ComicFit.of(row.comicFit),
+            direction = ComicDirection.of(row.comicDirection),
+            coverPage = row.comicCoverPage.coerceIn(0, pages.size - 1),
+        )
     }
+
+    override suspend fun saveComicView(bookId: String, fit: ComicFit, direction: ComicDirection) =
+        bookDao.saveComicView(bookId, fit.name, direction.name)
 
     override suspend fun saveComicPage(bookId: String, page: Int, pageCount: Int) {
         if (pageCount <= 0) return
@@ -95,4 +103,5 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     pageCount = pageCount,
     comicPage = comicPage,
     comicAt = comicUpdatedAt,
+    comicCoverPage = comicCoverPage,
 )

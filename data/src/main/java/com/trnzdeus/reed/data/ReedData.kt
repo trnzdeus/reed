@@ -30,7 +30,7 @@ class ReedData(context: Context) {
 
     /** Comics (Step 48): CBZ files and sets of pictures. */
     val comicImporter: com.trnzdeus.reed.data.importing.ComicImporter by lazy {
-        com.trnzdeus.reed.data.importing.ComicImporter(appContext, database.bookDao(), database.comicPageDao())
+        com.trnzdeus.reed.data.importing.ComicImporter(appContext, database.bookDao(), database.comicPageDao(), database.comicBookmarkDao())
     }
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(database.readerSettingsDao()) }
@@ -41,6 +41,9 @@ class ReedData(context: Context) {
     val landmarkStore: LandmarkStore by lazy { LandmarkStore(database.landmarkDao(), syncStore) }
 
     val bookmarkStore: BookmarkStore by lazy { BookmarkStore(database.bookmarkDao()) }
+
+    /** A comic's page bookmarks (Step 48b). */
+    val comicBookmarkStore: ComicBookmarkStore by lazy { ComicBookmarkStore(database.comicBookmarkDao()) }
 
     val audioBookmarkStore: AudioBookmarkStore by lazy { AudioBookmarkStore(database.audioBookmarkDao()) }
 

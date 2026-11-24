@@ -294,6 +294,7 @@ fun BookRoute(
         }
     }
     val audioBookmarks by viewModel.audioBookmarks.collectAsStateWithLifecycle()
+    val comicBookmarks by viewModel.comicBookmarks.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         val listening = state as? BookUiState.Listening
@@ -309,6 +310,9 @@ fun BookRoute(
                 onBack = onBack,
                 onPage = { page -> viewModel.saveComicPage(bookId, page, comic.comic.pages.size) },
                 toastState = toast,
+                bookmarks = comicBookmarks,
+                onBookmark = { page, on -> viewModel.setComicBookmark(bookId, page, on) },
+                onView = { fit, direction -> viewModel.saveComicView(bookId, fit, direction) },
             )
         } else
         // Step 42b: an audiobook alone: the listening view (cover, title, player), nothing to read

@@ -57,10 +57,13 @@ fun ShelfTile(
         BookStatus.READING -> book.percent
     }
     val author = book.book.author.ifBlank { stringResource(R.string.book_unknown_author) }
-    // Step 48: a comic usually has no author: "Reed Test Comic, comic, 16%" instead of "by Unknown author"
-    val description = if (book.book.kind == com.trnzdeus.reed.data.BookKind.COMIC && book.book.author.isBlank()) {
-        stringResource(R.string.comic_card_description, book.book.title, label)
-    } else stringResource(R.string.book_card_description, book.book.title, author, label)
+    // Step 48: a comic usually has no author: "Reed Test Comic, comic, 16%" instead of "by Unknown author"; Step 48b: a
+    // ComicInfo writer is said too ("…, comic by R. Tester, 16%")
+    val description = when {
+        book.book.kind != com.trnzdeus.reed.data.BookKind.COMIC -> stringResource(R.string.book_card_description, book.book.title, author, label)
+        book.book.author.isBlank() -> stringResource(R.string.comic_card_description, book.book.title, label)
+        else -> stringResource(R.string.comic_card_description_writer, book.book.title, book.book.author, label)
+    }
     Column(
         modifier
             .onGloballyPositioned { placed.centre = it.boundsInWindow().center }
