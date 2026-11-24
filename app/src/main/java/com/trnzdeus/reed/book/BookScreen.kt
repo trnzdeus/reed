@@ -682,7 +682,9 @@ private fun BookScreen(
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
     // Step 42: a book with no audio (an ebook alone): no player, no narrator, nothing to prepare
-    val hasAudio = ready?.book?.kind?.hasAudio != false
+    // (Step 48: while the book is still loading, its kind comes from the pill's copy of it: a comic, or an ebook alone,
+    // must never show the player pill, not even for the split second before it's loaded)
+    val hasAudio = (ready?.book ?: pillBook?.book?.takeIf { it.id == bookId })?.kind?.hasAudio != false
     val textNumbers = remember { TextNumbers() }
     val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
     val rows = remember(ready?.chapters) { bookRows(ready?.chapters.orEmpty()) }

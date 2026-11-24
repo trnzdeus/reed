@@ -144,6 +144,7 @@
     <string name="comic_page_failed">This page can’t be shown</string>
     <string name="comic_the_end">The end of %1$s</string>
     <string name="comic_aa">Page view and theme</string>
+    <string name="comic_page_view">Page view</string>
     <string name="comic_go_to_page">Go to page</string>
     <string name="kind_comic">Comic</string>
     <string name="shelf_empty_comic">No comics here yet.</string>

@@ -140,6 +140,8 @@ fun ComicReader(
     // The strip's offset (px): negative = pulled towards the next page
     var offset by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
+    // The page a turn is gliding to (null = none): a new touch during the glide finishes that turn at once
+    var turning by remember { mutableStateOf<Int?>(null) }
     var controls by remember { mutableStateOf(true) }
     var controlsShownAt by remember { mutableLongStateOf(System.nanoTime()) }
     var aa by remember { mutableStateOf(false) }
@@ -203,9 +205,25 @@ fun ComicReader(
             transition?.forgetSlot(COMIC_SLOT)
         }
 
+        /**
+         * A turn still gliding when the finger comes down again (quick flipping): it's finished at once, so no turn is lost;
+         * the strip keeps its exact place on screen (the offset is moved by one page width as the page number moves).
+         */
+        fun finishTurn() {
+            settling?.cancel()
+            val to = turning ?: return
+            turning = null
+            if (to == page) return
+            offset += (to - page) * widthPx
+            page = to
+            showControls(false)
+            savePage(to)
+        }
+
         /** Glides the strip to [to] (a page next to this one, or this one again), then shows it. */
         fun settleTo(to: Int, end: Boolean = false) {
-            settling?.cancel()
+            finishTurn()
+            turning = to
             settling = scope.launch {
                 val target = when {
                     to > page -> -widthPx
@@ -213,6 +231,7 @@ fun ComicReader(
                     else -> 0f
                 }
                 animate(offset, target, animationSpec = tween(TURN_MS, easing = CoverMath.Ease)) { v, _ -> offset = v }
+                turning = null
                 if (to != page) {
                     page = to
                     offset = 0f
@@ -224,11 +243,11 @@ fun ComicReader(
         }
 
         fun turn(by: Int) {
+            finishTurn() // a tap during a glide turns on from the page the glide was going to
             val to = page + by
             when {
                 to >= count -> {
                     // past the last page: a small nudge and "The end of <title>"
-                    settling?.cancel()
                     settling = scope.launch {
                         animate(offset, -widthPx * 0.06f, animationSpec = tween(120)) { v, _ -> offset = v }
                         animate(offset, 0f, animationSpec = tween(TURN_MS, easing = CoverMath.Ease)) { v, _ -> offset = v }
@@ -260,7 +279,7 @@ fun ComicReader(
                     var tapJob: Job? = null
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        settling?.cancel()
+                        finishTurn()
                         val tracker = VelocityTracker()
                         tracker.addPosition(down.uptimeMillis, down.position)
                         var moved = 0f
@@ -385,6 +404,7 @@ fun ComicReader(
                     val to = v.roundToInt().coerceIn(0, count - 1)
                     if (to != page) {
                         settling?.cancel()
+                        turning = null
                         offset = 0f
                         page = to
                         controlsShownAt = System.nanoTime() // dragging the scrubber keeps the controls up
@@ -414,7 +434,7 @@ fun ComicReader(
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = with(density) { insetB.toDp() } + 88.dp),
         )
 
-        Panel(aa, stringResource(R.string.panel_reading), onDismiss = { aa = false }) {
+        Panel(aa, stringResource(R.string.comic_page_view), onDismiss = { aa = false }) {
             AaPanelContent(
                 settings = settings ?: ReaderSettings(),
                 theme = theme,
