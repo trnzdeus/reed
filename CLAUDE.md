@@ -428,6 +428,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   sharp pieces from BitmapRegionDecoder, ~30–55 ms on the emulator; Reed 196 MB at 4× on the 4000 × 6000 page), Fit
   Screen / Width / Height, right to left, the Pages panel and page bookmarks, ComicInfo.xml (title, writer, manga
   direction, FrontCover, Bookmark names; a broken one falls back to file names). Test manga: the same script.
+- Step 49 DONE 24 Nov (no DB change): CBR (RAR4 + RAR5), CB7, CBT with libarchive 3.8.11 + liblzma + bzip2 (BSD / 0BSD,
+  built with the NDK r28 in `:archive`, +0.29 MB, 16 KB-aligned, checked by `tools/check-16kb.py` on CI), run ONLY in the
+  ":archive" helper process (`ArchiveService`; Reed's Application skips its start-up there): Cancel, 10 s without a
+  message or 10 min kill it, and its death means "looks damaged". Pages unpacked in one pass by entry number, then moved
+  into natural order. Test files: `tools/make-test-archives.py`; real RAR4: Atomic War #3 (docs/test-material.md).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

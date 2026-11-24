@@ -553,3 +553,25 @@ Use "Reed Test Comic" (in the Library) and "Reed Test Manga.cbz" (`python3 tools
   "THE DUEL"); its cover is page 3 (the oxblood frame); the Library shows "R. Tester".
 - [ ] **Fit. Do:** Aa → Fit Width on the spread (page 12), then Height. **Pass:** Width starts at the top and pans up and
   down; Height starts at the left (right for the manga) and pans sideways; the choice is remembered after reopening.
+
+## Step 49: CBR, CB7 and CBT comics (both phones: the Redmi and the Fold8)
+Test files: `python3 tools/make-test-archives.py comics --rar <rar>` (testdata/comics/: Reed Test Comic as CB7, CBT and
+CBR, plus `bad/`), and the real `testdata/comics/real/Atomic War 003 (Ace 1953).cbr` (RAR4). Copy them to Download.
+- [ ] **The files show up and can be picked. Do:** + Import → Comic → Files…, then the phone's own file app: MIUI's Files
+  on the Redmi, Samsung's My Files on the Fold8 (from the picker's ☰ menu or by sharing a file to Reed if it offers that).
+  **Pass:** .cbr, .cb7 and .cbt files are not greyed out and can be picked; each imports with its pages in order and the
+  title from its ComicInfo.xml ("Reed Test Comic" copies) or file name (Atomic War). Also put one in a subfolder of
+  Download: it must show there too (on the emulator, the system picker's "Downloads" listed a subfolder pushed by adb as
+  empty; files directly in Download were fine).
+- [ ] **A big CBR (300 MB or more). Do:** import one (e.g. a public-domain omnibus from the Internet Archive). Time it from
+  "Add to Library" to the toast; meanwhile keep using the Library. **Note:** the time, and logcat `ComicImporter` /
+  `ComicArchive` ("listed in N ms", "Unpacked N pages in N ms"). **Pass:** no "Reed isn't responding"; the progress
+  ("Adding… 12 of 300 pages") moves; afterwards Settings → Apps → Reed → Storage grew by about the comic's size (not
+  twice: the temporary copy is gone).
+- [ ] **The helper on the phone. Do:** during that import, `adb shell ps -A | grep reed`. **Note:** the memory of
+  `com.trnzdeus.reed:archive` (`dumpsys meminfo com.trnzdeus.reed:archive`, TOTAL PSS) and of Reed. **Pass:** the helper
+  is gone a few seconds after the import ends; Reed + helper ≤ 400 MB.
+- [ ] **A bad file. Do:** import `bad/Reed Test Comic (locked).cbr`. **Pass:** "This comic is password-protected. Reed
+  can't open protected files." and nothing is added.
+- [ ] **Listening while a comic imports. Do:** play an audiobook, then import the big CBR. **Pass:** playback never
+  stutters or stops.

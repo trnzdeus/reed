@@ -123,11 +123,19 @@ fun BoxScope.SettingsPanel(
             style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
             modifier = Modifier.padding(top = 6.dp).testTag(SPEECH_CREDIT_TAG),
         )
+        // The comic-archive reader (Step 49): BSD / 0BSD / bzip2 licences ask for their notices (assets/licenses)
+        Text(
+            stringResource(R.string.archive_credit).uppercase(),
+            color = PanelKey,
+            style = com.trnzdeus.reed.ui.theme.ReedText.mono.copy(fontSize = 9.5.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.Normal, lineHeight = 14.sp),
+            modifier = Modifier.padding(top = 6.dp).testTag(ARCHIVE_CREDIT_TAG),
+        )
       }
     }
 }
 
 const val DICTIONARY_CREDIT_TAG = "dictionary-credit"
+const val ARCHIVE_CREDIT_TAG = "archive-credit"
 const val SPEECH_CREDIT_TAG = "speech-credit"
 
 /** "Only while charging" and "Pause below 20%": the whole app, for preparing in the background only. */

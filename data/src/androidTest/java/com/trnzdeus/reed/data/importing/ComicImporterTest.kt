@@ -135,7 +135,7 @@ class ComicImporterTest {
         val pdf = File(sourceDir, "x.pdf").apply { writeBytes("%PDF-1.7 rest".toByteArray()) }
         assertEquals(ComicPrepareResult.ComingSoon(ComicFormat.PDF), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(pdf)))))
         val empty = cbz("empty.cbz", listOf("readme.txt" to "x".toByteArray()))
-        assertTrue(importer.prepare(ComicPick.Files(listOf(Uri.fromFile(empty)))) is ComicPrepareResult.NoPictures)
+        assertEquals(ComicPrepareResult.CantOpen(ComicProblem.NO_PAGES), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(empty)))))
     }
 
     private val mangaInfo = """<?xml version="1.0" encoding="utf-8"?>

@@ -97,4 +97,26 @@ class ComicPageWriterTest {
         val result = ComicPageWriter.writeCbz(file, tmp.newFolder("book"))
         assertEquals(listOf(0, 2), result.pages.map { it.sourceIndex })
     }
+
+    @Test
+    fun unpackedPagesAreMovedIntoReadingOrderWithTheSameFingerprintAsACbz() {
+        // Step 49: the helper unpacks pictures in the archive's order as "00012.part"; adopt() orders and moves them
+        val pictures = listOf(
+            "b/p1.png" to TestPictures.png(80, 120),
+            "a/p10.jpg" to TestPictures.jpeg(80, 120),
+            "a/p2.png" to TestPictures.png(80, 120, padding = 7),
+            "a/p1.png" to TestPictures.png(80, 120, padding = 9),
+            "a/fake.png" to "no picture".toByteArray(),
+        )
+        val raw = tmp.newFolder("raw")
+        val files = pictures.mapIndexed { i, (name, bytes) -> name to raw.resolve("%05d.part".format(i)).also { it.writeBytes(bytes) } }
+        val pagesDir = tmp.newFolder("adopted")
+        val adopted = ComicPageWriter.adopt(files, pagesDir)
+        assertEquals(listOf("0001.png", "0002.png", "0003.jpg", "0004.png"), adopted.pages.map { it.file.name })
+        assertEquals(1, adopted.skipped) // the fake one
+        assertEquals(listOf(1, 2, 3, 4), adopted.pages.map { it.sourceIndex }) // a/fake.png comes first in order (skipped)
+        assertTrue(raw.listFiles()!!.isEmpty()) // moved, not copied; the rest deleted
+        val copied = ComicPageWriter.write(pictures.map { (n, b) -> PageSource(n) { b.inputStream() } }, tmp.newFolder("copied"))
+        assertEquals(copied.sha256, adopted.sha256)
+    }
 }

@@ -135,10 +135,18 @@
     <string name="import_comic_pages">%1$s · %2$d pages</string>
     <string name="import_comic_soon">Coming soon: %1$s files</string>
     <string name="import_note_comic">A comic is added on its own and opens in Reed’s page reader.</string>
-    <string name="import_help_comics">A comic can be a CBZ file, or several pictures (JPG, PNG, WebP) or a folder of them. CBR, CB7, CBT and PDF comics are coming soon.</string>
+    <string name="import_help_comics">A comic can be a CBZ, CBR, CB7 or CBT file, or several pictures (JPG, PNG, WebP) or a folder of them. PDF comics are coming soon.</string>
     <string name="import_no_pictures">“%1$s” has no pictures Reed can show.</string>
     <string name="import_no_pictures_unnamed">No pictures Reed can show were found.</string>
-    <string name="import_copying_page">Copying page %1$d of %2$d\n%3$s</string>
+    <string name="import_copying_page">Adding… %1$d of %2$d pages\n%3$s</string>
+    <!-- Step 49: CBR, CB7, CBT -->
+    <string name="comic_cant_protected">This comic is password-protected. Reed can’t open protected files.</string>
+    <string name="comic_cant_split">This comic is split into several files. Reed can’t open split comics yet.</string>
+    <string name="comic_cant_damaged">This file looks damaged. Nothing was added.</string>
+    <string name="comic_cant_too_big">This comic is too big for Reed (over 2,000 pages or 4 GB). Nothing was added.</string>
+    <string name="comic_cant_unknown">Reed can’t open this file. It isn’t a comic archive Reed knows.</string>
+    <string name="comic_cant_no_pages">No pages found in this comic.</string>
+    <string name="archive_credit">Comic archives: libarchive (BSD 2-Clause) · XZ Utils liblzma (0BSD) · bzip2 (bzip2 licence)</string>
     <string name="import_copying_comic_note">This can take a minute for a big comic.</string>
     <string name="kind_comic_mono">Comic</string>
     <string name="comic_caption">%1$s · Page %2$d of %3$d</string>

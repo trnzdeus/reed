@@ -42,6 +42,9 @@ class ReedApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Step 49: in the comic-archive helper process (":archive") nothing of Reed starts: no database, workers, player
+        // or speech model, so the helper starts fast and stays small. It only runs ArchiveService.
+        if (com.trnzdeus.reed.archive.ArchiveProcess.isHelper(this)) return
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
         audioOutput // starts watching the audio output, so every change is logged

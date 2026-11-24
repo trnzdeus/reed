@@ -1607,3 +1607,38 @@ every row (fingerprint; only the new columns and table differ). Reed Test Manga:
 "Reed Test Manga #3: The Paper Lantern", writer shown, cover = page 3, pages 5 and 11 bookmarked as "CHAPTER 2" /
 "THE DUEL"; the broken copy imported as "Reed Test Manga (broken)". Found and fixed on the emulator: in right to left the
 grid's little ribbons sat on the thumbnails' left corner.
+
+## 24 Nov 2026 – Step 49: CBR, CB7 and CBT comics (libarchive, in its own process)
+Decision: open RAR (4 and 5), 7-Zip and tar comics with **libarchive 3.8.11** (BSD 2-Clause), built from source with the
+NDK (r28, 16 KB pages) together with **liblzma** from XZ Utils 5.8.4 (0BSD; only liblzma's own files, never XZ's GPL /
+LGPL tools) and **bzip2** 1.0.8, read side only, plus a small JNI wrapper (module `:archive`). Compared with the
+pure-Java route (Commons Compress + XZ for Java + junrar), only libarchive opens RAR5, which most new CBRs use, and one
+library covers all three formats. Terry's rule for choosing it was met: it builds cleanly for arm64-v8a and x86_64,
+adds 0.29 MB to the APK (release 68,471,429 → 68,764,322 bytes; Reed ships arm64 only), every .so is 16 KB-aligned
+(`tools/check-16kb.py`, now a CI step), CI 6 min 23 s. Never GPL / LGPL (no SevenZipJBinding, no 7-Zip code), never
+RARLAB's unrar or rar (rar 7.23 only MADE test files on the Mac).
+How:
+- **A helper process** (Terry's change to the plan): libarchive runs only in `ArchiveService`, `android:process=":archive"`;
+  Reed's Application skips all its start-up there (`ArchiveProcess.isHelper`). A crash or a hang ends only the helper.
+  Reed (`ArchiveClient`) starts it for each job, kills it on Cancel, after 10 s without a message or after 10 min, and
+  always when the job ends; if it dies by itself the import says "This file looks damaged. Nothing was added.".
+- The format comes from the first bytes (a .cbr that is a zip goes the CBZ way, a .cbz that is RAR the CBR way); split
+  RARs (the volume flag, or names like .part2.rar / .r00 / .7z.001) and RARs with a locked file list are told apart by
+  Reed's own header check (`RarHead`) before libarchive sees them.
+- Import as for a CBZ: the file is copied to cache/import, a headers pass lists the pictures and reads ComicInfo.xml,
+  then one front-to-back pass (solid archives can't jump) unpacks the wanted pictures as "00012.part" (by entry number,
+  never by the names inside), and Reed moves them into pages/ in natural order (`ComicPageWriter.adopt`, the same checks
+  and fingerprint as a CBZ's). The reader, zoom and thumbnails are unchanged.
+- Safety (`ArchiveWalk`, tested on the Mac): names with "..", absolute names, symlinks, hard links and devices are left
+  out; any encrypted entry → "password-protected"; ≤ 2,000 pages, ≤ 150 MB a page, ≤ 4 GB in all and never more than
+  20 × the archive's size + 64 MB (a bomb) → "too big"; free space for the copy and the pages checked first and every
+  50 MB.
+- Found on the emulator and fixed (older than this step): a problem found while "Add a book" was open (an ebook "already
+  in your Library", now also "password-protected") showed its snackbar behind the panel, where nobody saw it. The
+  Library's snackbar is now drawn above the panels.
+Results (emulator, no timing session): 24-page Reed Test Comic imported in ~0.37 s as CB7 (solid), CBT and CBR (RAR5)
+(the check before it ~0.35 s, mostly starting the helper); Atomic War #3 (real RAR4, 37 MB, 36 pages in nested folders)
+0.53 s; a 201 MB solid RAR5 (Bride's Diary's pages) 2.9 s, its headers pass 1.6 s (solid: listing means unpacking).
+Peak while importing it and playing Dawnshard: Reed 236 MB + helper 104 MB = 317 MB TOTAL PSS (bar 400 MB). Killing
+the helper halfway: Dawnshard kept playing, "This file looks damaged…", nothing left behind. Page turns, zoom (sharp
+pieces 12–31 ms) and thumbnails as in Step 48b.

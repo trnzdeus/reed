@@ -1,2 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Step 49: libarchive runs only here, in its own process, so a crash or a hang can't take Reed with it -->
+        <service
+            android:name=".ArchiveService"
+            android:exported="false"
+            android:process=":archive" />
+    </application>
+</manifest>
