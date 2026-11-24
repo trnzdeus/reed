@@ -46,4 +46,27 @@ class ListeningLayoutTest {
         assertEquals("Call of the Wild Joined Test", ListeningLayout.chapterLabel(listOf(BookChapter("Call of the Wild Joined Test", 0, 9)), 5, numbered))
         assertEquals("", ListeningLayout.chapterLabel(emptyList(), 5, numbered))
     }
+
+    @Test
+    fun aBookmarkInAPartThatIsntAChapterShowsThePartsName() {
+        // Terry, 24 Nov: "PROLOGUE · 0:12:30" (the label is shown in mono capitals)
+        val withPrologue = listOf(
+            BookChapter("Opening Credits", 0, 60_000),
+            BookChapter("Prologue", 60_000, 1_200_000, epubTitle = "Prologue"),
+            BookChapter("Chapter 1", 1_200_000, 3_600_000, epubTitle = "Chapter 1"),
+        )
+        assertEquals("Prologue · 12:30", ListeningLayout.bookmarkLabel(withPrologue, 750_000))
+        assertEquals("Opening Credits · 0:30", ListeningLayout.bookmarkLabel(withPrologue, 30_000))
+        assertEquals("Ch 01 · 41:26", ListeningLayout.bookmarkLabel(withPrologue, 2_486_000))
+        assertEquals("Bookmarked · Prologue · 12:30", ListeningLayout.bookmarkToast("Bookmarked", withPrologue, 750_000))
+    }
+
+    @Test
+    fun aPlaceIsItsNumberElseItsPartsName() {
+        val numbered = { n: Int -> "Ch %02d".format(n) }
+        assertEquals("Ch 07", BookmarkText.part(7, "Seven", numbered))
+        assertEquals("Prologue", BookmarkText.part(null, " Prologue ", numbered))
+        assertEquals(null, BookmarkText.part(null, "  ", numbered))
+        assertEquals(null, BookmarkText.part(null, null, numbered))
+    }
 }

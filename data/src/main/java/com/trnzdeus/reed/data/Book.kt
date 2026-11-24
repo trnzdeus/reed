@@ -25,6 +25,9 @@ enum class PrepareMode { AUTOMATIC, PICK }
  * @param audioFileCount how many audio files the book has
  * @param prepareMode how its chapters are prepared (Step 31)
  * @param hasEbook whether it has its EPUB (Step 42: an audiobook-only book has none); see [kind]
+ * @param pageCount a comic's number of pages (Step 48); 0 = not a comic
+ * @param comicPage a comic's place: the page it's at (0 = the first), or null if never opened
+ * @param comicAt when [comicPage] was saved, or null if never
  */
 data class Book(
     val id: String,
@@ -41,9 +44,16 @@ data class Book(
     val audioFileCount: Int = 0,
     val prepareMode: PrepareMode = PrepareMode.AUTOMATIC,
     val hasEbook: Boolean = true,
+    val pageCount: Int = 0,
+    val comicPage: Int? = null,
+    val comicAt: Long? = null,
 ) {
-    /** Ebook, audiobook or both: from its files, never saved (Step 42). A book always has at least one half. */
-    val kind: BookKind get() = BookKind.of(hasEbook, audioFileCount > 0) ?: BookKind.EBOOK
+    /**
+     * Ebook, audiobook, both, or a comic: from its files, never saved (Steps 42, 48). A book always has at least one half;
+     * a comic is never anything else.
+     */
+    val kind: BookKind
+        get() = if (pageCount > 0) BookKind.COMIC else BookKind.of(hasEbook, audioFileCount > 0) ?: BookKind.EBOOK
 
     init {
         require(progress in 0f..1f) { "progress must be between 0 and 1, was $progress" }

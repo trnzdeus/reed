@@ -313,7 +313,7 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
             )
             Spacer(Modifier.weight(1f))
             // An ebook alone has no audio to show as a waveform: a thin progress bar (Step 42)
-            if (book.toRead) ProgressBar(book.progress, text) else MiniWave(book.progress, text)
+            if (book.toRead || book.pagesLeft) ProgressBar(book.progress, text) else MiniWave(book.progress, text)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
@@ -325,7 +325,13 @@ private fun CardContent(book: LibraryBook, text: Color, description: String) {
                 book.timeLeft?.let { left ->
                     Text(left, color = text, style = ReedText.numerals.copy(letterSpacing = 0.02.em))
                     Text(
-                        text = stringResource(if (book.toRead) R.string.library_time_to_read else R.string.library_time_left).uppercase(),
+                        text = stringResource(
+                            when {
+                                book.pagesLeft -> R.string.library_pages_left
+                                book.toRead -> R.string.library_time_to_read
+                                else -> R.string.library_time_left
+                            },
+                        ).uppercase(),
                         color = text.copy(alpha = 0.75f),
                         style = ReedText.mono.copy(fontSize = 10.sp, letterSpacing = 0.12.em),
                         modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),

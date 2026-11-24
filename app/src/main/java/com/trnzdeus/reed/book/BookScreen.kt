@@ -297,6 +297,20 @@ fun BookRoute(
 
     Box(Modifier.fillMaxSize()) {
         val listening = state as? BookUiState.Listening
+        val comic = state as? BookUiState.Comic
+        // Step 48: a comic: the page reader (no player pill, no sync)
+        if (comic != null) {
+            com.trnzdeus.reed.comic.ComicReader(
+                comic = comic.comic,
+                book = comic.book,
+                theme = resolvedTheme(settings?.theme),
+                settings = settings,
+                onSettingsChange = viewModel::updateSettings,
+                onBack = onBack,
+                onPage = { page -> viewModel.saveComicPage(bookId, page, comic.comic.pages.size) },
+                toastState = toast,
+            )
+        } else
         // Step 42b: an audiobook alone: the listening view (cover, title, player), nothing to read
         if (listening != null) {
             ListeningView(
@@ -668,7 +682,9 @@ private fun BookScreen(
     val density = LocalDensity.current
     val ready = state as? BookUiState.Ready
     // Step 42: a book with no audio (an ebook alone): no player, no narrator, nothing to prepare
-    val hasAudio = ready?.book?.kind?.hasAudio != false
+    // (Step 48: while the book is still loading, its kind comes from the pill's copy of it: a comic, or an ebook alone,
+    // must never show the player pill, not even for the split second before it's loaded)
+    val hasAudio = (ready?.book ?: pillBook?.book?.takeIf { it.id == bookId })?.kind?.hasAudio != false
     val textNumbers = remember { TextNumbers() }
     val textSizeSp = settings?.textSizeSp ?: ReaderSettings.DEFAULT_TEXT_SIZE
     val rows = remember(ready?.chapters) { bookRows(ready?.chapters.orEmpty()) }
@@ -705,7 +721,7 @@ private fun BookScreen(
         bookmarkEvents.collect { (event, info) ->
             when (event) {
                 is BookmarkEvent.Added -> toast.show(
-                    BookmarkText.join(bookmarkedWord, textNumbers.of(event.bookmark.id, info.chapterNumber)?.let { context0.getString(R.string.toast_chapter, it) },
+                    BookmarkText.join(bookmarkedWord, textNumbers.label(event.bookmark.id, info.chapterNumber, info.partName) { context0.getString(R.string.toast_chapter, it) },
                         info.startMs?.let(BookmarkText::clock)),
                 ) { latestRemove(event.bookmark.id, false) }
                 is BookmarkEvent.Removed -> toast.show(removedWord) { latestAdd(event.bookmark.id, event.bookmark.createdAt, false) }
@@ -1093,6 +1109,7 @@ private fun BookScreen(
             BookUiState.Loading -> Spinner(Modifier.align(Alignment.Center))
             BookUiState.CouldNotOpen -> CouldNotOpen(onBack, Modifier.align(Alignment.Center))
             is BookUiState.Listening -> Unit // (shown by [ListeningView] instead)
+            is BookUiState.Comic -> Unit // (shown by [com.trnzdeus.reed.comic.ComicReader] instead)
             is BookUiState.Ready -> BookPage(
                 state = state,
                 rows = rows,
@@ -1439,7 +1456,7 @@ private fun BookScreen(
                     }.orEmpty()
                     BookmarkLine(
                         b.id, text,
-                        BookmarkText.join(textNumbers.of(b.id, b.chapterNumber)?.let { context.getString(R.string.bookmark_row_chapter, it) }, b.startMs?.let(BookmarkText::clock)),
+                        BookmarkText.join(textNumbers.label(b.id, b.chapterNumber, b.partName) { context.getString(R.string.bookmark_row_chapter, it) }, b.startMs?.let(BookmarkText::clock)),
                         b.startMs,
                     )
                 }
@@ -1463,7 +1480,7 @@ private fun BookScreen(
                     val h = info.highlight
                     HighlightLine(
                         h.id, HighlightMath.selectionOf(h, page)?.let(::wordsOf).orEmpty(), h.note?.takeIf(String::isNotBlank),
-                        BookmarkText.join(textNumbers.of(h.start.sentence, info.chapterNumber)?.let { context.getString(R.string.bookmark_row_chapter, it) }, info.startMs?.let(BookmarkText::clock)),
+                        BookmarkText.join(textNumbers.label(h.start.sentence, info.chapterNumber, info.partName) { context.getString(R.string.bookmark_row_chapter, it) }, info.startMs?.let(BookmarkText::clock)),
                         h.start.sentence, info.startMs,
                     )
                 }
@@ -1926,4 +1943,14 @@ private fun ChapterLine.withReadiness(chapters: List<BookChapter>, readiness: Re
 private class TextNumbers {
     var facts: com.trnzdeus.reed.library.TextFacts? = null
     fun of(id: SentenceId, audioNumber: Int?): Int? = audioNumber ?: facts?.let { LibraryModel.textChapterNumber(it, id) }
+
+    /**
+     * Step 48: where [id] is, as a label: the audio's chapter number, else the audio part's name ([audioName]), else the
+     * text's chapter number, else the text section's name ("Prologue"): never just a time for a part that isn't a chapter.
+     */
+    fun label(id: SentenceId, audioNumber: Int?, audioName: String?, numbered: (Int) -> String): String? {
+        BookmarkText.part(audioNumber, audioName, numbered)?.let { return it }
+        val chapter = facts?.let { LibraryModel.textChapter(it, id) } ?: return null
+        return BookmarkText.part(chapter.number, chapter.name, numbered)
+    }
 }

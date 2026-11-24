@@ -55,6 +55,16 @@ val NightTokens = ThemeTokens(
     tint = Oxblood,
 )
 
+/**
+ * The surround around a comic's page (Step 48, design.md "Comics"): a little darker than the theme's background, so the
+ * page stands out.
+ */
+fun comicSurround(theme: com.trnzdeus.reed.data.ReadingTheme): Color = when (theme) {
+    com.trnzdeus.reed.data.ReadingTheme.PAPER -> Color(0xFFE4D9C3)
+    com.trnzdeus.reed.data.ReadingTheme.SEPIA -> Color(0xFFD8C6A4)
+    com.trnzdeus.reed.data.ReadingTheme.NIGHT -> Color(0xFF110B0C)
+}
+
 /** The Continue deck's card colours (background, text), by the slot a book got: oxblood, tan, dark. */
 val DeckCardColors = listOf(Oxblood to Cream, Tan to PaperTokens.ink, DarkSurface to Cream)
 

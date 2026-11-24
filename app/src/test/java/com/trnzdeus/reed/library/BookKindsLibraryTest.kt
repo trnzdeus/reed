@@ -47,7 +47,7 @@ class BookKindsLibraryTest {
         assertEquals(BookKind.entries.size, BookKind.entries.map { it.parts }.toSet().size) // no two kinds share their parts
         BookKind.entries.forEach { assertEquals(it, BookKind.of(it.parts)) }
         assertNull(BookKind.of(emptySet<BookPart>()))
-        assertEquals(listOf("ALL", "EBOOK", "AUDIOBOOK", "BOTH"), KindFilter.entries.map { it.key })
+        assertEquals(listOf("ALL", "EBOOK", "AUDIOBOOK", "BOTH", "COMIC"), KindFilter.entries.map { it.key }) // Step 48: the comic segment
     }
 
     @Test

@@ -97,13 +97,16 @@ sealed interface BookUiState {
 
     /** Step 42b: an audiobook alone, shown as the listening view (cover, title, player); nothing to read or decode. */
     data class Listening(val bookId: String, val book: Book) : BookUiState
+
+    /** Step 48: a comic, shown in the page reader. */
+    data class Comic(val bookId: String, val book: Book, val comic: com.trnzdeus.reed.data.ReadableComic) : BookUiState
 }
 
 /** A highlight as the Book screen shows it: the saved highlight, with its first sentence's chapter number and audio time. */
-data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?)
+data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val startMs: Long?, val partName: String? = null)
 
 /** A bookmark as the Book screen shows it: its sentence, when it was made, its chapter number and audio time if known. */
-data class BookmarkInfo(val id: SentenceId, val createdAt: Long, val chapterNumber: Int?, val startMs: Long?)
+data class BookmarkInfo(val id: SentenceId, val createdAt: Long, val chapterNumber: Int?, val startMs: Long?, val partName: String? = null)
 
 /** The sync map of the audio chapter playing, for highlighting and following ([timeline] empty while it isn't synced). */
 class ChapterMap(val bookId: String, val audioChapter: Int, val timeline: SyncTimeline)
@@ -416,7 +419,7 @@ class BookViewModel(
                     .mapLatest { (bookId, list, chapters) ->
                         list.map { h ->
                             val place = describe(bookId, Bookmark(h.start.sentence, h.createdAt), chapters)
-                            HighlightInfo(h, place.chapterNumber, place.startMs)
+                            HighlightInfo(h, place.chapterNumber, place.startMs, place.partName)
                         }
                     }
             }
@@ -493,8 +496,11 @@ class BookViewModel(
         val id = bookmark.id
         val start = runCatching { syncStore.sentenceStarts(bookId, id.chapter..id.chapter).firstOrNull { it.id == id }?.startMs }.getOrNull()
         // Numbered as the player pill numbers them ("Ch 2" for "Chapter 2", even after opening credits and a prologue)
-        val number = ChapterSync.audioChapterFor(chapters, id)?.let { PillText.number(chapters, it) }
-        return BookmarkInfo(id, bookmark.createdAt, number, start)
+        val index = ChapterSync.audioChapterFor(chapters, id)
+        val number = index?.let { PillText.number(chapters, it) }
+        // Step 48: in a part that isn't a chapter (a prologue, credits…), its name instead
+        val name = if (index != null && number == null) PillText.name(chapters, index) else null
+        return BookmarkInfo(id, bookmark.createdAt, number, start, name)
     }
 
     /** Which chapters of the open book are ready, which one is being prepared, its mode and this phone's speed. */
@@ -656,8 +662,25 @@ class BookViewModel(
         }
     }
 
+    /** Step 48: a comic's page changed: saved as its place (in the app's scope, so leaving at once doesn't lose it). */
+    fun saveComicPage(bookId: String, page: Int, pageCount: Int) {
+        appScope.launch {
+            try {
+                repository.saveComicPage(bookId, page, pageCount)
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't save the comic's page", e)
+            }
+        }
+    }
+
     private suspend fun load(bookId: String) {
         val book = repository.books().first().firstOrNull { it.id == bookId }
+        // Step 48: a comic: its pages (a missing page file shows "This page can't be shown"; no pages at all can't open)
+        if (book != null && book.kind == BookKind.COMIC) {
+            val comic = withContext(Dispatchers.IO) { repository.comicForReading(bookId) }
+            _state.value = if (comic == null) BookUiState.CouldNotOpen else BookUiState.Comic(bookId, book, comic)
+            return
+        }
         // Step 42b: an audiobook alone: nothing to read or decode, the listening view opens at once
         if (book != null && book.kind == BookKind.AUDIOBOOK) {
             // A missing or moved audio file: "Couldn't open this book", as for a missing EPUB (nothing would play)

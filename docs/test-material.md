@@ -146,6 +146,21 @@ Made from them (Step 41g):
 The War of the Worlds, A Tale of Two Cities and A Study in Scarlet share a file only between a part title and its first
 chapter. Most others have one chapter per file.
 
+## Comics (Step 48)
+- **Reed Test Comic** (made up, ours): `python3 tools/make-test-comic.py` writes `testdata/comics/Reed Test Comic.cbz` and
+  the folder `testdata/comics/Reed Test Comic (folder)/`. 24 pages with their number drawn large, three panel outlines
+  and a reading-direction arrow; "Part 1/page1…12", "Part 2/page13…24" (natural order across page2 / page10 and the two
+  folders); page 7 is 4000 × 6000 (screen-size decoding), page 12 a 3600 × 1800 double spread; odd pages PNG, even
+  pages JPEG (made with macOS `sips`; nothing on the Mac writes WebP, so WebP is covered by the header tests only); junk
+  to skip: `__MACOSX/` with `._` files, `.DS_Store`, `Thumbs.db`, `notes.txt`. The CBZ's entries are stored in a
+  scrambled order, so Reed must sort them itself.
+- **Bride's Diary #7** (Ajax-Farrell, November 1955; 300 DPI scans, light restoration, by "Lyzardegod"):
+  `testdata/comics/real/Brides Diary 007 (Ajax-Farrell 1955).cbz`, from the Internet Archive item
+  `brides-diary-007-ajax-farrell-1955-c-2-c-ver-2-lyzardegod`. Public domain: a US work of 1955 needed its copyright
+  renewed in its 28th year to stay protected, and Ajax-Farrell's comics were not renewed; the Digital Comic Museum, which
+  hosts only comics its staff have checked are public domain, lists the series (Bride's Diary #4–#10). Used for real scan
+  sizes only; never committed (testdata/ is git-ignored).
+
 ## CMUdict for the Mac tests (Step 40)
 `tools/dictionary-src/cmudict.dict` (git-ignored), downloaded by `python3 tools/build-dictionary.py --fetch-only` (or a
 full build). `RealBookAlignmentTest` and `PhonemeStudy` read it with the same rules as the app's dictionary and skip

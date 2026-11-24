@@ -22,9 +22,16 @@ class ReedData(context: Context) {
     // "by lazy" = only opened the first time something asks for it
     private val database: ReedDatabase by lazy { ReedDatabase.create(appContext) }
 
-    val libraryRepository: LibraryRepository by lazy { RoomLibraryRepository(database.bookDao(), appContext.filesDir) }
+    val libraryRepository: LibraryRepository by lazy {
+        RoomLibraryRepository(database.bookDao(), appContext.filesDir, comicPageDao = database.comicPageDao())
+    }
 
     val bookImporter: BookImporter by lazy { BookImporter(appContext, database.bookDao()) }
+
+    /** Comics (Step 48): CBZ files and sets of pictures. */
+    val comicImporter: com.trnzdeus.reed.data.importing.ComicImporter by lazy {
+        com.trnzdeus.reed.data.importing.ComicImporter(appContext, database.bookDao(), database.comicPageDao())
+    }
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(database.readerSettingsDao()) }
 

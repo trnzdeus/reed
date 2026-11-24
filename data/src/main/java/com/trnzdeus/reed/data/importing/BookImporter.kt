@@ -254,7 +254,7 @@ class BookImporter internal constructor(
         val stageDir = File(folder, JOIN_FOLDER)
         try {
             val book = bookDao.getById(bookId)
-            if (book == null || book.epubPath != null || !folder.isDirectory) return@withContext ImportResult.Failed(null)
+            if (book == null || book.epubPath != null || book.pageCount > 0 || !folder.isDirectory) return@withContext ImportResult.Failed(null) // a comic is never paired
             var newCover = false
             JoinSteps.run(
                 stage = {

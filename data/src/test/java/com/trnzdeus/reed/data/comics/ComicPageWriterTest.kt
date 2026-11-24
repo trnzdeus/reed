@@ -1,0 +1,86 @@
+package com.trnzdeus.reed.data.comics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** Step 48: reading a CBZ (and a set of pictures) into Reed's page folder. */
+class ComicPageWriterTest {
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun cbz(entries: List<Pair<String, ByteArray>>): File = tmp.newFile("test.cbz").also { f ->
+        ZipOutputStream(f.outputStream()).use { zip -> entries.forEach { (n, b) -> zip.putNextEntry(ZipEntry(n)); zip.write(b); zip.closeEntry() } }
+    }
+
+    @Test
+    fun aCbzBecomesNumberedPagesInNaturalOrderWithTheJunkLeftOut() {
+        val file = cbz(
+            listOf(
+                "Story/page10.png" to TestPictures.png(800, 1200),
+                "Story/page2.jpg" to TestPictures.jpeg(800, 1200),
+                "Story/page1.png" to TestPictures.png(4000, 6000),
+                "Story/spread.webp" to TestPictures.webpExtended(2400, 1200),
+                "__MACOSX/Story/._page1.png" to ByteArray(10),
+                "Story/.DS_Store" to ByteArray(10),
+                "Thumbs.db" to ByteArray(10),
+                "notes.txt" to "hello".toByteArray(),
+                "ComicInfo.xml" to "<ComicInfo/>".toByteArray(),
+                "Story/fake.jpg" to "not really a picture".toByteArray(),
+            ),
+        )
+        val dir = tmp.newFolder("book")
+        val done = mutableListOf<Int>()
+        val result = ComicPageWriter.writeCbz(file, dir) { n, _ -> done += n }
+        assertEquals(listOf("0001.png", "0002.jpg", "0003.png", "0004.webp"), result.pages.map { it.file.name })
+        assertEquals(listOf(4000 to 6000, 800 to 1200, 800 to 1200, 2400 to 1200), result.pages.map { it.width to it.height })
+        assertEquals(1, result.skipped) // fake.jpg: named like a picture, isn't one
+        assertTrue(File(dir, "ComicInfo.xml").exists())
+        assertEquals(setOf("0001.png", "0002.jpg", "0003.png", "0004.webp"), File(dir, "pages").list()!!.toSet())
+        assertEquals(listOf(1, 2, 3, 4, 5), done)
+    }
+
+    @Test
+    fun namesInsideTheArchiveCantWriteOutsideTheFolder() {
+        // "../" parts are skipped as hidden; an absolute name is just a name: either way nothing lands outside the folder
+        val file = cbz(listOf("../../escape.png" to TestPictures.png(10, 10), "/escape2.png" to TestPictures.png(10, 10)))
+        val dir = tmp.newFolder("book")
+        val result = ComicPageWriter.writeCbz(file, dir)
+        assertEquals(File(dir, "pages/0001.png").canonicalPath, result.pages.single().file.canonicalPath)
+        assertFalse(File(tmp.root.parentFile, "escape.png").exists())
+        assertFalse(File("/escape2.png").exists())
+    }
+
+    @Test(expected = NoPagesException::class)
+    fun aCbzWithNoPicturesIsRefused() {
+        ComicPageWriter.writeCbz(cbz(listOf("readme.txt" to "x".toByteArray())), tmp.newFolder("book"))
+    }
+
+    @Test
+    fun picturesTooBigAreSkipped() {
+        val huge = TestPictures.png(20_000, 20_000) // 400 megapixels
+        val result = ComicPageWriter.write(
+            listOf(PageSource("a.png") { huge.inputStream() }, PageSource("b.png") { TestPictures.png(10, 10).inputStream() }),
+            tmp.newFolder("pages"),
+        )
+        assertEquals(1, result.pages.size)
+        assertEquals(1, result.skipped)
+    }
+
+    @Test
+    fun theFingerprintFollowsThePagesAndTheirOrder() {
+        val a = TestPictures.png(10, 10, padding = 1)
+        val b = TestPictures.png(10, 10, padding = 2)
+        fun print(vararg p: Pair<String, ByteArray>) =
+            ComicPageWriter.write(p.map { (n, bytes) -> PageSource(n) { bytes.inputStream() } }, tmp.newFolder()).sha256
+        assertEquals(print("1.png" to a, "2.png" to b), print("p1.png" to a, "p2.png" to b)) // names don't matter
+        assertNotEquals(print("1.png" to a, "2.png" to b), print("1.png" to b, "2.png" to a)) // order does
+    }
+}

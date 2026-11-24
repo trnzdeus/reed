@@ -23,16 +23,20 @@ object ListeningLayout {
     /** Where the group (cover + gap + text, [groupDp] tall) starts: centred in the space, never above its top. */
     fun groupTopDp(spaceTopDp: Float, spaceDp: Float, groupDp: Float): Float = spaceTopDp + ((spaceDp - groupDp) / 2f).coerceAtLeast(0f)
 
-    /** An audio bookmark's chapter number and clock: "Ch 03 · 41:26" (shown in mono caps); "41:26" without chapters. */
-    fun bookmarkLabel(chapters: List<BookChapter>, positionMs: Long): String {
-        val number = BookChapters.indexAt(chapters, positionMs)?.let { PillText.number(chapters, it) }
-        return BookmarkText.join(number?.let { "Ch %02d".format(it) }, BookmarkText.clock(positionMs))
-    }
+    /**
+     * An audio bookmark's chapter number and clock: "Ch 03 · 41:26" (shown in mono caps); in a part that isn't a chapter,
+     * its name ("Prologue · 12:30", Step 48); "41:26" without chapters.
+     */
+    fun bookmarkLabel(chapters: List<BookChapter>, positionMs: Long): String =
+        BookmarkText.join(part(chapters, positionMs) { "Ch %02d".format(it) }, BookmarkText.clock(positionMs))
 
-    /** The toast: "Bookmarked · Ch 3 · 41:26". */
-    fun bookmarkToast(word: String, chapters: List<BookChapter>, positionMs: Long): String {
-        val number = BookChapters.indexAt(chapters, positionMs)?.let { PillText.number(chapters, it) }
-        return BookmarkText.join(word, number?.let { "Ch $it" }, BookmarkText.clock(positionMs))
+    /** The toast: "Bookmarked · Ch 3 · 41:26" ("Bookmarked · Prologue · 12:30"). */
+    fun bookmarkToast(word: String, chapters: List<BookChapter>, positionMs: Long): String =
+        BookmarkText.join(word, part(chapters, positionMs) { "Ch $it" }, BookmarkText.clock(positionMs))
+
+    private fun part(chapters: List<BookChapter>, positionMs: Long, numbered: (Int) -> String): String? {
+        val index = BookChapters.indexAt(chapters, positionMs) ?: return null
+        return BookmarkText.part(PillText.number(chapters, index), PillText.name(chapters, index), numbered)
     }
 
     /** The top bar's label: "Chapter 3 · The Dominant Primordial Beast" (just the name when it already says "Chapter"). */

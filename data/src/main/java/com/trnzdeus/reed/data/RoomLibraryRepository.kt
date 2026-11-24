@@ -2,6 +2,7 @@ package com.trnzdeus.reed.data
 
 import com.trnzdeus.reed.data.db.BookDao
 import com.trnzdeus.reed.data.db.BookEntity
+import com.trnzdeus.reed.data.db.ComicPageDao
 import com.trnzdeus.reed.epub.SentenceId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -15,6 +16,7 @@ class RoomLibraryRepository(
     private val bookDao: BookDao,
     private val filesDir: File,
     private val now: () -> Long = System::currentTimeMillis,
+    private val comicPageDao: ComicPageDao? = null,
 ) : LibraryRepository {
 
     override fun books(): Flow<List<Book>> =
@@ -45,6 +47,27 @@ class RoomLibraryRepository(
     override suspend fun saveSpeed(bookId: String, speed: Float) = bookDao.saveSpeed(bookId, speed)
 
     override suspend fun setPrepareMode(bookId: String, mode: PrepareMode) = bookDao.savePrepareMode(bookId, mode.name)
+
+    override suspend fun comicForReading(bookId: String): ReadableComic? {
+        val row = bookDao.getById(bookId)?.takeIf { it.pageCount > 0 } ?: return null
+        val pages = comicPageDao?.pages(bookId).orEmpty().map { ComicPage(File(filesDir, it.path), it.width, it.height) }
+        if (pages.isEmpty()) return null
+        return ReadableComic(row.id, row.title, pages, row.comicPage?.coerceIn(0, pages.size - 1))
+    }
+
+    override suspend fun saveComicPage(bookId: String, page: Int, pageCount: Int) {
+        if (pageCount <= 0) return
+        val at = page.coerceIn(0, pageCount - 1)
+        bookDao.saveComicPage(bookId, at, ComicProgress.of(at, pageCount), now())
+    }
+}
+
+/**
+ * A comic's progress (Step 48): the share of its pages reached, counting the page you're on (page 4 of 12 = 33%), so the
+ * last page is 100% (Finished).
+ */
+object ComicProgress {
+    fun of(page: Int, pageCount: Int): Float = if (pageCount <= 0) 0f else ((page + 1).toFloat() / pageCount).coerceIn(0f, 1f)
 }
 
 private fun BookEntity.bookmark(): SentenceId? {
@@ -60,7 +83,7 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     author = author,
     progress = progress.coerceIn(0f, 1f), // never let a bad value in the database crash the screen
     coverImagePath = coverPath?.let { File(filesDir, it).path },
-    started = bookmark() != null,
+    started = bookmark() != null || comicPage != null,
     bookmark = bookmark(),
     bookmarkAt = bookmarkUpdatedAt,
     listening = audioFileIndex?.let { AudioPosition(it, audioPositionMs ?: 0L) },
@@ -69,4 +92,7 @@ internal fun BookEntity.toBook(filesDir: File): Book = Book(
     audioFileCount = audioPaths.size,
     prepareMode = PrepareMode.entries.firstOrNull { it.name == prepareMode } ?: PrepareMode.AUTOMATIC,
     hasEbook = epubPath != null,
+    pageCount = pageCount,
+    comicPage = comicPage,
+    comicAt = comicUpdatedAt,
 )

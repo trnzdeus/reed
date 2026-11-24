@@ -31,6 +31,15 @@ data class ListenableBook(
 )
 
 /**
+ * What the page reader needs to open a comic (Step 48): its pages in reading order and its place (null = never opened:
+ * open at page 1).
+ */
+data class ReadableComic(val id: String, val title: String, val pages: List<ComicPage>, val page: Int?)
+
+/** One page of a comic: Reed's own copy of the picture and its size in pixels (read from the picture's header). */
+data class ComicPage(val file: File, val width: Int, val height: Int)
+
+/**
  * The one "door" the app uses to ask for the user's books.
  *
  * Screens only know about this interface, never about where the books really come from
@@ -60,4 +69,10 @@ interface LibraryRepository {
 
     /** Sets how this book's chapters are prepared (Automatic / I'll pick). */
     suspend fun setPrepareMode(bookId: String, mode: PrepareMode)
+
+    /** The comic to open in the page reader, or null if it no longer exists or isn't a comic (Step 48). */
+    suspend fun comicForReading(bookId: String): ReadableComic? = null
+
+    /** Saves a comic's place: the page it's at (0 = the first) out of [pageCount]; its progress follows (Step 48). */
+    suspend fun saveComicPage(bookId: String, page: Int, pageCount: Int) {}
 }
