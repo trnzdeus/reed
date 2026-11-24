@@ -139,6 +139,12 @@
     <string name="import_copying_page">Copying page %1$d of %2$d\n%3$s</string>
     <string name="import_copying_comic_note">This can take a minute for a big comic.</string>
     <string name="kind_comic_mono">Comic</string>
+    <string name="comic_caption">%1$s · Page %2$d of %3$d</string>
+    <string name="comic_page_of">Page %1$d of %2$d</string>
+    <string name="comic_page_failed">This page can’t be shown</string>
+    <string name="comic_the_end">The end of %1$s</string>
+    <string name="comic_aa">Page view and theme</string>
+    <string name="comic_go_to_page">Go to page</string>
     <string name="kind_comic">Comic</string>
     <string name="shelf_empty_comic">No comics here yet.</string>
     <!-- A book's kind (Step 42): mono labels in the panel, and what TalkBack says for the badge -->

@@ -224,6 +224,13 @@ object BookmarkText {
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 
+    /**
+     * Where a bookmark or highlight is (Step 48): its chapter's number ([numbered]: "Ch 07"), else, in a part that isn't a
+     * chapter, that part's name ("Prologue", shown "PROLOGUE · 0:12:30"); null if neither is known.
+     */
+    fun part(number: Int?, name: String?, numbered: (Int) -> String): String? =
+        number?.let(numbered) ?: name?.trim()?.takeIf(String::isNotEmpty)
+
     /** The parts that are known, joined with " · " ("Bookmarked · Ch 7 · 1:24:05"). */
     fun join(vararg parts: String?): String = parts.filterNotNull().joinToString(" · ")
 }

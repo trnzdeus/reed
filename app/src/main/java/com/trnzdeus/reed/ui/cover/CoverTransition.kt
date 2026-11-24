@@ -36,6 +36,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.trnzdeus.reed.data.Book
+import com.trnzdeus.reed.data.BookKind
 import com.trnzdeus.reed.library.BookCover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -49,6 +50,8 @@ const val PILL_SLOT = "pill"
 /** Step 42b: the listening view's big cover (an audiobook alone): where it is now, and where it will be with the sheet open. */
 const val LISTEN_SLOT = "listen"
 const val LISTEN_OPEN_SLOT = "listen-open"
+/** Step 48: a comic's page 1 in the page reader (only there while page 1 is the page shown). */
+const val COMIC_SLOT = "comic-page"
 fun deckSlot(bookId: String) = "deck:$bookId"
 fun shelfSlot(bookId: String) = "shelf:$bookId"
 
@@ -139,6 +142,28 @@ class CoverTransition internal constructor(
             this@CoverTransition.book = book
             if (reduceMotion || start == null) {
                 crossfadeOpen(showBook)
+            } else if (book.kind == BookKind.COMIC && (book.comicPage ?: 0) == 0) {
+                // Step 48: a comic opening at page 1: the cover flies straight into the page (it is the same picture)
+                openedSlot = slotKey
+                preparePicture(book)
+                bookAlpha.snapTo(0f)
+                bookOffsetDp.snapTo(22f)
+                keepLibrary = true
+                hidden = setOf(slotKey!!, COMIC_SLOT)
+                slots.remove(COMIC_SLOT)
+                val asked = System.nanoTime()
+                showBook()
+                awaitSlot(COMIC_SLOT, asked, frames = 12)
+                val target = slots[COMIC_SLOT]
+                if (target == null) {
+                    hidden = emptySet()
+                    fadeOpen {}
+                } else {
+                    from = start
+                    to = target
+                    flight = Flight.IN
+                    fly(COMIC_OPEN_MS, libraryTo = 0f, libraryScaleTo = 0.97f, bookTo = 1f, bookOffsetTo = 0f)
+                }
             } else if (!book.kind.hasAudio) {
                 // Step 42: an ebook alone has no pill to fly into: the cover stays in its spot, the page fades up
                 openedSlot = slotKey
@@ -206,8 +231,21 @@ class CoverTransition internal constructor(
         running = true
         scope.launch {
             keepBook = bookId
+            val comicPage = slots[COMIC_SLOT].takeIf { book?.kind == BookKind.COMIC }
             if (reduceMotion || slot == null || book?.id != bookId) {
                 crossfadeClose(showLibrary)
+            } else if (comicPage != null) {
+                // Step 48: closing a comic on page 1: the page flies back into its cover
+                hidden = setOf(slot, COMIC_SLOT)
+                libraryAlpha.snapTo(0f)
+                libraryScale.snapTo(0.97f)
+                val asked = System.nanoTime()
+                showLibrary()
+                awaitSlot(slot, asked)
+                from = comicPage
+                to = slots[slot] ?: comicPage
+                flight = Flight.OUT
+                fly(CLOSE_MS, libraryTo = 1f, libraryScaleTo = 1f, bookTo = 0f, bookOffsetTo = 22f)
             } else if (book?.kind?.hasAudio == false) {
                 fadeClose(showLibrary) // Step 42: the reverse of [fadeOpen]
             } else if (pill == null) {
@@ -364,7 +402,11 @@ class CoverTransition internal constructor(
     internal fun coverNow(density: Float): CoverMath.FlyingCover {
         val e = CoverMath.Ease.transform(progress.value)
         // The pill's mini cover has 5 dp corners; the listening cover 6 dp, like the Library's
-        val small = if (book?.kind?.let { it.hasAudio && !it.hasEbook } == true) 6f else 5f
+        val small = when {
+            book?.kind == BookKind.COMIC -> 0f // a comic's page has square corners
+            book?.kind?.let { it.hasAudio && !it.hasEbook } == true -> 6f
+            else -> 5f
+        }
         val (r0, r1) = if (flight == Flight.IN) 6f to small else small to 6f
         return CoverMath.flight(from, to, r0 * density, r1 * density, e)
     }
@@ -375,6 +417,8 @@ class CoverTransition internal constructor(
         const val CROSSFADE_MS = 200
         /** Step 42b: into the listening cover while the sheet springs open (design: ~540 ms). */
         const val LISTEN_OPEN_MS = 540
+        /** Step 48: a comic's cover into its page 1 (design: ~520 ms). */
+        const val COMIC_OPEN_MS = 520
         /** Step 43: the listening cover into the pill when an audiobook gains its text (design: ~440 ms). */
         const val JOIN_MS = 440
     }
@@ -399,6 +443,11 @@ fun rememberCoverTransition(): CoverTransition {
             (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
         }
     }
+}
+
+/** Step 48: [key] is no longer on screen (a comic left page 1): closing then fades instead of flying. */
+fun CoverTransition.forgetSlot(key: String) {
+    slots.remove(key)
 }
 
 /** Reports a place worked out rather than measured (Step 42b: where the listening cover will be with the sheet open). */
