@@ -166,8 +166,12 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    DONE in Step 46 (21 Nov 2026, docs/results-words.md): a background word pass after each chapter's landmarks (15 s
    pieces, the model loaded per batch only) and catch-up bursts ahead of the playhead; DB v27 (`word_timings`,
    `word_pieces`). Sweep word-start error, every book better: median ~230–370 ms → 30–50 ms, within 100 ms ~15–23% →
-   89–93%; sentence starts unchanged. Logged for Step 47: 3–10% of sentences' first words start > 0.3 s from the sync
-   map's sentence start.
+   89–93%; sentence starts unchanged.
+   Step 47 (24 Nov 2026, docs/results-starts.md): after a chapter's word pass, sentence starts move to their first word's
+   voice onset when the words agree (`StartRule` v1: first 3 words in order, between the neighbours' words, ≤ 5 s;
+   corrections and kept landmarks never move; chosen on Dawnshard's tuning set). Old start kept in `sync_map.aligned_ms`;
+   word rules v2; DB v28. Within 0.5 s, every book +2.0–4.4 points (mean 94.9 → 98.3%); within 50 ms 69 → 91%; median
+   gap 5–10 ms. The highlight never goes back a sentence when corrected starts arrive (`SentenceHold`).
 3. Phoneme-based duration estimates: DONE in Step 40 (engine v6). Word length = the sum of its CMUdict sounds
    (`SpokenLength`; unknown words sounded out from letters), for the aligner's sentence lengths AND the sweep / Narrator
    chip. Tuned on Dawnshard's tuning set only; judged on its held-out set (95.0% → 94.2%, noise) and Jekyll (64% → 73%);

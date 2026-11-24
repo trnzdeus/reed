@@ -487,3 +487,19 @@ the next 3 minutes ahead of the playhead when that stretch isn't done yet.
 - [ ] **Memory.** TOTAL PSS while just playing (no preparing) ≤ 250 MB (emulator, debug build: 217 MB); during a word
   pass while playing, peaks ≤ 400 MB lasting a few seconds (emulator: at most 360 MB, ≤ 4 s).
 
+
+## Step 47: sentence starts from word timings, both phones
+After a chapter's word pass, sentence starts move to their first word's voice onset (docs/results-starts.md).
+- [ ] **The highlight changes sentence on time.** Play a word-timed chapter at 1× and 3×; watch the start of 10 sentences
+  each. **Pass:** the tint moves to the next sentence as the narrator starts it (not before, not noticeably after), and
+  never goes back to the previous sentence when the chapter's corrected starts arrive while it plays.
+- [ ] **Older chapters are corrected in the background.** After installing over the old version, leave the phone on the
+  charger with the screen off ~30 min. logcat `ChapterSyncer` "Starts for audio chapter N: … moved". **Pass:** lines
+  appear for the book's chapters; the place, bookmarks, highlights and notes are unchanged.
+- [ ] **Off-screen speed, the phones' own limits.** `adb shell cat /dev/cpuset/background/cpus` and
+  `/dev/cpuset/top-app/cpus` (note both phones), then the word pass with Reed in the background (Home) and with the
+  screen off, on the charger and on battery. logcat "Words for audio chapter N: … ×real time". **Pass:** ≥ 4× on the
+  charger. On the emulator: 24× on screen, 24× in the background, 16–24× screen off (every group may use every core
+  there). If the phones fall below 4× in the background, try normal thread priority while charging (Step 47 report).
+- [ ] **Memory.** TOTAL PSS just playing ≤ 250 MB (emulator: 224 MB); word-pass peaks ≤ 400 MB lasting a few seconds
+  (emulator: at most 317 MB, ≤ 8 s).

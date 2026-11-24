@@ -132,3 +132,69 @@ The part above (sections 1–3) is unchanged since it was written: its first byt
   points.
 - **Why it helps so much at 50 ms:** the aligner places a start on a pause's edge from loudness. The first word's voice
   onset is the actual moment speech begins, the same thing the ear-check keys measure.
+
+## 5. On the emulator (Pixel_8 AVD, debug build, 23–24 Nov 2026)
+**Reed's data:** database v27 → v28 on the real install (first installed 4 Nov; the integrity and foreign-key checks
+pass). Dawnshard's place, speed, settings, Timing, bookmarks, highlight, note and "Narrator is here" correction are the
+same as in the copy taken before v28 (`~/.reed-keep/pre-v28`). Its files are untouched (dated 4 Nov). Only its
+sentence starts changed: the rule moved them after Reed redid its word timings in the background (word rules v2), and
+each moved start keeps its old value in `aligned_ms`. Playing it for the check below moved its place; the place fields
+were then put back exactly to the saved values (Reed stopped, only those fields of the `books` row rewritten, the
+database's integrity check OK; backup in `~/.reed-keep/restore-place-47`).
+
+**Tests:** data 114 and app 79 emulator tests pass (9 on-request tools skipped), including migration 27 → 28.
+
+**The short check (G):** Dawnshard played at 1.75×, 1× and 3× for a minute each. On every one of the 62 sentence changes
+(debug log `Highlight`), the start the highlight used was exactly the start in the database; 54 of those 62 sentences
+had a start moved by the rule. The highlight changed sentence a median 11 ms (1×) / 21 ms (1.75×) / 26 ms (3×) of audio
+after that start, at most 157 ms of audio at 3× (about 50 ms in real time, one screen frame). Screenshots: the tint and
+sweep on the sentence being read at each speed; the speed and "time left" (divided by the speed) as before.
+
+### The speech stage's timing session (E), after a fresh Mac restart and `tools/mac-check.sh strict`
+First attempt (23 Nov): ran for about 20 minutes, then the Mac reached memory pressure "warning" (swap 0 → 1.1 GB, with
+other apps open) and the session was stopped; those numbers aren't used. Second attempt (24 Nov, the Mac restarted with
+only the essentials open, on the charger, caffeinate): pressure stayed "normal" throughout.
+
+| what | speed (× real time) | bar |
+|---|---|---|
+| chapter sync, Dawnshard ch 5, the chapter being played (dry run) | **80.0×** | 12× |
+| chapter sync, Dawnshard ch 5, as prepared ahead (dry run) | **46.5×** | 12× |
+| chapter sync, Carol test copy, Reed off screen (its own queue) | 52.5–53.5× | 12× |
+| landmarks, Carol test copy (5 chapters) | 78–153× | 4× |
+| background word pass, Reed on screen (Dawnshard ch 2–5, its own queue) | **17.2–19.6×** | 4× |
+| background word pass, Reed in the background (Carol ch 0 and 2, its own queue) | **24.2–24.3×** | 4× |
+| background word pass, screen off (Carol ch 3 and 4, its own queue) | **15.5–24.0×** | 4× |
+| catch-up burst, Carol ch 0 (3 min of audio) | **36.6×** | target 12×, minimum 4× |
+| speech model load | 0.4 s usually; 0.8–3.2 s while other work runs | |
+
+Memory (Reed's process, TOTAL PSS each second; debug build):
+
+| | bar | measured |
+|---|---|---|
+| idle (queue done, nothing playing) | | 152 MB |
+| **just playing** (queue idle) | ≤ 250 MB | **224 MB** median, at most 229 |
+| word passes running (on screen / off screen) | peaks ≤ 400 MB, a few seconds | median 183 / 181 MB, **at most 317 / 315 MB**, longest stretch above 300 MB 3 / 8 s |
+
+- **Compared with the Mac benchmark** (CPU time per minute of audio, after this step's changes): sync 41 ms (baseline 44,
+  −6.5%), landmarks 321 ms (−1.8%), word pass 1,454 ms (**+13.6%**, the per-word scores and voice onsets; the limit is
+  +25%). The emulator agrees: the word pass is the heaviest job, sync is unchanged since Step 30 (80× / 40×).
+- **Step 46's numbers in the same places:** bursts 28–34× (now 37×), background pass on screen 17–33× (now 17–20×),
+  just playing 217 MB (now 224 MB). The same within the emulator's swings.
+
+### Why the background word pass looked slow off screen (F)
+- **Step 46's slow numbers (3.3–4.5×) were the Mac, not Android.** They came from the timing tool (`WordPassRun`). While
+  any instrumentation tool runs, Android keeps Reed in its **foreground** group (`/proc/<pid>/cgroup`:
+  `cpuset:/foreground`), so that tool never measured "off screen" at all. Today, with a healthy Mac, the same tool gave
+  24.1×.
+- **Measured properly** (Reed's own queue, Reed sent to the background with Home): Android moves Reed into the
+  **background** group (`cpuset:/background`, `cpu:/background`, oom adj 250), and the word pass ran at 24.2–24.3×, the
+  same as on screen. With the screen off (on the charger, so no Doze): 15.5–24.0×.
+- **Thread priority:** the background work already runs at `THREAD_PRIORITY_BACKGROUND`, and that cost nothing
+  measurable here. On the emulator every group may use all 4 CPU cores (`/dev/cpuset/*/cpus` = 0-3), so the emulator
+  can't show the phones' real limit: on phones, the background group is usually held to the slow cores, and on battery
+  Doze pauses background work. A normal-priority switch while charging wouldn't lift a core limit, so it isn't added
+  (report only, as asked). It's on docs/phone-checklist.md (Step 47).
+
+### Surprises
+- The longest stretch above 300 MB was 8 s off screen (Step 46: ≤ 4 s). Still under 400 MB.
+- Chapter 10's word pass on 23 Nov fell to 3.6× once the Mac swapped: the emulator's swings come from the Mac.
