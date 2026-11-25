@@ -16,7 +16,76 @@
 #   - emulator mode: Gradle or Kotlin daemons are still running (run ./gradlew --stop), or more than one emulator;
 #   - mac mode: an emulator is running.
 # tools/device-test.sh runs `./gradlew --stop` and this check (emulator mode) by itself before every emulator run.
+#
+# During a timing session (fix step after the comics timing session, 25 Nov 2026: the Mac began to swap 45 min in and
+# every number after that was 3-5x too slow):
+#   tools/mac-check.sh --watch LOG    run in the background for the whole session: every 30 s it writes memory pressure,
+#                                     swap and what was swapped out to LOG; at the first bad check (pressure not normal,
+#                                     swap >= 512 MB, or over 64 MB swapped out in 30 s) it writes "FAILED <time> <why>"
+#                                     and ends. Every measurement taken after that time is invalid: the session stops.
+#   tools/mac-check.sh --status LOG   before (and after) each measurement: prints "OK <time>" (exit 0) or the FAILED
+#                                     line (exit 1); also exit 1 if the watch has stopped writing (it isn't running).
+#   tools/mac-check.sh --settled      the emulator has been up 15 min since a cold boot (exit 0), else how long to wait
+#                                     (exit 1): never time anything on a freshly booted emulator (it's 2-5x slower).
+# Strict mode also shows the 5 programs using the most memory (helpers counted with their app) and refuses while a
+# web browser is open.
 set -u
+WATCH_S=30
+WATCH_SWAP_MB=512
+WATCH_SWAPPED_MB=64
+SETTLE_MIN=15
+
+pressure_now() {
+  case "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)" in
+    1) echo normal ;; 2) echo warning ;; 4) echo critical ;; *) echo "level-$1" ;;
+  esac
+}
+swap_now() { sysctl -n vm.swapusage | sed -E 's/.*used = ([0-9.]+)M.*/\1/' | cut -d. -f1; }
+swapouts_now() { vm_stat | awk '/Swapouts/ { gsub("\\.", "", $2); print $2 }'; }
+
+if [ "${1:-}" = --watch ]; then
+  LOG=${2:?Usage: tools/mac-check.sh --watch LOG}
+  page_kb=$(( $(sysctl -n hw.pagesize) / 1024 ))
+  echo "# mac-check watch started $(date '+%F %T'): every ${WATCH_S} s; fails at pressure != normal, swap >= ${WATCH_SWAP_MB} MB, > ${WATCH_SWAPPED_MB} MB swapped out in ${WATCH_S} s" >> "$LOG"
+  prev=$(swapouts_now)
+  while true; do
+    p=$(pressure_now); sw=$(swap_now); cur=$(swapouts_now)
+    swapped=$(( (cur - prev) * page_kb / 1024 )); prev=$cur
+    emu=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
+    line="$(date '+%F %T') pressure=$p swap=${sw}MB swapped=${swapped}MB emulator_up=${emu:+${emu}s}${emu:-none}"
+    why=""
+    [ "$p" != normal ] && why="memory pressure $p"
+    [ "${sw:-0}" -ge "$WATCH_SWAP_MB" ] && why="${why:+$why; }swap ${sw} MB"
+    [ "$swapped" -gt "$WATCH_SWAPPED_MB" ] && why="${why:+$why; }${swapped} MB swapped out in ${WATCH_S} s"
+    if [ -n "$why" ]; then
+      echo "FAILED $(date '+%F %T') $why   ($line)" >> "$LOG"
+      echo "mac-check watch: FAILED: $why. Measurements from now on are invalid; stop the session." >&2
+      exit 1
+    fi
+    echo "OK $line" >> "$LOG"
+    sleep "$WATCH_S"
+  done
+fi
+if [ "${1:-}" = --status ]; then
+  LOG=${2:?Usage: tools/mac-check.sh --status LOG}
+  [ -f "$LOG" ] || { echo "NO WATCH LOG $LOG (start tools/mac-check.sh --watch $LOG first)"; exit 1; }
+  if grep -q '^FAILED' "$LOG"; then grep -m1 '^FAILED' "$LOG"; exit 1; fi
+  last=$(grep '^OK' "$LOG" | tail -1)
+  age=$(( $(date +%s) - $(stat -f %m "$LOG") ))
+  if [ "$age" -gt $((WATCH_S * 3)) ]; then echo "STALE: the watch hasn't written for ${age} s (is it running?). Last: $last"; exit 1; fi
+  echo "$last"
+  exit 0
+fi
+if [ "${1:-}" = --settled ]; then
+  up=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
+  [ -n "$up" ] || { echo "No emulator running."; exit 1; }
+  if [ "$up" -lt $((SETTLE_MIN * 60)) ]; then
+    echo "The emulator booted $((up / 60)) min ago: wait $(( SETTLE_MIN - up / 60 )) more min before timing anything."; exit 1
+  fi
+  echo "The emulator has been up $((up / 60)) min: settled."
+  exit 0
+fi
+
 MODE=${1:-}
 if [ "$MODE" != emulator ] && [ "$MODE" != mac ] && [ "$MODE" != strict ]; then
   echo "Usage: tools/mac-check.sh emulator|mac|strict" >&2
@@ -104,6 +173,20 @@ else
 fi
 
 if [ "$STRICT" = 1 ]; then
+  # the 5 biggest memory users, each app with all its helpers (a browser is many processes)
+  echo "  Top 5 memory users (an app with its helpers):"
+  ps -Ao rss=,command= | awk '{
+      rss = $1; $1 = ""; cmd = $0
+      if (match(cmd, /\/[^\/]+\.app\//)) { name = substr(cmd, RSTART + 1, RLENGTH - 6) } else { n = split($2, a, "/"); name = a[n] }
+      sum[name] += rss
+    } END { for (n in sum) printf "%d\t%s\n", sum[n] / 1024, n }' | sort -rn | head -5 | while IFS="$(printf '\t')" read -r m n; do
+    printf "    %5s MB  %s\n" "$m" "$n"
+  done
+  browsers=""
+  for b in Safari "Google Chrome" Firefox Arc Dia "Brave Browser" "Microsoft Edge" Opera Vivaldi Chromium Orion; do
+    pgrep -xq "$b" && browsers="${browsers:+$browsers, }$b"
+  done
+  [ -n "$browsers" ] && problems+=("A web browser is open ($browsers): quit it for the whole session (browsers grow by GBs; on 25 Nov one pushed the Mac into swap halfway).")
   boot=$(sysctl -n kern.boottime | sed -E 's/^[{] sec = ([0-9]+),.*/\1/')
   up_min=$(( ($(date +%s) - boot) / 60 ))
   power=$(pmset -g batt | head -1 | sed -E "s/.*'(.*)'.*/\1/")
