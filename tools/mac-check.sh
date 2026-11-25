@@ -52,7 +52,8 @@ if [ "${1:-}" = --watch ]; then
     p=$(pressure_now); sw=$(swap_now); cur=$(swapouts_now)
     swapped=$(( (cur - prev) * page_kb / 1024 )); prev=$cur
     emu=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
-    line="$(date '+%F %T') pressure=$p swap=${sw}MB swapped=${swapped}MB emulator_up=${emu:+${emu}s}${emu:-none}"
+    [ -n "$emu" ] && emu="${emu}s" || emu=none
+    line="$(date '+%F %T') pressure=$p swap=${sw}MB swapped=${swapped}MB emulator_up=$emu"
     why=""
     [ "$p" != normal ] && why="memory pressure $p"
     [ "${sw:-0}" -ge "$WATCH_SWAP_MB" ] && why="${why:+$why; }swap ${sw} MB"
