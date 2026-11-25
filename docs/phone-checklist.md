@@ -575,3 +575,23 @@ CBR, plus `bad/`), and the real `testdata/comics/real/Atomic War 003 (Ace 1953).
   can't open protected files." and nothing is added.
 - [ ] **Listening while a comic imports. Do:** play an audiobook, then import the big CBR. **Pass:** playback never
   stutters or stops.
+
+## Step 50: PDF comics (both phones: the Redmi and the Fold8)
+Test files: `<python with Pillow> tools/make-test-pdfs.py` → testdata/comics/pdf/ (every name and title says TEST 50), and
+the real `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf` (copy it as "… TEST 50.pdf"). Copy them to Download.
+- [ ] **Pages look right (the Redmi's Android 12 has an older PDF engine). Do:** import Reed Test Comic TEST 50.pdf,
+  Reed Test Vector TEST 50.pdf and Reed Test Mixed Sizes TEST 50.pdf; page through each. **Pass:** every page looks like
+  the same page on the Mac (Preview), on white (never a black or see-through page); the spread (page 12 of the comic,
+  page 2 of Mixed Sizes) is shown whole like a wide picture; on the vector pages the 2 pt line of text is readable when
+  zoomed to 4× and the hairlines stay thin and sharp.
+- [ ] **Render speed while turning fast. Do:** flick quickly through Reed Test Comic TEST 50.pdf and the Hand of Fate copy;
+  logcat `ComicPages` "Drew PDF page N at W×H in N ms" and "Drew PDF sharp piece". **Note:** typical times. **Pass:** a
+  page is never blank (the previous drawing or the paper colour shows until it's drawn), pages you rest on are sharp
+  within about half a second, the zoomed sharp swap within about half a second; no stutter while flicking.
+- [ ] **A big PDF (200+ pages). Do:** import one (e.g. a public-domain omnibus). Time it from "Add to Library" to the toast;
+  logcat `ComicArchive` "Drew N PDF pages at thumbnail size in N ms". **Pass:** "Adding… 12 of 240 pages" moves steadily,
+  no "Reed isn't responding"; afterwards Settings → Apps → Reed → Storage grew by about the PDF's size (plus about 20 KB a
+  page of thumbnails), not twice.
+- [ ] **Picking PDFs. Do:** + Import → Comic → Files…, from MIUI's Files (Redmi) and Samsung's My Files (Fold8), also from
+  a subfolder of Download. **Pass:** PDFs can be picked and import; a password-protected one says "This comic is
+  password-protected. Reed can't open protected files."

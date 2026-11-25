@@ -93,7 +93,7 @@ private val EPUB_TYPES = arrayOf("application/epub+zip")
 private val AUDIO_TYPES = arrayOf("audio/*")
 /**
  * Step 48: a comic is a CBZ or pictures. Many file managers call a .cbz "application/octet-stream" or plain zip, so those
- * are offered too and Reed checks the file itself (CBR, CB7, PDF… get "Coming soon").
+ * are offered too and Reed checks the file itself (its first bytes decide: CBZ, CBR, CB7, CBT, PDF or a picture).
  */
 private val COMIC_TYPES = arrayOf(
     "application/vnd.comicbook+zip", "application/x-cbz", "application/zip", "application/x-zip-compressed",

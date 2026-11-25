@@ -7,10 +7,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.trnzdeus.reed.data.ComicPage
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The decoded pages (Step 48): only the current page and its two neighbours, so turning never waits and memory stays
@@ -19,7 +17,7 @@ import kotlinx.coroutines.withContext
  * A page that can't be decoded is remembered as failed ("This page can't be shown").
  */
 @Stable
-class PageCache(private val pages: List<ComicPage>, private val scope: CoroutineScope) {
+class PageCache(private val pages: List<ComicPage>, private val renderer: PageRenderer, private val scope: CoroutineScope) {
 
     private val decoded = mutableStateMapOf<Int, ImageBitmap>()
     private val failed = mutableStateMapOf<Int, Boolean>()
@@ -58,7 +56,7 @@ class PageCache(private val pages: List<ComicPage>, private val scope: Coroutine
                 // at the fitted size, never more than twice the screen's area (Width / Height of a big page: the sharp
                 // piece shows the detail when needed)
                 val (w, h) = PageFit.decodeSize(page.width, page.height, PageFit.of(fit, page.width, page.height, areaW, areaH), 2f * areaW * areaH)
-                val bitmap: Bitmap? = withContext(Dispatchers.IO) { PageDecoder.decode(page.file, w, h) }
+                val bitmap: Bitmap? = renderer.page(i, w, h) // a picture decoded, or a PDF page drawn (Step 50)
                 if (bitmap == null) failed[i] = true else decoded[i] = bitmap.asImageBitmap()
                 jobs.remove(i)
             }

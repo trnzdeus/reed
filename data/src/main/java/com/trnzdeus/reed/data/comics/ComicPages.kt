@@ -84,7 +84,7 @@ enum class ComicFormat(val label: String, val supported: Boolean) {
     CBR("CBR", true),
     CB7("CB7", true),
     CBT("CBT", true),
-    PDF("PDF", false),
+    PDF("PDF", true), // Step 50: Android's own PdfRenderer
     UNKNOWN("file", false),
     ;
 
@@ -96,7 +96,7 @@ enum class ComicFormat(val label: String, val supported: Boolean) {
                 head.startsWith(0x50, 0x4B, 0x03, 0x04) || head.startsWith(0x50, 0x4B, 0x05, 0x06) -> CBZ
                 head.startsWith(0x52, 0x61, 0x72, 0x21) -> CBR // "Rar!"
                 head.startsWith(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> CB7
-                head.startsWith(0x25, 0x50, 0x44, 0x46) -> PDF // "%PDF"
+                head.startsWith(0x25, 0x50, 0x44, 0x46, 0x2D) -> PDF // "%PDF-"
                 ImageSize.of(head) != null -> PICTURE
                 head.size > 262 && String(head, 257, 5, Charsets.US_ASCII) == "ustar" -> CBT
                 ext == "cbr" || ext == "rar" -> CBR
@@ -213,4 +213,54 @@ object ComicTitle {
 
     const val FALLBACK = "Comic"
     private val PAGE_WORDS = setOf("page", "pages", "p", "pg", "img", "image", "scan")
+}
+
+/**
+ * A PDF comic's page sizes in Reed's units (Step 50). A PDF page is drawing instructions measured in points (1/72 inch),
+ * so it can be drawn sharp at any size. Reed stores each page's size in units, as if it were a very detailed picture:
+ * the reader's fit and zoom maths (written for pictures) then ask for sharp detail up to 4× on any screen. One scale per
+ * PDF ([scale]: its biggest page is [LONG_SIDE] units on its long side, whatever its size in points: a 2-inch scan and a
+ * poster both get room for 4× on the Fold8's inner screen), so a landscape spread keeps its real shape next to the
+ * single pages. Drawing reads the scale back from a page's units and points. Pure Kotlin: tested on the Mac.
+ */
+object PdfUnits {
+    const val LONG_SIDE = 16_384
+
+    /** The largest page Reed accepts (14,400 pt = 200 inches, PDF's own limit): beyond it a "page" is broken. */
+    const val MAX_POINTS = 14_400f
+
+    /** Units per point for a PDF whose pages are [widthsPt] × [heightsPt]; null if a page's size is broken. */
+    fun scale(widthsPt: FloatArray, heightsPt: FloatArray): Float? {
+        if (widthsPt.isEmpty() || widthsPt.size != heightsPt.size) return null
+        var longest = 0f
+        for (i in widthsPt.indices) {
+            val w = widthsPt[i]
+            val h = heightsPt[i]
+            if (!(w > 0f && h > 0f) || w > MAX_POINTS || h > MAX_POINTS) return null
+            longest = maxOf(longest, w, h)
+        }
+        return LONG_SIDE / longest
+    }
+
+    /** A page of [widthPt] × [heightPt] points in units at [scale] units per point (at least 1 × 1). */
+    fun size(widthPt: Float, heightPt: Float, scale: Float): Pair<Int, Int> =
+        kotlin.math.round(widthPt * scale).toInt().coerceAtLeast(1) to kotlin.math.round(heightPt * scale).toInt().coerceAtLeast(1)
+
+    /**
+     * How to draw the part of a page from unit ([left], [top]) at [pxPerUnit] bitmap pixels a unit, the page being
+     * [unitsPerPoint] units a point, into a bitmap whose top-left corner is that point: page points are scaled by
+     * [Transform.scale] and moved by ([Transform.dx], [Transform.dy]) bitmap pixels (Android's PdfRenderer takes this as
+     * a Matrix and draws only what lands on the bitmap).
+     */
+    fun piece(left: Int, top: Int, pxPerUnit: Float, unitsPerPoint: Float): Transform =
+        Transform(unitsPerPoint * pxPerUnit, -left * pxPerUnit, -top * pxPerUnit)
+
+    /** The whole page of [widthPt] × [heightPt] points into a bitmap of [w] × [h] pixels. */
+    fun whole(widthPt: Float, heightPt: Float, w: Int, h: Int): Transform = Transform(w / widthPt, 0f, 0f, h / heightPt)
+
+    /** Page points → bitmap pixels: x' = x · [scale] + [dx], y' = y · [scaleY] + [dy]. */
+    data class Transform(val scale: Float, val dx: Float, val dy: Float, val scaleY: Float = scale) {
+        fun x(pt: Float) = pt * scale + dx
+        fun y(pt: Float) = pt * scaleY + dy
+    }
 }

@@ -129,13 +129,14 @@ class ComicImporterTest {
     }
 
     @Test
-    fun formatsNotSupportedYetSayComingSoon() = runTest {
-        val rar = File(sourceDir, "x.cbr").apply { writeBytes("Rar!\u001a\u0007\u0000 rest".toByteArray()) }
-        assertEquals(ComicPrepareResult.ComingSoon(ComicFormat.CBR), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(rar)))))
-        val pdf = File(sourceDir, "x.pdf").apply { writeBytes("%PDF-1.7 rest".toByteArray()) }
-        assertEquals(ComicPrepareResult.ComingSoon(ComicFormat.PDF), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(pdf)))))
+    fun aCbzWithNoPicturesOrOver2000PagesSaysWhy() = runTest {
         val empty = cbz("empty.cbz", listOf("readme.txt" to "x".toByteArray()))
         assertEquals(ComicPrepareResult.CantOpen(ComicProblem.NO_PAGES), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(empty)))))
+        // Step 50: over 2,000 pages is "too big", never quietly cut to the first 2,000
+        val tiny = picture(4, 6)
+        val big = cbz("TEST 50 big.cbz", (1..2001).map { "p$it.png" to tiny })
+        assertEquals(ComicPrepareResult.CantOpen(ComicProblem.TOO_BIG), importer.prepare(ComicPick.Files(listOf(Uri.fromFile(big)))))
+        assertTrue(File(context.cacheDir, "import").list().isNullOrEmpty())
     }
 
     private val mangaInfo = """<?xml version="1.0" encoding="utf-8"?>

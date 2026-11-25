@@ -18,7 +18,7 @@ import java.io.File
  * libarchive's C code never runs inside Reed. A crash or a hang in it ends only this process; the main process
  * ([ArchiveClient]) kills it on Cancel, after 10 s without progress or after 10 min, and then cleans up.
  *
- * It does two jobs, one at a time, on its own thread, and talks through [Messenger] messages ([ArchiveProtocol]):
+ * It does its jobs one at a time, on its own thread (Step 50 adds PDFs: [PdfJob]), and talks through [Messenger] messages ([ArchiveProtocol]):
  * the headers pass (pictures, ComicInfo.xml) and the extraction into the folder the main process gives.
  * Reed's Application skips all its start-up in this process (ArchiveProcess.isHelper).
  */
@@ -42,6 +42,8 @@ class ArchiveService : Service() {
                 ArchiveProtocol.HELLO -> send(reply, ArchiveProtocol.HELLO, Process.myPid())
                 ArchiveProtocol.LIST -> list(reply, data)
                 ArchiveProtocol.EXTRACT -> extract(reply, data)
+                ArchiveProtocol.PDF_COUNT -> pdfCount(reply, data)
+                ArchiveProtocol.PDF_RENDER -> pdfRender(reply, data)
             }
         } catch (e: ArchiveException) {
             Log.i(TAG, "Can't read the archive (${e.problem}): ${e.message}")
@@ -92,6 +94,31 @@ class ArchiveService : Service() {
         })
     }
 
+    /** Step 50: a PDF's page count (a password or a broken file shows here). */
+    private fun pdfCount(reply: Messenger, data: Bundle) {
+        val path = data.getString(ArchiveProtocol.PATH) ?: throw ArchiveException(ArchiveProblem.DAMAGED, "no path")
+        val started = System.nanoTime()
+        val n = PdfJob.count(path, data.getInt(ArchiveProtocol.MAX_PAGES, 2_000))
+        Log.i(TAG, "PDF has $n pages (${(System.nanoTime() - started) / 1_000_000} ms)")
+        send(reply, ArchiveProtocol.PDF_COUNTED, n)
+    }
+
+    /** Step 50: every page of a PDF drawn once at thumbnail size (and the cover), each page's size in points back. */
+    private fun pdfRender(reply: Messenger, data: Bundle) {
+        val path = data.getString(ArchiveProtocol.PATH) ?: throw ArchiveException(ArchiveProblem.DAMAGED, "no path")
+        val outDir = File(data.getString(ArchiveProtocol.OUT_DIR) ?: throw ArchiveException(ArchiveProblem.DAMAGED, "no folder"))
+        val started = System.nanoTime()
+        val listing = PdfJob.render(path, outDir, data.getInt(ArchiveProtocol.MAX_PAGES, 2_000)) { done ->
+            send(reply, ArchiveProtocol.PROGRESS, done, Bundle().apply { putLong(ArchiveProtocol.BYTES, 0L) })
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        Log.i(TAG, "Drew ${listing.widths.size} PDF pages at thumbnail size in $ms ms (${ms / listing.widths.size.coerceAtLeast(1)} ms a page)")
+        send(reply, ArchiveProtocol.PDF_DONE, listing.widths.size, Bundle().apply {
+            putFloatArray(ArchiveProtocol.WIDTHS, listing.widths)
+            putFloatArray(ArchiveProtocol.HEIGHTS, listing.heights)
+        })
+    }
+
     private fun send(to: Messenger, what: Int, arg: Int, data: Bundle? = null) {
         to.send(Message.obtain(null, what, arg, Process.myPid()).apply { if (data != null) this.data = data })
     }
@@ -106,10 +133,14 @@ internal object ArchiveProtocol {
     const val HELLO = 1
     const val LIST = 2
     const val EXTRACT = 3
+    const val PDF_COUNT = 4
+    const val PDF_RENDER = 5
     const val PROGRESS = 10
     const val LISTED = 11
     const val DONE = 12
     const val FAILED = 13
+    const val PDF_COUNTED = 14
+    const val PDF_DONE = 15
 
     const val PATH = "path"
     const val OUT_DIR = "outDir"
@@ -120,4 +151,7 @@ internal object ArchiveProtocol {
     const val SKIPPED = "skipped"
     const val COMIC_INFO = "comicInfo"
     const val BYTES = "bytes"
+    const val MAX_PAGES = "maxPages"
+    const val WIDTHS = "widths"
+    const val HEIGHTS = "heights"
 }

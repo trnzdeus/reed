@@ -355,6 +355,14 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
     big for Reed (over 2,000 pages or 4 GB). Nothing was added."
   - Settings' credits gain "Comic archives: libarchive (BSD 2-Clause) · XZ Utils liblzma (0BSD) · bzip2 (bzip2
     licence)" under the speech model's.
+- Built in Step 50 (25 Nov 2026): PDF comics, imported and read exactly like the others (same row, picker, reader, Pages
+  panel, bookmarks). As built:
+  - Every comic format opens: "Coming soon" is gone; the "?" help says "A comic can be a CBZ, CBR, CB7, CBT or PDF file,
+    or several pictures (JPG, PNG, WebP) or a folder of them."
+  - A PDF's title is its cleaned file name, never the PDF's own title; it has no author line.
+  - Pages are drawn on white (the page's paper colour shows for the moment before a page is drawn, as with pictures).
+  - A password-protected PDF says "This comic is password-protected. Reed can't open protected files."; one Android
+    can't read says "This file looks damaged. Nothing was added."; over 2,000 pages (now a CBZ too) says "too big".
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with
   one text box (the keyboard raises the panel, as for a note) and the sentences found below it: mono "CH 07" on the left and

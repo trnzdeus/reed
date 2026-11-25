@@ -52,8 +52,6 @@ sealed interface ImportUiState {
         /** A comic (Step 48): always on its own, so picking it clears the other two rows, and the reverse. */
         val comic: PickedComic? = null,
         val readingComic: Boolean = false,
-        /** The Comic row's line after a format that isn't read yet was picked ("Coming soon: CBR files"); null = none. */
-        val comicSoon: String? = null,
     ) : ImportUiState {
         /** The parts picked so far. */
         val parts: Set<BookPart> get() = BookPart.entries.filter(::has).toSet()
@@ -398,7 +396,7 @@ class LibraryViewModel(
                 preparedEpub = result.epub
                 dropComic()
                 _importState.value = now.copy(
-                    readingEpub = false, ebook = PickedEbook(result.epub.fileName, result.epub.title, result.epub.author), comic = null, comicSoon = null,
+                    readingEpub = false, ebook = PickedEbook(result.epub.fileName, result.epub.title, result.epub.author), comic = null,
                 )
                 return@launch
             }
@@ -432,7 +430,7 @@ class LibraryViewModel(
             pickedAudio = choice
             dropComic()
             _importState.value = now.copy(
-                readingAudio = false, audio = PickedAudio(choice.files.size, choice.files.first().name, choice.totalMs), comic = null, comicSoon = null,
+                readingAudio = false, audio = PickedAudio(choice.files.size, choice.files.first().name, choice.totalMs), comic = null,
             )
         }
     }
@@ -459,7 +457,7 @@ class LibraryViewModel(
         val adding = _importState.value as? ImportUiState.Adding ?: return
         val comics = comics ?: return
         if (pick == null || (pick is com.trnzdeus.reed.data.importing.ComicPick.Files && pick.uris.isEmpty())) return
-        _importState.value = adding.copy(readingComic = true, comicSoon = null)
+        _importState.value = adding.copy(readingComic = true)
         viewModelScope.launch {
             val result = comics.prepare(pick)
             val now = _importState.value as? ImportUiState.Adding
@@ -479,8 +477,6 @@ class LibraryViewModel(
                         ebook = null, audio = null,
                     )
                 }
-                is com.trnzdeus.reed.data.importing.ComicPrepareResult.ComingSoon ->
-                    _importState.value = now.copy(readingComic = false, comicSoon = result.format.label)
                 is com.trnzdeus.reed.data.importing.ComicPrepareResult.NoPictures -> {
                     _importState.value = now.copy(readingComic = false)
                     _messages.trySend(LibraryMessage.NoPictures(result.name))
@@ -509,7 +505,7 @@ class LibraryViewModel(
     fun onRemoveComic() {
         val adding = _importState.value as? ImportUiState.Adding ?: return
         dropComic()
-        _importState.value = adding.copy(comic = null, comicSoon = null)
+        _importState.value = adding.copy(comic = null)
     }
 
     private fun dropComic() {

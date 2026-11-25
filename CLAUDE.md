@@ -433,6 +433,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   ":archive" helper process (`ArchiveService`; Reed's Application skips its start-up there): Cancel, 10 s without a
   message or 10 min kill it, and its death means "looks damaged". Pages unpacked in one pass by entry number, then moved
   into natural order. Test files: `tools/make-test-archives.py`; real RAR4: Atomic War #3 (docs/test-material.md).
+- Step 50 DONE 25 Nov (no DB change, the last comics step): PDF comics with Android's own PdfRenderer. The helper process
+  draws every page once at import (thumbnails = the pages' files, the cover; any failure = "looks damaged"); the PDF is
+  kept as books/<id>/comic.pdf and the reader draws pages live on one thread per PDF (`PdfPages`), zoomed parts at
+  exactly their size on screen. Page sizes in `PdfUnits` (biggest page 16,384 units). A CBZ over 2,000 pages is "too
+  big". Test files: `tools/make-test-pdfs.py` (TEST 50); real PDF: Hand of Fate #10.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
@@ -483,6 +488,15 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.
+
+## Test-data rules (from Step 49; Terry, 25 Nov 2026)
+- Test copies carry "TEST <step>" in the file name AND in the title inside (ComicInfo / PDF title), so a test copy's
+  title can never equal a book that must be kept ("Reed Test Comic", Bride's Diary). Remove test copies only after
+  checking their exact name on the Remove panel.
+- Never touch Dawnshard's files; never edit Reed's database by hand without asking Terry first; Dawnshard playback
+  checks last a few seconds only (so its place hardly moves).
+- Never commit testdata/; tiny made-up test files may go in test resources (with a README saying where they came from).
+- Never run Mac tests while an emulator test is running.
 
 ## Out of scope for now
 Play Store release, iPhone, cloud features, DRM-protected files, accounts.

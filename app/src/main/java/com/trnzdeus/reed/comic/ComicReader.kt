@@ -163,9 +163,10 @@ fun ComicReader(
     var aa by remember { mutableStateOf(false) }
     var pagesPanel by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(PagesTab.PAGES) }
-    val cache = remember(comic.id) { PageCache(comic.pages, scope) }
+    // pictures decoded, or a PDF's pages drawn live (Step 50)
+    val renderer = remember(comic.id) { PageRenderer.of(comic) }
+    val cache = remember(comic.id) { PageCache(comic.pages, renderer, scope) }
     val thumbnails = remember(comic.id) { Thumbnails(comic.pages, scope) }
-    val region = remember(comic.id) { PageRegion() }
     var sharp by remember { mutableStateOf<Sharp?>(null) }
     val focus = remember { FocusRequester() }
     val surround = comicSurround(theme)
@@ -176,7 +177,7 @@ fun ComicReader(
 
     DisposableEffect(comic.id) {
         onDispose {
-            region.close()
+            renderer.close()
             thumbnails.clear()
         }
     }
@@ -256,7 +257,7 @@ fun ComicReader(
                     val now = sharp
                     if (now != null && now.page == p && piece.near(now.piece)) return@collectLatest
                     delay(PageZoom.SHARP_AFTER_MS)
-                    val bitmap = withContext(Dispatchers.IO) { region.decode(source.file, piece) } ?: return@collectLatest
+                    val bitmap = renderer.piece(p, piece, view.zoom) ?: return@collectLatest
                     sharp = Sharp(p, piece, bitmap.asImageBitmap())
                 }
         }

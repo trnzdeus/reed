@@ -112,14 +112,12 @@ private fun AddBookContent(state: ImportUiState.Adding, actions: ImportActions) 
     BookPart.entries.forEachIndexed { i, part ->
         val look = PartLook.of(part)
         if (i > 0) Spacer(Modifier.height(10.dp))
-        val soon = state.comicSoon.takeIf { part == BookPart.PAGES && !state.has(part) && !state.reading(part) }
         PickRow(
             icon = look.icon,
             label = stringResource(look.label),
             detail = when {
                 state.reading(part) -> stringResource(R.string.import_checking)
                 state.has(part) -> pickedDetail(context, state, part)
-                soon != null -> stringResource(R.string.import_comic_soon, soon)
                 else -> stringResource(look.types)
             },
             picked = state.has(part),

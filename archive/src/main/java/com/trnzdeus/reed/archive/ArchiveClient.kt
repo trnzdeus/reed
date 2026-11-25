@@ -84,6 +84,40 @@ class ArchiveClient(
             @Suppress("UNREACHABLE_CODE") error("unreachable")
         }
 
+    /** Step 50: how many pages the PDF [pdf] has (a password → [ArchiveProblem.PROTECTED]). */
+    suspend fun pdfPages(pdf: File, maxPages: Int): Int = session { send ->
+        send(ArchiveProtocol.PDF_COUNT, Bundle().apply {
+            putString(ArchiveProtocol.PATH, pdf.path)
+            putInt(ArchiveProtocol.MAX_PAGES, maxPages)
+        })
+        val reply = receive()
+        if (reply.what == ArchiveProtocol.PDF_COUNTED) reply.arg1 else failed(reply)
+    }
+
+    /**
+     * Step 50: draws every page of [pdf] once at thumbnail size into [outDir] (PdfJob's "0001.jpg"… and "cover.jpg");
+     * [onProgress] gets the pages done. Each page's size in points comes back.
+     */
+    suspend fun pdfRender(pdf: File, outDir: File, maxPages: Int, onProgress: (Int) -> Unit = {}): PdfListing = session { send ->
+        send(ArchiveProtocol.PDF_RENDER, Bundle().apply {
+            putString(ArchiveProtocol.PATH, pdf.path)
+            putString(ArchiveProtocol.OUT_DIR, outDir.path)
+            putInt(ArchiveProtocol.MAX_PAGES, maxPages)
+        })
+        while (true) {
+            val reply = receive()
+            when (reply.what) {
+                ArchiveProtocol.PROGRESS -> onProgress(reply.arg1)
+                ArchiveProtocol.PDF_DONE -> return@session PdfListing(
+                    reply.data.getFloatArray(ArchiveProtocol.WIDTHS) ?: FloatArray(0),
+                    reply.data.getFloatArray(ArchiveProtocol.HEIGHTS) ?: FloatArray(0),
+                )
+                else -> failed(reply)
+            }
+        }
+        @Suppress("UNREACHABLE_CODE") error("unreachable")
+    }
+
     /** A reply copied out of its [Message] (Android reuses Message objects once they're handled). */
     private class Reply(val what: Int, val arg1: Int, val pid: Int, val data: Bundle)
 

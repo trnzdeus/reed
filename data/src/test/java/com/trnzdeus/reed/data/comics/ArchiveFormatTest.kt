@@ -23,7 +23,7 @@ class ArchiveFormatTest {
         assertEquals(ComicFormat.CBR, ComicFormat.of("x.cbr", "not an archive".toByteArray()))
         assertEquals(ComicFormat.UNKNOWN, ComicFormat.of("x.txt", "not an archive".toByteArray()))
         assertTrue(ComicFormat.ARCHIVES.all { it.supported })
-        assertFalse(ComicFormat.PDF.supported)
+        assertTrue(ComicFormat.PDF.supported) // Step 50
     }
 
     @Test

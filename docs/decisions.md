@@ -1642,3 +1642,31 @@ Results (emulator, no timing session): 24-page Reed Test Comic imported in ~0.37
 Peak while importing it and playing Dawnshard: Reed 236 MB + helper 104 MB = 317 MB TOTAL PSS (bar 400 MB). Killing
 the helper halfway: Dawnshard kept playing, "This file looks damaged…", nothing left behind. Page turns, zoom (sharp
 pieces 12–31 ms) and thumbnails as in Step 48b.
+
+## 25 Nov 2026 – Step 50: PDF comics with Android's own PdfRenderer (no new library)
+Decision (Terry's design): a PDF page is drawing instructions, so Reed keeps the PDF and draws its pages live, sharp at
+any zoom. How:
+- **Import, in the ":archive" helper process** (Step 49's kill rules: Cancel, 10 s without a message, 10 min): the
+  helper opens the PDF (a password → "password-protected"; not a PDF Android can read → "looks damaged"), counts its
+  pages (over 2,000 → "too big"; a file over 4 GB too), then draws EVERY page once at thumbnail size (320 px wide, on
+  white) and page 1 as the cover (600 px). That proves every page draws without crashing Android's PDF engine (C code)
+  before the book is added; if the helper dies or a page fails → "This file looks damaged. Nothing was added.". The PDF
+  itself is then moved (not copied) into the book's folder as `comic.pdf`; the thumbnails are the pages' files, so the
+  Pages grid and the Bookmarks tab are unchanged. No database change: a comic is a PDF when its folder has `comic.pdf`.
+- **Page sizes in units** (`PdfUnits`): one scale per PDF, its biggest page 16,384 units on its long side, so the
+  reader's fit and zoom maths (written for pictures) ask for sharp detail up to 4× on any screen and a spread keeps its
+  real shape next to the single pages. First tried: a fixed 12 units a point, which left the Internet Archive's small
+  scans (144 × 215 pt) without enough detail at 4× (the sharp piece shrank as you zoomed in); found on the emulator.
+- **Reading, in Reed's own process** (`PdfPages`): one thread per open PDF (PdfRenderer allows one open page at a time);
+  pages at the fitted size, the neighbours prepared ahead, a request for a page turned away is dropped before it starts;
+  zoomed, only the part on screen is drawn again at exactly its size on screen (a matrix; a picture can only shrink by
+  powers of two, a PDF draws at any size: this cut Reed at 4× from 243 to 200 MB); every bitmap filled white first; the
+  PDF closed when the comic closes. Everything else is the comics' (fit, right to left, Pages panel, bookmarks, place,
+  Continue card, Remove). Title = the cleaned file name (PDF titles are often junk); no author.
+- A CBZ or a set of pictures over 2,000 pages now says "too big" too (it was quietly cut to 2,000); "Coming soon" is
+  gone everywhere (every comic format opens).
+Results (emulator, no timing session): Reed Test Comic TEST 50 (24 pages) imported in 0.65 s (thumbnails 12 ms a page);
+Hand of Fate #10 (Internet Archive, 36 scanned pages) 1.5 s; Bride's Diary TEST 50 (65 MB, 36 big scans, the biggest)
+1.9 s, helper peak 137 MB, Reed + helper 292 MB (bar 400). Screen-size pages: 16–40 ms (pictures made by Pillow),
+49–59 ms (Bride's scans), 83–89 ms (Hand of Fate) (bar 100 ms); zoomed sharp swap 6–9 ms (vector), 14–36 ms (test
+comic), 47–54 ms (Bride's), 85–95 ms (Hand of Fate) (bar 150 ms). Reed at 4×: 200–216 MB (bar 250).
