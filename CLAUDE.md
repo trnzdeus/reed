@@ -433,6 +433,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   ":archive" helper process (`ArchiveService`; Reed's Application skips its start-up there): Cancel, 10 s without a
   message or 10 min kill it, and its death means "looks damaged". Pages unpacked in one pass by entry number, then moved
   into natural order. Test files: `tools/make-test-archives.py`; real RAR4: Atomic War #3 (docs/test-material.md).
+- Step 50 DONE 25 Nov (no DB change, the last comics step): PDF comics with Android's own PdfRenderer. The helper process
+  draws every page once at import (thumbnails = the pages' files, the cover; any failure = "looks damaged"); the PDF is
+  kept as books/<id>/comic.pdf and the reader draws pages live on one thread per PDF (`PdfPages`), zoomed parts at
+  exactly their size on screen. Page sizes in `PdfUnits` (biggest page 16,384 units). A CBZ over 2,000 pages is "too
+  big". Test files: `tools/make-test-pdfs.py` (TEST 50); real PDF: Hand of Fate #10.
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and

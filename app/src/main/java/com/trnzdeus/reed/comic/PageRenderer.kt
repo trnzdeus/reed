@@ -25,8 +25,11 @@ interface PageRenderer {
     /** Page [index] as a [w] × [h] bitmap; null if it can't be drawn ("This page can't be shown"). */
     suspend fun page(index: Int, w: Int, h: Int): Bitmap?
 
-    /** The part [piece] of page [index] (its rect in the page's own size, at 1/sample); null if it can't be drawn. */
-    suspend fun piece(index: Int, piece: PageZoom.Piece): Bitmap?
+    /**
+     * The part [piece] of page [index] (its rect in the page's own size), shown at [zoom]: a picture decodes it at
+     * 1/sample; a PDF draws it at exactly its size on screen. Null if it can't be drawn.
+     */
+    suspend fun piece(index: Int, piece: PageZoom.Piece, zoom: Float): Bitmap?
 
     /** The reader closed: let go of open files. */
     fun close()
@@ -42,7 +45,7 @@ class PicturePages(private val pages: List<ComicPage>) : PageRenderer {
 
     override suspend fun page(index: Int, w: Int, h: Int): Bitmap? = withContext(Dispatchers.IO) { PageDecoder.decode(pages[index].file, w, h) }
 
-    override suspend fun piece(index: Int, piece: PageZoom.Piece): Bitmap? = withContext(Dispatchers.IO) { region.decode(pages[index].file, piece) }
+    override suspend fun piece(index: Int, piece: PageZoom.Piece, zoom: Float): Bitmap? = withContext(Dispatchers.IO) { region.decode(pages[index].file, piece) }
 
     override fun close() = region.close()
 }
@@ -66,13 +69,17 @@ class PdfPages(private val file: File, private val pages: List<ComicPage>) : Pag
         draw(index, w, h, "page") { pw, ph -> PdfUnits.whole(pw, ph, w, h) }
     }
 
-    override suspend fun piece(index: Int, piece: PageZoom.Piece): Bitmap? = withContext(thread) {
+    override suspend fun piece(index: Int, piece: PageZoom.Piece, zoom: Float): Bitmap? = withContext(thread) {
         ensureActive()
         val r = piece.rect
-        val s = piece.sample.coerceAtLeast(1)
-        val w = ((r.right - r.left) / s).coerceAtLeast(1)
-        val h = ((r.bottom - r.top) / s).coerceAtLeast(1)
-        draw(index, w, h, "sharp piece") { _, _ -> PdfUnits.piece(r.left, r.top, s) }
+        val rectW = (r.right - r.left).coerceAtLeast(1)
+        // exactly its size on screen (a picture can only shrink by powers of two; a PDF draws at any size): a third of
+        // the memory of 1/sample, and still a pixel for every screen pixel
+        val pxPerUnit = ((piece.at.width * zoom) / rectW).coerceAtLeast(1e-4f)
+        val w = (rectW * pxPerUnit).toInt().coerceIn(1, MAX_SIDE)
+        val h = ((r.bottom - r.top) * pxPerUnit).toInt().coerceIn(1, MAX_SIDE)
+        // the PDF's own scale, read back from this page's size in units and in points
+        draw(index, w, h, "sharp piece") { pw, _ -> PdfUnits.piece(r.left, r.top, pxPerUnit, pages[index].width / pw) }
     }
 
     /** On this comic's thread: page [index] into a white [w] × [h] bitmap, page points mapped by [transform]. */
@@ -132,5 +139,7 @@ class PdfPages(private val file: File, private val pages: List<ComicPage>) : Pag
 
     private companion object {
         const val TAG = "ComicPages"
+        /** A sharp piece is about the screen's size; never a bitmap wider or taller than this. */
+        const val MAX_SIDE = 4096
     }
 }

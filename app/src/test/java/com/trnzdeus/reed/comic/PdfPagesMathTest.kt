@@ -17,8 +17,9 @@ class PdfPagesMathTest {
     // a Pixel 8's page area (px)
     private val areaW = 1080f
     private val areaH = 2200f
-    private val single = PdfUnits.size(477f, 738f)!!
-    private val spread = PdfUnits.size(954f, 738f)!!
+    private val k = PdfUnits.scale(floatArrayOf(477f, 954f), floatArrayOf(738f, 738f))!!
+    private val single = PdfUnits.size(477f, 738f, k)
+    private val spread = PdfUnits.size(954f, 738f, k)
 
     @Test
     fun aSpreadFitsLikeAWidePicture() {
@@ -60,12 +61,14 @@ class PdfPagesMathTest {
             val shownW = piece.at.width * zoom // the part's width on screen
             // between 1 and 2 bitmap pixels for every screen pixel: sharp, and at most 4 × the screen's pixels in memory
             assertTrue("zoom $zoom: $outW px for $shownW on screen", outW >= shownW * 0.99f && outW <= shownW * 2.01f)
-            // and the drawing maps that part's corners onto the bitmap's
-            val t = PdfUnits.piece(piece.rect.left, piece.rect.top, piece.sample)
-            val leftPt = piece.rect.left / PdfUnits.UNITS_PER_POINT.toFloat()
-            val rightPt = piece.rect.right / PdfUnits.UNITS_PER_POINT.toFloat()
-            assertEquals(0f, t.x(leftPt), 0.01f)
-            assertEquals(outW.toFloat(), t.x(rightPt), 1f)
+            // a PDF draws it at exactly its size on screen (PdfPages): fewer pixels than 1/sample, never fewer than shown
+            val pxPerUnit = shownW / (piece.rect.right - piece.rect.left)
+            val exactW = (piece.rect.right - piece.rect.left) * pxPerUnit
+            assertEquals(shownW, exactW, 1f)
+            assertTrue(exactW <= outW + 1)
+            val e = PdfUnits.piece(piece.rect.left, piece.rect.top, pxPerUnit, k)
+            assertEquals(0f, e.x(piece.rect.left / k), 0.01f)
+            assertEquals(exactW, e.x(piece.rect.right / k), 1f)
         }
     }
 

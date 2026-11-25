@@ -28,6 +28,9 @@ class PdfPagesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var file: File
     private lateinit var pages: PdfPages
+    /** This one-page PDF's scale: 16,384 units on its long side (738 pt) */
+    private val k = PdfUnits.scale(floatArrayOf(477f), floatArrayOf(738f))!!
+    private fun u(pt: Int) = (pt * k).toInt()
 
     @Before
     fun setUp() {
@@ -38,7 +41,7 @@ class PdfPagesTest {
         doc.finishPage(page)
         file = File(context.cacheDir, "pdf-pages-test.pdf").also { f -> f.outputStream().use { doc.writeTo(it) } }
         doc.close()
-        val (w, h) = PdfUnits.size(477f, 738f)!!
+        val (w, h) = PdfUnits.size(477f, 738f, k)
         pages = PdfPages(file, listOf(ComicPage(File("unused"), w, h)))
     }
 
@@ -67,29 +70,31 @@ class PdfPagesTest {
         assertTrue((x - 2..x + 2).any { dark(b, it, y) })
         assertTrue(white(b, x + 40, y))
         android.util.Log.i("PdfPagesTest", "whole page 1080×1671 in $ms ms (first page: includes opening the PDF)")
+        Unit
     }
 
     @Test
     fun aZoomedPartIsDrawnAtFullDetailExactlyWhereTheMathsSays() = runBlocking {
-        // the part from x 80..130 pt, y 350..450 pt at full detail (12 px a point): the line (100 pt) is 240 px in
-        val piece = PageZoom.Piece(PageZoom.PieceRect(80 * 12, 350 * 12, 130 * 12, 450 * 12), 1, PageFit.Box(0f, 0f, 1f, 1f))
+        // the part from x 80..130 pt, y 350..450 pt, shown 600 × 1200 px (12 px a point): the line (100 pt) is 240 px in
+        val piece = PageZoom.Piece(PageZoom.PieceRect(u(80), u(350), u(130), u(450)), 1, PageFit.Box(0f, 0f, 600f, 1200f))
         pages.page(0, 540, 835) // open the PDF first, so the time below is only the part
         val started = System.nanoTime()
-        val b = pages.piece(0, piece)
+        val b = pages.piece(0, piece, zoom = 1f)
         val ms = (System.nanoTime() - started) / 1_000_000
         assertNotNull(b)
         b!!
-        assertEquals(600, b.width)
-        assertEquals(1200, b.height)
+        assertEquals(600f, b.width.toFloat(), 1f)
+        assertEquals(1200f, b.height.toFloat(), 1f)
         // the 1 pt line is 12 px wide here: dark around x = 240, white well beside it
         assertTrue(dark(b, 240, 600))
         assertTrue(dark(b, 235, 600) || dark(b, 245, 600))
         assertTrue(white(b, 200, 600))
         assertTrue(white(b, 280, 600))
-        // at 1/2 size the same part is 300 × 600 and the line is at 120
-        val half = pages.piece(0, piece.copy(sample = 2))!!
-        assertEquals(300, half.width)
+        // shown half as big (zoom 0.5): 300 × 600 and the line at 120
+        val half = pages.piece(0, piece, zoom = 0.5f)!!
+        assertEquals(300f, half.width.toFloat(), 1f)
         assertTrue(dark(half, 120, 300))
         android.util.Log.i("PdfPagesTest", "zoomed part 600×1200 in $ms ms")
+        Unit
     }
 }

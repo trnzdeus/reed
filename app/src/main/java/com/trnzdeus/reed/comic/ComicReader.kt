@@ -257,7 +257,7 @@ fun ComicReader(
                     val now = sharp
                     if (now != null && now.page == p && piece.near(now.piece)) return@collectLatest
                     delay(PageZoom.SHARP_AFTER_MS)
-                    val bitmap = renderer.piece(p, piece) ?: return@collectLatest
+                    val bitmap = renderer.piece(p, piece, view.zoom) ?: return@collectLatest
                     sharp = Sharp(p, piece, bitmap.asImageBitmap())
                 }
         }

@@ -408,7 +408,8 @@ class ComicImporter internal constructor(
         val started = System.nanoTime()
         val pagesDir = File(partialDir, ComicPageWriter.PAGES_FOLDER)
         val listing = client.pdfRender(pdf, pagesDir, ComicPageWriter.MAX_PAGES) { done -> progress(done, comic.pageCount) }
-        val sizes = listing.widths.indices.map { i -> PdfUnits.size(listing.widths[i], listing.heights[i]) ?: return ImportResult.ComicCantOpen(ComicProblem.DAMAGED) }
+        val scale = PdfUnits.scale(listing.widths, listing.heights) ?: return ImportResult.ComicCantOpen(ComicProblem.DAMAGED)
+        val sizes = listing.widths.indices.map { i -> PdfUnits.size(listing.widths[i], listing.heights[i], scale) }
         val cover = File(pagesDir, PdfJob.COVER_NAME).let { c -> c.exists() && c.renameTo(File(partialDir, COVER_NAME)) }
         val fingerprint = comic.cbzSha256 ?: return ImportResult.Failed(comic.label)
         bookDao.findComicDuplicate(fingerprint)?.let { return ImportResult.AlreadyInLibrary(it.title) }

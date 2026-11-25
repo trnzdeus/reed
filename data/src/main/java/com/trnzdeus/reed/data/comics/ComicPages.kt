@@ -217,32 +217,43 @@ object ComicTitle {
 
 /**
  * A PDF comic's page sizes in Reed's units (Step 50). A PDF page is drawing instructions measured in points (1/72 inch),
- * so it can be drawn sharp at any size. Reed stores each page's size as [UNITS_PER_POINT] units per point (864 per inch:
- * a US comic page, 477 × 738 pt, is 5,724 × 8,856), as if it were a very detailed picture: the reader's fit and zoom
- * maths (written for pictures) then ask for sharp detail up to 4× on any screen, and a landscape spread keeps its real
- * shape next to the single pages. Pure Kotlin: tested on the Mac.
+ * so it can be drawn sharp at any size. Reed stores each page's size in units, as if it were a very detailed picture:
+ * the reader's fit and zoom maths (written for pictures) then ask for sharp detail up to 4× on any screen. One scale per
+ * PDF ([scale]: its biggest page is [LONG_SIDE] units on its long side, whatever its size in points: a 2-inch scan and a
+ * poster both get room for 4× on the Fold8's inner screen), so a landscape spread keeps its real shape next to the
+ * single pages. Drawing reads the scale back from a page's units and points. Pure Kotlin: tested on the Mac.
  */
 object PdfUnits {
-    const val UNITS_PER_POINT = 12
+    const val LONG_SIDE = 16_384
 
     /** The largest page Reed accepts (14,400 pt = 200 inches, PDF's own limit): beyond it a "page" is broken. */
     const val MAX_POINTS = 14_400f
 
-    /** A page of [widthPt] × [heightPt] points in units (at least 1 × 1); null if the size is broken. */
-    fun size(widthPt: Float, heightPt: Float): Pair<Int, Int>? {
-        if (!(widthPt > 0f && heightPt > 0f) || widthPt > MAX_POINTS || heightPt > MAX_POINTS) return null
-        return (widthPt * UNITS_PER_POINT).toInt().coerceAtLeast(1) to (heightPt * UNITS_PER_POINT).toInt().coerceAtLeast(1)
+    /** Units per point for a PDF whose pages are [widthsPt] × [heightsPt]; null if a page's size is broken. */
+    fun scale(widthsPt: FloatArray, heightsPt: FloatArray): Float? {
+        if (widthsPt.isEmpty() || widthsPt.size != heightsPt.size) return null
+        var longest = 0f
+        for (i in widthsPt.indices) {
+            val w = widthsPt[i]
+            val h = heightsPt[i]
+            if (!(w > 0f && h > 0f) || w > MAX_POINTS || h > MAX_POINTS) return null
+            longest = maxOf(longest, w, h)
+        }
+        return LONG_SIDE / longest
     }
 
+    /** A page of [widthPt] × [heightPt] points in units at [scale] units per point (at least 1 × 1). */
+    fun size(widthPt: Float, heightPt: Float, scale: Float): Pair<Int, Int> =
+        kotlin.math.round(widthPt * scale).toInt().coerceAtLeast(1) to kotlin.math.round(heightPt * scale).toInt().coerceAtLeast(1)
+
     /**
-     * How to draw the part of a page from unit ([left], [top]) at 1/[sample] size into a bitmap whose top-left corner is
-     * that point: page points are scaled by [Transform.scale] and moved by ([Transform.dx], [Transform.dy]) bitmap pixels
-     * (Android's PdfRenderer takes this as a Matrix and draws only what lands on the bitmap).
+     * How to draw the part of a page from unit ([left], [top]) at [pxPerUnit] bitmap pixels a unit, the page being
+     * [unitsPerPoint] units a point, into a bitmap whose top-left corner is that point: page points are scaled by
+     * [Transform.scale] and moved by ([Transform.dx], [Transform.dy]) bitmap pixels (Android's PdfRenderer takes this as
+     * a Matrix and draws only what lands on the bitmap).
      */
-    fun piece(left: Int, top: Int, sample: Int): Transform {
-        val s = sample.coerceAtLeast(1).toFloat()
-        return Transform(UNITS_PER_POINT / s, -left / s, -top / s)
-    }
+    fun piece(left: Int, top: Int, pxPerUnit: Float, unitsPerPoint: Float): Transform =
+        Transform(unitsPerPoint * pxPerUnit, -left * pxPerUnit, -top * pxPerUnit)
 
     /** The whole page of [widthPt] × [heightPt] points into a bitmap of [w] × [h] pixels. */
     fun whole(widthPt: Float, heightPt: Float, w: Int, h: Int): Transform = Transform(w / widthPt, 0f, 0f, h / heightPt)

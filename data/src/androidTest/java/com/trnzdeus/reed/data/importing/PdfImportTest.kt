@@ -119,8 +119,10 @@ class PdfImportTest {
         val comic = repository.comicForReading(result.bookId)!!
         val pdf = assertNotNullFile(comic.pdf)
         assertTrue(pdf.length() > 0)
-        // sizes in units: a comic page, the landscape spread twice as wide, a small square, a comic page
-        assertEquals(listOf(PdfUnits.size(477f, 738f), PdfUnits.size(954f, 738f), PdfUnits.size(300f, 300f), PdfUnits.size(477f, 738f)),
+        // sizes in units (the spread, the biggest page, 16,384 wide): a comic page, the spread twice as wide, a small
+        // square, a comic page
+        val k = 16_384f / 954f
+        assertEquals(listOf(PdfUnits.size(477f, 738f, k), PdfUnits.size(954f, 738f, k), PdfUnits.size(300f, 300f, k), PdfUnits.size(477f, 738f, k)),
             comic.pages.map { it.width to it.height })
         // every page's thumbnail, drawn on white (a PDF page is transparent), and the cover
         for (p in comic.pages) {

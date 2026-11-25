@@ -198,3 +198,18 @@ to use; never committed (testdata/ is git-ignored). Imported for the Step 48b ch
   (its README says where each comes from).
 - Tools used only on the Mac: 7-Zip 26.06 (`brew install sevenzip`), RARLAB rar 7.23 for macOS (trial, from
   rarlab.com: Homebrew turned its cask off in Sep 2026), kept in the session's scratch folder, never in the repo.
+
+## PDF comics (Step 50)
+- **The Hand of Fate #10** (Ace Magazines, April 1952): `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf`, 36
+  scanned pages of 144 × 215 pt, from the Internet Archive item `hand-of-fate-10` (`Hand_of_Fate_10_1952_04.pdf`).
+  Public domain: a US work of 1952 needed its copyright renewed in its 28th year (1980) to stay protected, and Ace
+  Magazines' comics were not renewed; the Digital Comic Museum, which hosts only comics its staff have checked are public
+  domain, lists The Hand of Fate. On the emulator it is imported as "Hand of Fate 010 (Ace 1952) TEST 50.pdf". Never
+  committed.
+- **Made test PDFs:** `<python with Pillow> tools/make-test-pdfs.py` writes testdata/comics/pdf/ (every file name and
+  PDF title says TEST 50): Reed Test Comic TEST 50 (24 pictures), Reed Test Vector TEST 50 (lines and text only),
+  Reed Test Mixed Sizes TEST 50 (a comic page, a landscape spread, a small square), a locked copy (qpdf, password
+  "ReedTest"), a copy cut in half, Reed Test Many Pages TEST 50 (2,001 pages) and Brides Diary 007 TEST 50 (65 MB, from
+  Bride's Diary's scans). Tools only on the Mac: Pillow 11.3.0 (in a venv in the session's scratch folder), qpdf 12.4.2
+  (`brew install qpdf`).
+- **Tiny test PDFs** (committed, made up): `data/src/androidTest/assets/archives/tiny-*.pdf` (its README).

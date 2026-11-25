@@ -20,27 +20,34 @@ class PdfUnitsTest {
 
     @Test
     fun pageSizesKeepTheirShapeAndRealProportions() {
-        // a US comic page (6.625 × 10.25 in) and a landscape spread twice as wide
-        assertEquals(5724 to 8856, PdfUnits.size(477f, 738f))
-        assertEquals(11448 to 8856, PdfUnits.size(954f, 738f))
-        assertEquals(1 to 12, PdfUnits.size(0.01f, 1f))
-        assertNull(PdfUnits.size(0f, 738f))
-        assertNull(PdfUnits.size(Float.NaN, 738f))
-        assertNull(PdfUnits.size(477f, 20_000f))
+        // a US comic page (6.625 × 10.25 in) and a landscape spread twice as wide, in one PDF: the spread (the biggest
+        // page) is 16,384 units wide, the single page half that
+        val k = PdfUnits.scale(floatArrayOf(477f, 954f), floatArrayOf(738f, 738f))!!
+        assertEquals(16_384f / 954f, k, 1e-4f)
+        assertEquals(16_384 to 12_674, PdfUnits.size(954f, 738f, k))
+        assertEquals(8_192 to 12_674, PdfUnits.size(477f, 738f, k))
+        // a tiny scan (2 × 3 in, like the Internet Archive's Hand of Fate) still gets room for 4× on any screen
+        val small = PdfUnits.scale(floatArrayOf(144f), floatArrayOf(217f))!!
+        assertEquals(16_384, PdfUnits.size(144f, 217f, small).second)
+        // broken sizes
+        assertNull(PdfUnits.scale(floatArrayOf(0f), floatArrayOf(738f)))
+        assertNull(PdfUnits.scale(floatArrayOf(Float.NaN), floatArrayOf(738f)))
+        assertNull(PdfUnits.scale(floatArrayOf(477f), floatArrayOf(20_000f)))
+        assertNull(PdfUnits.scale(FloatArray(0), FloatArray(0)))
     }
 
     @Test
     fun aZoomedPartIsDrawnSoItsCornersLandOnTheBitmapsCorners() {
         // the part from unit (1200, 2400) to (3600, 6000) of a page, at 1/2 size → a 1200 × 1800 bitmap
-        val t = PdfUnits.piece(1200, 2400, 2)
+        val t = PdfUnits.piece(1200, 2400, 0.5f, unitsPerPoint = 12f)
         // page point (100, 200) = unit (1200, 2400): the bitmap's top-left corner
         assertEquals(0f, t.x(100f), 1e-3f)
         assertEquals(0f, t.y(200f), 1e-3f)
         // page point (300, 500) = unit (3600, 6000): the bitmap's bottom-right corner
         assertEquals(1200f, t.x(300f), 1e-3f)
         assertEquals(1800f, t.y(500f), 1e-3f)
-        // full detail (1/1): 12 bitmap pixels a point
-        assertEquals(12f, PdfUnits.piece(0, 0, 1).scale, 0f)
+        // a pixel a unit: as many bitmap pixels a point as units a point
+        assertEquals(22.2f, PdfUnits.piece(0, 0, 1f, unitsPerPoint = 22.2f).scale, 0f)
     }
 
     @Test
