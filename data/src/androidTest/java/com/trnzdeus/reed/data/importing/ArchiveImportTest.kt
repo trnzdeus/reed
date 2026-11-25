@@ -117,6 +117,13 @@ class ArchiveImportTest {
         val reds = comic.pages.map { p -> BitmapFactory.decodeFile(p.file.path).let { b -> android.graphics.Color.red(b.getPixel(0, 0)).also { b.recycle() } } }
         assertEquals(listOf(10, 60, 110, 160), reds)
         assertEquals("Middle", comic.pages[1].label) // ComicInfo's Bookmark on Image="1"
+        // fix step: every page's grid thumbnail is made at import, beside the pages
+        for (p in comic.pages) {
+            val thumb = com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(p.file)
+            assertTrue("no thumbnail for ${p.file}", thumb.isFile)
+            assertEquals(android.graphics.Color.red(BitmapFactory.decodeFile(p.file.path).getPixel(0, 0)).toFloat(),
+                android.graphics.Color.red(BitmapFactory.decodeFile(thumb.path).getPixel(4, 4)).toFloat(), 6f) // the same page (JPEG)
+        }
     }
 
     /**

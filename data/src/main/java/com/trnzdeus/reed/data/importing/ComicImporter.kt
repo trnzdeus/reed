@@ -21,6 +21,7 @@ import com.trnzdeus.reed.data.comics.ComicFormat
 import com.trnzdeus.reed.data.comics.ComicInfo
 import com.trnzdeus.reed.data.comics.ComicPageWriter
 import com.trnzdeus.reed.data.comics.ComicPages
+import com.trnzdeus.reed.data.comics.ComicThumbs
 import com.trnzdeus.reed.data.comics.ComicTitle
 import com.trnzdeus.reed.data.comics.NoPagesException
 import com.trnzdeus.reed.data.comics.PageSource
@@ -84,7 +85,8 @@ sealed interface ComicPrepareResult {
  *  1. [prepare]: a CBZ is copied to a temporary place (its fingerprint computed on the way), its pages counted and the
  *     Library checked for it; pictures and folders are listed by name.
  *  2. [import]: every page is copied into "books/<id>.partial/pages/0001.jpg…" ([ComicPageWriter]: natural order, junk
- *     skipped, each page's size read from its header), page 1 becomes a small cover, then the folder is renamed and the
+ *     skipped, each page's size read from its header), each page gets its grid thumbnail ([ComicThumbs]), page 1 becomes
+ *     a small cover, then the folder is renamed and the
  *     book and its pages saved in one transaction. On any failure or cancel the partial files are deleted.
  */
 class ComicImporter internal constructor(
@@ -313,6 +315,9 @@ class ComicImporter internal constructor(
                 val sources = comic.pictures.map { (name, uri) -> PageSource(name) { resolver.openInputStream(uri) ?: throw IOException("Can't open $name") } }
                 ComicPageWriter.write(sources, File(partialDir, ComicPageWriter.PAGES_FOLDER), progress)
             }
+            // the Pages grid's thumbnails, made once here (fix step after the timing session): "thumbs/0001.jpg"…
+            ComicThumbs.makeAll(written.pages.map { it.file }) { job?.isActive != false }
+            job?.ensureActive()
             val fingerprint = comic.cbzSha256 ?: written.sha256
             if (written.skipped > 0) Log.i(TAG, "Skipped ${written.skipped} pictures that couldn't be shown")
             val info = comic.info

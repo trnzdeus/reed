@@ -3,17 +3,19 @@ package com.trnzdeus.reed.comic
 import android.graphics.Bitmap
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.trnzdeus.reed.data.ComicPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * The decoded pages (Step 48): only the current page and its two neighbours, so turning never waits and memory stays
  * small (three screen-sized pictures, about 21 MB on a Pixel 8). [focus] is called when a page settles: what's missing is
- * decoded on a background thread, the current page first, then the next, then the previous; pages further away are let go.
+ * decoded on a background thread, the current page first (alone), then the next, then the previous; pages further away are let go.
  * A page that can't be decoded is remembered as failed ("This page can't be shown").
  */
 @Stable
@@ -43,23 +45,47 @@ class PageCache(private val pages: List<ComicPage>, private val renderer: PageRe
         focus(current)
     }
 
-    /** Page [current] is the one shown: keep it and its neighbours, decode what's missing, let the rest go. */
+    /**
+     * Page [current] is the one shown: keep it and its neighbours, decode what's missing, let the rest go. The page you
+     * see is decoded first and ALONE; its neighbours start only once it's on screen (fix step after the comics timing
+     * session: decoding all three at once made opening's first page 3–7× slower, ~180 ms instead of ~17 ms).
+     */
     fun focus(current: Int) {
         if (areaW <= 0f || areaH <= 0f) return
         val keep = listOf(current, current + 1, current - 1).filter { it in pages.indices }
         (decoded.keys - keep.toSet()).forEach { decoded.remove(it) }
         (jobs.keys - keep.toSet()).forEach { jobs.remove(it)?.cancel() }
-        for (i in keep) {
-            if (i in decoded || failed[i] == true || jobs[i]?.isActive == true) continue
-            jobs[i] = scope.launch {
-                val page = pages[i]
-                // at the fitted size, never more than twice the screen's area (Width / Height of a big page: the sharp
-                // piece shows the detail when needed)
-                val (w, h) = PageFit.decodeSize(page.width, page.height, PageFit.of(fit, page.width, page.height, areaW, areaH), 2f * areaW * areaH)
-                val bitmap: Bitmap? = renderer.page(i, w, h) // a picture decoded, or a PDF page drawn (Step 50)
-                if (bitmap == null) failed[i] = true else decoded[i] = bitmap.asImageBitmap()
-                jobs.remove(i)
-            }
+        launchPage(current)
+        neighbours?.cancel()
+        neighbours = scope.launch {
+            jobs[current]?.join()
+            if (current in decoded) awaitOnScreen()
+            for (i in keep.drop(1)) launchPage(i)
+        }
+    }
+
+    private var neighbours: Job? = null
+
+    private fun launchPage(i: Int) {
+        if (i !in pages.indices || i in decoded || failed[i] == true || jobs[i]?.isActive == true) return
+        jobs[i] = scope.launch {
+            val page = pages[i]
+            // at the fitted size, never more than twice the screen's area (Width / Height of a big page: the sharp
+            // piece shows the detail when needed)
+            val (w, h) = PageFit.decodeSize(page.width, page.height, PageFit.of(fit, page.width, page.height, areaW, areaH), 2f * areaW * areaH)
+            val bitmap: Bitmap? = renderer.page(i, w, h) // a picture decoded, or a PDF page drawn (Step 50)
+            if (bitmap == null) failed[i] = true else decoded[i] = bitmap.asImageBitmap()
+            jobs.remove(i)
+        }
+    }
+
+    /** Two frames: the one that draws the new page, then the next (so it's really on screen). */
+    private suspend fun awaitOnScreen() {
+        try {
+            withFrameNanos { }
+            withFrameNanos { }
+        } catch (e: IllegalStateException) {
+            delay(32) // no frame clock (only in tests)
         }
     }
 

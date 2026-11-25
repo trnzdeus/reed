@@ -99,8 +99,11 @@ import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.ReedText
 import com.trnzdeus.reed.ui.theme.comicSurround
+import com.trnzdeus.reed.data.comics.ComicThumbs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -189,6 +192,14 @@ fun ComicReader(
         }
     }
     LaunchedEffect(page) { cache.focus(page) }
+    // A picture comic added before thumbnails were kept (fix step after the comics timing session): its missing ones are
+    // made in the background, once, after the first page is on screen (PDFs' page files are thumbnails already)
+    LaunchedEffect(comic.id) {
+        if (comic.pdf != null) return@LaunchedEffect
+        snapshotFlow { cache[state.page] != null }.first { it }
+        delay(THUMBS_AFTER_MS)
+        withContext(Dispatchers.IO) { ComicThumbs.makeMissing(comic.pages.map { it.file }) { isActive } }
+    }
     // The controls hide by themselves a while after they're shown (design: "~3 s")
     LaunchedEffect(state.controls, state.controlsShownAt, aa, pagesPanel) {
         if (state.controls && !aa && !pagesPanel) {
@@ -534,3 +545,6 @@ private fun IconBox(label: String, enabled: Boolean, onClick: () -> Unit, modifi
         contentAlignment = Alignment.Center,
     ) { content() }
 }
+
+/** How long after the first page is on screen the missing thumbnails of an older comic start (never while it opens). */
+private const val THUMBS_AFTER_MS = 1_000L
