@@ -4,6 +4,8 @@
     python3 tools/make-test-archives.py comics  [--rar PATH]   # testdata/comics/: Reed Test Comic as CB7 (solid and
                                                                  # not), CBT and CBR (RAR5), and the bad copies
     python3 tools/make-test-archives.py tiny DIR [--rar PATH]   # tiny made-up files for the tests (committed)
+    python3 tools/make-test-archives.py names DIR               # the fix step's oddly named copies ("./", "\\", "//")
+                                                                 # and a junk-only one (no rar needed: RAR5 by hand)
 
 Needs 7-Zip (`brew install sevenzip`, the `7zz` command) and, for RAR files, RARLAB's `rar` (only to MAKE test files;
 Reed never ships it: --rar PATH or $RAR). rar 7 can't make RAR4 any more: RAR4 test files are libarchive's own
@@ -155,6 +157,93 @@ def make_tiny(out_dir, rar_tool):
         print(f"{os.path.getsize(os.path.join(out_dir, f)):>10,}  {f}")
 
 
+def vint(n):
+    """RAR5's variable-length number: 7 bits a byte, low first, top bit = more."""
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def rar5_header(body):
+    """CRC32 (of size + body), size (vint), body (type, flags, ...)."""
+    size = vint(len(body))
+    return struct.pack("<I", zlib.crc32(size + body) & 0xFFFFFFFF) + size + body
+
+
+def rar5_stored(out, files):
+    """A RAR5 file written by hand, every file stored (no compression), names exactly as given: [files] = (name, bytes).
+    Only for test files whose names RARLAB's rar would tidy up ("./a/p1.png"); libarchive reads it like any RAR5."""
+    data = bytearray(b"Rar!\x1a\x07\x01\x00")
+    data += rar5_header(vint(1) + vint(0) + vint(0))  # main header: type 1, no flags, archive flags 0
+    for name, content in files:
+        n = name.encode()
+        body = (vint(2) + vint(0x02) + vint(len(content))  # file header, data area present, data size
+                + vint(0x04) + vint(len(content)) + vint(0o644)  # file flags: CRC32 present; unpacked size; attributes
+                + struct.pack("<I", zlib.crc32(content) & 0xFFFFFFFF)
+                + vint(0) + vint(1) + vint(len(n)) + n)  # compression: version 0, stored; host OS Unix; name
+        data += rar5_header(body) + content
+    data += rar5_header(vint(5) + vint(0) + vint(0))  # end of archive
+    open(out, "wb").write(data)
+
+
+def make_names(out_dir):
+    """Fix step (25 Nov 2026): tiny_pages' layout with the names odd archivers write, in every format, and a comic that
+    is all junk. Each must give the same 4 pages (a/p1, a/p2, a/p10, b/p1) and its ComicInfo, or "No pages found"."""
+    os.makedirs(out_dir, exist_ok=True)
+    work = tempfile.mkdtemp()
+    try:
+        src = os.path.join(work, "src")
+        tiny_pages(src)
+        files = []
+        for base, dirs, fs in sorted(os.walk(src)):
+            dirs.sort()
+            for f in sorted(fs):
+                p = os.path.join(base, f)
+                files.append((os.path.relpath(p, src), open(p, "rb").read()))
+        # 1. tar made the common way: `tar -cf x.cbt .` (every name starts with "./")
+        cbt = os.path.join(out_dir, "tiny-dotslash.cbt")
+        run("tar", "-cf", cbt, ".", cwd=src)
+        # 2. zip: "./" names, one with "\\" and one with "//"
+        def odd(name):
+            name = "./" + name
+            if name == "./b/p1.png":
+                return ".\\b\\p1.png"
+            if name == "./a/p10.png":
+                return "./a//p10.png"
+            return name
+        with zipfile.ZipFile(os.path.join(out_dir, "tiny-dotslash.cbz"), "w") as z:
+            for name, content in files:
+                z.writestr(odd(name), content)
+        # 3. RAR5 (by hand, stored) with the same names
+        rar5_stored(os.path.join(out_dir, "tiny-dotslash.cbr"), [(odd(n), c) for n, c in files])
+        # 4. 7z: 7-Zip tidies names when adding, so they're renamed inside afterwards
+        cb7 = os.path.join(out_dir, "tiny-dotslash.cb7")
+        seven(cb7, src, "-ms=on")
+        for name, _ in files:
+            run("7zz", "rn", cb7, name, "./" + name)
+        # 5. only junk (no picture Reed shows): "No pages found in this comic."
+        junk = os.path.join(work, "junk")
+        os.makedirs(os.path.join(junk, "__MACOSX"))
+        open(os.path.join(junk, "__MACOSX", "._p1.png"), "wb").write(png(4, 4, 5))
+        open(os.path.join(junk, ".hidden.png"), "wb").write(png(4, 4, 200))
+        open(os.path.join(junk, "Thumbs.db"), "wb").write(b"junk")
+        open(os.path.join(junk, "notes.txt"), "w").write("not a page")
+        run("tar", "-cf", os.path.join(out_dir, "tiny-only-junk.cbt"), ".", cwd=junk)
+        # 6. a "picture" that isn't one (counted at first, refused when its header is read): no empty book
+        with zipfile.ZipFile(os.path.join(out_dir, "tiny-fake-pictures.cbz"), "w") as z:
+            z.writestr("p1.png", b"not really a png")
+            z.writestr("p2.jpg", b"nor a jpeg")
+    finally:
+        shutil.rmtree(work)
+    for f in sorted(os.listdir(out_dir)):
+        if f.startswith(("tiny-dotslash", "tiny-only-junk", "tiny-fake")):
+            print(f"{os.path.getsize(os.path.join(out_dir, f)):>10,}  {f}")
+
+
 def make_comics(rar_tool):
     """The real-size copies of Reed Test Comic (24 pages) for the emulator, in testdata/comics/ (never committed)."""
     comics = os.path.join(ROOT, "testdata", "comics")
@@ -200,6 +289,8 @@ def main():
         sys.exit("Needs 7-Zip: brew install sevenzip")
     if args[:1] == ["tiny"] and len(args) == 2:
         make_tiny(os.path.abspath(args[1]), rar_tool)
+    elif args[:1] == ["names"] and len(args) == 2:
+        make_names(os.path.abspath(args[1]))
     elif args[:1] == ["comics"]:
         make_comics(rar_tool)
     else:

@@ -14,6 +14,7 @@ import com.trnzdeus.reed.archive.ArchiveException
 import com.trnzdeus.reed.archive.ArchiveListing
 import com.trnzdeus.reed.archive.ArchiveProblem
 import com.trnzdeus.reed.archive.ArchiveWalk
+import com.trnzdeus.reed.archive.EntryName
 import com.trnzdeus.reed.archive.PdfJob
 import com.trnzdeus.reed.data.comics.PdfUnits
 import com.trnzdeus.reed.data.comics.ComicFormat
@@ -165,7 +166,7 @@ class ComicImporter internal constructor(
             var info: ComicInfo? = null
             val pages = ZipFile(temp).use { zip ->
                 val entries = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
-                info = entries.firstOrNull { it.name.substringAfterLast('/').equals(COMIC_INFO, ignoreCase = true) && it.size in 0..ComicInfo.MAX_BYTES }
+                info = entries.firstOrNull { EntryName.fileName(it.name).equals(COMIC_INFO, ignoreCase = true) && it.size in 0..ComicInfo.MAX_BYTES }
                     ?.let { e -> runCatching { zip.getInputStream(e).use { it.readBytes() } }.getOrNull() }
                     ?.let(ComicInfo::parse)
                 ComicPages.order(entries.map { it.name }).size
@@ -353,7 +354,8 @@ class ComicImporter internal constructor(
             Log.i(TAG, "Imported comic \"${comic.title}\": ${pages.size} pages, ${written.skipped} skipped")
             ImportResult.Success(bookId, comic.title)
         } catch (e: NoPagesException) {
-            if (comic.archive != null) ImportResult.ComicCantOpen(ComicProblem.NO_PAGES) else ImportResult.Failed(comic.label)
+            // every kind of comic: none of its pictures is one Reed can show → its own message, and no empty book
+            ImportResult.ComicCantOpen(ComicProblem.NO_PAGES)
         } catch (e: ArchiveException) {
             Log.i(TAG, "Couldn't unpack ${comic.label}: ${e.problem} (${e.message})")
             if (e.problem == ArchiveProblem.NO_SPACE) ImportResult.NotEnoughSpace(comic.bytes, StatFs(filesDir.path).availableBytes)

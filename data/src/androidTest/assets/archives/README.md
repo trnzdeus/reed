@@ -19,3 +19,9 @@ Tiny files for the tests of CBR / CB7 / CBT import (`ArchiveImportTest`, `RarHea
   `tiny-vector.pdf` (3 pages of fine lines and text), `tiny-mixed.pdf` (a comic page, a landscape spread, a small square
   page, a comic page), `tiny-locked.pdf` (tiny-vector with password "ReedTest", qpdf AES-256), `tiny-cut.pdf` (the
   first half of tiny-mixed's bytes). The 2,001-page PDF is made in the test itself (Android's PdfDocument).
+- `tiny-dotslash.*`, `tiny-only-junk.cbt`, `tiny-fake-pictures.cbz` (fix step after the comics timing session,
+  25 Nov 2026): made by `python3 tools/make-test-archives.py names data/src/androidTest/assets/archives` (no rar
+  needed). The same layout as `tiny-*` with the names odd archivers write: the CBT with `tar -cf x.cbt .` (every name
+  "./…"); the CBZ and the CBR (RAR5, every file stored, written by the script itself) with "./" names, one ".\\b\\p1.png"
+  and one "./a//p10.png"; the CB7 with "./" names (renamed inside with `7zz rn`). `tiny-only-junk.cbt` holds only junk;
+  `tiny-fake-pictures.cbz` two "pictures" that aren't (both must say "No pages found in this comic.").

@@ -39,7 +39,7 @@ object ComicPageWriter {
     /** The pages of a CBZ: every picture inside it, in natural order; its ComicInfo.xml (if any) is copied beside them. */
     fun writeCbz(cbz: File, dir: File, onPage: (Int, Int) -> Unit = { _, _ -> }): WrittenPages = ZipFile(cbz).use { zip ->
         val entries = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
-        entries.firstOrNull { it.name.substringAfterLast('/').equals("ComicInfo.xml", ignoreCase = true) && it.size in 0..1_000_000 }
+        entries.firstOrNull { com.trnzdeus.reed.archive.EntryName.fileName(it.name).equals("ComicInfo.xml", ignoreCase = true) && it.size in 0..1_000_000 }
             ?.let { e -> dir.mkdirs(); zip.getInputStream(e).use { input -> File(dir, "ComicInfo.xml").outputStream().use { input.copyTo(it) } } }
         val sources = entries.filter { it.size <= MAX_PAGE_BYTES }.map { e -> PageSource(e.name) { zip.getInputStream(e) } }
         write(sources, File(dir, PAGES_FOLDER), onPage)
