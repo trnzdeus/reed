@@ -57,6 +57,7 @@ class RoomLibraryRepository(
             fit = ComicFit.of(row.comicFit),
             direction = ComicDirection.of(row.comicDirection),
             coverPage = row.comicCoverPage.coerceIn(0, pages.size - 1),
+            pdf = File(filesDir, "${com.trnzdeus.reed.data.importing.BookImporter.BOOKS_FOLDER}/${row.id}/${com.trnzdeus.reed.data.importing.ComicImporter.PDF_NAME}").takeIf { it.isFile },
         )
     }
 

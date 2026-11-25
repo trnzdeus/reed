@@ -44,6 +44,11 @@ data class ReadableComic(
     val direction: ComicDirection = ComicDirection.LTR,
     /** Which page the cover is (0 = the first; a ComicInfo.xml FrontCover can name another): the cover flies only to it. */
     val coverPage: Int = 0,
+    /**
+     * A PDF comic's own file (Step 50), or null for a comic made of pictures. Its pages are drawn from it while reading;
+     * each [ComicPage.file] is then the page's thumbnail and its size is in PdfUnits.
+     */
+    val pdf: File? = null,
 )
 
 /**

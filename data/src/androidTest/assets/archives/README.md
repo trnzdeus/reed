@@ -15,3 +15,7 @@ Tiny files for the tests of CBR / CB7 / CBT import (`ArchiveImportTest`, `RarHea
   BSD 2-Clause licence (app/src/main/assets/licenses/libarchive-BSD-2-Clause.txt). RARLAB's rar 7 can no longer make
   RAR4 files. `rar4-rar.rar` holds text files only (so: "No pages found"); `_encryption_data` has locked contents,
   `_encryption_header` a locked file list, `_multivolume_single_file.part1.rar` is the first of several parts.
+- `tiny-*.pdf` (Step 50): made by `tools/make-test-pdfs.py` (written by hand, vector only, nothing copyrighted):
+  `tiny-vector.pdf` (3 pages of fine lines and text), `tiny-mixed.pdf` (a comic page, a landscape spread, a small square
+  page, a comic page), `tiny-locked.pdf` (tiny-vector with password "ReedTest", qpdf AES-256), `tiny-cut.pdf` (the
+  first half of tiny-mixed's bytes). The 2,001-page PDF is made in the test itself (Android's PdfDocument).

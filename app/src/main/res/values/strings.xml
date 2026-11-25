@@ -133,9 +133,8 @@
     <string name="import_comic_files">Files…</string>
     <string name="import_comic_folder">A folder…</string>
     <string name="import_comic_pages">%1$s · %2$d pages</string>
-    <string name="import_comic_soon">Coming soon: %1$s files</string>
     <string name="import_note_comic">A comic is added on its own and opens in Reed’s page reader.</string>
-    <string name="import_help_comics">A comic can be a CBZ, CBR, CB7 or CBT file, or several pictures (JPG, PNG, WebP) or a folder of them. PDF comics are coming soon.</string>
+    <string name="import_help_comics">A comic can be a CBZ, CBR, CB7, CBT or PDF file, or several pictures (JPG, PNG, WebP) or a folder of them.</string>
     <string name="import_no_pictures">“%1$s” has no pictures Reed can show.</string>
     <string name="import_no_pictures_unnamed">No pictures Reed can show were found.</string>
     <string name="import_copying_page">Adding… %1$d of %2$d pages\n%3$s</string>
