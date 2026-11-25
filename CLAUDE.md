@@ -366,6 +366,12 @@ highlight ✅ (design build done, 9 Nov 2026).
     `tools/mac-check.sh strict` (up < 60 min, swap < 512 MB, no swapping, pressure normal, charger, caffeinate).
     Its results are indicative (the emulator swings): compare them with the Mac benchmark, and put what needs the phones
     on docs/phone-checklist.md.
+    Timing procedure (from the comics timing session, 25 Nov 2026, where the Mac began to swap 45 min in): `strict` also
+    refuses while a web browser is open (quit it for the whole session) and shows the top 5 memory users; start
+    `tools/mac-check.sh --watch <log>` in the background for the whole session and check `tools/mac-check.sh --status
+    <log>` before and after each measurement: a measurement taken after a failed check is invalid and the session stops
+    there. After a cold emulator boot, wait 15 minutes before timing anything (`tools/mac-check.sh --settled`): in the
+    first minutes the emulator is 2–5× slower.
 - Two test phones (decided 13 Nov 2026), both tested in the phone round (Milestone 9):
   - Xiaomi Redmi Note 9 Pro Max (Android 12, MIUI): stays the speed baseline for the 4× rule.
   - Samsung Galaxy Z Fold8 (Android 17 / One UI 9; 5.5" cover screen, 10:16; 7.6" inside screen that opens wide, 4:3):
