@@ -497,6 +497,8 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   checks last a few seconds only (so its place hardly moves).
 - Never commit testdata/; tiny made-up test files may go in test resources (with a README saying where they came from).
 - Never run Mac tests while an emulator test is running.
+- A test that needs audio playing uses a public-domain TEST book (e.g. a Jekyll or Christmas Carol TEST copy), never
+  Dawnshard (Terry, 25 Nov 2026).
 
 ## Out of scope for now
 Play Store release, iPhone, cloud features, DRM-protected files, accounts.

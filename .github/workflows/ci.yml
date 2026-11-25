@@ -41,6 +41,51 @@ jobs:
           path: speech/src/main/assets/speech
           key: speech-model-${{ hashFiles('speech/build.gradle.kts') }}
 
+      # The NDK that builds libarchive (Step 49), pinned in archive/build.gradle.kts (never "whatever the runner has": a new
+      # NDK means rebuilding libarchive and redoing the 16 KB check). GitHub's runners stopped shipping 28.2, and a
+      # download inside Gradle once arrived broken (Step 50). So: keep it in a cache keyed by the version and the OS; on
+      # a miss install it with sdkmanager (up to 3 tries) and check it really works before it's saved, so a broken
+      # download is never cached. Caches made on a branch are seen only by that branch; main's are seen by every branch.
+      - name: NDK version
+        run: |
+          v=$(grep -oE 'ndkVersion = "[^"]+"' archive/build.gradle.kts | cut -d'"' -f2)
+          test -n "$v"
+          echo "NDK_VERSION=$v" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$ANDROID_HOME/ndk/$v" >> "$GITHUB_ENV"
+
+      - name: NDK cache (restore)
+        id: ndk-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
+
+      - name: NDK install and check
+        id: ndk-check
+        run: |
+          works() {
+            grep -q "^Pkg.Revision = ${NDK_VERSION}$" "$NDK_DIR/source.properties" 2>/dev/null \
+              && "$NDK_DIR/ndk-build" --version > /dev/null 2>&1
+          }
+          if works; then echo "NDK $NDK_VERSION from the cache works"; echo "fresh=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            echo "Installing NDK $NDK_VERSION (try $try)"
+            rm -rf "$NDK_DIR"
+            yes | "$sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null || true
+            if works; then echo "NDK $NDK_VERSION installed and works"; echo "fresh=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep $((try * 10))
+          done
+          echo "::error::NDK $NDK_VERSION could not be installed after 3 tries"
+          exit 1
+
+      - name: NDK cache (save, only a checked fresh install)
+        if: steps.ndk-check.outputs.fresh == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
+
       - name: Build the app
         run: ./gradlew --no-daemon assembleDebug
 
