@@ -95,7 +95,7 @@ if [ "$STATUS" -ne 0 ]; then
   for task in "$@"; do
     [[ "$task" =~ ^:([A-Za-z0-9_-]+):(connected[A-Za-z]*AndroidTest)$ ]] || continue
     module=${BASH_REMATCH[1]}
-    failed=$(find "$module/build/outputs/androidTest-results/connected" -name '*.xml' -newer "$MARK" 2>/dev/null | xargs python3 -c '
+    failed=$(find "$module/build/outputs/androidTest-results/connected" -name '*.xml' -newer "$MARK" -print0 2>/dev/null | xargs -0 python3 -c '
 import sys, xml.etree.ElementTree as E
 out = set()
 for f in sys.argv[1:]:

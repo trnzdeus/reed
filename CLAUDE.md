@@ -458,6 +458,8 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   page alone first; Pages-grid thumbnails kept per comic (`ComicThumbs`, `books/<id>/thumbs/`, 160 px, made at import;
   older comics in the background on first open); the timing watchdog (`mac-check.sh --watch/--status/--settled`). The
   helper's slow start was the Mac plus Android not having checked Reed's code yet (0.32 s fresh, 0.06 s compiled).
+  Then (26 Nov, after the timing session): turning onto a prepared page starts its neighbours at once; thumbnails are made
+  in the background after the comic is added (2 at a time; the grid makes missing visible ones).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
