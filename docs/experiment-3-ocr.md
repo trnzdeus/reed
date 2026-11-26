@@ -226,5 +226,47 @@ What's NOT measured on real books: lines the narrator reads that weren't placed 
 words somewhere in their windows, almost all the same words as the book's own caption sentences, which get their times
 as text).
 
-## Results
-(filled in after measuring)
+## Task 3b: A and B on the emulator (26 Nov 2026; bench app `tools/experiment-3/ocrbench`, light emulator)
+Flavors none / mlkit / paddle of one app (package `com.trnzdeus.reed.ocrbench.*`, never Reed's), release builds shrunk
+as Reed ships, installed with `tools/device-test.sh -p tools/experiment-3/ocrbench …` (Reed's data checked unchanged
+after every install). The Mac's memory pressure stayed normal (54–64% free): the speeds are indicative, as always.
+3 rounds over the 15 pictures; speed = the median of the rounds, decoding the picture not counted.
+
+| | A. ML Kit v2 bundled | B. PP-OCRv5 mobile (Kotlin port, onnxruntime 1.28.0) | bar |
+|---|---|---|---|
+| decision score, its own reading order | **89.7** | **97.3** (Mac 97.4) | the rule |
+| … with B's reading order on A's lines (for fairness) | 96.7 | – | |
+| handwriting CER: Caveat / Indie Flower / Dancing Script | 0.0 / 1.6 / 4.1 | 0.0 / 0.0 / 0.0 | |
+| clipping / letter / ledger CER | 0.0 / 28.9 / 46.3 (order: its blocks) | 0.0 / 0.0 / 1.1 | |
+| picture with no text | 7 false letters ("thhhhhh", the fence) | nothing | none |
+| model load | 138 ms | 108 ms | ≤ 1 s |
+| per picture: median / slowest | 19 / 44 ms | 122 / 631 ms (the clipping) | ≤ 1 s |
+| peak memory of the bench process (PSS) | 130 MB | **235 MB** (404 MB before turning off onnxruntime's memory pool) | ≤ 400 MB |
+| size added to Reed (arm64 release) | 13.8 MB (OCR library 11.1 MB + models + code) | 12.7 MB (two model files; onnxruntime is Reed's own) | ≤ ~20 MB |
+| 16 KB pages | ok (libmlkit_google_ocr_pipeline.so, LOAD align 0x4000) | ok (Reed's onnxruntime) | ok |
+| alignment proof on the device's own lines (messy copy) | 99/103, 0 unread placed | 103/103, 0 unread placed | ≥ 90%, 0 |
+| network | **schedules uploads to `firebaselogging.googleapis.com/v0cc/log/batch`** (seen in logcat) | none | everything on the phone |
+
+Fixes made in the bench before these numbers: ML Kit needs its classes kept from shrinking (it crashed on load); the
+Kotlin port took box corners from pixel corners (boxes 3–5 px wider than OpenCV's; the clipping's columns merged) and
+now uses edge-pixel centres like OpenCV.
+
+## Results (26 Nov 2026)
+**Winner by the rule: B, PaddleOCR PP-OCRv5 mobile (det + English rec) on Reed's onnxruntime.**
+- Score: B 97.3 (device) / 97.4 (Mac) > A 89.7 (96.7 even with B's reading order) > C 82.3; B is the best outright, so
+  the "within 2 points" preference isn't needed. Within 20 MB (12.7 MB) and 400 MB (235 MB). Open source (Apache 2.0),
+  no new native library, nothing sent anywhere.
+- Handwriting and the clipping (counted double): B 0.0% on all four; A 0–4.1%; C fails Dancing Script.
+- The alignment: every bar met on TEST 51 (clean AND messy) and on the real chapters, with the "path and ears" rule
+  (decide.py v3.1); sentence starts next to pictures go from up to 23 s off (Step 46 as today) to ≤ 76 ms.
+- A (ML Kit) would also pass the size, speed, memory and 16 KB bars, but loses on accuracy (reading order, a false find)
+  and phones home: not chosen.
+
+**What it means for the build step** (proposed, not done):
+- Port `decide.py` (path + ears) into :sync-engine next to `CtcAligner`, and B's pipeline (`ocrbench`'s Kotlin) into
+  `:speech`, models loaded per batch, onnxruntime's pool off. Background, behind syncing, after the first chapter is
+  usable; every picture (alt text and captions as extra candidates).
+- Check the rule on a fresh illustrated public-domain book first (the real chapters were looked at while the rule was
+  being made).
+- The phone: the clipping takes 0.63 s here, so ~2.5 s on the Redmi (4×): fine for background work; memory to be
+  measured in Reed's own process.

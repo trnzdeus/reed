@@ -47,3 +47,4 @@ __pycache__/
 /tools/experiment-3/ocrbench/app/src/main/assets/
 /tools/experiment-3/ocrbench/.gradle/
 /tools/experiment-3/.venv-tts/
+/tools/experiment-3/ocrbench/app/src/paddle/assets/
