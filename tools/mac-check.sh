@@ -30,14 +30,18 @@
 # Strict mode also shows the 5 programs using the most memory (helpers counted with their app) and refuses while a
 # web browser is open.
 set -u
+# adb for the emulator checks, also when the shell's PATH doesn't have it (like tools/device-test.sh)
+export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
 WATCH_S=30
 WATCH_SWAP_MB=512
 WATCH_SWAPPED_MB=64
 SETTLE_MIN=15
 
 pressure_now() {
-  case "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)" in
-    1) echo normal ;; 2) echo warning ;; 4) echo critical ;; *) echo "level-$1" ;;
+  local level
+  level=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)
+  case "$level" in
+    1) echo normal ;; 2) echo warning ;; 4) echo critical ;; *) echo "level-$level" ;;
   esac
 }
 swap_now() { sysctl -n vm.swapusage | sed -E 's/.*used = ([0-9.]+)M.*/\1/' | cut -d. -f1; }
