@@ -37,3 +37,12 @@ __pycache__/
 
 # Native build files (Step 49, :archive)
 .cxx/
+
+# Experiment 3 (OCR): models, audio, real books' pictures, results with book text, and the Python environment stay local
+/tools/experiment-3/work/
+/tools/experiment-3/models/
+/tools/experiment-3/.venv/
+/tools/experiment-3/ocrbench/build/
+/tools/experiment-3/ocrbench/app/build/
+/tools/experiment-3/ocrbench/app/src/main/assets/
+/tools/experiment-3/ocrbench/.gradle/

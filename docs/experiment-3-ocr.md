@@ -1,0 +1,106 @@
+# Experiment 3: text in pictures (on-device OCR)
+
+**Question:** which on-device OCR engine (software that reads the words inside a picture) reads ebook pictures best,
+and can the words it finds be lined up with the narrator, line by line, without ever placing words the narrator
+doesn't read?
+
+Like Experiments 1 and 2, this only measures. Reed's app code and data are not changed. The harness is in
+`tools/experiment-3/`; the test book is made by `tools/make-test-ocr-book.py`. Audio, models, real books' pictures and
+results with book text stay in git-ignored `tools/experiment-3/work/`, `tools/experiment-3/models/` and
+`testdata/ocr-51/`.
+
+## Written BEFORE measuring (26 Nov 2026, plan approved by Terry with his 8 changes)
+
+### Candidates
+- **A.** Google ML Kit text recognition v2, Latin model bundled (closed source, free; offline).
+- **B.** PaddleOCR PP-OCRv5 mobile (detector + English recogniser) as ONNX on onnxruntime (Apache 2.0; Reed already
+  ships onnxruntime 1.28.0, so no new native library).
+- **C.** Tesseract 5 (Apache 2.0) via Tesseract4Android (Apache 2.0).
+- docTR (Apache 2.0, ONNX) only if both B and C fall short.
+
+B and C are scored for accuracy **on the Mac** (the same ONNX files through Python onnxruntime; the same Tesseract
+version through Homebrew). A and the best of B / C go in the bench app (`tools/experiment-3/ocrbench`, its own package
+name) for the emulator: speed, memory, size and 16 KB pages; A's accuracy is measured there (it only runs on Android).
+The bench app also re-scores the open-source winner on the emulator, to show the Mac and the device agree.
+
+### The test book (TEST 51)
+"Reed Test Pictures TEST 51" (EPUB), made by `tools/make-test-ocr-book.py` with OFL fonts only. Its answer key gives,
+per picture: every line's exact text, word and line boxes, reading order, and whether the narrator reads that line.
+No picture has alt text; a few have a caption (a narrator may read it).
+
+| # | picture | narrator reads |
+|---|---|---|
+| 1 | typed letter | the body and signature; NOT the address block or the date |
+| 2a–2c | handwritten notes, 3 handwriting fonts, wobble and slant | all |
+| 3 | newspaper clipping, 3 columns + headline | the headline and the first paragraph only |
+| 4 | poster in display type | the big line only |
+| 5 | poem set as a picture | all |
+| 6 | epigraph picture | all |
+| 7 | a sign at an angle in a drawn scene | all |
+| 8 | text on a textured, coloured background | all |
+| 9 | picture 1 at ~600 px wide | as picture 1 |
+| 10 | a dark picture | all |
+| 11 | a map with labels | none |
+| 12 | no text | – |
+| 13 | ledger-style page | the last line only |
+
+### What's measured, per engine (on all 15 pictures)
+- **Character error rate (CER)** per picture: edit distance between the engine's text (lines in its reading order,
+  joined by spaces) and the key's text ÷ the key's length, after light tidying (lower case, runs of spaces → one,
+  curly quotes and dashes → plain). Word accuracy noted too. Picture 12 must give no text (any text = a false find).
+- **Boxes:** a key line counts as found when an engine box overlaps it with IoU ≥ 0.5. Share of lines found.
+- **Reading order:** the share of neighbouring key-line pairs that come out in the right order (clipping, poem,
+  ledger matter most).
+- **Speed** (emulator, light mode, indicative; marked "under memory pressure" if so): time per picture after loading,
+  and model load. **Bars: ≤ 1 s per picture, ≤ 1 s model load.** OCR is background work, behind syncing.
+- **Memory:** the bench's peak PSS ≤ 400 MB.
+- **Size added:** release APK with the engine minus without it. ≤ ~20 MB.
+- **16 KB pages:** every new `.so` passes `tools/check-16kb.py`.
+- **Cheap text check:** the detector alone (or ML Kit's blocks) decides "has text"; its time is reported separately
+  (every picture gets OCR, Terry's change 2; the check only saves the full read on empty pictures).
+
+### Decision rule (choosing the engine)
+- **Score** = 100 − mean CER (%) over the 14 text pictures, with 2a–2c and 3 counting double.
+- Choose the best score within ~20 MB added and 400 MB memory.
+- If B is within 2 points of the best, choose B (open source, no new native library).
+
+### The narrator (test files only, never shipped)
+- Kokoro-82M (Apache 2.0 weights and voices; misaki G2P Apache 2.0; espeak-ng is allowed as a helper for making test
+  files, Terry's change 8). It reads the whole book, including each picture's read lines (and a caption where the
+  script says so), never the unread lines or the map.
+- **True word times** from the synthesiser (each word synthesised as its own piece and joined with known pauses, so every
+  word's start is known to the sample). Cross-check: the Step 46 aligner on the plain text must agree (median ≤ 30 ms).
+- **Two copies** (Terry's change 4): **clean**, and **messy**: room noise at about −60 dB (like the LibriVox books),
+  pace varied per sentence (0.85–1.15×) and pauses varied (×0.6–1.8). The bars below must hold on both.
+
+### Alignment proof (the best engine, then the runner-up)
+How Reed would do it later: each picture's OCR lines become candidate text at the picture's place in the chapter
+(the caption and alt text are extra candidates, never a reason to skip OCR: change 2). For each LINE (or run of words)
+the aligner decides "read" or "not read" by which fits the audio better, using the Step 46 CTC forced aligner
+(`CtcAligner`, the Conformer-CTC model) with the OCR's text, mistakes and all (unknown or garbled words are matched
+loosely; the line's words can be skipped). Lines the aligner keeps get word times.
+
+| measure | bar |
+|---|---|
+| Lines decided right (read / not read), all pictures | ≥ 90% |
+| Unread lines placed (any word of a not-read line given a time) | **0**, ever |
+| Picture word starts (read lines): median error vs the true times | ≤ 100 ms |
+| Picture word starts: share within 150 ms | ≥ 80% |
+| Sentence starts next to pictures (the sentence before and after each picture), vs the true times | no worse than without picture words; the gain reported |
+| All of the above on the messy copy | the same bars |
+
+### Real pictures (Terry's change 3)
+OCR (the winner and the runner-up) on every picture in local copies of the five public-domain test books and
+Dawnshard (`testdata/`, read only, never committed; Dawnshard's files never changed). Report what each finds. For every
+chapter with found text, run the read / not-read decision against its real narration: **anything found that the
+narrator doesn't read must not be placed**. Dawnshard's pictures should give no text (CLAUDE.md: chapter icons, one
+illustration).
+
+### Where OCR would run in Reed later
+- A or C (native, not onnxruntime): in the `:archive` helper process (a crash can't close Reed; memory is freed after).
+- B: in the `:speech` path, its models loaded only for a batch, like the word pass.
+- When: background, after the first chapter is usable, behind syncing; every picture (alt text / caption as extra
+  candidates); results kept per picture (a later step).
+
+## Results
+(filled in after measuring)
