@@ -1,0 +1,170 @@
+# Emulator tests on GitHub (27 Nov 2026, Terry: so the Mac stays free for him). Runs Reed's on-phone tests
+# (src/androidTest of every module) on an Android emulator on GitHub's computer, with hardware acceleration (KVM).
+# - When: after every push to main (i.e. every merge) and by hand (Actions → Emulator tests → Run workflow, or
+#   `gh workflow run emulator.yml`).
+# - GitHub's fast emulators are x86_64, so the app is built with -Preed.allAbis=true (adds x86_64 next to arm64; the
+#   APK Reed ships stays arm64 only).
+# - Nothing copyrighted is ever uploaded: the tests that need Dawnshard or other local files skip themselves here.
+# - This is a fresh emulator on GitHub's machine, not Terry's: the Mac rules (tools/device-test.sh, never uninstall Reed)
+#   are about the Mac's emulator and its data.
+# - Results: the test reports, logcat and a screenshot are kept as the run's artifacts for 14 days
+#   (`gh run download <run id>`).
+name: Emulator tests
+
+on:
+  push:
+    # main = every merge; ci-try/* = a branch pushed only to try a change to this job before it reaches main
+    branches: [main, "ci-try/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  API_LEVEL: 36
+  TARGET: google_apis
+  ARCH: x86_64
+
+jobs:
+  emulator-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Hardware acceleration (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Speech model cache
+        uses: actions/cache@v6
+        with:
+          path: speech/src/main/assets/speech
+          key: speech-model-${{ hashFiles('speech/build.gradle.kts') }}
+
+      # The same pinned NDK as ci.yml (read from archive/build.gradle.kts), cached the same way
+      - name: NDK version
+        run: |
+          v=$(grep -oE 'ndkVersion = "[^"]+"' archive/build.gradle.kts | cut -d'"' -f2)
+          test -n "$v"
+          echo "NDK_VERSION=$v" >> "$GITHUB_ENV"
+          echo "NDK_DIR=$ANDROID_HOME/ndk/$v" >> "$GITHUB_ENV"
+
+      - name: NDK cache (restore)
+        id: ndk-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
+
+      - name: NDK install and check
+        id: ndk-check
+        run: |
+          works() {
+            grep -q "^Pkg.Revision = ${NDK_VERSION}$" "$NDK_DIR/source.properties" 2>/dev/null \
+              && "$NDK_DIR/ndk-build" --version > /dev/null 2>&1
+          }
+          if works; then echo "fresh=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            rm -rf "$NDK_DIR"
+            yes | "$sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null || true
+            if works; then echo "fresh=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep $((try * 10))
+          done
+          echo "::error::NDK $NDK_VERSION could not be installed"; exit 1
+
+      - name: NDK cache (save)
+        if: steps.ndk-check.outputs.fresh == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
+
+      # Build everything first (outside the emulator's time), so the emulator only runs tests
+      - name: Build the app and the on-phone tests
+        run: ./gradlew --no-daemon -Preed.allAbis=true assembleDebug assembleDebugAndroidTest
+
+      # The emulator's disk image and a booted snapshot, kept between runs (only rebuilt when the settings change)
+      - name: Emulator cache
+        id: avd-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.API_LEVEL }}-${{ env.TARGET }}-${{ env.ARCH }}-v1
+
+      - name: Make the emulator snapshot (first run only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.TARGET }}
+          arch: ${{ env.ARCH }}
+          ram-size: 4096M
+          disk-size: 6G
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Snapshot made."
+
+      - name: On-phone tests
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.TARGET }}
+          arch: ${{ env.ARCH }}
+          ram-size: 4096M
+          disk-size: 6G
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb logcat -c || true
+            adb logcat > logcat.txt 2>&1 &
+            ./gradlew --no-daemon --continue -Preed.allAbis=true connectedDebugAndroidTest > android-tests.log 2>&1; echo $? > tests-exit.txt
+            adb exec-out screencap -p > screenshot.png || true
+            tail -40 android-tests.log
+
+      - name: Result
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          rows = {}
+          for f in glob.glob("*/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+              r = ET.parse(f).getroot(); m = f.split("/")[0]
+              t, s, e = (int(r.get(k, 0)) for k in ("tests", "skipped", "failures"))
+              e += int(r.get("errors", 0)); a = rows.setdefault(m, [0, 0, 0])
+              a[0] += t - s - e; a[1] += s; a[2] += e
+          print("| Module (on-phone tests) | Passed | Skipped | Failed |\n|---|---|---|---|")
+          for m, (p, s, e) in sorted(rows.items()):
+              print(f"| {m} | {p} | {s} | {e} |")
+          PY
+          test "$(cat tests-exit.txt 2>/dev/null)" = 0
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-results
+          path: |
+            android-tests.log
+            logcat.txt
+            screenshot.png
+            **/build/reports/androidTests/
+            **/build/outputs/androidTest-results/
+          retention-days: 14
