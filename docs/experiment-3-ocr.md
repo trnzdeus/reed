@@ -117,5 +117,22 @@ illustration).
 - **Fonts:** 9 OFL fonts from google/fonts (Courier Prime, Caveat, Indie Flower, Patrick Hand, Dancing Script, Old
   Standard TT ×2, Playfair Display, Bebas Neue), each with its OFL.txt, committed in `tools/experiment-3/fonts/`.
 
+## Task 1–2: the test material (26 Nov 2026)
+- `tools/make-test-ocr-book.py` → testdata/ocr-51/: 15 pictures, 101 lines (54 read by the narrator, 47 not), 13
+  chapters, 99 spoken pieces; 2 captions (the poster's not read, the map's read). Reed's own parser reads the EPUB:
+  13 chapters, 15 pictures, no alt text, the map's caption kept as chapter text (`OcrTestBookTest`, skipped without
+  testdata).
+- `tools/experiment-3/narrate.py` (Kokoro, voice bm_george): clean 6.5 min, messy 6.7 min, 788 words each, every word
+  matched to Kokoro's own timing. Messy: noise −60.1 dBFS RMS in the pauses (speech −25.5 dBFS), pace 0.85–1.15×,
+  pauses ×0.6–1.8.
+- **True word start = the voice onset.** Kokoro's plan starts a word a median 31 ms before it can be heard (measured at
+  the 99 piece starts after pure silence, middle half 23–52 ms), so true start = Kokoro's start + 31 ms (both copies;
+  Kokoro's own time is kept in words.tsv). This matches how every earlier answer key was measured (snapped to the voice
+  onset).
+- **Cross-check** (`crosscheck_times.py`, Experiment 2's CTC aligner on each piece): CTC − true median +27 ms, median
+  |gap| 34 ms, 90% within 67–69 ms, both copies. The bar written above (≤ 30 ms) is **missed by 4 ms**; the CTC model
+  works in 40 ms frames (±20 ms by itself) and runs a steady +27 ms late, so the synthesiser's clock (12.5 ms steps) stays
+  the truth. The alignment proof's scores will include this CTC lag, as Reed's own word pass would.
+
 ## Results
 (filled in after measuring)
