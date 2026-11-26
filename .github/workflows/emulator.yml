@@ -33,6 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # GitHub's runner leaves ~4 GB free after Reed's build; the emulator needs ~7.5 GB. Remove preinstalled tools Reed
+      # never uses (.NET, Haskell, CodeQL, Boost, Swift: ~25 GB). Only on GitHub's throwaway machine.
+      - name: Free disk space
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/lib/node_modules
+          df -h / | tail -1
+
       - name: Hardware acceleration (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -114,8 +122,8 @@ jobs:
           api-level: ${{ env.API_LEVEL }}
           target: ${{ env.TARGET }}
           arch: ${{ env.ARCH }}
-          ram-size: 4096M
-          disk-size: 6G
+          ram-size: 3072M
+          disk-size: 4G
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
@@ -127,8 +135,8 @@ jobs:
           api-level: ${{ env.API_LEVEL }}
           target: ${{ env.TARGET }}
           arch: ${{ env.ARCH }}
-          ram-size: 4096M
-          disk-size: 6G
+          ram-size: 3072M
+          disk-size: 4G
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
