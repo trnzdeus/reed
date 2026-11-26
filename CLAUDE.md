@@ -383,6 +383,11 @@ highlight ✅ (design build done, 9 Nov 2026).
   APK Reed ships stays arm64 only). The emulator's snapshot is cached. Results: test reports, logcat and a screenshot as
   the run's artifacts (`gh run download <id>`). Tests that need Dawnshard or other local files skip themselves; nothing
   copyrighted is ever uploaded (public-domain books may be downloaded there from their public sources with checksums).
+  Pixel 8 screen, API 36 google_apis x86_64, 3 GB; failed tests get ONE rerun (`tools/ci-emulator-tests.sh`, as
+  device-test.sh). Its first green run (27 Nov, run 45884974432): 221 passed, 9 skipped (need Dawnshard/local files), 0
+  failed; ~28 min (build 5, snapshot 2.5 the first time, tests 18.5). Minutes: ~28 merges a month × ~27 min ≈ 750–800,
+  plus ordinary CI ~90 runs × 5 min ≈ 450: ~1,250 of GitHub Free's 2,000 private-repo minutes a month (the plan itself
+  wasn't readable without a wider `gh` login). If minutes run short: run it by hand only, or nightly.
   It is a fresh emulator on GitHub's machine, so it never touches Terry's emulator data. The Mac's emulator stays for what
   needs Dawnshard, timing sessions and screenshots of real books (heavy mode only).
 - Claude Code cloud sessions (27 Nov 2026): Anthropic's cloud machine (Ubuntu 24.04, ~4 CPUs, 16 GB, Java 21, no

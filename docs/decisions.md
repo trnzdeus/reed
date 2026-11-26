@@ -1751,7 +1751,10 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
   and prints how much came back. Heavy work only on Terry's word; then `tools/gradle-heavy.sh` (the old 3 GB + 1.5 GB).
 - **Emulator tests run on GitHub** (`.github/workflows/emulator.yml`): an x86_64 emulator with KVM on ubuntu-latest,
   after every merge to main and by hand. The app gains an x86_64 copy only there (`-Preed.allAbis=true`); the APK Reed
-  ships stays arm64. Nothing copyrighted is uploaded. Why: the Mac's emulator takes ~6 GB, which Terry needs.
+  ships stays arm64. Nothing copyrighted is uploaded. Why: the Mac's emulator takes ~6 GB, which Terry needs. First green
+  run: 221 passed, 9 skipped, 0 failed, ~28 min; ~1,250 of the 2,000 free minutes a month with ordinary CI. Getting there
+  took 3 fixes: free disk (the runner had 4 GB, the emulator needs 7.5), animations ON (Reed respects "Remove animations",
+  5 cover-flight tests need them), a Pixel 8 screen (a panel was off-screen on the default small one).
 - **Claude Code cloud sessions** can code, build, run the computer tests and push branches (`tools/cloud-setup.sh`);
   Dawnshard, the Mac's emulator and its data, timing sessions and the five-book tests stay on the Mac. Domains for the
   environment's network access: CLAUDE.md "Testing on devices".
