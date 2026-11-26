@@ -1722,3 +1722,23 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
   (it raises anything under 4 GB to 4096 MB). Timing sessions keep the cold boot with a window (`tools/emulator.sh timing`).
   Seen once on its first run: Android's own system process crashed (a Bluetooth "hardware error", then system_server's
   garbage collector); after a restart of the emulator every test passed. Watch whether it comes back.
+
+## 26 Nov 2026 – Experiment 3: text in pictures (OCR) (measured only; nothing added to Reed)
+- **Waiting for Terry's yes** before anything is built into Reed.
+- **Decision (proposed):** PaddleOCR PP-OCRv5 mobile (detector + English recogniser, ONNX, Apache 2.0, 12.7 MB) on
+  Reed's own onnxruntime 1.28.0, with a reading order of our own (XY-cut), and the "path and ears" rule for deciding,
+  line by line, what the narrator reads (docs/experiment-3-ocr.md).
+- **Why:**
+  - Pass bars and the decision rule written down first. Test book "Reed Test Pictures TEST 51" (15 pictures, 101 lines,
+    `tools/make-test-ocr-book.py`) with a Kokoro narrator (clean + messy copies) and true word times.
+  - **Accuracy score:** B 97.3 (emulator) / 97.4 (Mac); ML Kit 89.7 (96.7 with our reading order); Tesseract 82.3. B
+    read all three handwriting fonts and the 3-column clipping without a mistake.
+  - **Emulator:** load 0.11 s, ≤ 0.63 s a picture, 235 MB peak, 16 KB ok.
+  - **Alignment:** 100% of lines decided right, 0 unread lines placed, picture word starts median 32 ms, 99.7% within
+    150 ms (clean and messy). Real chapters (Carol, Pride and Prejudice…): 150 OCR lines, 4 placed, all heard there by
+    Whisper, 0 unread placed. Dawnshard: no text in its chapter pictures.
+- **ML Kit not chosen:** less accurate, a false find on a picture with no text, and its SDK schedules uploads to
+  Google's logging service (seen in logcat), against "everything on the phone".
+- **Rule history:** "path only" placed 7 unread lines on real chapters (LibriVox notices); "listen then match" failed
+  TEST 51; "path and ears" (3.1) passes everything. The real chapters were seen while making it, so a fresh illustrated
+  book checks it before Reed relies on it.

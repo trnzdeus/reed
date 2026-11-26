@@ -216,8 +216,13 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
    chapter keeps the corrections.
 
 ### Images with spoken text (later phase)
-- Use EPUB alt text and figcaption first. Later: on-device OCR (Google ML Kit) for text inside
-  images, matched loosely. When the narrator reads an image's text, show that image in listen view.
+- Every picture gets on-device OCR; EPUB alt text and figcaptions are extra candidates (a narrator may read a caption),
+  never a reason to skip a picture. When the narrator reads an image's text, show that image in listen view.
+- Experiment 3 (26 Nov 2026, docs/experiment-3-ocr.md; build waiting for Terry's yes): engine = PaddleOCR PP-OCRv5 mobile
+  (det + English rec, ONNX, Apache 2.0, 12.7 MB) on Reed's onnxruntime, its pool off (235 MB peak); our own reading order
+  (XY-cut). Read / not read is decided per LINE ("path and ears": the OCR lines are optional in the CTC path, and a used
+  line must match what the model hears on those frames, similarity ≥ 0.75, ≥ 3 letters): TEST 51 100% right, 0 unread
+  lines placed, word starts median 32 ms. Not ML Kit (less accurate; its SDK uploads usage logs to Google).
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

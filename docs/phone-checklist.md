@@ -619,3 +619,8 @@ the real `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf` (copy it as "…
 - [ ] **A big comic's Add with thumbnails. Do:** import Bride's Diary TEST (201 MB RAR5) while an audiobook plays.
   **Note:** the time from Add to the toast and "Made 36 of 36 thumbnails in N ms". **Pass:** playback never stutters; the
   thumbnails take less than half the Add (emulator 3.6 s, thumbnails 1.4–1.6 s; Reed + helper peak 303 MB, bar 400).
+
+## Experiment 3: OCR (26 Nov 2026; only once OCR is built into Reed)
+- [ ] Both phones: a book with text in pictures (TEST 51): OCR of all pictures finishes in the background without
+  slowing syncing or playback; the clipping picture (0.63 s on the emulator) takes ≤ ~3 s on the Redmi.
+- [ ] Both phones: memory of the process running OCR (bench 235 MB on the emulator) stays within the bars with playback on.
