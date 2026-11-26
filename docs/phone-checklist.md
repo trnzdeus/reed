@@ -595,3 +595,16 @@ the real `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf` (copy it as "…
 - [ ] **Picking PDFs. Do:** + Import → Comic → Files…, from MIUI's Files (Redmi) and Samsung's My Files (Fold8), also from
   a subfolder of Download. **Pass:** PDFs can be picked and import; a password-protected one says "This comic is
   password-protected. Reed can't open protected files."
+
+## Fix step after the comics timing session (both phones)
+- [ ] **A CBT made with `tar -cf x.cbt .`. Do:** import `testdata/comics/fix/Reed Test Comic TEST FIX (dot-slash).cbt`
+  (copy to Download). **Pass:** 24 pages in order, the cover is page 1.
+- [ ] **Thumbnails at import. Do:** import the big CBR (300 MB+) from Step 49; logcat `ComicThumbs` "Made N of N
+  thumbnails in N ms". **Note:** the time and how it compares with the whole import. **Pass:** under about a quarter of the
+  import; the Pages grid then shows the visible cells at once (no page-by-page filling in).
+- [ ] **Comics added before this step. Do:** open one that was added before (no `thumbs/` folder), read for 2 s.
+  **Pass:** logcat "Made N of N thumbnails"; turning pages meanwhile never stutters; the grid is then instant.
+- [ ] **The helper's first start right after installing. Do:** right after `adb install -r`, `adb shell dumpsys package
+  dexopt | grep -A3 "\[com.trnzdeus.reed\]"` (note the status), then import a CB7 and note "Start proc …:archive" to
+  "Listed N pictures" in logcat. Repeat the next day after a night on the charger. **Pass:** the second is faster (Android
+  compiled Reed overnight); the first is under about 1.5 s on the Redmi (emulator 0.32 s fresh, 0.06 s compiled).

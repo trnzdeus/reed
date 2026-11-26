@@ -182,7 +182,7 @@ def rar5_stored(out, files):
     for name, content in files:
         n = name.encode()
         body = (vint(2) + vint(0x02) + vint(len(content))  # file header, data area present, data size
-                + vint(0x04) + vint(len(content)) + vint(0o644)  # file flags: CRC32 present; unpacked size; attributes
+                + vint(0x04) + vint(len(content)) + vint(0o100644)  # file flags: CRC32 present; unpacked size; Unix mode (regular file)
                 + struct.pack("<I", zlib.crc32(content) & 0xFFFFFFFF)
                 + vint(0) + vint(1) + vint(len(n)) + n)  # compression: version 0, stored; host OS Unix; name
         data += rar5_header(body) + content

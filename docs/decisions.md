@@ -1670,3 +1670,33 @@ Hand of Fate #10 (Internet Archive, 36 scanned pages) 1.5 s; Bride's Diary TEST 
 1.9 s, helper peak 137 MB, Reed + helper 292 MB (bar 400). Screen-size pages: 16–40 ms (pictures made by Pillow),
 49–59 ms (Bride's scans), 83–89 ms (Hand of Fate) (bar 100 ms); zoomed sharp swap 6–9 ms (vector), 14–36 ms (test
 comic), 47–54 ms (Bride's), 85–95 ms (Hand of Fate) (bar 150 ms). Reed at 4×: 200–216 MB (bar 250).
+
+## 26 Nov 2026 – Fix step after the comics timing session (names, opening order, kept thumbnails, the watchdog)
+The stopped comics timing session (25 Nov) found four things; this step fixes three and explains the fourth.
+- **Entry names are tidied before any check, in every format** (`EntryName`, in `:archive`, pure Kotlin): a leading
+  "./", "." folders, "\" (→ "/") and "//" (→ "/") are dropped, so `tar -cf x.cbt .`'s "./Part 1/page1.png" is a page
+  again (before: 0 pages and an empty panel). A name is hidden only if one of its folder or file names starts with "."
+  (not "." itself). The junk check, natural order, the helper's listing and ComicInfo.xml detection all use it. An
+  archive with no usable page always says "No pages found in this comic." and adds nothing (CBZ and pictures said a
+  vaguer "couldn't add" before). Tiny test files (made-up, committed): the same 4-page layout with odd names as CBT,
+  CBZ, CB7 and RAR5 (written by `tools/make-test-archives.py names`, RAR5 by hand, every file stored), one only junk,
+  one with fake pictures.
+- **Opening decodes the page you see first, alone;** its neighbours start once it's on screen (two frames). Before,
+  all three decoded at once and the visible page took 3–7× longer on the stressed Mac.
+- **The Pages grid's thumbnails are made once and kept** (`ComicThumbs`: `books/<id>/thumbs/0001.jpg`, 160 px wide,
+  JPEG 85) at import for CBZ, pictures, CBR, CB7 and CBT (PDFs already kept theirs). Comics added before get the
+  missing ones in the background 1 s after their first page is on screen, the first time they open. The grid decodes
+  the stored thumbnail (falls back to the page) and drops requests for cells that scrolled away, so visible cells come
+  first. Cost at import: ~4 ms a page on the emulator (24 pages 93–116 ms); disk ~5–10 KB a page.
+- **The helper's slow start (~1.4 s) was mostly the swapping Mac, and the rest is Android not having checked Reed's
+  code yet.** On a fresh Mac: 0.32 s from "process created" to the helper's first work with the debug install as
+  Gradle leaves it (`run-from-apk`: nothing checked or compiled ahead of time), 0.06 s after `cmd package compile -m
+  speed-profile -f` (status `verify`: the code checked ahead of time). Nothing in Reed causes it (the helper skips
+  Reed's start-up). Phones compile installed apps in the background (idle + charging), so a phone feels the 0.06 s
+  case after its first night; a freshly installed one the slower case. Nothing to fix; on the phone checklist.
+- **Timing watchdog** (`tools/mac-check.sh --watch / --status / --settled`; strict mode shows the top 5 memory users
+  and refuses while a browser is open): any measurement after the first failed check is invalid and the session
+  stops; wait 15 minutes after a cold emulator boot before timing anything (CLAUDE.md "Timing procedure").
+Before / after on a settled emulator, fresh Mac (indicative; median of 3): tap → page 1 decoded 0.12 → 0.11 s (page 1
+now finishes first; it already was fast here, the 0.55–0.66 s of 25 Nov was the swapping Mac); Pages grid, the 12
+visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).

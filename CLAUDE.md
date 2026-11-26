@@ -444,6 +444,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   kept as books/<id>/comic.pdf and the reader draws pages live on one thread per PDF (`PdfPages`), zoomed parts at
   exactly their size on screen. Page sizes in `PdfUnits` (biggest page 16,384 units). A CBZ over 2,000 pages is "too
   big". Test files: `tools/make-test-pdfs.py` (TEST 50); real PDF: Hand of Fate #10.
+- Fix step after the comics timing session DONE 26 Nov (no DB change): entry names tidied before every check in every
+  format (`EntryName`: "./", ".", "\", "//"); no usable pages always says "No pages found"; opening decodes the visible
+  page alone first; Pages-grid thumbnails kept per comic (`ComicThumbs`, `books/<id>/thumbs/`, 160 px, made at import;
+  older comics in the background on first open); the timing watchdog (`mac-check.sh --watch/--status/--settled`). The
+  helper's slow start was the Mac plus Android not having checked Reed's code yet (0.32 s fresh, 0.06 s compiled).
 
 ## Test material
 - Dawnshard EPUB (owner's own copy) + its audiobook (one single file, no chapter splits). Two narrators: Kate Reading and
