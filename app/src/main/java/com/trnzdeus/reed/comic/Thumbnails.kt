@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.trnzdeus.reed.data.ComicPage
+import com.trnzdeus.reed.data.comics.ComicThumbs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,9 +15,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Small pictures of the pages for the Pages panel (Step 48b): decoded about [WIDTH] px wide (never a full page), only for
- * the cells on screen (the grid asks as it scrolls), at most two at a time, and the [KEEP] most recently asked for are
- * kept (about 10 MB). Let go with [clear] when the reader closes.
+ * Small pictures of the pages for the Pages panel (Step 48b): about [WIDTH] px wide, only for the cells on screen (the
+ * grid asks as it scrolls), at most two at a time, and the [KEEP] most recently asked for are kept (about 10 MB). Let go
+ * with [clear] when the reader closes.
+ *
+ * Since the fix step after the comics timing session they come from the comic's stored thumbnails ([ComicThumbs], made
+ * at import), falling back to the page itself where one is missing; a cell that scrolled away before its turn is
+ * dropped ([forget]), so the cells on screen always come first.
  */
 @Stable
 class Thumbnails(private val pages: List<ComicPage>, private val scope: CoroutineScope) {
@@ -35,7 +40,12 @@ class Thumbnails(private val pages: List<ComicPage>, private val scope: Coroutin
             val page = pages[index]
             val w = minOf(WIDTH, page.width.coerceAtLeast(1))
             val h = (page.height.toLong() * w / page.width.coerceAtLeast(1)).toInt().coerceIn(1, WIDTH * 4)
-            val bitmap = lanes.withPermit { withContext(Dispatchers.IO) { PageDecoder.decode(page.file, w, h) } }
+            val bitmap = lanes.withPermit {
+                withContext(Dispatchers.IO) {
+                    val thumb = ComicThumbs.fileFor(page.file)
+                    (if (thumb.isFile) PageDecoder.decode(thumb, w, h) else null) ?: PageDecoder.decode(page.file, w, h)
+                }
+            }
             if (bitmap == null) failed += index else {
                 ready[index] = bitmap.asImageBitmap()
                 touch(index)
@@ -44,6 +54,11 @@ class Thumbnails(private val pages: List<ComicPage>, private val scope: Coroutin
             jobs.remove(index)
         }
         return null
+    }
+
+    /** Cell [index] left the screen: if its thumbnail isn't being made yet, don't (the cells on screen go first). */
+    fun forget(index: Int) {
+        if (index !in ready) jobs.remove(index)?.cancel()
     }
 
     private fun touch(index: Int) {
@@ -59,7 +74,7 @@ class Thumbnails(private val pages: List<ComicPage>, private val scope: Coroutin
     }
 
     companion object {
-        const val WIDTH = 160
+        const val WIDTH = ComicThumbs.WIDTH
         const val KEEP = 80
     }
 }

@@ -117,6 +117,47 @@ class ArchiveImportTest {
         val reds = comic.pages.map { p -> BitmapFactory.decodeFile(p.file.path).let { b -> android.graphics.Color.red(b.getPixel(0, 0)).also { b.recycle() } } }
         assertEquals(listOf(10, 60, 110, 160), reds)
         assertEquals("Middle", comic.pages[1].label) // ComicInfo's Bookmark on Image="1"
+        // fix step: every page's grid thumbnail is made at import, beside the pages
+        for (p in comic.pages) {
+            val thumb = com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(p.file)
+            assertTrue("no thumbnail for ${p.file}", thumb.isFile)
+            assertEquals(android.graphics.Color.red(BitmapFactory.decodeFile(p.file.path).getPixel(0, 0)).toFloat(),
+                android.graphics.Color.red(BitmapFactory.decodeFile(thumb.path).getPixel(4, 4)).toFloat(), 6f) // the same page (JPEG)
+        }
+    }
+
+    /**
+     * Fix step (comics timing session, 25 Nov): names written the odd ways archivers do ("./a/p1.png" from
+     * `tar -cf x.cbt .`, ".\\b\\p1.png", "a//p10.png"), the same layout in every format: the same four pages in order
+     * and the ComicInfo.xml, exactly like the tidy files.
+     */
+    @Test
+    fun oddlyWrittenNamesGiveTheSamePages() = runBlocking {
+        val importer = importer()
+        for (name in listOf("tiny-dotslash.cbt", "tiny-dotslash.cbz", "tiny-dotslash.cb7", "tiny-dotslash.cbr")) {
+            val ready = importer.prepare(ComicPick.Files(listOf(asset(name)))) as? ComicPrepareResult.Ready ?: fail("$name wasn't ready").let { return@runBlocking }
+            assertEquals(name, "Reed Test Archive #2: Tiny Archive", ready.comic.title)
+            assertEquals(name, 4, ready.comic.pageCount)
+            val result = importer.import(ready.comic) as ImportResult.Success
+            assertTheFourPagesInOrder(result.bookId)
+            nothingLeftBehind()
+            theHelperIsGone()
+            BookStorage(db.bookDao(), context.filesDir, context.cacheDir).remove(result.bookId)
+        }
+    }
+
+    /** Fix step: a comic with no usable page always says "No pages found in this comic." and never adds an empty book. */
+    @Test
+    fun noUsablePagesIsNoPagesAndNoBook() = runBlocking {
+        val importer = importer()
+        assertEquals(ComicPrepareResult.CantOpen(ComicProblem.NO_PAGES), importer.prepare(ComicPick.Files(listOf(asset("tiny-only-junk.cbt")))))
+        nothingLeftBehind()
+        // pictures by name that aren't pictures: counted at first, refused once their headers are read
+        val ready = importer.prepare(ComicPick.Files(listOf(asset("tiny-fake-pictures.cbz")))) as ComicPrepareResult.Ready
+        assertEquals(ImportResult.ComicCantOpen(ComicProblem.NO_PAGES), importer.import(ready.comic))
+        nothingLeftBehind()
+        assertEquals(0, repository.books().first().size)
+        assertTrue(booksDir.list().isNullOrEmpty())
     }
 
     @Test

@@ -35,6 +35,24 @@ class ComicPagesTest {
         assertEquals(listOf("page1.jpg"), ComicPages.order(junk + "page1.jpg"))
     }
 
+    /** Fix step (timing session, 25 Nov): `tar -cf x.cbt .` stores "./a/p1.png"; Windows tools "a\\p1.png"; some "a//p1.png". */
+    @Test
+    fun namesAreTidiedBeforeAnyCheck() {
+        val odd = listOf("./", "./ComicInfo.xml", "./notes.txt", "./.hidden.png", "./__MACOSX/a/._p1.png", "./a/Thumbs.db",
+            "./a/p10.png", "./a//p2.png", ".\\b\\p1.png", "./a/p1.png")
+        assertEquals(listOf("./a/p1.png", "./a//p2.png", "./a/p10.png", ".\\b\\p1.png"), ComicPages.order(odd))
+        // the same layout without the odd parts gives the same order
+        assertEquals(listOf("a/p1.png", "a/p2.png", "a/p10.png", "b/p1.png"), ComicPages.order(listOf("b/p1.png", "a/p10.png", "a/p2.png", "a/p1.png")))
+        assertTrue(ComicPages.isJunk("./.hidden/page1.jpg"))
+        assertTrue(ComicPages.isJunk("./"))
+        assertFalse(ComicPages.isJunk("./page1.jpg"))
+    }
+
+    @Test
+    fun onlyJunkGivesNoPages() {
+        assertEquals(emptyList<String>(), ComicPages.order(listOf("./", "./Thumbs.db", "./notes.txt", "./.hidden.png", "./__MACOSX/._p1.png")))
+    }
+
     @Test
     fun theFormatComesFromTheFirstBytesThenTheName() {
         val zip = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0, 0)

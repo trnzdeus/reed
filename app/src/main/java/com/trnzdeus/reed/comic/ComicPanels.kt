@@ -211,6 +211,8 @@ private fun Thumb(i: Int, current: Boolean, bookmarked: Boolean, thumbnails: Thu
 
 @Composable
 private fun PageThumbnail(i: Int, thumbnails: Thumbnails) {
+    // scrolled away before its turn: dropped, so the cells on screen come first
+    androidx.compose.runtime.DisposableEffect(i) { onDispose { thumbnails.forget(i) } }
     val picture = thumbnails[i]
     if (picture != null) Image(picture, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f))
 }

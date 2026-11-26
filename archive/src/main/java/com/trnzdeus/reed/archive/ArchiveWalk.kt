@@ -91,7 +91,7 @@ object ArchiveWalk {
             if (e.encrypted) throw ArchiveException(ArchiveProblem.PROTECTED, "\"${e.name}\" is encrypted")
             if (e.kind != ArchiveEntry.Kind.FILE || !isSafeName(e.name)) continue
             if (e.size > 0) unpacked += e.size
-            val file = e.name.replace('\\', '/').substringAfterLast('/')
+            val file = EntryName.fileName(e.name)
             if (file.equals(COMIC_INFO, ignoreCase = true) && comicInfo == null && e.size <= limits.comicInfoMaxBytes) {
                 comicInfo = readUpTo(cursor, limits.comicInfoMaxBytes)
             } else if (file.substringAfterLast('.', "").lowercase() in extensions) {

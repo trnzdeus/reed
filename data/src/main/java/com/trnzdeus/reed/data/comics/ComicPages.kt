@@ -1,5 +1,7 @@
 package com.trnzdeus.reed.data.comics
 
+import com.trnzdeus.reed.archive.EntryName
+
 /**
  * Which files of a comic are pages, and in what order (Step 48). Pure Kotlin: tested on the Mac.
  *
@@ -17,9 +19,10 @@ object ComicPages {
 
     /** Whether [name] (a path inside an archive, or a file name) is not a page. */
     fun isJunk(name: String): Boolean {
-        val parts = name.replace('\\', '/').split('/').filter(String::isNotEmpty)
-        if (parts.isEmpty() || name.endsWith("/")) return true
-        if (parts.any { it == "__MACOSX" || it.startsWith(".") }) return true
+        // names are tidied first ("./", "\", "//"), so "./Part 1/page1.png" is a page, not a hidden folder
+        val parts = EntryName.parts(name)
+        if (parts.isEmpty() || name.endsWith("/") || name.endsWith("\\")) return true
+        if (parts.any { it == "__MACOSX" } || EntryName.isHidden(name)) return true
         val file = parts.last()
         if (file.lowercase() in JUNK_FILES) return true
         return file.substringAfterLast('.', "").lowercase() !in PICTURE_EXTENSIONS
@@ -27,8 +30,8 @@ object ComicPages {
 
     /** Natural order of two paths: folder by folder, then the file; numbers inside names compared as numbers. */
     val NATURAL_PATH: Comparator<String> = Comparator { a, b ->
-        val pa = a.replace('\\', '/').split('/').filter(String::isNotEmpty)
-        val pb = b.replace('\\', '/').split('/').filter(String::isNotEmpty)
+        val pa = EntryName.parts(a)
+        val pb = EntryName.parts(b)
         for (i in 0 until minOf(pa.size, pb.size)) {
             // a file in a folder comes before that folder's subfolders only by name, like a file manager sorting a list
             val c = NATURAL.compare(pa[i], pb[i])
