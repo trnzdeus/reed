@@ -134,5 +134,34 @@ illustration).
   works in 40 ms frames (±20 ms by itself) and runs a steady +27 ms late, so the synthesiser's clock (12.5 ms steps) stays
   the truth. The alignment proof's scores will include this CTC lag, as Reed's own word pass would.
 
+## Task 3a: B and C on the Mac (26 Nov 2026; `tools/experiment-3/run_mac.py`, engines in `engines.py`)
+CER % per picture (lower is better), all 15 pictures; the decision score uses the 14 text pictures.
+
+| picture | B paddle (en rec, det 960 px) | B latin rec | B det 1280 px | C tess fast | C tess best |
+|---|---|---|---|---|---|
+| p01 typed letter | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| p02a Caveat ×2 | 0.0 | 0.0 | 0.0 | 11.0 | 13.4 |
+| p02b Indie Flower ×2 | 0.0 | 0.0 | 0.0 | 8.2 | 3.3 |
+| p02c Dancing Script ×2 | 0.0 | 0.0 | 0.0 | **100** (nothing found) | **100** |
+| p03 clipping ×2 | 0.0 | 0.1 | 0.0 | 0.9 | 0.9 |
+| p04 poster | 0.0 | 0.8 | 2.5 | 0.8 | 0.8 |
+| p05 poem | 0.0 | 0.0 | 0.0 | 0.0 | 0.4 |
+| p06 – p10 | 0.0 | 0.0 | 0.0 | 0.0–0.3 | 0.0 |
+| p11 map (not read) | 45.9 | 45.9 | 45.9 | 78.7 | 78.7 |
+| p12 no text: false text | none | none | 1 char | none | none |
+| p13 ledger | 1.1 | 1.1 | 1.1 | 5.1 | 3.4 |
+| **decision score** | **97.4** | 97.3 | 97.2 | 81.9 | 82.3 |
+| load / median per picture (Mac) | 0.08 s / 0.09 s | | | – / 0.18 s | – / 0.24 s |
+
+- **B is the best open-source engine by 15 points**, so A (ML Kit) and B go in the bench app (Terry's change 7);
+  docTR isn't needed. B's reading order is `reading_order` (XY-cut written for this experiment: columns only at a clear
+  gutter between prose-wide lines, else the widest horizontal gap, turned lines grouped by their centres); with it the
+  clipping, letter, notes and sign come out in the key's order. Its first version cut across aligned newspaper columns
+  (34.6% on the clipping) and turned notes; fixed before these numbers.
+- The map's CER is mostly ORDER (labels scattered over a map have no reading order; B found 5 of 6 labels exactly). It
+  counts the same for every engine; it's never read, so it only matters for the read / not-read decision.
+- B's ledger rows come out as 3 boxes each (date, item, amount), so its "found" (IoU) is 17% there; the text is right.
+- **Caveat:** the drawn pictures are clean; B made no mistakes on 12 of 14. The real books' pictures are the harder test.
+
 ## Results
 (filled in after measuring)
