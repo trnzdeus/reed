@@ -6,16 +6,21 @@
 #   tools/mac-check.sh strict     before a stage's timing session (Step 47): the emulator checks, and also a freshly
 #                                 restarted Mac (up < 60 min), swap < 512 MB, on the charger, caffeinate running
 #
+#   tools/mac-check.sh emulator --wait   (or mac --wait) on a refusal, tries again every minute for up to 20 minutes
+#
 # It prints free memory and swap, lists leftover emulators, Gradle and Kotlin daemons and Python (Whisper) processes,
-# and the biggest programs. It refuses (exit 1) and says what to close when:
-#   - swap is over 3 GB (the Mac is already short of memory: timings swing and decoders fail, Steps 41h and 45);
-#   - the Mac is swapping right now (anything written out to swap during a 10-second sample), or macOS itself reports
-#     its memory pressure as "warning" or "critical" (Terry, 21 Nov 2026: swap left over from earlier work, with
-#     nothing swapping now, is no reason to refuse);
+# and the biggest programs. Normal steps (emulator / mac; Terry, 26 Nov 2026: he needs his browser open while Reed is
+# built) refuse (exit 1) and say what to close only when:
+#   - macOS reports its memory pressure as "critical", or the Mac is swapping heavily right now (over 64 MB written out
+#     to swap in a 10-second sample). Pressure "warning", a little swapping, old swap or an open browser are fine: the
+#     check says "UNDER MEMORY PRESSURE" and any speed numbers from that run are marked "under memory pressure,
+#     indicative only";
 #   - Whisper / the ear check or another speech job is running (never at the same time as the emulator);
 #   - emulator mode: Gradle or Kotlin daemons are still running (run ./gradlew --stop), or more than one emulator;
 #   - mac mode: an emulator is running.
-# tools/device-test.sh runs `./gradlew --stop` and this check (emulator mode) by itself before every emulator run.
+# Strict mode (timing sessions only) also refuses at pressure "warning", any swapping now, swap >= 512 MB, an open web
+# browser, no charger, no caffeinate or a Mac up for an hour or more.
+# tools/device-test.sh runs `./gradlew --stop` and this check (emulator mode, --wait) by itself before every emulator run.
 #
 # During a timing session (fix step after the comics timing session, 25 Nov 2026: the Mac began to swap 45 min in and
 # every number after that was 3-5x too slow):
@@ -91,6 +96,16 @@ if [ "${1:-}" = --settled ]; then
   exit 0
 fi
 
+if [ "${2:-}" = --wait ] && [ "${1:-}" != strict ]; then
+  for try in $(seq 20); do
+    out=$("$0" "$1" 2>&1); code=$?
+    if [ "$code" -eq 0 ] || [ "$try" -eq 20 ] || ! printf "%s" "$out" | grep -qE "memory pressure as critical|swapping heavily"; then
+      printf "%s\n" "$out"; exit "$code"
+    fi
+    echo "mac-check: $(printf "%s" "$out" | grep -m1 -E "critical|swapping heavily" | sed 's/^ *- //') Trying again in 1 min ($try of 20)."
+    sleep 60
+  done
+fi
 MODE=${1:-}
 if [ "$MODE" != emulator ] && [ "$MODE" != mac ] && [ "$MODE" != strict ]; then
   echo "Usage: tools/mac-check.sh emulator|mac|strict" >&2
@@ -100,7 +115,7 @@ STRICT=0
 if [ "$MODE" = strict ]; then STRICT=1; MODE=emulator; fi
 STRICT_SWAP_MB=512
 STRICT_UP_MIN=60
-SWAP_LIMIT_MB=3072
+HEAVY_SWAP_MB=64   # normal steps: more than this written out to swap in the sample = swapping heavily
 SAMPLE_S=10
 
 mb() { awk '{ printf "%d", $1 / 1024 }'; }  # kB -> MB
@@ -128,7 +143,7 @@ swapouts() { vm_stat | awk '/Swapouts/ { gsub("\\.", "", $2); print $2 }'; }
 s0=$(swapouts); sleep "$SAMPLE_S"; s1=$(swapouts)
 page_kb=$(( $(sysctl -n hw.pagesize) / 1024 ))
 swapped_mb=$(( (s1 - s0) * page_kb / 1024 ))
-echo "Mac: ${total_gb} GB memory, ${free_pct:-?} free, pressure ${pressure}, swap used ${swap_mb} MB (limit ${SWAP_LIMIT_MB} MB), swapped out ${swapped_mb} MB in the last ${SAMPLE_S} s ($((s1 - s0)) pages)"
+echo "Mac: ${total_gb} GB memory, ${free_pct:-?} free, pressure ${pressure}, swap used ${swap_mb} MB, swapped out ${swapped_mb} MB in the last ${SAMPLE_S} s ($((s1 - s0)) pages)"
 
 emulators=$(list 'qemu-system')
 gradle=$(list 'GradleDaemon|GradleWrapperMain|gradle-wrapper.jar')
@@ -151,14 +166,18 @@ ps -Ao rss=,comm= | sort -rn | head -6 | while read -r rss comm; do
 done
 
 problems=()
-if [ "$level" != 1 ]; then
-  problems+=("macOS reports memory pressure as ${pressure}. Close big programs from the list above (browsers first) and wait a minute.")
+notes=()
+if [ "$level" = 4 ]; then
+  problems+=("macOS reports memory pressure as critical. Close big programs from the list above (browsers first) and wait a minute.")
+elif [ "$level" != 1 ]; then
+  if [ "$STRICT" = 1 ]; then problems+=("macOS reports memory pressure as ${pressure}: a timing session needs normal. Close big programs (browsers first).")
+  else notes+=("memory pressure ${pressure}"); fi
 fi
-if [ "$((s1 - s0))" -gt 0 ]; then
-  problems+=("The Mac is swapping right now ($((s1 - s0)) pages written to swap in ${SAMPLE_S} s). Close big programs from the list above, wait a minute, then try again.")
-fi
-if [ "${swap_mb:-0}" -gt "$SWAP_LIMIT_MB" ]; then
-  problems+=("Swap is ${swap_mb} MB (over ${SWAP_LIMIT_MB} MB). Close big programs from the list above (browsers first). Swap only shrinks slowly; if it stays high with nothing open, restart the Mac.")
+if [ "$swapped_mb" -gt "$HEAVY_SWAP_MB" ]; then
+  problems+=("The Mac is swapping heavily right now (${swapped_mb} MB written to swap in ${SAMPLE_S} s). Close big programs from the list above, wait a minute, then try again.")
+elif [ "$((s1 - s0))" -gt 0 ]; then
+  if [ "$STRICT" = 1 ]; then problems+=("The Mac is swapping right now ($((s1 - s0)) pages in ${SAMPLE_S} s): a timing session needs none.")
+  else notes+=("a little swapping (${swapped_mb} MB in ${SAMPLE_S} s)"); fi
 fi
 if [ -n "$speech" ]; then
   problems+=("Whisper / a speech job is running (above). Let it finish or stop it first: never at the same time as the emulator or another heavy job.")
@@ -207,5 +226,9 @@ if [ ${#problems[@]} -gt 0 ]; then
   echo "NOT STARTING ($LABEL run):"
   for p in "${problems[@]}"; do echo "  - $p"; done
   exit 1
+fi
+if [ ${#notes[@]} -gt 0 ]; then
+  echo "UNDER MEMORY PRESSURE ($(IFS=';'; echo "${notes[*]}" | sed 's/;/; /g')): OK to start the $LABEL run, but mark any speed numbers from it \"under memory pressure, indicative only\"."
+  exit 0
 fi
 echo "OK to start the $LABEL run."

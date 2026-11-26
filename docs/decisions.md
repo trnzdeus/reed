@@ -1700,3 +1700,25 @@ The stopped comics timing session (25 Nov) found four things; this step fixes th
 Before / after on a settled emulator, fresh Mac (indicative; median of 3): tap → page 1 decoded 0.12 → 0.11 s (page 1
 now finishes first; it already was fast here, the 0.55–0.66 s of 25 Nov was the swapping Mac); Pages grid, the 12
 visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
+
+## 26 Nov 2026 – Small fix after the comics timing session (fast flips, thumbnails after adding) + lighter normal steps
+- **Turning onto a page that's already prepared starts its neighbours at once**; "the page you see first, then the
+  neighbours once it's on screen" is kept only when that page isn't ready (opening, a jump from the grid). The timing
+  session had found every fast flip waiting 40–71 ms (`PageCache.focus` waited two frames on every turn).
+- **A comic is added to the Library first, then its grid thumbnails are made in the background, 2 at a time**
+  (`ComicImporter` → `ComicThumbs.makeMissing(lanes = 2)`); a visible grid cell whose thumbnail isn't made yet makes it
+  (and keeps it); each writer has its own temporary file; a comic removed meanwhile never gets its folder back. Making
+  them before adding had slowed archive imports by 24–49%.
+  Indicative (emulator, under memory pressure "warning"): 20 fast flips 14–32 ms a page (target ≤ ~35); opening page 1
+  0.11 s; Add: CB7 0.40 s (was 0.48, Step 49 ~0.37), Atomic War RAR4 0.52 s (0.79; 0.53), Bride's 201 MB RAR5 2.2 s
+  (3.6; 2.9), thumbnails then 0.06–0.11 s (24 pages), 0.16 s (36), 0.8 s (36 big scans, was 1.5 s one at a time); the
+  grid's visible cells 0.06 s once they're made.
+- **Normal steps no longer stop for memory pressure "warning" or an open browser** (Terry: he needs his browser during
+  steps). `mac-check.sh` (emulator / mac) refuses only at "critical" or heavy swapping (> 64 MB in 10 s) and with
+  `--wait` retries for up to 20 minutes; speed numbers under "warning" are "indicative only"; `device-test.sh` reruns
+  failed emulator tests once before they count. Strict mode is only for timing sessions.
+- **A lighter emulator for normal steps** (`tools/emulator.sh light`: no window, no audio, quick boot from the saved
+  snapshot): macOS counts ~5.8 GB against it instead of ~7.2 GB (~1.3 GB saved), boots in ~5 s. Less RAM isn't possible
+  (it raises anything under 4 GB to 4096 MB). Timing sessions keep the cold boot with a window (`tools/emulator.sh timing`).
+  Seen once on its first run: Android's own system process crashed (a Bluetooth "hardware error", then system_server's
+  garbage collector); after a restart of the emulator every test passed. Watch whether it comes back.
