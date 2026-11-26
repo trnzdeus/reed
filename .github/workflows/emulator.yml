@@ -113,7 +113,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ env.API_LEVEL }}-${{ env.TARGET }}-${{ env.ARCH }}-v1
+          key: avd-${{ env.API_LEVEL }}-${{ env.TARGET }}-${{ env.ARCH }}-pixel8-v2
 
       - name: Make the emulator snapshot (first run only)
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -123,6 +123,7 @@ jobs:
           target: ${{ env.TARGET }}
           arch: ${{ env.ARCH }}
           ram-size: 3072M
+          profile: pixel_8
           disk-size: 4G
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -136,6 +137,7 @@ jobs:
           target: ${{ env.TARGET }}
           arch: ${{ env.ARCH }}
           ram-size: 3072M
+          profile: pixel_8
           disk-size: 4G
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -143,7 +145,7 @@ jobs:
           script: |
             adb logcat -c || true
             adb logcat > logcat.txt 2>&1 &
-            ./gradlew --no-daemon --continue -Preed.allAbis=true connectedDebugAndroidTest > android-tests.log 2>&1; echo $? > tests-exit.txt
+            tools/ci-emulator-tests.sh
             adb exec-out screencap -p > screenshot.png || true
             tail -40 android-tests.log
 
@@ -153,15 +155,23 @@ jobs:
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import glob, xml.etree.ElementTree as ET
           rows = {}
-          for f in glob.glob("*/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
-              r = ET.parse(f).getroot(); m = f.split("/")[0]
+          import os
+          # the first run's full results (a rerun of failed tests overwrites them; the script kept a copy in rerun/)
+          files = []
+          for m in ("app", "data", "speech", "archive"):
+              first = f"rerun/{m}/first-run"
+              src = first if os.path.isdir(first) else f"{m}/build/outputs/androidTest-results/connected"
+              files += [(m, f) for f in glob.glob(f"{src}/**/*.xml", recursive=True)]
+          for m, f in files:
+              r = ET.parse(f).getroot()
               t, s, e = (int(r.get(k, 0)) for k in ("tests", "skipped", "failures"))
               e += int(r.get("errors", 0)); a = rows.setdefault(m, [0, 0, 0])
               a[0] += t - s - e; a[1] += s; a[2] += e
-          print("| Module (on-phone tests) | Passed | Skipped | Failed |\n|---|---|---|---|")
+          print("| Module (on-phone tests, first run) | Passed | Skipped | Failed |\n|---|---|---|---|")
           for m, (p, s, e) in sorted(rows.items()):
               print(f"| {m} | {p} | {s} | {e} |")
           PY
+          echo; echo "$(cat rerun-note.txt 2>/dev/null)"
           test "$(cat tests-exit.txt 2>/dev/null)" = 0
 
       - name: Keep the results
@@ -173,6 +183,7 @@ jobs:
             android-tests.log
             logcat.txt
             screenshot.png
+            rerun/
             **/build/reports/androidTests/
             **/build/outputs/androidTest-results/
           retention-days: 14
