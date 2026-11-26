@@ -163,5 +163,68 @@ CER % per picture (lower is better), all 15 pictures; the decision score uses th
 - B's ledger rows come out as 3 boxes each (date, item, amount), so its "found" (IoU) is 17% there; the text is right.
 - **Caveat:** the drawn pictures are clean; B made no mistakes on 12 of 14. The real books' pictures are the harder test.
 
+## Task 5: the alignment proof (26 Nov 2026; `proof.py`, `decide.py`, `optalign.py`, `real_decide.py`)
+Run on the Mac with Experiment 2's Python twin of Step 46's aligner (`tools/experiment-2/ctc.py`, from which
+`CtcAligner` was moved: the same model, features and path), plus optional segments (`optalign.py`).
+
+### The rule, and how it got there (honestly)
+1. **v1 "path only":** the text required, each picture's OCR lines and caption optional; the best path decides. TEST 51
+   clean: 103/103 lines right, 0 unread placed. **Real chapters: 7 unread lines placed** (Pride and Prejudice): the
+   path puts optional lines on any speech that has no text (the LibriVox notice at a file's start, "Chap" on
+   "Chapter"). A confidence bar can't fix it: correct TEST 51 lines go down to −5.7 (Reed's word-piece spelling,
+   e.g. "kin"+"g", isn't the model's own), wrong real ones were −1.9 to −6.2. A "filler" (speech covered at a cost per
+   frame) lost 1–16 read lines on TEST 51 at every cost tried (4, 2, 1, 0.5): dropped.
+2. **v2 "listen, then match" over the gap:** lost on TEST 51 (85.4%, 7 unread placed: short ledger rows and the
+   address found look-alikes among nearby heard words; the filler moved sentence starts by up to 11 s): dropped.
+3. **v3 "path AND ears" (kept):** v1's path, then each line the path used must match what the model HEARS (greedy
+   decoding) on exactly the frames it was placed on: similarity of the letters ≥ 0.75; lines with < 3 letters never
+   count. **3.1:** the ears hear whole words (a word starting inside the line is decoded to its end), after "Chap 34"
+   matched the first half of "Chapter" on a real chapter (now 0.73, just under the bar: close).
+- The settings (0.75, 3 letters) were set before the messy copy ran; but the real chapters were looked at with v1
+  and v3 before 3.1, so **they are no longer an untouched test set**: a fresh illustrated book should confirm the rule
+  before Reed relies on it (proposed for the build step).
+
+### TEST 51 results (rule v3.1)
+| | B clean | B messy | C (tess best) clean | C messy | bar |
+|---|---|---|---|---|---|
+| lines decided right (101 lines + 2 captions) | **103/103 = 100%** | **100%** | 98/103 = 95.1% | 95.1% | ≥ 90% |
+| unread lines placed | **0** | **0** | 0 | 0 | 0 |
+| read lines missed | 0 | 0 | 5 (its OCR missed or garbled them) | 5 | – |
+| picture word starts: median error | **32 ms** | **32 ms** | 32 ms | 32 ms | ≤ 100 ms |
+| within 150 ms | **99.7%** (304 words) | **99.7%** | 100% (284) | 100% | ≥ 80% |
+| sentence starts next to pictures (28): median / mean / worst error | 34 / 35 / 76 ms | 34 / 31 / 67 ms | same | same | no worse than without |
+| the same 28, text only (Step 46 as today) | 36 / 111 / 2,146 ms | 34 / 939 / 23,116 ms | | | |
+
+- The picture word starts include CTC's steady +27 ms lag (task 2's cross-check); without it they'd be ~10 ms.
+- **The gain for sentence starts:** the median hardly moves (the aligner already finds most starts), but without the
+  picture words, the speech of a read picture has nowhere to go, and a few sentence starts are pulled into it: on the
+  messy copy one is 23 s off, the mean 0.94 s. With the read lines: none more than 76 ms off.
+- Wrong OCR costs missed lines, never misplaced ones: C's garbled or missing lines are simply not read.
+
+### Real chapters (Terry's change 3; judged by Whisper's transcripts)
+OCR on every picture Reed's parser sees (B = PaddleOCR, C = Tesseract best; Dawnshard from its TEST copy, checksum
+unchanged before and after):
+
+| book | pictures | with text (B / C) | what's in them |
+|---|---|---|---|
+| Jekyll | 1 (cover) | 1 / 1 | the title |
+| A Christmas Carol | 11 | 8 / 1 | covers and title page; hand-lettered titles under Leech's plates ("Marley's Ghost" read by B as "Marderys Shad.", "The Last of the Spirits" exactly) |
+| The Call of the Wild | 1 (cover) | 1 / 0 | the title |
+| Pride and Prejudice | 106 (+59 decorated letters Reed already turns into text) | ≈ 75 / ≈ 50 | Hugh Thomson's drawings: a quotation per drawing, "[Copyright 1894 by George Allen.]", chapter headings drawn as pictures; Gutenberg's text already has most of them as sentences |
+| Dawnshard | 26 | 2 / 1 | the cover (title, author: not in a narrated chapter) and 2 stray marks (`"`, `b`) on the Larkin icon; **no text in any chapter picture** (the stray marks have < 3 letters, so never read) |
+
+The decision, on every picture with text in a narrated window (the window: the measured sentences around it, cut
+from the LibriVox MP3; all its sentences optional too):
+| | B | C |
+|---|---|---|
+| OCR lines tried | 150 | 137 |
+| placed | 4: "PRIDE AND PREJUDICE" (title page drawing, read at 1.6 s of file 1); "they entered the breakfast room" (chapter 20 caption) | 0 |
+| placed where Whisper did NOT hear them (bar 0) | **0** | **0** |
+| used by the path but turned down by the ears | 8 (LibriVox notices, "Chap 34", lines stretched over long text) | – |
+
+What's NOT measured on real books: lines the narrator reads that weren't placed (no key; Whisper heard ~20 OCR lines'
+words somewhere in their windows, almost all the same words as the book's own caption sentences, which get their times
+as text).
+
 ## Results
 (filled in after measuring)

@@ -34,8 +34,20 @@ class Model:
     def __init__(self, threads=4):
         self.sess, self.pieces, self.blank, self.load_s = ctc.load(MODEL, threads)
 
-    def logprobs(self, x):
-        return ctc.logprobs(self.sess, x)
+    def logprobs(self, x, part_s=30, context_s=2):
+        """Scores for x. A long stretch goes through the model in 30 s parts, each with 2 s of extra sound on both sides
+        for context; only the part's own frames are kept (40 ms each), so the frames line up with x from its start."""
+        part, ctxs, fpp = part_s * 16000, context_s * 16000, int(FRAME_MS * 16)
+        if len(x) <= part + 2 * ctxs:
+            return ctc.logprobs(self.sess, x)
+        out = []
+        for a in range(0, len(x), part):
+            lo = max(0, a - ctxs)
+            lp = ctc.logprobs(self.sess, x[lo: min(len(x), a + part + ctxs)])
+            first = (a - lo) // fpp
+            n = (min(part, len(x) - a) + fpp - 1) // fpp
+            out.append(lp[first: first + n])
+        return np.concatenate(out)
 
 
 def build(segments, pieces):
@@ -54,10 +66,17 @@ def build(segments, pieces):
     return np.array(tokens, int), np.array(seg_of, int), np.array(word_of, int), np.array(first, bool)
 
 
-def align(lp, segments, pieces, blank, line_penalty=0.0):
+def align(lp, segments, pieces, blank, line_penalty=0.0, filler=None):
     """Best path through lp (T × V) for the segments in order; optional ones may be skipped.
     line_penalty: added (negative = against) whenever the path enters an optional segment.
+    filler: cost per 40 ms frame of covering speech with no text (None: no filler, as in Step 46).
     Returns {seg index: {"used": bool, "words": {word index: frame}, "conf": mean log-prob of its pieces or None}}."""
+    if filler is not None:
+        # the filler: a blank state may also cover speech ("something was said here") at a fixed cost per frame, so an
+        # optional line is used only when it explains the sound better than "something" does
+        nb = np.delete(lp, blank, axis=1).max(axis=1) - filler
+        lp = lp.copy()
+        lp[:, blank] = np.maximum(lp[:, blank], nb)
     tokens, seg_of, word_of, first = build(segments, pieces)
     L = len(tokens)
     S = 2 * L + 1
@@ -128,13 +147,15 @@ def align(lp, segments, pieces, blank, line_penalty=0.0):
     end_ok = np.zeros(S, bool)
     end_ok[S - 1] = end_ok[S - 2] = True
     s = int(np.argmax(np.where(end_ok, delta, NEG)))
-    out = {si: {"used": False, "words": {}, "lp": []} for si in range(len(segments))}
+    out = {si: {"used": False, "words": {}, "lp": [], "last": None} for si in range(len(segments))}
     for t in range(T - 1, -1, -1):
         if s % 2 == 1:
             k = (s - 1) // 2
             r = out[seg_of[k]]
             r["used"] = True
             r["lp"].append(float(lp[t, lab[s]]))
+            if r["last"] is None:
+                r["last"] = t  # walking back: the first token frame met is the segment's last
             if first[k]:
                 r["words"][int(word_of[k])] = t
         a = int(back[t, s])
