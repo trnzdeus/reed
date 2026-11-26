@@ -270,3 +270,45 @@ now uses edge-pixel centres like OpenCV.
   being made).
 - The phone: the clipping takes 0.63 s here, so ~2.5 s on the Redmi (4×): fine for background work; memory to be
   measured in Reed's own process.
+
+## Step 52 exam: a fresh illustrated book, the rule frozen (27 Nov 2026)
+**The book:** Just So Stories (Gutenberg #32488, the illustrated 1912 edition) with Reynard T. Fox's solo LibriVox
+reading. Nothing in Experiment 3 had seen it (docs/test-material.md "Book 6").
+
+**What was frozen:** `decide.py` (path and ears v3.1), `optalign.py`, `engines.py`, `real_pictures.py` and `real_decide.py`, all unchanged since caa95ee (`git diff caa95ee` on them is empty).
+- `tools/experiment-3/exam52.py` only points their own `main()` at the exam book and at a folder of its own.
+- `PicturePlacesExport` gained an `EXP3_EXAM=1` switch for the book list.
+
+**The answer key was built before the exam ran:** Whisper transcripts and `truth-files.tsv` (1,384 sentence starts).
+
+**Run once, engine B:** `exam52.py pictures`, then `exam52.py decide --engine B` (19 s).
+
+| | Result |
+|---|---|
+| Pictures with OCR text (≥ 3 letters) | 197 of 280 |
+| Pictures inside narrated stretches tried | 19 (70 OCR lines) |
+| Lines placed | 0 |
+| **Unread lines placed (bar: 0)** | **0, passed** |
+| Lines the path used but the ears rejected | 3 ("Piec", "Lanmr", "thr": OCR fragments of drawn lettering) |
+| Pictures skipped | 191: the 190 page scans, which Reed's spine order puts after the licence where nothing is narrated, and the cover |
+
+**What the 19 pictures hold:**
+- the title page ("JVST SO STORIES / RVDYARD KIPLING", the edition's Roman V for U);
+- the map ("all heere s slarke unknowne…");
+- Kipling's lettering on his drawings (the Tabu marks, the "menu", "Binkie", "EAR");
+- OCR mush from busy drawings ("THMRMFY", "HSSFFMYMHMR…").
+
+The narrator reads none of these at the picture's place:
+- He says "Just so stories by Rudyard Kipling" in his opening notice, *before* the title page's place, so not placing the title lines there is right.
+- Whisper's best match for any tried line inside its window was 0.89, for "Piec", against "pieces" in the story's own text.
+
+**What the exam did and didn't test:**
+- **Precision (the safety bar): tested and passed.** 70 unread lines with real words and look-alike letters, and none was placed.
+- **Recall: not tested.** No picture in this book has words that the narrator reads at the picture's place. So the exam can't show the rule finding read lines on a fresh book. TEST 51 (103/103) and Pride and Prejudice's 4 placed lines remain the only evidence of that. A future book with read picture text (a letter or a sign the narrator reads aloud) would close this gap.
+- **No rule change was needed.** It placed nothing unread, so it stays v3.1.
+
+**Found for Step 52:** scanned pages.
+- This edition carries 190 scans of its own printed pages, and the narrator reads their text earlier in the story.
+- Reed shows them at the book's end, after the licence, where nothing is narrated, so the rule never tried them.
+- A book that put page scans *inside* the story would offer the same words twice: once as text, once as picture lines.
+- Step 52's plan therefore skips picture lines that repeat the text right next to them (docs/plan-step-52-ocr.md, section 8).

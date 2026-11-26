@@ -146,6 +146,33 @@ Made from them (Step 41g):
 The War of the Worlds, A Tale of Two Cities and A Study in Scarlet share a file only between a part title and its first
 chapter. Most others have one chapter per file.
 
+## Book 6: Just So Stories (public domain), Step 52's sealed OCR exam (27 Nov 2026, no longer sealed)
+Chosen for pictures that hold words: Rudyard Kipling's own drawings (labels, signs, a map, a "menu", lettering) and
+Joseph M. Gleeson's colour plates in the 1912 Doubleday edition, with a solo LibriVox reading. Used once for Step 52's
+exam (docs/experiment-3-ocr.md "Step 52 exam"); now a regression book for picture text.
+
+**Why it's public domain:** published in 1902 (this edition 1912), so public domain in the USA (before 1929). Kipling
+died in 1936 and Gleeson in 1917, so it's also public domain where copyright lasts the author's life + 70 years (UK, EU)
+or + 60 years (India). The LibriVox recording is dedicated to the public domain by LibriVox. Gutenberg's licence is inside
+the EPUB.
+
+**How it was chosen:** the plain editions of the other candidates (Alice #11, Looking-Glass #12, Peter Pan #16, Oz #55,
+Just So Stories #2781) have 1–2 pictures; Rackham's Alice (#28885) has text only on its cover and title pages. OCR (engine
+B) on #32488 found text in 197 of its 280 pictures, and LibriVox has one solo reading of it (Reynard T. Fox).
+
+**Its 280 pictures:**
+- 88 sit in the story text (Kipling's drawings, the colour plates, the map, the title page);
+- 191 are scans of whole printed pages (`io-NN.png`). Gutenberg links them from the page numbers; in the spine they come after the licence, so Reed shows them at the book's end;
+- 1 is the cover.
+
+| file | source |
+|---|---|
+| `just-so-stories/just-so-stories-gutenberg.epub` | Project Gutenberg eBook #32488 (the illustrated edition), <https://gutenberg.pglaf.org/cache/epub/32488/pg32488-images-3.epub> (Gutenberg's own mirror; www.gutenberg.org refused downloads that night with HTTP 503; downloaded 27 Nov 2026) |
+| `just-so-stories/just_so_stories_01…12_kipling_reynard_64kb.mp3` | LibriVox #585, read by Reynard T. Fox; archive.org item `just_so_stories`, <https://archive.org/download/just_so_stories/> (12 files, 3 h 33 min; every file checked against archive.org's SHA-1, `sha1sums.txt`) |
+| `just-so-stories/whisper/01…12.json` | `whisper-cli -m ggml-base.en.bin -np -t 6 --prompt "Best Beloved, Djinn, Parsee, Pestonjee Bomonjee, Baviaan, Kolokolo Bird, Limpopo, Taffimai Metallumai, Tegumai Bopsulai, Suleiman-bin-Daoud, Balkis, Yellow-Dog Dingo, Nqong, Kangaroo, Armadillo, Jaguar, Hedgehog, Tortoise." -ojf -nfa --dtw base.en` per file (16 kHz WAV) |
+| `just-so-stories/sentences.tsv` | every EPUB sentence with the app's parser (`AlignerTextTool#allSentences`; 2,286) |
+| `just-so-stories/truth-files.tsv`, `words-files.tsv` | the answer key per file, built BEFORE the exam ran: `transcript_truth.py --book` (1,384 sentences; md5 e42dd14f… / 2819c138…) |
+
 ## Comics (Step 48)
 - **Reed Test Comic** (made up, ours): `python3 tools/make-test-comic.py` writes `testdata/comics/Reed Test Comic.cbz` and
   the folder `testdata/comics/Reed Test Comic (folder)/`. 24 pages with their number drawn large, three panel outlines

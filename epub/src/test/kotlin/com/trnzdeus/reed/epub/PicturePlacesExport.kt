@@ -10,7 +10,10 @@ import kotlin.test.Test
  */
 class PicturePlacesExport {
 
-    private val books = mapOf(
+    // Step 52's sealed exam (EXP3_EXAM=1): only the exam book, into its own folder (tools/experiment-3/exam52.py)
+    private val exam = System.getenv("EXP3_EXAM") == "1"
+
+    private val books = if (exam) mapOf("jss" to "just-so-stories/just-so-stories-gutenberg.epub") else mapOf(
         "jekyll" to "jekyll/jekyll-gutenberg.epub",
         "carol" to "christmas-carol/christmas-carol-gutenberg.epub",
         "cotw" to "call-of-the-wild/call-of-the-wild-gutenberg.epub",
@@ -21,7 +24,7 @@ class PicturePlacesExport {
     @Test
     fun export() {
         if (System.getenv("EXP3_PLACES") != "1") return
-        val out = File("../tools/experiment-3/work/real").apply { mkdirs() }
+        val out = File(if (exam) "../tools/experiment-3/work/exam52/work/real" else "../tools/experiment-3/work/real").apply { mkdirs() }
         for ((name, rel) in books) {
             val f = File("../testdata/$rel")
             if (!f.isFile) continue
