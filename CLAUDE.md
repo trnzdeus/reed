@@ -365,8 +365,45 @@ highlight ✅ (design build done, 9 Nov 2026).
   `strict` (browser closed, swap < 512 MB, no swapping, pressure normal, charger, caffeinate, fresh restart, cold boot +
   15 min, the watchdog) is ONLY for timing sessions. Never the ear check (Whisper) and the emulator at the same time;
   `./gradlew --stop` before every emulator run (tools/device-test.sh does it, and stops the Kotlin daemon);
-  Gradle's and Kotlin's daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min). The Mac must stay awake
+  Gradle's and Kotlin's daemons are capped in gradle.properties (quiet mode, below; heavy: tools/gradle-heavy.sh). The Mac must stay awake
   for long runs (`caffeinate`): a sleeping Mac froze the emulator twice.
+- Quiet mode, the DEFAULT whenever Terry hasn't said otherwise (Terry, 27 Nov 2026: he works on the Mac while Claude works):
+  - no emulator and no Python AI models (Whisper, Kokoro, OCR) on the Mac; only the fast computer tests
+    (`:sync-engine`, `:epub`, the unit tests);
+  - Gradle capped in gradle.properties: 2 workers, 1.5 GB heap, Kotlin daemon 1 GB, both quit after 60 idle seconds;
+  - measured 27 Nov: `:sync-engine` + `:epub` tests from scratch peak 2.4 GB of Java memory; a full from-scratch
+    `assembleDebug` 3.3 GB (target ~3 GB);
+  - `tools/free-memory.sh` stops everything Reed-related at once (emulator, Gradle, Kotlin, adb, Reed's Python) and prints
+    how much memory came back. Run it at the end of any session that used more.
+  - Heavy work (the local emulator, Whisper, Kokoro, OCR runs, timing sessions) only when Terry says so (e.g. "heavy OK
+    until 8 am"); Gradle then runs through `tools/gradle-heavy.sh` (3 GB + 1.5 GB, 4 workers).
+- Emulator tests on GitHub (27 Nov 2026, `.github/workflows/emulator.yml`): every on-phone test (`connectedDebugAndroidTest`,
+  all modules) on an x86_64 emulator with KVM on ubuntu-latest, after every push to main, by hand
+  (`gh workflow run emulator.yml`) and on `ci-try/*` branches. The app is built with `-Preed.allAbis=true` (adds x86_64; the
+  APK Reed ships stays arm64 only). The emulator's snapshot is cached. Results: test reports, logcat and a screenshot as
+  the run's artifacts (`gh run download <id>`). Tests that need Dawnshard or other local files skip themselves; nothing
+  copyrighted is ever uploaded (public-domain books may be downloaded there from their public sources with checksums).
+  Pixel 8 screen, API 36 google_apis x86_64, 3 GB; failed tests get ONE rerun (`tools/ci-emulator-tests.sh`, as
+  device-test.sh). Its first green run (27 Nov, run 45884974432): 221 passed, 9 skipped (need Dawnshard/local files), 0
+  failed; ~28 min (build 5, snapshot 2.5 the first time, tests 18.5). Minutes: ~28 merges a month × ~27 min ≈ 750–800,
+  plus ordinary CI ~90 runs × 5 min ≈ 450: ~1,250 of GitHub Free's 2,000 private-repo minutes a month (the plan itself
+  wasn't readable without a wider `gh` login). If minutes run short: run it by hand only, or nightly.
+  It is a fresh emulator on GitHub's machine, so it never touches Terry's emulator data. The Mac's emulator stays for what
+  needs Dawnshard, timing sessions and screenshots of real books (heavy mode only).
+- Claude Code cloud sessions (27 Nov 2026): Anthropic's cloud machine (Ubuntu 24.04, ~4 CPUs, 16 GB, Java 21, no
+  emulator). Setup script: `tools/cloud-setup.sh` (SDK command-line tools, platform 37, build-tools 36.0.0, CMake 3.22.1,
+  NDK 28.2 pinned, licences accepted; 32 s on a clean GitHub Ubuntu 24.04, 2.8 GB; `--no-ndk` 9 s). Then build + all
+  computer tests ~5 min. Network (Custom network access) domains:
+  `dl.google.com`, `dl-ssl.google.com`, `maven.google.com` (Android SDK and Google's Maven),
+  `maven-central.storage-download.googleapis.com`, `repo.maven.apache.org`, `repo1.maven.org` (Maven Central),
+  `services.gradle.org`, `plugins.gradle.org`, `downloads.gradle.org` (Gradle),
+  `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the speech model's release files,
+  pushing branches), `huggingface.co`, `cdn-lfs.huggingface.co`, `cas-bridge.xethub.hf.co` (the OCR and Experiment models),
+  `www.gutenberg.org`, `gutenberg.pglaf.org`, `librivox.org`, `archive.org`, `*.us.archive.org` (public-domain test books).
+  - A cloud session CAN: write code, build the app, run the computer tests, push branches (and so trigger CI and the
+    GitHub emulator job).
+  - It CAN'T (stays on the Mac): anything with Dawnshard (never leaves the Mac), the Mac's emulator and its data, timing
+    sessions, the five-book Mac tests and the speed benchmark (they need testdata/), Whisper ear checks.
 - Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
   (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
 - Working rhythm (from Step 47):

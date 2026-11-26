@@ -23,7 +23,12 @@ android {
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // on-phone tests
         // The speech model's native libraries: arm64 only (both phones and the emulator are arm64)
-        ndk { abiFilters += "arm64-v8a" }
+        ndk {
+            abiFilters += "arm64-v8a"
+            // -Preed.allAbis=true (GitHub's emulator job only, .github/workflows/emulator.yml): also x86_64, because
+            // GitHub's fast emulators are x86_64. The APK Reed ships stays arm64 only.
+            if (providers.gradleProperty("reed.allAbis").orNull == "true") abiFilters += "x86_64"
+        }
     }
 
     buildTypes {

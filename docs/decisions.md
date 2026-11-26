@@ -1742,3 +1742,19 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
 - **Rule history:** "path only" placed 7 unread lines on real chapters (LibriVox notices); "listen then match" failed
   TEST 51; "path and ears" (3.1) passes everything. The real chapters were seen while making it, so a fresh illustrated
   book checks it before Reed relies on it.
+
+## 27 Nov 2026 – Quiet mode, emulator tests on GitHub, cloud sessions (Terry, overnight run)
+- **Quiet mode is the default** whenever Terry hasn't said otherwise, so he can work on the Mac while Claude works: no
+  emulator and no Python AI models on the Mac, only the fast computer tests; Gradle capped in gradle.properties (2 workers,
+  1.5 GB heap, Kotlin daemon 1 GB, both quit after 60 idle seconds). Measured: the fast tests from scratch peak 2.4 GB of
+  Java memory, a full from-scratch app build 3.3 GB (target ~3 GB). `tools/free-memory.sh` stops everything Reed-related
+  and prints how much came back. Heavy work only on Terry's word; then `tools/gradle-heavy.sh` (the old 3 GB + 1.5 GB).
+- **Emulator tests run on GitHub** (`.github/workflows/emulator.yml`): an x86_64 emulator with KVM on ubuntu-latest,
+  after every merge to main and by hand. The app gains an x86_64 copy only there (`-Preed.allAbis=true`); the APK Reed
+  ships stays arm64. Nothing copyrighted is uploaded. Why: the Mac's emulator takes ~6 GB, which Terry needs. First green
+  run: 221 passed, 9 skipped, 0 failed, ~28 min; ~1,250 of the 2,000 free minutes a month with ordinary CI. Getting there
+  took 3 fixes: free disk (the runner had 4 GB, the emulator needs 7.5), animations ON (Reed respects "Remove animations",
+  5 cover-flight tests need them), a Pixel 8 screen (a panel was off-screen on the default small one).
+- **Claude Code cloud sessions** can code, build, run the computer tests and push branches (`tools/cloud-setup.sh`);
+  Dawnshard, the Mac's emulator and its data, timing sessions and the five-book tests stay on the Mac. Domains for the
+  environment's network access: CLAUDE.md "Testing on devices".
