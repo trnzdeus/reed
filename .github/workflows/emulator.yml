@@ -139,7 +139,7 @@ jobs:
           disk-size: 4G
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
+          disable-animations: false   # Reed respects "Remove animations": the cover-flight tests need them on (as on the Mac)
           script: |
             adb logcat -c || true
             adb logcat > logcat.txt 2>&1 &
