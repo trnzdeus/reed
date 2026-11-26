@@ -344,16 +344,24 @@ highlight ✅ (design build done, 9 Nov 2026).
   (Terry, 20 Nov 2026); the 12× rule stays for anything playback waits for (syncing). A word catch-up burst: playback never
   waits on it (the sweep falls back to the estimate), so 12× is its target (keeps up at 3×) and 4× its minimum (keeps up
   at 1×) (Terry, 21 Nov 2026).
-- Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it refuses less). The Mac (16 GB) was swapping, which made
-  speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds and cold-restart the emulator
-  (`-no-snapshot-load`) before long tests.
+- Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it raises anything less to 4096 MB by itself). The Mac (16 GB)
+  was swapping, which made speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds.
+- Starting the emulator (Terry, 26 Nov 2026): `tools/emulator.sh light` for normal steps (no window, no audio, quick boot
+  from the saved snapshot in ~5 s; macOS counts ~5.8 GB against it instead of ~7.2 GB with a window: ~1.3 GB saved;
+  screenshots with `tools/emulator.sh shot F.png`); `tools/emulator.sh timing` (a cold boot with its window, as before)
+  only for timing sessions, so their numbers stay comparable; `tools/emulator.sh stop`. Same AVD, same Reed data.
 - One heavy job at a time on the Mac (decided 20 Nov 2026, Step 45 froze the emulator while the Mac swapped 12 GB): run
-  `tools/mac-check.sh emulator|mac` (`strict` for a stage's timing session) before every long test or timing run (it refuses when swap is over 3 GB, the Mac is
-  swapping right now (a 10 s sample), macOS reports memory pressure "warning" or "critical", or something heavy is
-  running, and says what to close; Terry, 21 Nov 2026); never the ear check (Whisper) and the emulator at the same time;
-  `./gradlew --stop` before every emulator run (tools/device-test.sh does both by itself, and stops the Kotlin daemon);
+  `tools/mac-check.sh emulator|mac` before every long test (tools/device-test.sh runs `emulator --wait` itself). Normal
+  steps (Terry, 26 Nov 2026: he needs his browser open during them): pressure "warning", a browser or old swap are
+  fine; it refuses only at "critical" pressure, heavy swapping right now (> 64 MB in a 10 s sample), Whisper running or a
+  second emulator, and with `--wait` tries again every minute for up to 20 minutes before giving up. Speed numbers from
+  a run under "warning" are marked "under memory pressure, indicative only" (device-test.sh says so at the end). A test
+  that fails on timing gets ONE rerun before it counts as a failure (device-test.sh reruns the failed tests by itself).
+  `strict` (browser closed, swap < 512 MB, no swapping, pressure normal, charger, caffeinate, fresh restart, cold boot +
+  15 min, the watchdog) is ONLY for timing sessions. Never the ear check (Whisper) and the emulator at the same time;
+  `./gradlew --stop` before every emulator run (tools/device-test.sh does it, and stops the Kotlin daemon);
   Gradle's and Kotlin's daemons are capped in gradle.properties (3 GB + 1.5 GB, idle 15 min). The Mac must stay awake
-  for long runs (on the charger, `caffeinate`): a sleeping Mac froze the emulator twice.
+  for long runs (`caffeinate`): a sleeping Mac froze the emulator twice.
 - Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
   (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
 - Working rhythm (from Step 47):
@@ -362,8 +370,9 @@ highlight ✅ (design build done, 9 Nov 2026).
     when one is > 25% slower than `sync-engine/src/test/resources/speed-baseline.tsv`). Then only a SHORT emulator check
     that the feature works and Dawnshard's data is unchanged: no emulator timing runs.
   - End of each stage (a group of steps, e.g. the speech-model steps 44–47): ONE emulator timing session (chapter sync,
-    landmarks, the background word pass on and off screen, bursts, model load, memory), after a fresh Mac restart and
-    `tools/mac-check.sh strict` (up < 60 min, swap < 512 MB, no swapping, pressure normal, charger, caffeinate).
+    landmarks, the background word pass on and off screen, bursts, model load, memory), after a fresh Mac restart,
+    `tools/mac-check.sh strict` (up < 60 min, swap < 512 MB, no swapping, pressure normal, charger, caffeinate) and
+    `tools/emulator.sh timing`.
     Its results are indicative (the emulator swings): compare them with the Mac benchmark, and put what needs the phones
     on docs/phone-checklist.md.
     Timing procedure (from the comics timing session, 25 Nov 2026, where the Mac began to swap 45 min in): `strict` also

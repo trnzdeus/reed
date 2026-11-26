@@ -6,11 +6,13 @@
 #   tools/device-test.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.earcheck=true ...
 #
 # Before: refuses to run unless Gradle is set to leave the app installed; stops Gradle's daemons and runs
-#         tools/mac-check.sh emulator (refuses on a Mac short of memory); notes when Reed was first installed;
+#         tools/mac-check.sh emulator --wait (stops only at "critical" pressure or heavy swapping, after retrying for up
+#         to 20 min; "warning" is noted at the end); notes when Reed was first installed;
 #         backs up Reed's database (to ~/.reed-backups, outside the project; the newest three are kept).
 # During: if installing would need an uninstall (signature mismatch, version downgrade), it stops and asks you.
 #         This script never uninstalls Reed or clears its data.
-# After:  checks Reed is still the same install with its database and books; if not, says so and how to restore.
+# After:  failed emulator tests get one rerun (a pass then counts); checks Reed is still the same install with its
+#         database and books; if not, says so and how to restore.
 set -u
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
@@ -36,15 +38,20 @@ if ! grep -qx "$KEEP" gradle.properties; then
 fi
 
 # One heavy job at a time on the Mac (16 GB): a fresh Gradle (no daemons left over), then the memory check, which
-# refuses when swap is over 2 GB, Whisper is running or there is more than one emulator (tools/mac-check.sh)
+# refuses at "critical" pressure, heavy swapping, while Whisper is running or with more than one emulator (tools/mac-check.sh)
 ./gradlew --stop -q
 # The Kotlin compiler's daemon outlives Gradle's (it quits by itself later): stop it too. Safe: it only keeps compiled
 # code cached, so the next build is a little slower.
 pkill -f KotlinCompileDaemon 2>/dev/null && sleep 2
-if ! tools/mac-check.sh emulator; then
+# Normal steps (Terry, 26 Nov 2026): only "critical" pressure or heavy swapping stops the run, after trying again for up
+# to 20 minutes; under "warning" the run goes ahead and its speed numbers count as indicative only
+CHECK=$(tools/mac-check.sh emulator --wait); CHECK_STATUS=$?
+printf "%s\n" "$CHECK"
+if [ "$CHECK_STATUS" -ne 0 ]; then
   echo "STOP: the Mac isn't ready for an emulator run (see above). Nothing was installed or run." >&2
   exit 3
 fi
+PRESSURE=$(printf "%s" "$CHECK" | grep -q "UNDER MEMORY PRESSURE" && echo yes)
 
 installed() { adb shell pm list packages "$APP" | tr -d '\r' | grep -qx "package:$APP"; }
 first_install() { adb shell dumpsys package "$APP" | tr -d '\r' | grep -m1 firstInstallTime | sed 's/.*=//'; }
@@ -75,9 +82,34 @@ adb shell wm dismiss-keyguard 2>/dev/null || true
 adb shell input keyevent KEYCODE_HOME
 
 LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
-trap 'rm -f "$LOG"' EXIT
+MARK=$(mktemp "${TMPDIR:-/tmp}/reed-mark.XXXXXX")
+trap 'rm -f "$LOG" "$MARK"' EXIT
 ./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"
 STATUS=${PIPESTATUS[0]}
+
+# A test that fails on timing (e.g. BookGesturesTest.scrollingUpALittleShowsTheBar under load) gets ONE rerun before it
+# counts as a failure (Terry, 26 Nov 2026): the failed tests of each connected-test task, from this run's result files
+RERUN_NOTE=""
+if [ "$STATUS" -ne 0 ]; then
+  RERUN_OK=1; RERAN=0
+  for task in "$@"; do
+    [[ "$task" =~ ^:([A-Za-z0-9_-]+):(connected[A-Za-z]*AndroidTest)$ ]] || continue
+    module=${BASH_REMATCH[1]}
+    failed=$(find "$module/build/outputs/androidTest-results/connected" -name '*.xml' -newer "$MARK" 2>/dev/null | xargs python3 -c '
+import sys, xml.etree.ElementTree as E
+out = set()
+for f in sys.argv[1:]:
+    for tc in E.parse(f).getroot().iter("testcase"):
+        if tc.find("failure") is not None or tc.find("error") is not None: out.add(tc.get("classname") + "#" + tc.get("name"))
+print(",".join(sorted(out)))' 2>/dev/null)
+    if [ -z "$failed" ]; then RERUN_OK=0; continue; fi   # failed for another reason (build, install): no rerun
+    echo ""; echo "== Rerunning the failed tests of $task once: $failed"
+    RERAN=1
+    ./gradlew "$task" "-P$KEEP" "-Pandroid.testInstrumentationRunnerArguments.class=$failed" 2>&1 | tail -5 | tee -a "$LOG"
+    if [ "${PIPESTATUS[0]}" -eq 0 ]; then RERUN_NOTE="${RERUN_NOTE}passed on their rerun: $failed. "; else RERUN_OK=0; RERUN_NOTE="${RERUN_NOTE}failed again on their rerun: $failed. "; fi
+  done
+  [ "$RERAN" = 1 ] && [ "$RERUN_OK" = 1 ] && STATUS=0
+fi
 
 if grep -qE "INSTALL_FAILED_UPDATE_INCOMPATIBLE|INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_SHARED_USER_INCOMPATIBLE|signatures do not match" "$LOG"; then
   echo "" >&2
@@ -104,4 +136,6 @@ if [ -n "$BACKUP" ]; then
   ls -dt "$BACKUPS"/*/ 2>/dev/null | tail -n +4 | xargs rm -rf # keep the newest three
   echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact. Backup: $BACKUP"
 fi
+[ -n "$RERUN_NOTE" ] && echo "Flaky-test rule: $RERUN_NOTE"
+[ "$PRESSURE" = yes ] && echo "NOTE: this run started under memory pressure: any speed numbers from it are \"under memory pressure, indicative only\"."
 exit "$STATUS"
