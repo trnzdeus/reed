@@ -20,11 +20,12 @@ import kotlinx.coroutines.withContext
  * with [clear] when the reader closes.
  *
  * Since the fix step after the comics timing session they come from the comic's stored thumbnails ([ComicThumbs], made
- * at import), falling back to the page itself where one is missing; a cell that scrolled away before its turn is
- * dropped ([forget]), so the cells on screen always come first.
+ * in the background once the comic is added); a visible cell whose thumbnail isn't made yet makes it (and keeps it), a
+ * PDF's page files are thumbnails already ([makeMissing] false); a cell that scrolled away before its turn is dropped
+ * ([forget]), so the cells on screen always come first.
  */
 @Stable
-class Thumbnails(private val pages: List<ComicPage>, private val scope: CoroutineScope) {
+class Thumbnails(private val pages: List<ComicPage>, private val scope: CoroutineScope, private val makeMissing: Boolean = true) {
 
     private val ready = mutableStateMapOf<Int, ImageBitmap>()
     private val order = ArrayDeque<Int>()
@@ -43,6 +44,8 @@ class Thumbnails(private val pages: List<ComicPage>, private val scope: Coroutin
             val bitmap = lanes.withPermit {
                 withContext(Dispatchers.IO) {
                     val thumb = ComicThumbs.fileFor(page.file)
+                    // still missing (the background job hasn't reached it): this cell is on screen, make it now
+                    if (makeMissing && !thumb.isFile) ComicThumbs.make(page.file, thumb)
                     (if (thumb.isFile) PageDecoder.decode(thumb, w, h) else null) ?: PageDecoder.decode(page.file, w, h)
                 }
             }

@@ -100,12 +100,9 @@ import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.ReedText
 import com.trnzdeus.reed.ui.theme.comicSurround
 import com.trnzdeus.reed.data.comics.ComicThumbs
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Test tags (Steps 48, 48b). */
@@ -169,7 +166,7 @@ fun ComicReader(
     // pictures decoded, or a PDF's pages drawn live (Step 50)
     val renderer = remember(comic.id) { PageRenderer.of(comic) }
     val cache = remember(comic.id) { PageCache(comic.pages, renderer, scope) }
-    val thumbnails = remember(comic.id) { Thumbnails(comic.pages, scope) }
+    val thumbnails = remember(comic.id) { Thumbnails(comic.pages, scope, makeMissing = comic.pdf == null) }
     var sharp by remember { mutableStateOf<Sharp?>(null) }
     val focus = remember { FocusRequester() }
     val surround = comicSurround(theme)
@@ -198,7 +195,7 @@ fun ComicReader(
         if (comic.pdf != null) return@LaunchedEffect
         snapshotFlow { cache[state.page] != null }.first { it }
         delay(THUMBS_AFTER_MS)
-        withContext(Dispatchers.IO) { ComicThumbs.makeMissing(comic.pages.map { it.file }) { isActive } }
+        ComicThumbs.makeMissing(comic.pages.map { it.file }, lanes = 1) // one at a time: you're reading
     }
     // The controls hide by themselves a while after they're shown (design: "~3 s")
     LaunchedEffect(state.controls, state.controlsShownAt, aa, pagesPanel) {

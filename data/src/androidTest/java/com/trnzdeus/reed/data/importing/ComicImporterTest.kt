@@ -91,7 +91,8 @@ class ComicImporterTest {
         assertEquals(listOf(1200 to 1800, 300 to 450, 300 to 450), comic.pages.map { it.width to it.height })
         assertEquals(listOf("0001.png", "0002.png", "0003.jpg"), comic.pages.map { it.file.name })
         assertTrue(comic.pages.all { it.file.exists() })
-        // fix step: each page's grid thumbnail, 160 px wide, kept with the comic
+        // fix step: each page's grid thumbnail, 160 px wide, kept with the comic (made in the background once it's added)
+        importer.awaitThumbnails(result.bookId)
         assertEquals(listOf(160 to 240, 160 to 240, 160 to 240), comic.pages.map { p ->
             BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(p.file).path, it) }.let { it.outWidth to it.outHeight }
         })
@@ -127,6 +128,7 @@ class ComicImporterTest {
         val result = importer.import(ready.comic) as ImportResult.Success
         val pages = repository.comicForReading(result.bookId)!!.pages
         assertEquals(3, pages.size)
+        importer.awaitThumbnails(result.bookId)
         assertTrue(pages.all { com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(it.file).isFile }) // fix step: thumbnails
         // a comic added before thumbnails were kept gets the missing ones (the reader asks once it's open)
         com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(pages[1].file).delete()

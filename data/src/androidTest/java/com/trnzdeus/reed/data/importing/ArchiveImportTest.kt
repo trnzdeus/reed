@@ -111,13 +111,14 @@ class ArchiveImportTest {
     }
 
     /** Pages in order: a/p1, a/p2, a/p10, b/p1, whose colour's red channel is 10, 60, 110, 160 (tools/make-test-archives.py). */
-    private fun assertTheFourPagesInOrder(bookId: String) = runBlocking {
+    private fun assertTheFourPagesInOrder(importer: ComicImporter, bookId: String) = runBlocking {
         val comic = repository.comicForReading(bookId)!!
         assertEquals(4, comic.pages.size)
         val reds = comic.pages.map { p -> BitmapFactory.decodeFile(p.file.path).let { b -> android.graphics.Color.red(b.getPixel(0, 0)).also { b.recycle() } } }
         assertEquals(listOf(10, 60, 110, 160), reds)
         assertEquals("Middle", comic.pages[1].label) // ComicInfo's Bookmark on Image="1"
-        // fix step: every page's grid thumbnail is made at import, beside the pages
+        // fix step: every page's grid thumbnail, beside the pages (made in the background once the comic is added)
+        importer.awaitThumbnails(bookId)
         for (p in comic.pages) {
             val thumb = com.trnzdeus.reed.data.comics.ComicThumbs.fileFor(p.file)
             assertTrue("no thumbnail for ${p.file}", thumb.isFile)
@@ -139,7 +140,7 @@ class ArchiveImportTest {
             assertEquals(name, "Reed Test Archive #2: Tiny Archive", ready.comic.title)
             assertEquals(name, 4, ready.comic.pageCount)
             val result = importer.import(ready.comic) as ImportResult.Success
-            assertTheFourPagesInOrder(result.bookId)
+            assertTheFourPagesInOrder(importer, result.bookId)
             nothingLeftBehind()
             theHelperIsGone()
             BookStorage(db.bookDao(), context.filesDir, context.cacheDir).remove(result.bookId)
@@ -168,7 +169,7 @@ class ArchiveImportTest {
             assertEquals(name, "Reed Test Archive #2: Tiny Archive", ready.comic.title)
             assertEquals(name, 4, ready.comic.pageCount)
             val result = importer.import(ready.comic) as ImportResult.Success
-            assertTheFourPagesInOrder(result.bookId)
+            assertTheFourPagesInOrder(importer, result.bookId)
             val book = repository.books().first().single()
             assertEquals("R. Tester", book.author)
             assertTrue(File(book.coverImagePath!!).exists())

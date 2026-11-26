@@ -33,8 +33,11 @@ import com.trnzdeus.reed.data.db.ComicBookmarkDao
 import com.trnzdeus.reed.data.db.ComicBookmarkEntity
 import com.trnzdeus.reed.data.db.ComicPageDao
 import com.trnzdeus.reed.data.db.ComicPageEntity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -85,9 +88,9 @@ sealed interface ComicPrepareResult {
  *  1. [prepare]: a CBZ is copied to a temporary place (its fingerprint computed on the way), its pages counted and the
  *     Library checked for it; pictures and folders are listed by name.
  *  2. [import]: every page is copied into "books/<id>.partial/pages/0001.jpg…" ([ComicPageWriter]: natural order, junk
- *     skipped, each page's size read from its header), each page gets its grid thumbnail ([ComicThumbs]), page 1 becomes
- *     a small cover, then the folder is renamed and the
- *     book and its pages saved in one transaction. On any failure or cancel the partial files are deleted.
+ *     skipped, each page's size read from its header), page 1 becomes a small cover, then the folder is renamed and the
+ *     book and its pages saved in one transaction. On any failure or cancel the partial files are deleted. Once it's in
+ *     the Library, its grid thumbnails ([ComicThumbs]) are made in the background, 2 at a time ([awaitThumbnails]).
  */
 class ComicImporter internal constructor(
     context: Context,
@@ -102,6 +105,21 @@ class ComicImporter internal constructor(
     private val filesDir: File = context.filesDir
     private val booksDir: File get() = File(filesDir, BookImporter.BOOKS_FOLDER)
     private val tempDir: File = File(context.cacheDir, "import")
+
+    /** The background thumbnail jobs (after the 26 Nov timing session: the book is added first, then they're made). */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val thumbJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    private fun makeThumbnails(bookId: String, pages: List<File>) {
+        val job = background.launch { ComicThumbs.makeMissing(pages, lanes = 2) }
+        thumbJobs[bookId] = job
+        job.invokeOnCompletion { thumbJobs.remove(bookId, job) }
+    }
+
+    /** Waits until comic [bookId]'s background thumbnails are made (tests; nothing in the app waits for them). */
+    suspend fun awaitThumbnails(bookId: String) {
+        thumbJobs[bookId]?.join()
+    }
 
     suspend fun prepare(pick: ComicPick): ComicPrepareResult = withContext(Dispatchers.IO) {
         try {
@@ -315,9 +333,6 @@ class ComicImporter internal constructor(
                 val sources = comic.pictures.map { (name, uri) -> PageSource(name) { resolver.openInputStream(uri) ?: throw IOException("Can't open $name") } }
                 ComicPageWriter.write(sources, File(partialDir, ComicPageWriter.PAGES_FOLDER), progress)
             }
-            // the Pages grid's thumbnails, made once here (fix step after the timing session): "thumbs/0001.jpg"…
-            ComicThumbs.makeAll(written.pages.map { it.file }) { job?.isActive != false }
-            job?.ensureActive()
             val fingerprint = comic.cbzSha256 ?: written.sha256
             if (written.skipped > 0) Log.i(TAG, "Skipped ${written.skipped} pictures that couldn't be shown")
             val info = comic.info
@@ -357,6 +372,7 @@ class ComicImporter internal constructor(
             )
             saved = true
             Log.i(TAG, "Imported comic \"${comic.title}\": ${pages.size} pages, ${written.skipped} skipped")
+            makeThumbnails(bookId, written.pages.map { File(File(finalDir, ComicPageWriter.PAGES_FOLDER), it.file.name) })
             ImportResult.Success(bookId, comic.title)
         } catch (e: NoPagesException) {
             // every kind of comic: none of its pictures is one Reed can show → its own message, and no empty book

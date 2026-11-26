@@ -48,15 +48,22 @@ class PageCache(private val pages: List<ComicPage>, private val renderer: PageRe
     /**
      * Page [current] is the one shown: keep it and its neighbours, decode what's missing, let the rest go. The page you
      * see is decoded first and ALONE; its neighbours start only once it's on screen (fix step after the comics timing
-     * session: decoding all three at once made opening's first page 3–7× slower, ~180 ms instead of ~17 ms).
+     * session: decoding all three at once made opening's first page 3–7× slower, ~180 ms instead of ~17 ms). Only when it
+     * isn't ready yet (opening, a jump from the grid): a page that's already prepared starts its neighbours at once.
      */
     fun focus(current: Int) {
         if (areaW <= 0f || areaH <= 0f) return
         val keep = listOf(current, current + 1, current - 1).filter { it in pages.indices }
         (decoded.keys - keep.toSet()).forEach { decoded.remove(it) }
         (jobs.keys - keep.toSet()).forEach { jobs.remove(it)?.cancel() }
-        launchPage(current)
         neighbours?.cancel()
+        if (current in decoded) {
+            // turning onto a page that was already prepared: nothing to wait for, prepare the next ones at once
+            // (fix after the 26 Nov timing session: waiting here on every turn made fast flips wait 40–71 ms a page)
+            for (i in keep.drop(1)) launchPage(i)
+            return
+        }
+        launchPage(current)
         neighbours = scope.launch {
             jobs[current]?.join()
             if (current in decoded) awaitOnScreen()
