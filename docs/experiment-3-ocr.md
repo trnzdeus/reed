@@ -68,8 +68,8 @@ No picture has alt text; a few have a caption (a narrator may read it).
 - Kokoro-82M (Apache 2.0 weights and voices; misaki G2P Apache 2.0; espeak-ng is allowed as a helper for making test
   files, Terry's change 8). It reads the whole book, including each picture's read lines (and a caption where the
   script says so), never the unread lines or the map.
-- **True word times** from the synthesiser (each word synthesised as its own piece and joined with known pauses, so every
-  word's start is known to the sample). Cross-check: the Step 46 aligner on the plain text must agree (median ≤ 30 ms).
+- **True word times** from the synthesiser (task 0: Kokoro reports each word's start from its own duration plan, 12.5 ms
+  steps; the messy copy's changes in pace and pauses are applied with known offsets, so its times are known too). Cross-check: the Step 46 aligner on the plain text must agree (median ≤ 30 ms).
 - **Two copies** (Terry's change 4): **clean**, and **messy**: room noise at about −60 dB (like the LibriVox books),
   pace varied per sentence (0.85–1.15×) and pauses varied (×0.6–1.8). The bars below must hold on both.
 
