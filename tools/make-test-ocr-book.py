@@ -9,6 +9,7 @@ Writes into OUT_DIR (git-ignored):
   - key.json                           per picture: every line's text, box, word boxes, reading order, and whether the
                                        narrator reads it; captions too (a narrator may read a caption)
   - narration.json                     what the narrator says, in order: chapter text, read picture lines, read captions
+  - chapters.json                      what Reed knows: each chapter's text, and where each picture and its caption are
 
 Everything is made up here; the fonts are OFL only (Reed's bundled Literata / Fraunces / Manrope / IBM Plex Mono and the
 ones in tools/experiment-3/fonts/). Deterministic (fixed random seeds), so the same files come out every time.
@@ -529,6 +530,18 @@ def build(out):
                     narration.append({"chapter": n + 1, "kind": "caption", "picture": pid, "text": cap})
         xhtml.append((f"ch{n + 1:02d}.xhtml", title, "\n".join(html)))
 
+    # what Reed itself knows about each chapter: its heading and paragraphs, and where each picture (and caption) is
+    known = []
+    for n, (title, body) in enumerate(chs):
+        items = [{"kind": "text", "text": f"Chapter {words_num[n]}. {title}."}]
+        for item in body:
+            if isinstance(item, str):
+                items.append({"kind": "text", "text": item})
+            else:
+                items.append({"kind": "picture", "picture": item[1], "caption": item[2] or ""})
+        known.append({"chapter": n + 1, "items": items})
+    with open(os.path.join(out, "chapters.json"), "w") as fh:
+        json.dump(known, fh, indent=1)
     with open(os.path.join(out, "key.json"), "w") as fh:
         json.dump(key, fh, indent=1)
     with open(os.path.join(out, "narration.json"), "w") as fh:

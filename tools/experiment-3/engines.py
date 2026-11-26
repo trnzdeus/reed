@@ -178,6 +178,8 @@ class Paddle:
         img = cv2.imread(path)  # BGR, as PaddleOCR reads pictures
         lines = []
         for pts in self.detect(img):
+            if min(np.linalg.norm(pts[0] - pts[1]), np.linalg.norm(pts[0] - pts[3])) < 2:
+                continue  # a box with no width or height (a speck)
             crop, Minv, turned, (cw, ch) = self._crop(img, pts)
             chars, frames, T, conf = self.recognise(crop)
             text = "".join(chars).strip()
