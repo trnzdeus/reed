@@ -223,6 +223,10 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   (XY-cut). Read / not read is decided per LINE ("path and ears": the OCR lines are optional in the CTC path, and a used
   line must match what the model hears on those frames, similarity ≥ 0.75, ≥ 3 letters): TEST 51 100% right, 0 unread
   lines placed, word starts median 32 ms. Not ML Kit (less accurate; its SDK uploads usage logs to Google).
+- Step 52's sealed exam (27 Nov 2026, the rule frozen at v3.1): Just So Stories (Gutenberg #32488 illustrated + Reynard T.
+  Fox's LibriVox; testdata/just-so-stories/, the sixth book): 70 OCR lines in narrated stretches, 0 placed, 0 unread placed
+  (precision passed, no rule change). Recall untested there (none of its picture words is read at the picture). Plan for
+  building it into Reed: docs/plan-step-52-ocr.md (waiting for Terry's yes).
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

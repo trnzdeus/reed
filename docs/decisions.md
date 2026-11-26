@@ -1758,3 +1758,12 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
 - **Claude Code cloud sessions** can code, build, run the computer tests and push branches (`tools/cloud-setup.sh`);
   Dawnshard, the Mac's emulator and its data, timing sessions and the five-book tests stay on the Mac. Domains for the
   environment's network access: CLAUDE.md "Testing on devices".
+
+## 27 Nov 2026 – Step 52's sealed OCR exam passed on precision; build plan written
+- Experiment 3's rule ("path and ears" v3.1) ran once, frozen, on a book it had never seen: Just So Stories (Gutenberg
+  #32488, illustrated; LibriVox, Reynard T. Fox). 0 of 70 unread picture lines placed. No rule change.
+- Recall couldn't be tested (the narrator reads no picture text at its place in this book); TEST 51 and Pride and
+  Prejudice stay the evidence for it.
+- New finding for the build: scanned pages that repeat the book's own text (this edition has 190) must never compete with
+  the text; the plan skips picture lines that repeat nearby sentences.
+- The build plan (docs/plan-step-52-ocr.md) waits for Terry's yes; no Reed code changed.
