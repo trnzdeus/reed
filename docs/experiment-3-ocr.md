@@ -102,5 +102,20 @@ illustration).
 - When: background, after the first chapter is usable, behind syncing; every picture (alt text / caption as extra
   candidates); results kept per picture (a later step).
 
+## Task 0: facts checked (26 Nov 2026, before measuring)
+| | A. ML Kit v2 bundled | B. PP-OCRv5 mobile ONNX | C. Tesseract |
+|---|---|---|---|
+| Licence | closed, free (ML Kit terms) | Apache 2.0 (each Hugging Face model card: det, en rec, latin rec) | Tesseract Apache 2.0; Tesseract4Android 4.9.0 Apache 2.0; tessdata_fast / _best Apache 2.0 |
+| Files | from Google's Maven (bench only) | det 4.83 MB + en rec 7.85 MB = 12.7 MB (latin rec 8.04 MB, spare) | eng fast 4.11 MB / best 15.4 MB (+ native libs) |
+| Version on the Mac | – (Android only) | onnxruntime 1.28.0 (pinned = Reed's) | Homebrew Tesseract 5.5.4; Tesseract4Android 4.9.0 has 5.5.1 (same LSTM engine, bug fixes only) |
+| 16 KB | to check in the bench | Reed's onnxruntime already passes | the wrapper builds with NDK r27 and the 16 KB flag (its build.gradle); checked in the bench |
+| ⚑ | **ML Kit's Android SDKs send device and app information, performance metrics and usage data to Google** (its "Android data disclosure" page, May 2025), bundled model or not. That conflicts with "everything on the phone, no cloud". Measured anyway, flagged for Terry. | | |
+
+- **Narrator:** Kokoro 0.9.4 + misaki 0.9.4 (Apache 2.0) in its own Python 3.12 environment (spaCy doesn't build on 3.13);
+  weights hexgrad/Kokoro-82M (Apache 2.0, 312 MB, git-ignored). Kokoro reports every word's start and end from its own
+  duration plan (12.5 ms steps), so the true word times come from the synthesiser directly, instead of synthesising word by word.
+- **Fonts:** 9 OFL fonts from google/fonts (Courier Prime, Caveat, Indie Flower, Patrick Hand, Dancing Script, Old
+  Standard TT ×2, Playfair Display, Bebas Neue), each with its OFL.txt, committed in `tools/experiment-3/fonts/`.
+
 ## Results
 (filled in after measuring)
