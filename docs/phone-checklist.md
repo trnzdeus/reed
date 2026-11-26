@@ -608,3 +608,14 @@ the real `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf` (copy it as "…
   dexopt | grep -A3 "\[com.trnzdeus.reed\]"` (note the status), then import a CB7 and note "Start proc …:archive" to
   "Listed N pictures" in logcat. Repeat the next day after a night on the charger. **Pass:** the second is faster (Android
   compiled Reed overnight); the first is under about 1.5 s on the Redmi (emulator 0.32 s fresh, 0.06 s compiled).
+
+## Comics timing session (26 Nov; both phones). Emulator numbers: docs/timing-comics.md
+- [ ] **Fast flips. Do:** in a picture comic and a PDF comic, flick through 20 pages as fast as you can; logcat
+  `ComicPages` "Decoded …" / "Drew PDF page …". **Pass:** no blank page shows during the slide; no stutter. (Emulator:
+  each page ready 40–71 ms after the tap, flagged as slower than before.)
+- [ ] **Scanned PDF pages (Hand of Fate TEST copy). Do:** turn pages, double-tap to zoom. **Note:** "Drew PDF page N … in
+  N ms" and the sharp piece. **Pass:** pages sharp within about half a second, zoom within about half a second
+  (emulator 78–84 ms / 84–100 ms; the 4× rule says ~330 / ~380 ms on the Redmi).
+- [ ] **A big comic's Add with thumbnails. Do:** import Bride's Diary TEST (201 MB RAR5) while an audiobook plays.
+  **Note:** the time from Add to the toast and "Made 36 of 36 thumbnails in N ms". **Pass:** playback never stutters; the
+  thumbnails take less than half the Add (emulator 3.6 s, thumbnails 1.4–1.6 s; Reed + helper peak 303 MB, bar 400).
