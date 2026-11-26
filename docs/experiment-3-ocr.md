@@ -210,8 +210,8 @@ unchanged before and after):
 | Jekyll | 1 (cover) | 1 / 1 | the title |
 | A Christmas Carol | 11 | 8 / 1 | covers and title page; hand-lettered titles under Leech's plates ("Marley's Ghost" read by B as "Marderys Shad.", "The Last of the Spirits" exactly) |
 | The Call of the Wild | 1 (cover) | 1 / 0 | the title |
-| Pride and Prejudice | 106 (+59 decorated letters Reed already turns into text) | ≈ 75 / ≈ 50 | Hugh Thomson's drawings: a quotation per drawing, "[Copyright 1894 by George Allen.]", chapter headings drawn as pictures; Gutenberg's text already has most of them as sentences |
-| Dawnshard | 26 | 2 / 1 | the cover (title, author: not in a narrated chapter) and 2 stray marks (`"`, `b`) on the Larkin icon; **no text in any chapter picture** (the stray marks have < 3 letters, so never read) |
+| Pride and Prejudice | 105 different pictures (+ decorated letters Reed already turns into text) | 82 / 67 | Hugh Thomson's drawings: a quotation per drawing, "[Copyright 1894 by George Allen.]", chapter headings drawn as pictures; Gutenberg's text already has most of them as sentences |
+| Dawnshard | 8 different pictures, shown 26 times | 2 / 1 | the cover (title, author: not in a narrated chapter) and 2 stray marks (`"`, `b`) on the Larkin icon; **no text in any chapter picture** (the stray marks have < 3 letters, so never read) |
 
 The decision, on every picture with text in a narrated window (the window: the measured sentences around it, cut
 from the LibriVox MP3; all its sentences optional too):
