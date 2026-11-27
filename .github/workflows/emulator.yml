@@ -190,7 +190,7 @@ jobs:
               print(f"| {m} | {p} | {s} | {e} |")
           PY
           echo; echo "$(cat rerun-note.txt 2>/dev/null)"
-          # flaky tests (passed only on their rerun) are listed for docs/flaky-tests.md (tools/daily-report.sh collects them)
+          # flaky tests (passed only on their rerun) are listed for docs/flaky-tests.md (the night run copies them in)
           grep -o "passed on their rerun: [^.]*" rerun-note.txt 2>/dev/null | sed "s/^/FLAKY $(date -u +%F): /" || true
           python3 -I tools/check-test-minimums.py phone | tee -a "$GITHUB_STEP_SUMMARY"; min=${PIPESTATUS[0]}
           echo "Run time so far: $(( ($(date +%s) - START_S) / 60 + 1 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
