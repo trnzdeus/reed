@@ -21,10 +21,6 @@ on:
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
-concurrency:
-  group: emulator-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   API_LEVEL: 36
   TARGET: google_apis
@@ -58,6 +54,10 @@ jobs:
   emulator-tests:
     needs: gate
     if: needs.gate.outputs.run == 'true'
+    # on the test job, not the workflow: a run the daily cap skips must never cancel one that is testing (27 Nov 2026)
+    concurrency:
+      group: emulator-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
