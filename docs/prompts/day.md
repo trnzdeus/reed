@@ -3,6 +3,7 @@
 Terry types: `Mac by day: follow docs/prompts/day.md.`
 
 ## Start
+0. `tools/sync-laptop.sh` once (until its launchd agent has macOS's permission: docs/todo.md question 5).
 Fetch, read CLAUDE.md, docs/todo.md, docs/inbox/ (apply and move to done/) and the newest session reports. Terry is
 working on this Mac: light work only.
 

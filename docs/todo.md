@@ -43,6 +43,20 @@
    - Recommendation: after a week of manual heavy runs with `tools/heavy.sh N`, when they've gone smoothly. Must wait
      for you.
 
+5. **[terry] Let the folder sync run by itself every 15 minutes.** tools/sync-laptop.sh works (tested 27 Nov: an inbox
+   file went to main and main was fast-forwarded), and its launchd agent is installed, but macOS blocks it: the Reed
+   folder is in Documents, which macOS's privacy protection keeps from background jobs ("Operation not permitted" in
+   ~/Library/Logs/reed-sync.log). Options:
+   - (recommended) give ONE dedicated program the access, not all of bash: in Terminal
+     `mkdir -p ~/bin && cp /bin/bash ~/bin/reed-sync-bash`, then System Settings → Privacy & Security → Full Disk Access →
+     "+" → choose `~/bin/reed-sync-bash` (Touch ID / password); then tell a session "the sync program has access" and it
+     points the agent at that program;
+   - or move the Reed folder out of Documents (e.g. ~/Code/Reed): no permission needed, but every path and Claude Code's
+     project memory for the folder move with it;
+   - or leave it: Mac sessions run tools/sync-laptop.sh themselves at their start and end (the prompts say so), so the
+     folder still catches up whenever the Mac works.
+   Blocks nothing. Must wait for you (macOS asks for your password).
+
 ## Waiting for the Mac
 (none)
 
