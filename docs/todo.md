@@ -16,7 +16,13 @@
 
 ## Questions for Terry
 (Each night report repeats the open ones as checkboxes; tick one in the GitHub issue, or comment.)
-None open.
+1. **Claude's sign-in for unattended runs** (seen 27 Nov: every headless run prints "this sign-in can end at any time
+   from now until 2026-11-30 … use claude setup-token for unattended jobs"). If it lapses, night runs fail at the start
+   (the morning watchdog would then report "No night run").
+   - [ ] A (recommended): type `claude setup-token` once in Terminal (it opens a browser page to approve; the long-lived
+     token it makes is for this Mac's unattended runs). Then tell a session, and it checks a night run still works.
+   - [ ] B: sign in again with `claude auth login` whenever it lapses.
+   - Blocks nothing yet; must wait for you (it needs your login).
 
 ## Answered
 - 27 Nov 2026, the four setup questions (Terry):
