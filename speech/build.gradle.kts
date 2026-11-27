@@ -31,6 +31,7 @@ fun sha256(f: File): String = f.inputStream().use { input ->
 fun download(url: String, to: File, sha: String) {
     to.parentFile.mkdirs()
     val part = File(to.path + ".part")
+    if (System.getenv("REED_FORCE_MIRROR") == "1") throw GradleException("REED_FORCE_MIRROR=1: skipping the official source (a test of the mirror)")
     logger.lifecycle("Downloading ${to.name} from its official release…")
     URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
     val got = sha256(part)
@@ -39,13 +40,52 @@ fun download(url: String, to: File, sha: String) {
 }
 
 // Fetched while Gradle configures the project, once; afterwards only a marker is read.
+// The mirror (27 Nov 2026): release models-v1 on Reed's own private repo holds the same files byte for byte (the SHA-256s
+// above and below). Tried only when the official source fails; it needs a token (a private repo): $GH_TOKEN, $GITHUB_TOKEN
+// (Actions) or a logged-in gh CLI. Returns false (with a message) when there's no way in.
+val mirrorRepo = "trnzdeus/reed"
+val mirrorTag = "models-v1"
+fun mirrorToken(): String? = System.getenv("GH_TOKEN")?.takeIf { it.isNotBlank() } ?: System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() }
+    ?: runCatching { ProcessBuilder("gh", "auth", "token").redirectErrorStream(true).start().let { p -> p.inputStream.bufferedReader().readText().trim().takeIf { p.waitFor() == 0 && it.isNotEmpty() } } }.getOrNull()
+fun fromMirror(name: String, to: File, sha: String): Boolean {
+    val token = mirrorToken() ?: run { logger.warn("Mirror: no GH_TOKEN / GITHUB_TOKEN / gh login, so $name can't come from $mirrorTag"); return false }
+    fun open(url: String, accept: String): java.net.HttpURLConnection = (URI(url).toURL().openConnection() as java.net.HttpURLConnection).apply {
+        setRequestProperty("Authorization", "Bearer $token"); setRequestProperty("Accept", accept); instanceFollowRedirects = false
+    }
+    val release = open("https://api.github.com/repos/$mirrorRepo/releases/tags/$mirrorTag", "application/vnd.github+json").inputStream.bufferedReader().readText()
+    val id = Regex("\\{\\s*\"url\":\\s*\"[^\"]*/releases/assets/(\\d+)\"[^{}]*?\"name\":\\s*\"${Regex.escape(name)}\"").find(release)?.groupValues?.get(1)
+        ?: run { logger.warn("Mirror: $name not in $mirrorTag"); return false }
+    val asset = open("https://api.github.com/repos/$mirrorRepo/releases/assets/$id", "application/octet-stream")
+    // the API answers with a redirect to a signed download link, which must be fetched WITHOUT the token
+    val location = asset.getHeaderField("Location") ?: run { logger.warn("Mirror: no download link for $name (${asset.responseCode})"); return false }
+    to.parentFile.mkdirs()
+    val part = File(to.path + ".part")
+    logger.lifecycle("Downloading $name from the mirror ($mirrorTag)…")
+    URI(location).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+    val got = sha256(part)
+    if (got != sha) { part.delete(); throw GradleException("$name (mirror): checksum $got, expected $sha (not using it)") }
+    part.renameTo(to)
+    return true
+}
+/** The official source first; if it can't be reached (or gives the wrong file), the mirror. */
+fun downloadOrMirror(url: String, to: File, sha: String, mirrorName: String = to.name) {
+    try { download(url, to, sha) } catch (e: Exception) {
+        logger.warn("${to.name}: the official source failed ($e); trying the mirror")
+        if (!fromMirror(mirrorName, to, sha)) throw GradleException("${to.name}: neither the official source nor the mirror worked", e)
+    }
+}
+
 val assets = file("src/main/assets/speech")
 val marker = layout.buildDirectory.file("speech-model.verified").get().asFile
 if (!marker.exists() || modelFiles.keys.any { !assets.resolve(it).exists() }) {
     if (modelFiles.any { (name, sha) -> !assets.resolve(name).exists() || sha256(assets.resolve(name)) != sha }) {
         val archive = layout.buildDirectory.file("speech-model.tar.bz2").get().asFile
-        download(modelUrl, archive, modelArchiveSha256)
-        copy {
+        val official = runCatching { download(modelUrl, archive, modelArchiveSha256) }
+        if (official.isFailure) {
+            // the mirror holds the two files themselves (already unpacked), each checked by its own SHA-256
+            logger.warn("Speech model: the official release failed (${official.exceptionOrNull()}); trying the mirror")
+            for ((name, sha) in modelFiles) if (!fromMirror(name, assets.resolve(name), sha)) throw GradleException("Speech model: neither the official release nor the mirror worked")
+        } else copy {
             from(tarTree(resources.bzip2(archive))) { include(modelFiles.keys.map { "*/$it" }); eachFile { path = name } }
             into(assets)
             includeEmptyDirs = false
@@ -96,14 +136,17 @@ val ocrAssets = file("src/main/assets/ocr")
 val ocrMarker = layout.buildDirectory.file("ocr-models.verified").get().asFile
 if (!ocrMarker.exists() || ocrFiles.keys.any { !ocrAssets.resolve(it).exists() }) {
     fun ok(name: String) = ocrAssets.resolve(name).let { it.exists() && sha256(it) == ocrFiles.getValue(name) }
-    if (!ok("det.onnx")) download(ocrDetUrl, ocrAssets.resolve("det.onnx"), ocrFiles.getValue("det.onnx"))
-    if (!ok("rec.onnx")) download(ocrRecUrl, ocrAssets.resolve("rec.onnx"), ocrFiles.getValue("rec.onnx"))
+    if (!ok("det.onnx")) downloadOrMirror(ocrDetUrl, ocrAssets.resolve("det.onnx"), ocrFiles.getValue("det.onnx"))
+    if (!ok("rec.onnx")) downloadOrMirror(ocrRecUrl, ocrAssets.resolve("rec.onnx"), ocrFiles.getValue("rec.onnx"))
     if (!ok("rec_dict.txt")) {
         val yml = layout.buildDirectory.file("ocr-rec-inference.yml").get().asFile
-        download(ocrRecYmlUrl, yml, ocrRecYmlSha256)
         val dict = ocrAssets.resolve("rec_dict.txt")
-        dict.writeText(characterDict(yml), Charsets.UTF_8)
-        yml.delete()
+        if (runCatching { download(ocrRecYmlUrl, yml, ocrRecYmlSha256) }.isSuccess) {
+            dict.writeText(characterDict(yml), Charsets.UTF_8)
+            yml.delete()
+        } else if (!fromMirror("rec_dict.txt", dict, ocrFiles.getValue("rec_dict.txt"))) {
+            throw GradleException("rec_dict.txt: neither the official source nor the mirror worked")
+        }
         val got = sha256(dict)
         if (got != ocrFiles.getValue("rec_dict.txt")) {
             dict.delete()
