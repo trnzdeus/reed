@@ -4,11 +4,27 @@ Things only a real phone can show. Until Milestone 9 everything is tested on the
 on the Redmi Note 9 Pro Max (Android 12, MIUI) in one go at the end, and on the Galaxy Z Fold8 (Android 17 / One UI 9;
 see its own section at the end). Every step adds its own items here. Each phone keeps its own library.
 
-Before starting (the Fold8: the same, with its own serial from `adb devices`): install with `adb -s c427823c install -r app/build/outputs/apk/debug/app-debug.apk` (never uninstall,
-never clear data). Check `adb -s c427823c shell dumpsys package com.trnzdeus.reed | grep firstInstallTime` shows the
+Before starting (the Fold8: the same, with its own serial from `adb devices`): install the RELEASE APK of the newest
+release (`tools/release.sh` makes it: build/release/Reed-X.Y.Z.apk) with `adb -s c427823c install -r build/release/Reed-X.Y.Z.apk`
+(never uninstall, never clear data). Since 27 Nov 2026 the Redmi has the release-signed Reed: a DEBUG APK can never be
+installed over it (a different key: INSTALL_FAILED_UPDATE_INCOMPATIBLE); never "fix" that by uninstalling. MIUI refuses
+installs over USB (INSTALL_FAILED_USER_RESTRICTED): Developer options → "Install via USB" and tap Install on the pop-up
+in time, or tap the copy in Files → Downloads. Check `adb -s c427823c shell dumpsys package com.trnzdeus.reed | grep firstInstallTime` shows the
 same date before and after. Use the made-up "Reed Test Book" for anything that removes a book, never Dawnshard.
 
 Each item: **do** this → **pass** if that.
+
+## Redmi Note 9 Pro Max: connected early (Terry, 27 Nov 2026)
+- The phone (serial c427823c): Android 12 (API 31), MIUI 14 (V14.0.2.0.SJXINXM), Snapdragon 720G (SM7125), arm64-v8a,
+  5.4 GB of memory (MemTotal 5,714,584 kB; ~2.1 GB available with Reed open), memory page size 4096 bytes (4 KB pages:
+  Reed's 16 KB-aligned libraries work on both).
+- Reed 0.52.0 (versionCode 5200, release-signed) installed 27 Nov 18:52 from Files → Downloads (MIUI refused the USB
+  install twice); first start: the empty Library (the phone sideways), Reed 104 MB PSS. The APK stays in
+  /sdcard/Download/Reed-0.52.0.apk (tapping it reinstalls or updates Reed and keeps the library: same key).
+- [ ] **The empty Library sideways. Do:** open Reed with no books, the phone held sideways. **Pass:** it looks intended
+  (on 27 Nov the title and Import sat at the top with a wide empty space; the polish round may want a sideways layout).
+- [ ] **MIUI background settings. Do:** Settings → Apps → Manage apps → Reed: Battery saver "No restrictions", Autostart
+  on; then prepare a chapter with the screen off. **Pass:** it finishes (the Chapters panel shows it ready).
 
 ## Step 27 – reaching the top bar (real touchscreen)
 - [ ] **Do:** in a book, tap once on a word, then once on the gap between paragraphs. **Pass:** each tap shows or hides
