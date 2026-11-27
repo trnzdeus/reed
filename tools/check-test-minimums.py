@@ -18,8 +18,14 @@ for line in open(os.path.join(root, "tools/test-minimums.txt")):
         mins[line[0]] = int(line[1])
 pattern = "*/build/test-results/**/*.xml" if kind == "unit" else "*/build/outputs/androidTest-results/**/*.xml"
 ran, skipped, failed, floors = {}, {}, {}, set()
-for f in glob.glob(os.path.join(root, pattern), recursive=True):
-    m = os.path.relpath(f, root).split(os.sep)[0]
+files = glob.glob(os.path.join(root, pattern), recursive=True)
+if kind == "phone":  # after a rerun of failed tests, a module's full first run is kept in rerun/<module>/first-run
+    for first in glob.glob(os.path.join(root, "rerun", "*", "first-run")):
+        m = first.split(os.sep)[-2]
+        files = [f for f in files if os.path.relpath(f, root).split(os.sep)[0] != m]
+        files += [(m, f) for f in glob.glob(os.path.join(first, "**", "*.xml"), recursive=True)]
+for f in files:
+    m, f = f if isinstance(f, tuple) else (os.path.relpath(f, root).split(os.sep)[0], f)
     r = ET.parse(f).getroot()
     t, s = int(r.get("tests", 0)), int(r.get("skipped", 0))
     e = int(r.get("failures", 0)) + int(r.get("errors", 0))
