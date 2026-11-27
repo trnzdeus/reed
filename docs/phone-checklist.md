@@ -624,3 +624,23 @@ the real `testdata/comics/real/Hand of Fate 010 (Ace 1952).pdf` (copy it as "…
 - [ ] Both phones: a book with text in pictures (TEST 51): OCR of all pictures finishes in the background without
   slowing syncing or playback; the clipping picture (0.63 s on the emulator) takes ≤ ~3 s on the Redmi.
 - [ ] Both phones: memory of the process running OCR (bench 235 MB on the emulator) stays within the bars with playback on.
+
+## Step 52: words in pictures built into Reed (27 Nov 2026; both phones: the Redmi and the Fold8)
+Use a public-domain TEST copy with pictures the narrator reads: `Reed Test Pictures files TEST 51` (one MP3 per chapter;
+made as in docs/results-step-52.md), imported with "TEST 51" in its file names and title; remove it afterwards through
+Remove, checking the name. Never Dawnshard for playback checks beyond a few seconds.
+- [ ] **How long a picture takes. Do:** import the TEST copy, let it prepare; logcat `PicturePass` "OcrTimings picture …"
+  and "Pictures for audio chapter …". **Note:** each picture's ms, the slowest, and the model loads. **Pass:** the
+  clipping (p03, 32 lines: 1.02–1.08 s on the emulator, so ~4 s on the Redmi by the 4× rule) and every other picture
+  finish; nothing is retried or fails.
+- [ ] **It never delays playback. Do:** play Chapter One while Chapters 2–3 prepare (their picture passes run in the
+  background). **Pass:** no stutter, no gap, the highlight keeps following; "Pictures for audio chapter …" lines appear
+  only after that chapter's "Words for audio chapter …".
+- [ ] **It never delays the next chapter's sync. Do:** play near the end of Chapter 2 so Chapter 3 is wanted next.
+  **Note:** the SyncQueue log order. **Pass:** Chapter 3's sync starts before any waiting picture pass (a picture pass is
+  quiet background work; the next chapter's sync always comes first) and is ready before playback reaches it.
+- [ ] **Memory. Do:** during a picture pass with playback on, `adb shell dumpsys meminfo com.trnzdeus.reed` a few times.
+  **Pass:** ≤ 250 MB while playing, ≤ 400 MB peaks (emulator: 187–192 MB playing, 362 MB peak).
+- [ ] **Books already in the Library. Do:** leave the phone charging with Reed in the background for a while (Automatic
+  mode). **Pass:** older books' pictures get read last (logcat "Pictures for audio chapter …" for them only after every
+  sync, landmark and word pass), and the battery switches ("Only while charging", "Pause below 20%") hold them back.
