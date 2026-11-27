@@ -18,8 +18,10 @@ AVD=Pixel_8
 LOG="${TMPDIR:-/tmp}/reed-emulator.log"
 
 running() { pgrep -f "qemu-system.*-avd $AVD" >/dev/null; }
+# every adb command here goes to the emulator only (-e, then its checked serial), never to a phone that's plugged in
 wait_boot() {
-  adb wait-for-device
+  adb -e wait-for-device
+  ANDROID_SERIAL=$("$(dirname "$0")/emulator-serial.sh") || return 1; export ANDROID_SERIAL
   for _ in $(seq 150); do
     [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
     sleep 2
@@ -42,11 +44,12 @@ case "${1:-}" in
     [ "$1" = timing ] && echo "Timing session: wait until tools/mac-check.sh --settled says so (15 min) before timing anything."
     ;;
   stop)
-    if running; then adb emu kill >/dev/null; while running; do sleep 1; done; echo "Emulator stopped."; else echo "No emulator running."; fi
+    if running; then adb -e emu kill >/dev/null; while running; do sleep 1; done; echo "Emulator stopped."; else echo "No emulator running."; fi
     ;;
   shot)
     out=${2:?Usage: tools/emulator.sh shot FILE.png}
-    adb exec-out screencap -p > "$out" && echo "$out"
+    s=$("$(dirname "$0")/emulator-serial.sh") || exit 1
+    adb -s "$s" exec-out screencap -p > "$out" && echo "$out"
     ;;
   *)
     echo "Usage: tools/emulator.sh light|timing|stop|shot FILE.png" >&2

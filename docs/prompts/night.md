@@ -58,6 +58,10 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
 - Never wait for Terry; nothing that asks for a password or a confirmation (anything not allowed is refused: note it in
   the report and go on). Choices are easy to undo, each in its own commit whose message starts with "CHOICE:", and listed
   in the report; anything users see or hard to undo waits for Terry (a question in the report).
+- A real phone (Terry's Redmi may be plugged in by USB) is NEVER touched: never install on, uninstall from, clear data
+  on, push files to or test on a physical device. adb only as `adb -e …` or `adb -s emulator-…`; the tools target the
+  emulator by themselves (tools/emulator-serial.sh) and the permission lists refuse the rest. Never tools/release.sh
+  (releases are made with Terry, in a session he's at).
 - Data: emulator installs and tests only through tools/device-test.sh (with its database backups; pinned per version);
   never uninstall Reed or wipe its data; never touch Dawnshard's files; never commit testdata/ (the pre-commit hook
   refuses it); never edit Reed's database by hand; TEST copies carry "TEST <step>" in the file name AND the title and

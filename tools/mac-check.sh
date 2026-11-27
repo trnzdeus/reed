@@ -65,7 +65,7 @@ if [ "${1:-}" = --watch ]; then
   while true; do
     p=$(pressure_now); sw=$(swap_now); cur=$(swapouts_now)
     swapped=$(( (cur - prev) * page_kb / 1024 )); prev=$cur
-    emu=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
+    emu=$(adb -e shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
     [ -n "$emu" ] && emu="${emu}s" || emu=none
     line="$(date '+%F %T') pressure=$p swap=${sw}MB swapped=${swapped}MB emulator_up=$emu"
     why=""
@@ -102,7 +102,7 @@ if [ "${1:-}" = --room ]; then
   echo "ROOM no: pressure $p, ${avail} MB available (needs normal and >= 4096 MB)"; exit 1
 fi
 if [ "${1:-}" = --settled ]; then
-  up=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
+  up=$(adb -e shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)
   [ -n "$up" ] || { echo "No emulator running."; exit 1; }
   if [ "$up" -lt $((SETTLE_MIN * 60)) ]; then
     echo "The emulator booted $((up / 60)) min ago: wait $(( SETTLE_MIN - up / 60 )) more min before timing anything."; exit 1

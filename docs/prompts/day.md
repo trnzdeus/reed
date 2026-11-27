@@ -40,6 +40,8 @@ the Mac for his job, so keep the load small.
 
 ## Never by day
 - Never merge into main (only docs-only commits on main: the claim, the marks, the day notes). Never delete a branch.
+- Never a real phone (Terry's Redmi may be plugged in): never install on, uninstall from, clear data on or push files to
+  a physical device; never tools/release.sh.
 - Never the emulator, adb, tools/device-test.sh, tools/gradle-heavy.sh, the Python AI models (Whisper, Kokoro, OCR), or
   anything that reads Dawnshard (testdata/dawnshard) or other testdata/ (tools/day.sh refuses most of these anyway).
 - Never a database-changing item's migration test on a device; DB versions as docs/todo.md "Database versions" says.

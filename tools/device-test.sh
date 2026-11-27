@@ -19,13 +19,14 @@ export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Con
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
 APP=com.trnzdeus.reed
 
-# Only ever the emulator: with a real phone plugged in too, adb and Gradle would otherwise use (or fail on) both.
-# Both adb and Gradle's install/tests use the device named in ANDROID_SERIAL.
+# Only ever the emulator: with a real phone plugged in too (Terry's Redmi, from 27 Nov 2026), adb and Gradle would
+# otherwise use (or fail on) both. Both adb and Gradle's install/tests use the device named in ANDROID_SERIAL, and it must
+# be a real emulator (tools/emulator-serial.sh: an "emulator-" serial that reports ro.kernel.qemu / ro.boot.qemu = 1).
 if [ -z "${ANDROID_SERIAL:-}" ]; then
-  ANDROID_SERIAL=$(adb devices | tr -d '\r' | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1; exit }')
+  ANDROID_SERIAL=$(tools/emulator-serial.sh) || { echo "STOP: no emulator (this script only tests on the emulator, never on a phone)." >&2; exit 2; }
 fi
-if [ -z "$ANDROID_SERIAL" ] || [[ "$ANDROID_SERIAL" != emulator-* ]]; then
-  echo "STOP: no running emulator found (this script only tests on the emulator, never on a phone)." >&2
+if ! tools/emulator-serial.sh --check "$ANDROID_SERIAL"; then
+  echo "STOP: $ANDROID_SERIAL is not an emulator (this script only tests on the emulator, never on a phone)." >&2
   exit 2
 fi
 export ANDROID_SERIAL
