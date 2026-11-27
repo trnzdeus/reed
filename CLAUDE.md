@@ -227,6 +227,12 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   Fox's LibriVox; testdata/just-so-stories/, the sixth book): 70 OCR lines in narrated stretches, 0 placed, 0 unread placed
   (precision passed, no rule change). Recall untested there (none of its picture words is read at the picture). Plan for
   building it into Reed: docs/plan-step-52-ocr.md (waiting for Terry's yes).
+- Step 52 BUILT on branch `step-52-ocr` (27 Nov 2026, heavy window), not merged (DB v31, waiting for Terry's yes;
+  docs/results-step-52.md): OCR in sync-engine `ocr` (pure Kotlin) + `:speech` `OnnxOcr` (models from pinned Hugging Face
+  commits, SHA-256 checked by Gradle); the rule in sync-engine `pictures` (`PictureLineRule` v1 = decide.py v3.1, identical
+  on 456 lines); `PicturePass` = a quiet queue stage after each chapter's word pass (OCR model per batch, then the speech
+  model; tables `picture_lines`, `picture_line_timings`, `picture_chapters`). The sync map is never written yet (start
+  moves next to read lines: later). Switches: `ReedApplication.PICTURES_ON`, `SyncPlan.PICTURES_IN_BACKGROUND`.
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

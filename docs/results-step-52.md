@@ -23,5 +23,52 @@ commit). Database version 31 (additive).
 - A third new table, `picture_chapters` (which chapters are done, plus the developer numbers), instead of a column on
   `synced_chapters`: purely additive, and a re-sync doesn't lose it.
 
-## Results
-(filled in below as the checks finish)
+## Results (27 Nov 2026; emulator numbers indicative, not a timing session)
+
+### Computer tests (Mac)
+- All pass: app 264, data 68, epub 64, sync-engine 169 (7 skipped: need files not on this Mac), archive 15.
+- New: `OcrEngineTest` (TEST 51 through the Kotlin engine with onnxruntime's desktop build: **97.20**, Experiment 3
+  97.3 emulator / 97.4 Mac; only p11's curved "River Tane" reads differently), `ReadingOrderTest` (6), `OcrScaleTest` (2),
+  `PictureRuleUnitTest` (12), `PictureLineRuleTest` (3 fixture sets), SyncPlan picture picks (4).
+- The rule in Kotlin is identical to Experiment 3's Python on the same model scores: TEST 51 clean + messy 236 lines,
+  the four real books 150 lines, the exam book 70 lines: 0 mismatches, 0 word frames different
+  (fixtures: `tools/experiment-3/dump_fixtures_52.py`, 813 MB in testdata/ocr-51/fixtures-52/, git-ignored).
+
+### Five-book floors (RealBookAlignmentTest; the aligner is unchanged by Step 52)
+| Book | Within 0.5 s | Floor |
+|---|---|---|
+| Dawnshard (tuning) | 95.2% | 93.2% |
+| Dawnshard (held-out) | 95.6% | 93.6% |
+| Jekyll | 94.5% | 92.5% |
+| The Call of the Wild | 93.1% | 91.1% |
+| A Christmas Carol | 96.3% | 94.3% |
+| Pride and Prejudice | 93.0% | 91.0% |
+No book worse (all exactly as before).
+
+### Migration (emulator, `MigrationTest`, 40 tests pass)
+- 30 → 31: every row of all 20 existing tables identical value for value (the test file: books 5, sync_map 2,
+  sync_clauses 2, word_timings 1, word_pieces 1, auto_landmarks 1, landmarks 2, bookmarks 3, highlights 2, comic_pages 2,
+  comic_bookmarks 1, …); the three new tables empty; every book `pictures_read_version` 0; foreign keys cascade.
+- Reed's own database on the emulator: opened by the new build, now version 31, every book still there.
+
+### Dawnshard (emulator)
+- Its sync data dumped before installing the new build and after its picture pass had run on all 24 chapters
+  (`tools/dump-book-tables.sh`, read-only copy): **byte-for-byte identical** (SHA-256 cf66355b…, 64,408 lines: 5,706
+  sync-map rows, clauses, word timings and pieces, landmarks, narrator habits, chapters).
+- OCR found marks in 9 chapter icons ("3", "4", "P"): all too short, so 0 tried, 0 placed.
+- Opens at the same place (chapter 4, sentence 10:311) and played a few seconds; Reed 187–192 MB PSS while playing.
+
+### TEST 51 in Reed (emulator)
+- One MP3, no markers (`Reed Test Pictures TEST 51`): 16 lines placed, **16 really read, 0 unread placed**; word starts
+  median 51 ms from the truth (88 of 91 within 100 ms). Only 16 of the 54 read lines, because the single-file chapter
+  finder put Chapters 3–13 14–40 s off: it shares the audio out by the TEXT's words, and in TEST 51 most spoken words are
+  in pictures. Not a Step 52 bug, but a finding: the chapter finder (and the multi-file matcher, below) should count the
+  picture lines worth trying. Left for a later step (it changes chapter finding: floors).
+- One MP3 per chapter (`Reed Test Pictures files TEST 51`): Chapters 1–3 (text and audio paired right): **24 of 24 read
+  lines placed, 0 unread** (the letter 8/8, the three notes 9/9, the clipping 7 of its 32 OCR lines: exactly the 7 the
+  narrator reads); word starts median 99 ms. From Chapter Four, Reed's multi-file matcher paired the text with the next
+  file (same cause: those chapters are mostly picture words), so nothing could be placed there; precision held (0 unread).
+- Per picture (OCR, emulator): 137–1,083 ms; the slowest is the clipping (32 lines; Experiment 3's bench 631 ms), just
+  over the 1 s bar; all others ≤ 650 ms. Model loads per chapter: OCR ~85 ms + the speech model ~400 ms. Phone round: log them.
+- Memory: Reed's peak PSS during prepare (sync, landmarks, words, pictures) 369 MB (bar 400); while playing 187–192 MB
+  (bar 250).
