@@ -16,6 +16,14 @@ import kotlin.test.assertTrue
  * last raised (engine v8, v9 or v10, 15–16 Nov 2026) minus 2 points: a change may not make any book worse. When a change makes a book clearly better, raise its floor.
  */
 class RealBookAlignmentTest {
+    companion object {
+        /**
+         * The aligner folders' format this engine reads (chapters.tsv + c<N>.f32 / c<N>.tsv + truth). Raise it when the
+         * export changes; the test pack (tools/make-testpack.sh FORMAT) must then be made again on the Mac.
+         */
+        const val ALIGNER_FORMAT = 1
+    }
+
     private val testdata = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
 
     /**
@@ -65,8 +73,24 @@ class RealBookAlignmentTest {
 
     private fun check(folder: String, truth: String, floorPercent: Double) {
         val dir = testdata.resolve(folder)
-        if (!dir.resolve(truth).exists()) return println("$folder/$truth: not there, skipped")
-        val cmu = CmuDict.pronunciations ?: return println("$folder: no CMUdict (tools/build-dictionary.py --fetch-only), skipped")
+        // The test pack (tools/fetch-testpack.sh) carries the four public-domain books' folders; Dawnshard's never leave the Mac
+        val inPack = folder != "dawnshard-aligner"
+        val require = inPack && System.getenv("REED_REQUIRE_FLOORS") == "1"
+        testdata.resolve("testpack-version.txt").takeIf { inPack && it.exists() }?.let { v ->
+            val format = v.readLines().firstOrNull { it.startsWith("format=") }?.substringAfter('=')?.toIntOrNull()
+            assertTrue(format == ALIGNER_FORMAT, "test pack out of date: its aligner folders are format $format, this engine " +
+                "expects $ALIGNER_FORMAT. Add a [night] item \"regenerate the test pack\" to docs/todo.md (tools/make-testpack.sh).")
+        }
+        if (!dir.resolve(truth).exists()) {
+            assertTrue(!require, "$folder/$truth: missing, and REED_REQUIRE_FLOORS=1 (run tools/fetch-testpack.sh)")
+            return println("FLOOR SKIPPED: $folder/$truth (not there)")
+        }
+        val cmu = CmuDict.pronunciations
+        if (cmu == null) {
+            assertTrue(!require, "$folder: no CMUdict, and REED_REQUIRE_FLOORS=1 (python3 tools/build-dictionary.py --fetch-only)")
+            return println("FLOOR SKIPPED: $folder (no CMUdict: tools/build-dictionary.py --fetch-only)")
+        }
+        println("FLOOR RAN: $folder/$truth")
         val s = RealChapters.load(dir, truth, length = SpokenLength(cmu), clauses = true).let { it.score(aligned = it.align(learning = true)) }
         println("%s/%s: %d/%d (%.1f%%) within 0.5 s, %d within 0.1 s, median gap %d ms; per chapter%s".format(folder, truth, s.within, s.total, s.percent, s.tenth, s.medianGapMs, s.perChapter))
         assertTrue(s.percent >= floorPercent, "$folder/$truth: %.1f%% within 0.5 s, below the floor of %.1f%%".format(s.percent, floorPercent))

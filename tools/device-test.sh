@@ -72,6 +72,11 @@ if installed; then
   # older version (27 Nov 2026: a run after a version change rotated out the only copy from before it)
   vtmp=$(mktemp -d); tar xf "$BACKUP/reed-data.tar" -C "$vtmp" 2>/dev/null
   sqlite3 -readonly "$vtmp/databases/reed.db" "PRAGMA user_version" > "$BACKUP/db-version.txt" 2>/dev/null; rm -rf "$vtmp"
+  # one PINNED backup per database version, never rotated (the first backup taken of each version; 27 Nov 2026), in its
+  # own folder so the rotation below never sees it: the way back to any older build always exists
+  v=$(cat "$BACKUP/db-version.txt" 2>/dev/null)
+  PINNED="$HOME/.reed-backups-pinned"
+  if [ -n "$v" ] && [ ! -d "$PINNED/v$v" ]; then mkdir -p "$PINNED/v$v" && cp "$BACKUP"/* "$PINNED/v$v/" && echo "Pinned the first backup of database version $v: $PINNED/v$v"; fi
   echo "Reed: installed $BEFORE_INSTALL, database ${BEFORE_DB:-?} bytes, books ${BEFORE_BOOKS:-?} KB; backup in $BACKUP"
 else
   echo "Reed is not installed on the emulator: nothing to protect."
@@ -146,5 +151,11 @@ if [ -n "$BACKUP" ]; then
   echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact. Backup: $BACKUP"
 fi
 [ -n "$RERUN_NOTE" ] && echo "Flaky-test rule: $RERUN_NOTE"
+# every test that needed its rerun goes into docs/flaky-tests.md (three times in a week = a to-do item to fix it)
+if printf "%s" "${RERUN_NOTE:-}" | grep -q "passed on their rerun"; then
+  for t in $(printf "%s" "$RERUN_NOTE" | sed -n 's/.*passed on their rerun: \([^ ]*\)\..*/\1/p' | tr ',' ' '); do
+    echo "- $(date +%F) mac-emulator $t" >> docs/flaky-tests.md
+  done
+fi
 [ "$PRESSURE" = yes ] && echo "NOTE: this run started under memory pressure: any speed numbers from it are \"under memory pressure, indicative only\"."
 exit "$STATUS"

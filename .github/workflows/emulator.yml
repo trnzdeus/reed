@@ -11,10 +11,14 @@
 #   (`gh run download <run id>`).
 name: Emulator tests
 
+# Triggers (27 Nov 2026, "Sessions: cloud, Mac and GitHub"): pushes to main (not docs-only), on demand, and any branch
+# push whose newest commit message contains "[emulator]". At most 3 runs a day (UTC) start by themselves; a run started
+# by hand always runs. Tags start nothing.
 on:
   push:
-    # main = every merge; ci-try/* = a branch pushed only to try a change to this job before it reaches main
-    branches: [main, "ci-try/**"]
+    branches: ["**"]
+    tags-ignore: ["**"]
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 concurrency:
@@ -27,7 +31,33 @@ env:
   ARCH: x86_64
 
 jobs:
+  # Is this push one that should run, and is there room today (at most 3 runs a day that started by themselves)?
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' ||
+      contains(github.event.head_commit.message, '[emulator]')
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.count.outputs.run }}
+    steps:
+      - id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          today=$(date -u +%Y-%m-%d)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/emulator.yml/runs?created=$today&per_page=100" \
+            --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.conclusion != "skipped")] | length')
+          echo "Emulator runs today (UTC) before this one: $n"
+          if [ "$n" -ge 3 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::Daily cap reached (3): skipped; start it by hand if it's needed today"
+          else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+
   emulator-tests:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -174,7 +204,10 @@ jobs:
               print(f"| {m} | {p} | {s} | {e} |")
           PY
           echo; echo "$(cat rerun-note.txt 2>/dev/null)"
-          test "$(cat tests-exit.txt 2>/dev/null)" = 0
+          # flaky tests (passed only on their rerun) are listed for docs/flaky-tests.md (tools/daily-report.sh collects them)
+          grep -o "passed on their rerun: [^.]*" rerun-note.txt 2>/dev/null | sed "s/^/FLAKY $(date -u +%F): /" || true
+          python3 -I tools/check-test-minimums.py phone | tee -a "$GITHUB_STEP_SUMMARY"; min=${PIPESTATUS[0]}
+          test "$(cat tests-exit.txt 2>/dev/null)" = 0 && test "$min" = 0
 
       - name: Keep the results
         if: always()

@@ -1806,3 +1806,15 @@ Options:
 GitHub minutes, and Dawnshard can never be in it (the pack script would list the four folders by name and refuse
 anything else). About ½ hour of quiet work (the pack script, the release, the download option, a cloud test run).
 Question for Terry: is a release file on the private repo OK for these public-domain-derived numbers?
+
+## 27 Nov 2026 – Sessions: cloud by day, the Mac at night, GitHub for checks (Terry; his company allows cloud sessions)
+- By day Reed's work runs in Claude Code cloud sessions (environment "Reed"), so the Mac carries no load; at night the Mac
+  does heavy time (Dawnshard, the emulator, timing, merges of "Waiting for the Mac"); by day the Mac is only a fallback in
+  "GitHub-first quiet mode". One Claude Code session by day, up to two at night (Terry's usage is shared with work).
+- Reed runs from docs/todo.md with standing prompts (docs/prompts/), one report file per session and a daily report
+  (07:00 IST, GitHub Actions). Details: CLAUDE.md "Sessions: cloud, Mac and GitHub".
+- Test data for the cloud: release testpack-v1 on the private repo (Terry said yes to option 1 of the proposal above);
+  the models are mirrored in release models-v1. CI now runs only on main, on demand and on "[ci]"/"[floors]" commits
+  (cloud sessions test for free); the emulator job on main, on demand and "[emulator]", at most ~3 a day.
+- Why: a check that reported green while running nothing (the emulator job, 27 Nov) and a lost backup (the v30 copy) were
+  both predictable; test minimums, the copyright guard, pinned backups and the folder sync prevent the next ones.
