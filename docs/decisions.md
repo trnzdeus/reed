@@ -1783,3 +1783,26 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
   picture lines worth trying (it changes chapter finding, so it needs the floors).
 - Merged into main the same day: Terry said yes to the three recommended answers, to keeping every choice listed in the
   report, and to merging. ~/reed-step52-rollback/ is no longer needed (delete it once Terry says so).
+
+## 27 Nov 2026 – PROPOSAL (waiting for Terry's yes): the floors' aligner folders for cloud sessions
+The four public-domain floors (RealBookAlignmentTest) read `testdata/<book>-aligner/`: Reed's exported loudness per chapter
+(`c<N>.f32`), the text units (`c<N>.tsv`), `chapters.tsv` and the measured truth (`truth.tsv`, `words.tsv`). They are made
+from public-domain books only (Jekyll, The Call of the Wild, A Christmas Carol, Pride and Prejudice; never Dawnshard), but
+on an emulator, so `tools/fetch-public-books.sh` can't download them. What the floors need: ~33 MB (Jekyll 4.6, Call of the
+Wild 5.8, Carol 4.5, P&P 18.7); the word tests' `audio16k/` would add ~1 GB and stays on the Mac.
+Options:
+1. **A release file on Reed's own private GitHub repo** ("testdata-aligner-v1", one .tar.gz, ~15 MB compressed), its SHA-256
+   in `tools/public-books.tsv`; `fetch-public-books.sh --aligner` downloads it with `gh release download` (the cloud
+   session already pushes to GitHub, so no new account or domain). Not a commit, so "never commit testdata" holds; only
+   people with access to the private repo can get it. Undo: delete the release.
+2. Git LFS in the repo: these files would then be committed (against "never commit testdata"), and LFS has its own storage
+   and bandwidth limits. Not recommended.
+3. Make them in the cloud: impossible as they are (they come from Android's own decoder on an emulator); a desktop MP3
+   decoder gives slightly different loudness, so the floors would have to be re-measured for the cloud and would no longer
+   be the same check as on the Mac. Not recommended.
+4. Another storage service (a bucket, a drive link): a new account, a new domain to allow, and the files outside the repo's
+   access rules. Not recommended.
+**Recommendation: option 1.** It keeps one source of truth (made on the Mac, checked by checksum), costs nothing in
+GitHub minutes, and Dawnshard can never be in it (the pack script would list the four folders by name and refuse
+anything else). About ½ hour of quiet work (the pack script, the release, the download option, a cloud test run).
+Question for Terry: is a release file on the private repo OK for these public-domain-derived numbers?
