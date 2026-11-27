@@ -355,6 +355,7 @@
     <string name="dictionary_credit">Definitions: Open English WordNet (CC BY 4.0) · Pronunciations: CMU Pronouncing Dictionary</string>
     <string name="settings_dictionary">About the dictionary</string>
     <string name="speech_model_credit">Speech model: NVIDIA Conformer-CTC small (CC BY 4.0), quantised</string>
+    <string name="ocr_model_credit">Words in pictures: PaddleOCR PP-OCRv5 mobile (Apache 2.0)</string>
 
     <!-- Step 35: Timing (the sync offset) -->
     <string name="panel_timing">Timing</string>
