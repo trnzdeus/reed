@@ -86,7 +86,7 @@ object SyncPlan {
      * background, last, in Automatic mode (books already in the Library too); false = only the chapter you play or open,
      * the next one, and chapters you ask for.
      */
-    const val PICTURES_IN_BACKGROUND = false
+    const val PICTURES_IN_BACKGROUND = true
 
     /** Can this chapter be synced at all? Not audio-only chapters (credits), not text the audio doesn't cover. */
     fun hasText(chapters: List<BookChapter>, index: Int): Boolean {
