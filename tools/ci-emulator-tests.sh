@@ -7,8 +7,9 @@ MODULES="app data speech archive"
 # GitHub's emulator is a throwaway copy whose cached disk may still hold a Reed signed with another run's debug key, and
 # then every install is refused (INSTALL_FAILED_UPDATE_INCOMPATIBLE; from 27 Nov 2026 this left the job green with NO
 # tests run). Uninstalling here is fine: this is never Terry's emulator (on the Mac, Reed is never uninstalled).
-adb uninstall com.trnzdeus.reed > /dev/null 2>&1 || true
-adb uninstall com.trnzdeus.reed.test > /dev/null 2>&1 || true
+for p in $(adb shell pm list packages com.trnzdeus.reed | tr -d '\r' | sed 's/^package://'); do  # the app and every module's tests
+  adb uninstall "$p" > /dev/null 2>&1 && echo "uninstalled $p (left on the cached disk)"
+done
 touch .ci-mark; sleep 1
 ./gradlew --no-daemon --continue -Preed.allAbis=true connectedDebugAndroidTest > android-tests.log 2>&1
 status=$?
