@@ -5,7 +5,7 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
 
 ## Every run starts like this
 1. `git fetch --all --prune`; check out main and `git merge --ff-only origin/main` (if main isn't clean, leave it and use
-   a branch; never discard anyone's work).
+   a branch; never discard anyone's work). Run `tools/install-hooks.sh` (the copyright guard; safe to repeat).
 2. Read CLAUDE.md, docs/todo.md, and new files in docs/inbox/ (not done/): apply them (Terry's answers into docs/todo.md,
    design text into docs/design.md), move each to docs/inbox/done/, one docs-only commit to main, push.
 3. Read the open GitHub issues labelled night-report (`gh issue list --label night-report --state open`): ticked boxes
