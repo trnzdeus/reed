@@ -1,7 +1,9 @@
 # CI (Continuous Integration): GitHub's computers build Reed and run the tests that work without a phone, as a SECOND
 # check on a clean machine (night runs on the Mac test everything locally first; CLAUDE.md "Night shift", 27 Nov 2026).
-#   - on pushes to main (not docs-only: docs/**, *.md) and on demand; branch pushes and tags start nothing;
-#   - a newer push cancels the older run;
+#   - on pushes to main (not docs-only: docs/**, *.md), on demand, and on branch pushes whose newest commit message
+#     contains "[ci]" (the optional day session, tools/day.sh); other branch pushes and tags start nothing (the job is
+#     skipped, which costs no minutes);
+#   - a newer run on the same branch cancels the older one (job-level, so a skipped push never cancels a real run);
 #   - every run checks the copyright guard (tools/guard-files.sh) and the test minimums (tools/check-test-minimums.py).
 # The emulator tests are .github/workflows/emulator.yml (on demand / "[emulator]" only); the Mac speed benchmark never
 # runs here. Tests that need testdata/ (git-ignored) skip themselves here; the night runs on the Mac run them.
@@ -9,16 +11,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build-and-test:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' ||
+      contains(github.event.head_commit.message, '[ci]')
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:

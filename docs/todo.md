@@ -10,41 +10,23 @@
   first, as checkboxes; a technical, easy-to-undo one may go ahead as a "CHOICE:" commit if unanswered, anything users
   see or hard to undo waits.
 - **Don't reorder or add big items** without Terry; small follow-ups may be added, marked "added by <date>".
+- **Day sessions (optional, only when Terry starts `tools/day.sh`):** a day session may write the code of a [night] item
+  first (on its branch, tested on GitHub with "[ci]"), marked "BUILT by day on <branch>, needs the night: <checks>". The
+  night always verifies it on the Mac (floors, Dawnshard, the emulator) and merges it; a day session never merges.
 
 ## Questions for Terry
 (Each night report repeats the open ones as checkboxes; tick one in the GitHub issue, or comment.)
-1. **Start night runs automatically?** A launchd job at 00:30 that runs `tools/night.sh 7` if the Mac is on the charger,
-   plus a wake schedule so a sleeping Mac wakes for it.
-   - [ ] A (recommended): not yet: start `tools/night.sh 7` by hand for a week, then decide.
-   - [ ] B: yes, set it up. What you'd type once (a session can't, it needs your password):
-     `sudo pmset repeat wakeorpoweron MTWRFSU 00:25:00` (wake at 00:25 every day; undo: `sudo pmset repeat cancel`),
-     then tell a night run "set up the automatic start" (it writes the launchd job). Also needed: macOS blocks background
-     jobs from the Documents folder (seen with the folder sync on 27 Nov), so give ONE dedicated program access:
-     `mkdir -p ~/bin && cp /bin/bash ~/bin/reed-night-bash`, then System Settings → Privacy & Security → Full Disk
-     Access → "+" → `~/bin/reed-night-bash`.
-   - Risks: with the lid closed and no external screen, a Mac may wake only briefly and sleep again (keep the lid open);
-     a run left over in the morning (the hard stop at START + N and the morning watchdog guard against it); Claude usage
-     used at night that you then miss at work (question 2).
-   - Blocks nothing. Must wait for you.
-2. **How many hours a night?** (default 7). Claude's usage limits are shared with your job. What can be measured: every
-   headless run now logs its turns, time, tokens and the equivalent cost (~/Library/Logs/reed-night-state/usage-<date>.txt,
-   in each night's Health section); not the limit itself, which Claude doesn't report until it's reached (night.sh then
-   stops and says so).
-   - [ ] A (recommended): 5 hours a night for the first week, then raise it if no night hits the usage limit and your
-     working days aren't affected.
-   - [ ] B: 7 hours from the start.
-   - [ ] C: another number (comment).
-   - Blocks nothing; with no answer the nights use what you start them with.
-3. **GitHub minutes plan, after two weeks of measuring** (probably not needed: GitHub now runs only a second check on
-   main and emulator runs on demand; ~570 of 2,000 used in November so far, most of it before the night shift).
-   - [ ] A (recommended): stay on GitHub Free.
-   - [ ] B: a small monthly budget for extra minutes ($0.006 a minute, e.g. a $5 cap).
-   - [ ] C: GitHub Pro (~$4 a month, 3,000 minutes).
-   - Decide by 11 Dec; nothing waits for it.
-4. **Exact GitHub minutes in the reports** (now an estimate from the runs): type once in Terminal
-   `gh auth refresh -h github.com -s user` (a browser page asks you to approve).
-   - [ ] A (recommended): yes, once.
-   - [ ] B: keep the estimate.
+None open.
+
+## Answered
+- 27 Nov 2026, the four setup questions (Terry):
+  1. Start night runs automatically? **A: not yet.** Terry starts `tools/night.sh` by hand for a week, then we revisit
+     (around 4 Dec). No pmset wake schedule, no Full Disk Access.
+  2. Hours a night? **A: 5 hours** for the first week (`tools/night.sh 5`), then decide from the usage numbers in the
+     reports' Health sections.
+  3. GitHub minutes plan? **A: stay on Free**; decide again in two weeks (around 11 Dec).
+  4. Exact GitHub minutes? **B: keep the estimate** (`tools/minutes.sh`). The gh login's permissions are NOT widened (the
+     unattended runs use it); GitHub's billing page shows exact numbers if ever needed.
 
 ## Database versions
 - v31 = Step 52 (pictures), merged 27 Nov 2026.

@@ -14,6 +14,12 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
    in docs/todo.md; if it is a technical, easy-to-undo choice, go ahead with the recommendation as a "CHOICE:" commit.
 
 ## MODE=item: one item
+- FIRST, work done by day (tools/day.sh, docs/prompts/day.md): an item marked "BUILT by day on <branch>" (or "PART
+  BUILT by day") comes before everything else. Check out its branch and verify it as a night item: the computer tests,
+  `check-test-minimums.py unit --floors 5` (the five-book floors, Dawnshard included), Dawnshard's byte-for-byte check
+  when it can touch sync data, the Mac emulator through tools/device-test.sh as the item needs. Fix what fails. Green and
+  "Done when" met → merge, push, delete the branch, mark it DONE as below. A part → finish it, or leave a note. Only when
+  nothing BUILT by day is left, go on with the list.
 - Take the first item in docs/todo.md "The list" that isn't DONE, whose Needs are done, tagged [night], and that can
   finish (or reach a tested, pushed part) before STOP_AT. Claim it: add "IN PROGRESS: night <DATE> RUN <n>, <branch>"
   under it, commit (docs only) to main and push.
@@ -36,7 +42,8 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   `NIGHT-STATUS: item-done`, `NIGHT-STATUS: part-done`, `NIGHT-STATUS: nothing-runnable`, `NIGHT-STATUS: error <why>`.
 
 ## MODE=wind-down: the night's report and a light Mac
-- Write docs/reports/<DATE>.md from docs/reports/<DATE>-runs.md and docs/todo.md, in the report format (CLAUDE.md
+- Write docs/reports/<DATE>.md from docs/reports/<DATE>-runs.md, docs/todo.md and every docs/reports/*-day.md written
+  since the last night report (what the day sessions did: in "1. Done", marked "by day", with what tonight verified), in the report format (CLAUDE.md
   "Night shift"): a 3-line summary (done / waiting / does Terry need to do anything), then 1. Done 2. Needs your input
   (checkboxes, recommendation first) 3. Problems found and how they were solved 4. Process corrections 5. Health 6. Next.
   Health: tests against minimums, the five floors (how many books ran), flaky tests, `tools/minutes.sh`, any usage-limit

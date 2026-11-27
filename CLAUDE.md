@@ -379,7 +379,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   Gradle's and Kotlin's daemons are capped in gradle.properties (quiet mode, below; heavy: tools/gradle-heavy.sh). The Mac must stay awake
   for long runs (`caffeinate`): a sleeping Mac froze the emulator twice.
 - Night shift (27 Nov 2026): all Reed building and testing happens in NIGHT RUNS on this Mac (`tools/night.sh N`); by
-  day no Reed work runs on the Mac by default. See "Night shift" below.
+  day no Reed work runs on the Mac by default (only the optional, light day session when Terry starts it: `tools/day.sh`).
+  See "Night shift" below.
 - Quiet mode, the DEFAULT whenever Terry hasn't said otherwise (Terry, 27 Nov 2026: he works on the Mac while Claude works):
   - no emulator and no Python AI models (Whisper, Kokoro, OCR) on the Mac; only the fast computer tests
     (`:sync-engine`, `:epub`, the unit tests);
@@ -573,6 +574,20 @@ runs on the Mac by day, and Reed uses none of his daytime Claude usage.
   - A night run does the Mac emulator (tools/device-test.sh), the Dawnshard checks, local builds (tools/gradle-heavy.sh)
     and the five-book floors (`REED_REQUIRE_FLOORS=1`: missing floor data fails, never skips; Dawnshard included).
   - On a day off Terry may run `tools/night.sh N` by day; the same rules apply.
+  - Started by hand (Terry, 27 Nov 2026: no automatic start for the first week, then revisit), 5 hours a night
+    (`tools/night.sh 5`) for the first week, then decided from the usage numbers in the reports.
+- **Optional day session** (27 Nov 2026; OFF unless Terry starts it): `tools/day.sh H` (hours, default 3; `tools/day.sh
+  stop` ends it) runs Claude Code headless once per item with docs/prompts/day.md and the same permission lists, plus
+  refusals for the emulator, adb, device-test.sh, gradle-heavy.sh and the Python AI venvs. GitHub-first quiet mode: it
+  writes a [night] item's code (one that needs neither Dawnshard nor the emulator) on its branch, pushes with "[ci]" (CI
+  then runs on that branch) and fixes until green; no local Gradle except one quick compile of one module when
+  `tools/mac-check.sh --room` says yes (pressure normal and >= 4 GB available). It checks memory every minute ("warning"
+  pauses the running Claude until normal, "critical" stops the session), stops at the usage limit, at H hours or on
+  `stop`, and always ends cleanly (unfinished work committed and pushed on its branch, main fast-forwarded,
+  tools/free-memory.sh). It marks the item "BUILT by day on <branch>, needs the night: <checks>" and writes
+  docs/reports/<date>-day.md; it never merges. The next night verifies and merges BUILT-by-day work FIRST, and its
+  report says what the day sessions did. Log: ~/Library/Logs/reed-day-<date>.log. Tests: `tools/day.sh --dry-run`,
+  `tools/day.sh --test-pause`. A night run stops a running day session before it starts.
 - **Unattended permissions:** `claude -p --permission-mode dontAsk --permission-prompts none` with the allow/deny lists in
   `.claude/settings.json` (allowed: git, gh, ./gradlew, tools/*, adb, the emulator, the project's Python venvs, read-only
   shell commands, edits inside the repo; denied: sudo, force-pushes, deleting outside the repo or in testdata/, anything
@@ -589,8 +604,10 @@ runs on the Mac by day, and Reed uses none of his daytime Claude usage.
 - **Morning watchdog** (.github/workflows/morning-watchdog.yml, 08:00 IST): no night report on main since 20:00 the
   evening before → an issue "No night run last night" with the likely causes and what to check.
 - **GitHub Actions** (minutes stay low): CI = the computer tests on a clean machine as a second check, on pushes to main
-  (not docs-only) and on demand; branch pushes start nothing. The emulator job only on demand or "[emulator]" commits
-  (an older Android, Android 17, foldable). `tools/minutes.sh` = minutes used and left this month.
+  (not docs-only), on demand, and on branch pushes whose newest commit says "[ci]" (day sessions); other branch pushes
+  start nothing. The emulator job only on demand or "[emulator]" commits
+  (an older Android, Android 17, foldable). `tools/minutes.sh` = minutes used and left this month (an estimate; Terry, 27 Nov: the gh login isn't widened for
+  exact numbers; GitHub Free stays, decided again around 11 Dec).
 - **Checks that can't lie:** tools/test-minimums.txt + `tools/check-test-minimums.py` (fewer tests than the minimum =
   failure; raise the numbers when adding tests); the copyright guard `tools/guard-files.sh` (pre-commit hook via
   `tools/install-hooks.sh`, and CI): nothing under testdata/, no .epub/.m4b/.m4a/.mp3/.aax/.cbz/.cbr/.cb7/.cbt/.pdf outside
