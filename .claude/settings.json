@@ -87,29 +87,7 @@
       "Edit(/testdata/**)",
       "Edit(~/Library/**)",
       "Edit(~/.ssh/**)",
-      "Read(~/.ssh/**)",
-      "Bash(adb -d *)",
-      "Bash(adb -s c427823c*)",
-      "Bash(adb install*)",
-      "Bash(adb push*)",
-      "Bash(adb shell*)",
-      "Bash(adb exec-out*)",
-      "Bash(adb exec-in*)",
-      "Bash(adb pull*)",
-      "Bash(adb pair*)",
-      "Bash(adb connect*)",
-      "Bash(* adb install*)",
-      "Bash(* adb push*)",
-      "Bash(~/Library/Android/sdk/platform-tools/adb *)",
-      "Bash(./gradlew *install*)",
-      "Bash(./gradlew *Install*)",
-      "Bash(./gradlew *connected*)",
-      "Bash(./gradlew *Connected*)",
-      "Bash(tools/release.sh*)",
-      "Bash(./tools/release.sh*)",
-      "Bash(security *)",
-      "Read(~/.reed-keys/**)",
-      "Edit(~/.reed-keys/**)"
+      "Read(~/.ssh/**)"
     ]
   }
 }

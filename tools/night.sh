@@ -102,8 +102,9 @@ MODE=$mode DATE=$DATE STOP_AT=$(hm "$until") RUN=$n"
   fi
   log "run $n ($mode) starts, deadline $(hm "$until")"
   if [ $HARDTEST = yes ]; then sleep 600 & local spid=$!; echo $spid >> "$STATE/claude-pids"; wait $spid; status=""; return; fi
+  local deny=(); while IFS= read -r r; do [ -n "$r" ] && [ "${r#\#}" = "$r" ] && deny+=("$r"); done < tools/unattended-deny.txt
   printf "%s" "$prompt" | timeout --signal=TERM "$secs" claude -p --permission-mode dontAsk --permission-prompts none \
-      --output-format json > "$out" 2>&1 &
+      --disallowedTools "${deny[@]}" --output-format json > "$out" 2>&1 &
   local pid=$!; echo $pid >> "$STATE/claude-pids"
   wait $pid; local code=$?
   # the run's own answer, and what it used (for question b: how many hours a night the usage allows)

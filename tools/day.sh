@@ -123,6 +123,7 @@ NOT_BY_DAY=("Bash(adb *)" "Bash(~/Library/Android/sdk/platform-tools/adb *)" "Ba
   "Bash(tools/gradle-heavy.sh*)" "Bash(./tools/gradle-heavy.sh*)" "Bash(tools/experiment-2/.venv/bin/python *)"
   "Bash(tools/experiment-3/.venv/bin/python *)" "Bash(.venv-tts/bin/python *)" "Bash(./gradlew *AndroidTest*)"
   "Bash(./gradlew *connected*)" "Bash(tools/night.sh*)")
+while IFS= read -r r; do [ -n "$r" ] && [ "${r#\#}" = "$r" ] && NOT_BY_DAY+=("$r"); done < tools/unattended-deny.txt  # the phone, the key
 
 usage_stop=no
 run_claude() {  # $1 = run number; sets $status
