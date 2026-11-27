@@ -33,12 +33,14 @@ jobs:
       - name: Gradle (with cache)
         uses: gradle/actions/setup-gradle@v6
 
-      # The speech model (46 MB) is downloaded by speech/build.gradle.kts and checked against fixed checksums. Keep it
-      # between runs; the key changes only when that file (and so the model's checksums) changes.
+      # The speech model (46 MB) and the OCR models (Step 52, 12.7 MB) are downloaded by speech/build.gradle.kts and checked
+      # against fixed checksums. Keep them between runs; the key changes only when that file (and so the checksums) changes.
       - name: Speech model cache
         uses: actions/cache@v6
         with:
-          path: speech/src/main/assets/speech
+          path: |
+            speech/src/main/assets/speech
+            speech/src/main/assets/ocr
           key: speech-model-${{ hashFiles('speech/build.gradle.kts') }}
 
       # The NDK that builds libarchive (Step 49), pinned in archive/build.gradle.kts (never "whatever the runner has": a new

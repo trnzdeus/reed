@@ -34,6 +34,7 @@ __pycache__/
 # Downloaded by the build (speech/build.gradle.kts), checked by checksum: never in git
 /speech/libs/
 /speech/src/main/assets/speech/
+/speech/src/main/assets/ocr/
 
 # Native build files (Step 49, :archive)
 .cxx/

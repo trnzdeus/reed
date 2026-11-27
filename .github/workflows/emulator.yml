@@ -59,7 +59,9 @@ jobs:
       - name: Speech model cache
         uses: actions/cache@v6
         with:
-          path: speech/src/main/assets/speech
+          path: |
+            speech/src/main/assets/speech
+            speech/src/main/assets/ocr
           key: speech-model-${{ hashFiles('speech/build.gradle.kts') }}
 
       # The same pinned NDK as ci.yml (read from archive/build.gradle.kts), cached the same way

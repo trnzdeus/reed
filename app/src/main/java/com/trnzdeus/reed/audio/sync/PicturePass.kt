@@ -107,7 +107,7 @@ class PicturePass(
                             for (f in batch) {
                                 val t0 = SystemClock.elapsedRealtime()
                                 val pic = decode(bytes.getValue(f)) ?: continue
-                                lines[f] = if (session.hasText(pic.first, pic.second, pic.third)) session.read(pic.first, pic.second, pic.third) else emptyList()
+                                lines[f] = session.read(pic.first, pic.second, pic.third) // the detector first; nothing found = no recogniser run
                                 val ms = SystemClock.elapsedRealtime() - t0
                                 ocrMs += ms
                                 slowest = maxOf(slowest, ms)
