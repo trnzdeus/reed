@@ -3,8 +3,10 @@
 # per item, then winds down so the Mac is light by morning.
 #
 #   tools/night.sh 7            7 hours from now (decimals allowed: 1.5)
-#   tools/night.sh --dry-run    a 10-minute test: no real items (one tiny Claude run checks the headless permissions),
-#                               a TEST report and a TEST issue (closed again), the full wind-down
+#   tools/night.sh --dry-run    a test of at most 10 minutes: no real items (one tiny Claude run checks the headless
+#                               permissions), a TEST report and a TEST issue (closed again), the full wind-down
+#   tools/night.sh --test-hard-stop   90 s: the "item" is a sleep that outlives the stop time (no Claude, no issue), to
+#                               prove the hard stop ends it and runs free-memory.sh
 #
 # - Refuses to start off the charger (logs it and opens a short issue).
 # - Detaches itself (keeps going when the Terminal window is closed); prints when it will finish.
@@ -23,8 +25,10 @@ cd "$(dirname "$0")/.." || exit 1
 REPO=$(pwd)
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/Library/Android/sdk/platform-tools:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
-DRY=no
-if [ "${1:-}" = --dry-run ]; then DRY=yes; HOURS=0.1667; else HOURS=${1:?Usage: tools/night.sh HOURS | --dry-run}; fi
+DRY=no; HARDTEST=no
+if [ "${1:-}" = --dry-run ]; then DRY=yes; HOURS=0.1667
+elif [ "${1:-}" = --test-hard-stop ]; then DRY=yes; HARDTEST=yes; HOURS=0.025   # 90 s; the "item" outlives it (no Claude)
+else HOURS=${1:?Usage: tools/night.sh HOURS | --dry-run | --test-hard-stop}; fi
 DATE=$(date +%F)
 LOG="$HOME/Library/Logs/reed-night-$DATE.log"
 STATE="$HOME/Library/Logs/reed-night-state"
@@ -53,7 +57,7 @@ fi
 
 # --- the child ------------------------------------------------------------------------------------------------------------
 START=$REED_NIGHT_START; END=$REED_NIGHT_END
-if [ $DRY = yes ]; then LOOP_END=$((START + 180)); else LOOP_END=$((END - 1800)); fi
+if [ $HARDTEST = yes ]; then LOOP_END=$END; elif [ $DRY = yes ]; then LOOP_END=$((START + 180)); else LOOP_END=$((END - 1800)); fi
 WIND_END=$((END - 120))
 RUNS="docs/reports/$DATE-runs.md"
 [ $DRY = yes ] && RUNS="$STATE/dry-run-runs.md"
@@ -70,9 +74,11 @@ caffeinate -dims -w $$ &
     sleep 10; while read -r p; do kill -KILL "$p" 2>/dev/null; done < "$STATE/claude-pids"
     kill -TERM $$ 2>/dev/null
     "$REPO/tools/free-memory.sh" >> "$LOG" 2>&1
+    log "hard stop done: the Mac is light"
   fi
-) &
+) 2>/dev/null &
 WATCHDOG=$!
+disown $WATCHDOG 2>/dev/null
 
 usage_stop=no
 # one Claude run: $1 = MODE, $2 = deadline (epoch s); prints its output; sets $status
@@ -91,6 +97,7 @@ NIGHT-STATUS: nothing-runnable"
 MODE=$mode DATE=$DATE STOP_AT=$(hm "$until") RUN=$n"
   fi
   log "run $n ($mode) starts, deadline $(hm "$until")"
+  if [ $HARDTEST = yes ]; then sleep 600 & local spid=$!; echo $spid >> "$STATE/claude-pids"; wait $spid; status=""; return; fi
   printf "%s" "$prompt" | timeout --signal=TERM "$secs" claude -p --permission-mode dontAsk --permission-prompts none \
       --output-format json > "$out" 2>&1 &
   local pid=$!; echo $pid >> "$STATE/claude-pids"
@@ -170,6 +177,6 @@ else
   url=$(timeout 60 gh issue create --label night-report --title "Reed night report $DATE" --body-file "$body" 2>>"$LOG")
   log "night report issue: $url"
 fi
-kill "$WATCHDOG" 2>/dev/null
+pkill -P "$WATCHDOG" 2>/dev/null; kill "$WATCHDOG" 2>/dev/null
 rm -f "$STATE/pid"
 log "night run finished at $(date '+%H:%M') (runs: $n, usage-limit stop: $usage_stop)"
