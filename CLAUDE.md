@@ -403,7 +403,17 @@ highlight ✅ (design build done, 9 Nov 2026).
   `services.gradle.org`, `plugins.gradle.org`, `downloads.gradle.org` (Gradle),
   `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the speech model's release files,
   pushing branches), `huggingface.co`, `cdn-lfs.huggingface.co`, `cas-bridge.xethub.hf.co` (the OCR and Experiment models),
-  `www.gutenberg.org`, `gutenberg.pglaf.org`, `librivox.org`, `archive.org`, `*.us.archive.org` (public-domain test books).
+  `www.gutenberg.org`, `gutenberg.pglaf.org`, `librivox.org`, `archive.org`, `*.us.archive.org`, `web.archive.org` (public-domain test books).
+  - Before sync work a cloud session runs `tools/fetch-public-books.sh` (27 Nov 2026): the four public-domain books (Jekyll,
+    The Call of the Wild, A Christmas Carol, Pride and Prejudice: the exact Gutenberg EPUBs and LibriVox MP3s, 87 files,
+    ~640 MB) into testdata/, each checked against its SHA-256 in `tools/public-books.tsv` (made from the Mac's copies; files
+    already right are never downloaded again). `--check` tests every link without downloading (sizes + archive.org's own
+    SHA-1s), `--verify` only the local copies. Gutenberg rebuilds EPUBs now and then (P&P's changed by 23 bytes after 15 Nov),
+    so the EPUBs fall back to a pinned Wayback Machine copy. That gives the cloud the four public-domain books for the floors;
+    Dawnshard's floors stay on the Mac. Note: RealBookAlignmentTest reads each book's `testdata/<book>-aligner/` (Reed's
+    exported loudness + the measured truth), made on an emulator, not downloadable: until those reach the cloud (a question
+    for Terry), the floors skip themselves there and the tests that read the books' own files run. Not run by the GitHub
+    jobs (minutes).
   - A cloud session CAN: write code, build the app, run the computer tests, push branches (and so trigger CI and the
     GitHub emulator job).
   - It CAN'T (stays on the Mac): anything with Dawnshard (never leaves the Mac), the Mac's emulator and its data, timing
