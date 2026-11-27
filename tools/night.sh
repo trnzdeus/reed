@@ -92,10 +92,24 @@ MODE=$mode DATE=$DATE STOP_AT=$(hm "$until") RUN=$n"
   fi
   log "run $n ($mode) starts, deadline $(hm "$until")"
   printf "%s" "$prompt" | timeout --signal=TERM "$secs" claude -p --permission-mode dontAsk --permission-prompts none \
-      --output-format text > "$out" 2>&1 &
+      --output-format json > "$out" 2>&1 &
   local pid=$!; echo $pid >> "$STATE/claude-pids"
   wait $pid; local code=$?
-  cat "$out" >> "$LOG"
+  # the run's own answer, and what it used (for question b: how many hours a night the usage allows)
+  python3 -I -c '
+import json, sys
+try:
+    r = json.load(open(sys.argv[1]))
+except Exception:
+    print(open(sys.argv[1]).read()); sys.exit()
+print(r.get("result", ""))
+u = r.get("usage", {})
+print("USAGE run %s: %s turns, %s s, input %s + cache %s/%s, output %s tokens, about $%.2f" % (sys.argv[2], r.get("num_turns"),
+      round(r.get("duration_ms", 0) / 1000), u.get("input_tokens"), u.get("cache_read_input_tokens"),
+      u.get("cache_creation_input_tokens"), u.get("output_tokens"), r.get("total_cost_usd") or 0))
+' "$out" "$n" > "$out.txt" 2>&1
+  cat "$out.txt" >> "$LOG"
+  grep "^USAGE" "$out.txt" >> "$STATE/usage-$DATE.txt"
   status=$(grep -o "NIGHT-STATUS: [a-z-]*" "$out" | tail -1 | cut -d' ' -f2)
   if grep -qiE "usage limit|limit reached|limit will reset|out of (extra )?usage|rate.limit" "$out" && [ -z "$status" ]; then
     usage_stop=yes; status="usage-limit"
@@ -127,7 +141,7 @@ if [ $DRY = yes ]; then
     echo "**Waiting:** nothing (no list item was touched)."
     echo "**Does Terry need to do anything?** No: this issue is a test and is closed automatically."; echo
     echo "## 1. Done"; echo "- Headless run 1 ended with status: ${status:-none}"; echo; echo "Its answer:"; echo; echo '```'
-    grep -v "^$" "$STATE/run-1.out" 2>/dev/null | tail -6; echo '```'; } > "$REPORT"
+    grep -v "^$" "$STATE/run-1.out.txt" 2>/dev/null | tail -8; echo '```'; } > "$REPORT"
 elif [ "$usage_stop" = no ]; then
   n=$((n + 1)); run_claude wind-down "$WIND_END" "$n"
 fi

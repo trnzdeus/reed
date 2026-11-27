@@ -1818,3 +1818,21 @@ Question for Terry: is a release file on the private repo OK for these public-do
   (cloud sessions test for free); the emulator job on main, on demand and "[emulator]", at most ~3 a day.
 - Why: a check that reported green while running nothing (the emulator job, 27 Nov) and a lost backup (the v30 copy) were
   both predictable; test minimums, the copyright guard, pinned backups and the folder sync prevent the next ones.
+
+## 27 Nov 2026 – Night shift: only the Mac (at night) and GitHub (replaces the cloud-session setup of the same day)
+- Claude cloud sessions can't be used (the team's GitHub connection for Claude is off). Terry's day belongs to his job:
+  by default no Reed work runs on the Mac by day and Reed uses none of his daytime Claude usage.
+- All building and testing happens in night runs: `tools/night.sh N` runs Claude Code headless, one fresh run per item of
+  docs/todo.md, with the Mac emulator, the Dawnshard checks and local builds, then winds down so the Mac is light by
+  morning. Unattended permissions: `dontAsk` + no prompts + allow/deny lists in .claude/settings.json (never skipping
+  all checks).
+- Reports and answers go through GitHub issues ("Reed night report <date>", label night-report); a morning watchdog
+  (08:00 IST) opens "No night run last night" when no report arrived. CI is a second check on main only; the emulator
+  job only on demand or "[emulator]".
+- Removed from the cloud setup: tools/cloud-setup.sh and its check workflow, tools/fetch-testpack.sh /
+  make-testpack.sh and the release testpack-v1, tools/daily-report.sh and its workflow, tools/sync-laptop.sh and its
+  launchd agent (uninstalled), tools/heavy.sh, docs/prompts/cloud.md / day.md / heavy.md, mac-check.sh --room.
+  Kept: the test minimums, the copyright guard and hook, pinned backups, the flaky-test log, tools/minutes.sh, the models
+  mirror (release models-v1, a fallback for Gradle), docs/inbox/, tools/fetch-public-books.sh (a fresh Mac).
+- Why: one place does the heavy work (the Mac, at night, on the charger), and everything Terry needs to read or answer
+  reaches his phone as a GitHub notification.
