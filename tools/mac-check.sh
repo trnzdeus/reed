@@ -6,6 +6,9 @@
 #   tools/mac-check.sh strict     before a stage's timing session (Step 47): the emulator checks, and also a freshly
 #                                 restarted Mac (up < 60 min), swap < 512 MB, on the charger, caffeinate running
 #
+#   tools/mac-check.sh --room   the day session (tools/day.sh): "yes" (exit 0) only when memory pressure is normal and at
+#                                 least 4 GB is available; then a quick compile of one module is allowed, else none
+#
 #   tools/mac-check.sh emulator --wait   (or mac --wait) on a refusal, tries again every minute for up to 20 minutes
 #
 # It prints free memory and swap, lists leftover emulators, Gradle and Kotlin daemons and Python (Whisper) processes,
@@ -43,6 +46,8 @@ WATCH_SWAPPED_MB=64
 SETTLE_MIN=15
 
 pressure_now() {
+  # tests only (tools/day.sh --test-pause): a file holding "normal" / "warning" / "critical" stands in for macOS's reading
+  if [ -n "${REED_FAKE_PRESSURE_FILE:-}" ] && [ -s "$REED_FAKE_PRESSURE_FILE" ]; then cat "$REED_FAKE_PRESSURE_FILE"; return; fi
   local level
   level=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)
   case "$level" in
@@ -85,6 +90,16 @@ if [ "${1:-}" = --status ]; then
   if [ "$age" -gt $((WATCH_S * 3)) ]; then echo "STALE: the watch hasn't written for ${age} s (is it running?). Last: $last"; exit 1; fi
   echo "$last"
   exit 0
+fi
+if [ "${1:-}" = --room ]; then
+  # the day session's check before a quick local compile: yes (exit 0) only at pressure "normal" with >= 4 GB available
+  # (free + inactive + speculative + purgeable pages: what macOS can hand out without swapping)
+  p=$(pressure_now)
+  page=$(sysctl -n hw.pagesize)
+  avail=$(vm_stat | awk -v p="$page" '/Pages free/ {f=$3} /Pages inactive/ {i=$3} /Pages speculative/ {s=$3} /Pages purgeable/ {g=$3}
+    END { gsub("\\.","",f); gsub("\\.","",i); gsub("\\.","",s); gsub("\\.","",g); printf "%d", (f+i+s+g)*p/1048576 }')
+  if [ "$p" = normal ] && [ "$avail" -ge 4096 ]; then echo "ROOM yes: pressure normal, ${avail} MB available"; exit 0; fi
+  echo "ROOM no: pressure $p, ${avail} MB available (needs normal and >= 4096 MB)"; exit 1
 fi
 if [ "${1:-}" = --settled ]; then
   up=$(adb shell cat /proc/uptime 2>/dev/null | tr -d '\r' | cut -d. -f1)

@@ -8,7 +8,8 @@
 #   tools/night.sh --test-hard-stop   90 s: the "item" is a sleep that outlives the stop time (no Claude, no issue), to
 #                               prove the hard stop ends it and runs free-memory.sh
 #
-# - Refuses to start off the charger (logs it and opens a short issue).
+# - Refuses to start off the charger (logs it and opens a short issue). A running day session (tools/day.sh) is stopped
+#   cleanly first.
 # - Detaches itself (keeps going when the Terminal window is closed); prints when it will finish.
 # - Keeps the Mac awake (caffeinate) and stops hard at START + N: anything still running is stopped, then
 #   tools/free-memory.sh runs, whatever happened.
@@ -46,6 +47,9 @@ if [ -z "${REED_NIGHT_CHILD:-}" ]; then
     exit 1
   fi
   if [ -f "$STATE/pid" ] && kill -0 "$(cat "$STATE/pid")" 2>/dev/null; then echo "A night run is already running (pid $(cat "$STATE/pid"))."; exit 1; fi
+  # a day session still running (tools/day.sh) stops cleanly first: never both at once
+  dpid="$HOME/Library/Logs/reed-day-state/pid"
+  if [ -f "$dpid" ] && kill -0 "$(cat "$dpid")" 2>/dev/null; then log "stopping the day session first"; tools/day.sh stop >> "$LOG" 2>&1; fi
   start=$(date +%s)
   end=$(python3 -c "print(int($start + float('$HOURS') * 3600))")
   REED_NIGHT_CHILD=1 REED_NIGHT_START=$start REED_NIGHT_END=$end nohup "$0" "$@" >> "$LOG" 2>&1 &

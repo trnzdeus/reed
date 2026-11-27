@@ -1836,3 +1836,26 @@ Question for Terry: is a release file on the private repo OK for these public-do
   mirror (release models-v1, a fallback for Gradle), docs/inbox/, tools/fetch-public-books.sh (a fresh Mac).
 - Why: one place does the heavy work (the Mac, at night, on the charger), and everything Terry needs to read or answer
   reaches his phone as a GitHub notification.
+
+## 27 Nov 2026 – Terry's answers to the night-shift setup questions
+- Automatic start: not yet. Terry starts `tools/night.sh` by hand for a week, then we revisit (no pmset wake schedule, no
+  Full Disk Access).
+- 5 hours a night for the first week; then decided from the usage numbers in the reports.
+- GitHub Free stays; decided again in two weeks.
+- GitHub minutes stay an estimate (tools/minutes.sh): the gh login's permissions aren't widened, because the unattended
+  runs use that login; GitHub's billing page has the exact numbers.
+- Why: start small and measure before automating or paying; keep the unattended login's access as narrow as it is.
+
+## 27 Nov 2026 – The optional day session (part of the night-shift setup; off unless Terry starts it)
+- `tools/day.sh H` (default 3 h; `tools/day.sh stop`) runs Claude Code headless once per item with docs/prompts/day.md and
+  the night's permission lists, plus hard refusals for the emulator, adb, device-test.sh, gradle-heavy.sh and the Python
+  AI venvs (`--disallowedTools`, so it isn't only a request in the prompt).
+- It writes the code of [night] items that need neither Dawnshard nor the emulator, lets GitHub test it (CI now also runs
+  on branch pushes whose newest commit says "[ci]"; job-level concurrency so a skipped push never cancels a real run),
+  marks them "BUILT by day", and never merges. The night verifies and merges that work first.
+- Light by design: no local Gradle except one quick compile when `tools/mac-check.sh --room` (back again: pressure
+  normal and >= 4 GB available) says yes; memory checked every minute: "warning" pauses the running Claude (SIGSTOP of
+  its process tree) until normal, "critical" stops the session; always ends cleanly (WIP pushed on its branch, main
+  fast-forwarded, tools/free-memory.sh).
+- Why: when Terry has usage to spare by day, the slow part of an item (writing code, CI rounds) can happen then, and the
+  night spends its hours on what only the Mac can check.
