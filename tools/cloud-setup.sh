@@ -56,5 +56,8 @@ if [ "$NDK" = yes ]; then
 fi
 
 echo "sdk.dir=$ANDROID_HOME" > local.properties
+# 27 Nov 2026 ("Sessions: cloud, Mac and GitHub"): the copyright guard as a pre-commit hook, and CMUdict for the floors
+tools/install-hooks.sh
+[ -f tools/dictionary-src/cmudict.dict ] || python3 -I tools/build-dictionary.py --fetch-only > /dev/null || echo "CMUdict couldn't be fetched (raw.githubusercontent.com allowed?)"
 echo "Done in $(( $(date +%s) - started )) s. ANDROID_HOME=$ANDROID_HOME (written to local.properties)."
-echo "Next: ./gradlew :sync-engine:test :epub:test   (or assembleDebug; tests needing testdata/ skip themselves)"
+echo "Next: tools/fetch-testpack.sh, export REED_REQUIRE_FLOORS=1, then the computer tests (docs/prompts/cloud.md)"
