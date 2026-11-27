@@ -42,9 +42,9 @@ def sections(text):
             cur = next(h for h in HEADS if m.group(1).lower().startswith(h.lower()[:12])); parts[cur] = []
         elif cur: parts[cur].append(line)
     return {k: "\n".join(v).strip() for k, v in parts.items()}
-def summary(text):  # the 3 lines after the title
-    lines = [l for l in text.splitlines()[1:] if l.strip()]
-    return lines[:3]
+def summary(text):  # the summary: everything between the title and the first heading
+    body = text.split("\n## ", 1)[0].splitlines()[1:]
+    return [l for l in body if l.strip()]
 todo = open("docs/todo.md").read() if os.path.exists("docs/todo.md") else ""
 def todo_section(name):
     m = re.search(rf"^## {re.escape(name)}\n(.*?)(?=^## |\Z)", todo, re.S | re.M)
