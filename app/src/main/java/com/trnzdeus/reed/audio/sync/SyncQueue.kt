@@ -69,6 +69,12 @@ class SyncQueue(
         suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = emptyList()
         /** Step 46: may a catch-up burst run now? ("Pause below 20%"; "Only while charging" doesn't stop it: playback is waiting.) */
         suspend fun burstAllowed(): Boolean = true
+        /** Step 52: do synced chapters get a picture pass (the words in their pictures)? */
+        val picturesOn: Boolean get() = false
+        /** Step 52: the audio chapters of [bookId] whose picture pass is done with the current versions. */
+        suspend fun picturesDone(bookId: String): Set<Int> = emptySet()
+        /** Step 52: the picture pass of a synced chapter (saved in one go). */
+        suspend fun pictures(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus = SyncStatus.Synced
     }
 
     /** The chapter being prepared right now, and how far it got (0…1), for the Chapters panel. */
@@ -247,6 +253,34 @@ class SyncQueue(
         lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
     }
 
+    /** Step 52: a chapter's picture pass; quiet like a landmark pass (the chapter is already usable). */
+    private suspend fun pictures(pick: SyncPlan.Pick) {
+        val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }
+        log("Pictures for audio chapter ${pick.audioChapter} of ${pick.bookId}")
+        val status = coroutineScope {
+            val job = async { source.pictures(pick.bookId, pick.audioChapter, waitedFor) }
+            synchronized(lock) { running = pick to job }
+            try {
+                job.await()
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                log("Stopped the picture pass of audio chapter ${pick.audioChapter} (something more urgent, or the background work paused)")
+                null
+            } finally {
+                synchronized(lock) { running = null }
+            }
+        }
+        when (status) {
+            null -> {}
+            is SyncStatus.Failed -> {
+                log("Pictures for audio chapter ${pick.audioChapter} failed (${status.reason}); its sync stays as it is")
+                synchronized(lock) { pictureSkip += pick.bookId to pick.audioChapter }
+            }
+            else -> _finished.value++
+        }
+        lastFinished = if (status == null || status is SyncStatus.Failed) null else pick
+    }
+
     private fun publishFailed() { // (under [lock])
         _failed.value = failures.filterValues { it.gaveUp }.keys.toSet()
     }
@@ -397,7 +431,7 @@ class SyncQueue(
         }
     }
 
-    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>, val skipLandmarks: Set<Pair<String, Int>>, val skipWords: Set<Pair<String, Int>>)
+    private class Snapshot(val focus: String?, val playing: Int?, val reading: Int?, val ahead: Boolean, val skip: Set<Pair<String, Int>>, val removed: Set<String>, val skipLandmarks: Set<Pair<String, Int>>, val skipWords: Set<Pair<String, Int>>, val skipPictures: Set<Pair<String, Int>>)
 
     /** Step 45: chapters whose landmark pass failed this session (tried again after a restart; their sync is fine). */
     private val landmarkSkip = HashSet<Pair<String, Int>>()
@@ -405,12 +439,15 @@ class SyncQueue(
     /** Step 46: chapters whose word pass failed this session (the same). */
     private val wordSkip = HashSet<Pair<String, Int>>()
 
+    /** Step 52: chapters whose picture pass failed this session (the same). */
+    private val pictureSkip = HashSet<Pair<String, Int>>()
+
     private suspend fun nextPick(): SyncPlan.Pick? {
         val now = synchronized(lock) {
             again = false
             // A failed chapter waits for its next try (or for Retry, once it gave up)
             val notNow = skip + failures.filterValues { it.waiting }.keys
-            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet(), landmarkSkip.toSet(), wordSkip.toSet())
+            Snapshot(focusBook, playing, reading, aheadRunners > 0, notNow, removed.toSet(), landmarkSkip.toSet(), wordSkip.toSet(), pictureSkip.toSet())
         }
         val ahead = now.ahead && source.aheadAllowed()
         val books = source.books()
@@ -436,6 +473,13 @@ class SyncQueue(
                             // finds every piece done and only corrects the starts (no model, no decoding)
                             (source.startsOn && it.startVersion != com.trnzdeus.reed.sync.words.StartRule.VERSION))
                 }.map { it.audioChapter }.toSet(),
+                needsPictures = if (!source.picturesOn) emptySet() else source.picturesDone(book.id).let { done ->
+                    matching.filter {
+                        it.engineVersion == PauseRhythmAligner.ENGINE_VERSION && it.audioChapter !in done &&
+                            (!source.landmarksOn || it.landmarkVersion == com.trnzdeus.reed.sync.landmarks.Landmarks.VERSION) &&
+                            (!source.wordsOn || it.wordVersion == com.trnzdeus.reed.sync.words.WordAligner.VERSION)
+                    }.map { it.audioChapter }.toSet()
+                },
                 burst = if (inIt && source.wordsOn && now.playing != null && source.burstAllowed()) burstFor(book.id, now.playing) else null,
                 saved = matching.map { it.audioChapter }.toSet(),
                 playing = if (inIt) now.playing else null,
@@ -445,8 +489,8 @@ class SyncQueue(
                 requests = source.requests(book.id),
             )
         }
-        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords)
-        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords) != null) {
+        val pick = SyncPlan.next(states, ahead = ahead, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords, skipPictures = now.skipPictures)
+        if (pick == null && now.ahead && !ahead && SyncPlan.next(states, ahead = true, skip = now.skip, skipLandmarks = now.skipLandmarks, skipWords = now.skipWords, skipPictures = now.skipPictures) != null) {
             synchronized(lock) { heldBack = true } // there's work ahead, but the battery switches say wait
         }
         return pick
@@ -455,6 +499,7 @@ class SyncQueue(
     private suspend fun prepare(pick: SyncPlan.Pick) {
         if (pick.landmarks) return landmarks(pick)
         if (pick.words) return words(pick)
+        if (pick.pictures) return pictures(pick)
         val isPlaying = { synchronized(lock) { focusBook == pick.bookId && playing == pick.audioChapter } }
         // Only the chapter you're in (and waiting for) gets full speed; the rest is prepared ahead at low priority
         val waitedFor = synchronized(lock) { focusBook == pick.bookId && (playing == pick.audioChapter || reading == pick.audioChapter) }

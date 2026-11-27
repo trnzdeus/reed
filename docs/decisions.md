@@ -1767,3 +1767,17 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
 - New finding for the build: scanned pages that repeat the book's own text (this edition has 190) must never compete with
   the text; the plan skips picture lines that repeat nearby sentences.
 - The build plan (docs/plan-step-52-ocr.md) waits for Terry's yes; no Reed code changed.
+
+## 27 Nov 2026 – Step 52 built on a branch (heavy window), NOT merged: waiting for Terry's yes
+- PaddleOCR is in Reed on branch `step-52-ocr`: the OCR engine in pure Kotlin (sync-engine) run by onnxruntime (:speech),
+  the "path and ears" rule ported line for line (identical to Python on 456 lines), database v31 (additive: three new
+  tables and one column), and a quiet "pictures" stage in the queue after each chapter's word pass. Results:
+  docs/results-step-52.md.
+- Terry's three questions were answered with the recommended options as CHOICE commits (each one `git revert` away):
+  books already in the Library are read in the background (`SyncPlan.PICTURES_IN_BACKGROUND`); no user switch until 52b
+  (`ReedApplication.PICTURES_ON` is the developer switch); the models ship in the APK (+11.8 MB debug).
+- Not built yet: moving the sentence starts next to a read picture line (plan §3). Read lines get their own times; the sync
+  map is never written, so Dawnshard stays byte-for-byte the same.
+- Finding: chapter finding (one file without markers, and the multi-file matcher) shares the audio by the text's words
+  only, so a book whose narrator reads a lot of picture text (TEST 51) gets its chapters misplaced. Fix later: count the
+  picture lines worth trying (it changes chapter finding, so it needs the floors).

@@ -224,4 +224,37 @@ class SyncPlanTest {
         assertTrue(PrepareRules.burstAllowed(pause, 15, charging = true))
         assertTrue(PrepareRules.burstAllowed(pause.copy(pauseBelow20 = false), 15, charging = false))
     }
+
+    // ---- Step 52: picture passes
+
+    private fun steps52(state: BookState) = SyncPlan.order(state).map {
+        (when { it.burst -> "B"; it.pictures -> "P"; it.words -> "W"; it.landmarks -> "L"; else -> "S" }) + it.audioChapter + if (it.kind == Kind.NOW) "!" else ""
+    }
+
+    @Test
+    fun picturePassesComeRightAfterTheWordPassesOfTheChaptersYoureIn() {
+        val state = BookState("b", book, upToDate = setOf(4, 5), playing = 4, needsLandmarks = setOf(5), needsWords = setOf(5), needsPictures = setOf(4))
+        assertEquals(listOf("L5", "W5", "P4", "S6", "S1", "S2", "S3"), steps52(state))
+    }
+
+    @Test
+    fun theRestGetTheirPicturesLastInAutomaticModeOnly() {
+        val auto = BookState("b", book, upToDate = (1..6).toSet(), playing = 1, needsWords = setOf(3), needsPictures = setOf(2, 5))
+        assertEquals(if (SyncPlan.PICTURES_IN_BACKGROUND) listOf("P2", "W3", "P5") else listOf("P2", "W3"), steps52(auto))
+        assertEquals(listOf("P2"), steps52(auto.copy(mode = PrepareMode.PICK)))
+    }
+
+    @Test
+    fun withPicturesOffNothingChanges() {
+        val state = BookState("b", book, upToDate = setOf(2, 5, 6), saved = setOf(2, 3, 4, 5, 6), playing = 4, needsLandmarks = setOf(5), needsWords = setOf(6))
+        assertEquals(SyncPlan.order(state), SyncPlan.order(state.copy(needsPictures = emptySet())))
+        assertTrue(SyncPlan.order(state).none { it.pictures })
+    }
+
+    @Test
+    fun aFailedPicturePassIsSkippedWithoutSkippingAnythingElse() {
+        val state = BookState("b", book, upToDate = setOf(4, 5), playing = 4, needsPictures = setOf(4))
+        assertEquals(SyncPlan.Pick("b", 4, Kind.AHEAD, pictures = true), SyncPlan.next(listOf(state), ahead = true))
+        assertEquals(SyncPlan.Pick("b", 6, Kind.AHEAD), SyncPlan.next(listOf(state), ahead = true, skipPictures = setOf("b" to 4)))
+    }
 }

@@ -44,6 +44,8 @@ object SyncPlan {
         val words: Boolean = false,
         val fromMs: Long? = null,
         val toMs: Long? = null,
+        /** Step 52: not a sync but its picture pass (the words in its pictures). */
+        val pictures: Boolean = false,
     ) {
         val burst: Boolean get() = words && fromMs != null
     }
@@ -75,7 +77,16 @@ object SyncPlan {
         val needsWords: Set<Int> = emptySet(),
         /** Step 46: only for the book you're in, while playing. */
         val burst: Burst? = null,
+        /** Step 52: chapters whose word pass is done (or words are off) that still want their picture pass. */
+        val needsPictures: Set<Int> = emptySet(),
     )
+
+    /**
+     * Step 52, Terry's question 1 (docs/plan-step-52-ocr.md §9): true = every synced chapter's pictures are read in the
+     * background, last, in Automatic mode (books already in the Library too); false = only the chapter you play or open,
+     * the next one, and chapters you ask for.
+     */
+    const val PICTURES_IN_BACKGROUND = true
 
     /** Can this chapter be synced at all? Not audio-only chapters (credits), not text the audio doesn't cover. */
     fun hasText(chapters: List<BookChapter>, index: Int): Boolean {
@@ -119,6 +130,16 @@ object SyncPlan {
         addWords(book.playing)
         addWords(book.reading)
         book.playing?.let { addWords(it + 1) }
+        // Step 52: the picture passes, after the word passes they follow
+        val picturePicks = LinkedHashMap<Int, Pick>()
+        fun addPictures(i: Int?) {
+            if (i != null && i in book.needsPictures && i !in picturePicks && hasText(book.chapters, i)) {
+                picturePicks[i] = Pick(book.bookId, i, Kind.AHEAD, pictures = true)
+            }
+        }
+        addPictures(book.playing)
+        addPictures(book.reading)
+        book.playing?.let { addPictures(it + 1) }
         val burst = book.burst?.takeIf { it.audioChapter == book.playing && it.audioChapter in book.needsWords }
             ?.let { Pick(book.bookId, it.audioChapter, Kind.NOW, words = true, fromMs = it.fromMs, toMs = it.toMs) }
         val from = (book.playing ?: book.reading ?: book.bookmark ?: 0).coerceIn(0, maxOf(n - 1, 0))
@@ -131,10 +152,13 @@ object SyncPlan {
         }
         for (i in fromHere) if (i in book.requests) addLandmarks(i)
         for (i in fromHere) if (i in book.requests) addWords(i)
+        for (i in fromHere) if (i in book.requests) addPictures(i)
         val now = picks.values.filter { it.kind == Kind.NOW }
         val asked = picks.values.filter { it.kind != Kind.NOW }
         val yours = landmarkPicks.values.toList()
         val yourWords = wordPicks.values.toList()
+        val yourPictures = picturePicks.values.toList()
+        val restPictures = ArrayList<Pick>()
         val restWords = ArrayList<Pick>()
         val rest = LinkedHashMap<Int, Pick>()
         val restLandmarks = ArrayList<Pick>()
@@ -147,11 +171,16 @@ object SyncPlan {
             restLandmarks += landmarkPicks.values.filter { it !in yours }
             for (i in fromHere) addWords(i)
             restWords += wordPicks.values.filter { it !in yourWords }
+            if (PICTURES_IN_BACKGROUND) {
+                for (i in fromHere) addPictures(i)
+                restPictures += picturePicks.values.filter { it !in yourPictures }
+            }
             val beforeOutdated = picks.keys.toSet()
             for (i in fromHere) add(i, Kind.AHEAD, outdatedToo = true)
             outdated += picks.filterKeys { it !in beforeOutdated }.values
         }
-        return now + listOfNotNull(burst) + yours + yourWords + asked + rest.values + restLandmarks + restWords + outdated
+        return now + listOfNotNull(burst) + yours + yourWords + yourPictures + asked + rest.values + restLandmarks + restWords +
+            restPictures + outdated
     }
 
     /**
@@ -165,9 +194,10 @@ object SyncPlan {
         skip: Set<Pair<String, Int>> = emptySet(),
         skipLandmarks: Set<Pair<String, Int>> = emptySet(),
         skipWords: Set<Pair<String, Int>> = emptySet(),
+        skipPictures: Set<Pair<String, Int>> = emptySet(),
     ): Pick? {
         val all = books.flatMap(::order).filter {
-            (it.bookId to it.audioChapter) !in when { it.landmarks -> skipLandmarks; it.words -> skipWords; else -> skip }
+            (it.bookId to it.audioChapter) !in when { it.landmarks -> skipLandmarks; it.words -> skipWords; it.pictures -> skipPictures; else -> skip }
         }
         return all.firstOrNull { it.kind == Kind.NOW } ?: if (ahead) all.firstOrNull() else null
     }

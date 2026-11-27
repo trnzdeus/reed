@@ -68,6 +68,10 @@ if installed; then
   BACKUP="$BACKUPS/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$BACKUP"
   adb exec-out run-as "$APP" tar c databases > "$BACKUP/reed-data.tar"
+  # which database version this backup holds (read from a copy on the Mac), so rotation never loses the last backup of an
+  # older version (27 Nov 2026: a run after a version change rotated out the only copy from before it)
+  vtmp=$(mktemp -d); tar xf "$BACKUP/reed-data.tar" -C "$vtmp" 2>/dev/null
+  sqlite3 -readonly "$vtmp/databases/reed.db" "PRAGMA user_version" > "$BACKUP/db-version.txt" 2>/dev/null; rm -rf "$vtmp"
   echo "Reed: installed $BEFORE_INSTALL, database ${BEFORE_DB:-?} bytes, books ${BEFORE_BOOKS:-?} KB; backup in $BACKUP"
 else
   echo "Reed is not installed on the emulator: nothing to protect."
@@ -133,7 +137,12 @@ if [ -n "$BACKUP" ]; then
     echo "To put it back (Reed installed, not running): adb exec-in run-as $APP tar x < $BACKUP/reed-data.tar" >&2
     exit 4
   fi
-  ls -dt "$BACKUPS"/*/ 2>/dev/null | tail -n +4 | xargs rm -rf # keep the newest three
+  # keep the newest three, and the newest backup of every older database version (to go back to an older build)
+  kept=0; seen=" "
+  for d in $(ls -dt "$BACKUPS"/*/ 2>/dev/null); do
+    v=$(cat "$d/db-version.txt" 2>/dev/null || echo "?")
+    if [ $kept -lt 3 ] || { [ "$v" != "?" ] && [[ "$seen" != *" $v "* ]]; }; then kept=$((kept + 1)); seen="$seen$v "; else rm -rf "$d"; fi
+  done
   echo "Reed's data is safe: same install ($BEFORE_INSTALL), database and books intact. Backup: $BACKUP"
 fi
 [ -n "$RERUN_NOTE" ] && echo "Flaky-test rule: $RERUN_NOTE"
