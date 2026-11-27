@@ -147,6 +147,18 @@ class ReedApplication : Application() {
         )
     }
 
+    /** Step 52: the words in pictures (docs/plan-step-52-ocr.md), after each chapter's word pass; null when off. */
+    val picturePass: com.trnzdeus.reed.audio.sync.PicturePass? by lazy {
+        if (!PICTURES_ON) null else com.trnzdeus.reed.audio.sync.PicturePass(
+            libraryRepository, chapterLoader, data.syncStore, data.pictureDao,
+            com.trnzdeus.reed.speech.OnnxOcr(assets),
+            if (LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
+        )
+    }
+
+    /** Step 52: the words found in pictures and their times (the developer screen and the on-request runs read them). */
+    val pictureDao get() = data.pictureDao
+
     /** One audio file without markers (Step 39): its chapter breaks, found as they're needed. */
     val chapterRefiner: com.trnzdeus.reed.audio.ChapterRefiner by lazy {
         com.trnzdeus.reed.audio.ChapterRefiner(libraryRepository, chapterLoader, data.chapterStore)
@@ -179,6 +191,7 @@ class ReedApplication : Application() {
                 hiddenBooks = { bookRemoval.hidden.value },
                 settings = { settingsRepository.preparingNow() },
                 battery = { BatteryState.read(this) },
+                picturePass = picturePass,
             ),
             appScope,
             log = AppSyncSource::log,
@@ -228,5 +241,8 @@ class ReedApplication : Application() {
         const val WORDS_ON = true
         /** Step 47: sentence starts corrected from the word times (docs/results-starts.md's keep rule decides). */
         const val STARTS_ON = true
+
+        /** Step 52: the words in pictures read and timed in the background (docs/plan-step-52-ocr.md; no visible change). */
+        const val PICTURES_ON = true
     }
 }

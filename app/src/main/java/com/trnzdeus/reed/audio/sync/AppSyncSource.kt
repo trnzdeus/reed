@@ -28,6 +28,8 @@ class AppSyncSource(
     private val settings: suspend () -> PrepareSettings,
     /** The battery level (0–100, null = unknown) and whether it's charging. */
     private val battery: () -> Pair<Int?, Boolean>,
+    /** Step 52: the words in pictures; null = off. */
+    private val picturePass: PicturePass? = null,
 ) : SyncQueue.Source {
 
     override suspend fun books(): List<Book> {
@@ -61,6 +63,13 @@ class AppSyncSource(
     override suspend fun words(bookId: String, audioChapter: Int, fromMs: Long?, toMs: Long?, waitedFor: Boolean): SyncStatus =
         if (waitedFor) syncer.wordPass(bookId, audioChapter, fromMs, toMs)
         else syncer.wordPass(bookId, audioChapter, fromMs, toMs, dispatcher = background, decodeDispatcher = background, maxDecoders = AHEAD_DECODERS)
+
+    override val picturesOn: Boolean get() = picturePass != null
+
+    override suspend fun picturesDone(bookId: String): Set<Int> = picturePass?.done(bookId) ?: emptySet()
+
+    override suspend fun pictures(bookId: String, audioChapter: Int, waitedFor: Boolean): SyncStatus =
+        picturePass?.run(bookId, audioChapter, if (waitedFor) Dispatchers.Default else background) ?: SyncStatus.Synced
 
     override suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = syncer.wordCoverage(bookId, audioChapter)
 
