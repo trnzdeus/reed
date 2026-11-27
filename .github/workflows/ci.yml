@@ -1,26 +1,17 @@
-# CI (Continuous Integration): GitHub's computers build Reed and run the tests that work without a phone. Set up 24 Nov
-# 2026; triggers changed 27 Nov 2026 (docs/decisions.md "Sessions: cloud, Mac and GitHub"): cloud sessions run these tests
-# themselves for free, so CI runs only
-#   - on pushes to main,
-#   - on demand (Actions → CI → Run workflow; tick "floors" for the five-book floors' four public-domain books + TEST 51),
-#   - on a branch push whose newest commit message contains "[ci]" (mostly the Mac's daytime fallback) or "[floors]"
-#     ("[floors]" also fetches the test pack and runs the floors with REED_REQUIRE_FLOORS=1).
-# Docs-only pushes (docs/**, *.md) and tags start nothing. A newer push to the same branch cancels the older run.
-# - The emulator tests are .github/workflows/emulator.yml; the Mac speed benchmark never runs here (REED_BENCH only).
-# - Every run checks the copyright guard (tools/guard-files.sh) and the test minimums (tools/check-test-minimums.py).
+# CI (Continuous Integration): GitHub's computers build Reed and run the tests that work without a phone, as a SECOND
+# check on a clean machine (night runs on the Mac test everything locally first; CLAUDE.md "Night shift", 27 Nov 2026).
+#   - on pushes to main (not docs-only: docs/**, *.md) and on demand; branch pushes and tags start nothing;
+#   - a newer push cancels the older run;
+#   - every run checks the copyright guard (tools/guard-files.sh) and the test minimums (tools/check-test-minimums.py).
+# The emulator tests are .github/workflows/emulator.yml (on demand / "[emulator]" only); the Mac speed benchmark never
+# runs here. Tests that need testdata/ (git-ignored) skip themselves here; the night runs on the Mac run them.
 name: CI
 
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]
+    branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
-    inputs:
-      floors:
-        description: "Also run the floors (test pack) and TEST 51"
-        type: boolean
-        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -28,15 +19,10 @@ concurrency:
 
 jobs:
   build-and-test:
-    if: >-
-      github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[floors]')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read
-    env:
-      FLOORS: ${{ (github.event_name == 'workflow_dispatch' && inputs.floors) || contains(github.event.head_commit.message, '[floors]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -116,36 +102,14 @@ jobs:
       - name: 16 KB page check
         run: python3 tools/check-16kb.py app/build/outputs/apk/debug/app-debug.apk
 
-      # "[floors]": the test pack (release testpack-v<N>, cached by its version) and CMUdict, then the floors must run
-      - name: Test pack version
-        if: env.FLOORS == 'true'
-        run: echo "PACK=$(sed -n 's/^PACK=//p' tools/fetch-testpack.sh)" >> "$GITHUB_ENV"
-      - name: Test pack cache
-        if: env.FLOORS == 'true'
-        uses: actions/cache@v6
-        with:
-          path: |
-            testdata
-            tools/dictionary-src
-          key: testpack-v${{ env.PACK }}-cmudict-1
-      - name: Test pack and CMUdict
-        if: env.FLOORS == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tools/fetch-testpack.sh
-          [ -f tools/dictionary-src/cmudict.dict ] || python3 -I tools/build-dictionary.py --fetch-only
-          echo "REED_REQUIRE_FLOORS=1" >> "$GITHUB_ENV"
-
       - name: Tests (no phone needed)
         run: ./gradlew --no-daemon --continue :sync-engine:test :epub:test :data:testDebugUnitTest :speech:testDebugUnitTest :archive:testDebugUnitTest :app:testDebugUnitTest
 
-      # No hollow greens: every suite ran at least its recorded number of tests (and with [floors], all 4 floor books ran)
+      # No hollow greens: every suite ran at least its recorded number of tests
       - name: Test minimums
         if: always()
         run: |
-          if [ "$FLOORS" = true ]; then python3 -I tools/check-test-minimums.py unit --floors 4 | tee -a "$GITHUB_STEP_SUMMARY"
-          else python3 -I tools/check-test-minimums.py unit | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          python3 -I tools/check-test-minimums.py unit | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
 
       - name: Test reports (when something fails)

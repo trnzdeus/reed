@@ -11,14 +11,14 @@
 #   (`gh run download <run id>`).
 name: Emulator tests
 
-# Triggers (27 Nov 2026, "Sessions: cloud, Mac and GitHub"): pushes to main (not docs-only), on demand, and any branch
-# push whose newest commit message contains "[emulator]". At most 3 runs a day (UTC) start by themselves; a run started
-# by hand always runs. Tags start nothing.
+# Triggers (night shift, 27 Nov 2026): ONLY on demand (Actions → Emulator tests → Run workflow, or
+# `gh workflow run emulator.yml --ref <branch>`) and on a push whose newest commit message contains "[emulator]": the
+# checks the Mac's emulator can't give (an older Android, Android 17, a foldable profile). Night runs use the Mac emulator
+# for everything else, so minutes stay low. Each run writes its minutes into its summary. Tags start nothing.
 on:
   push:
     branches: ["**"]
     tags-ignore: ["**"]
-    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 env:
@@ -27,40 +27,26 @@ env:
   ARCH: x86_64
 
 jobs:
-  # Is this push one that should run, and is there room today (at most 3 runs a day that started by themselves)?
+  # Only "[emulator]" pushes and runs started by hand go on (a skipped run costs nothing)
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' ||
-      contains(github.event.head_commit.message, '[emulator]')
-    permissions:
-      actions: read
-    outputs:
-      run: ${{ steps.count.outputs.run }}
+    timeout-minutes: 2
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
     steps:
-      - id: count
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          today=$(date -u +%Y-%m-%d)
-          n=$(gh api "repos/${{ github.repository }}/actions/workflows/emulator.yml/runs?created=$today&per_page=100" \
-            --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.conclusion != "skipped")] | length')
-          echo "Emulator runs today (UTC) before this one: $n"
-          if [ "$n" -ge 3 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::Daily cap reached (3): skipped; start it by hand if it's needed today"
-          else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - run: echo "Emulator run for ${{ github.ref_name }} (${{ github.event_name }})"
 
   emulator-tests:
     needs: gate
-    if: needs.gate.outputs.run == 'true'
-    # on the test job, not the workflow: a run the daily cap skips must never cancel one that is testing (27 Nov 2026)
+    # a newer emulator run on the same branch cancels an older one
     concurrency:
       group: emulator-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
+      - name: Start time (for the minutes line in the summary)
+        run: echo "START_S=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
 
       # GitHub's runner leaves ~4 GB free after Reed's build; the emulator needs ~7.5 GB. Remove preinstalled tools Reed
@@ -204,9 +190,10 @@ jobs:
               print(f"| {m} | {p} | {s} | {e} |")
           PY
           echo; echo "$(cat rerun-note.txt 2>/dev/null)"
-          # flaky tests (passed only on their rerun) are listed for docs/flaky-tests.md (tools/daily-report.sh collects them)
+          # flaky tests (passed only on their rerun) are listed for docs/flaky-tests.md (the night run copies them in)
           grep -o "passed on their rerun: [^.]*" rerun-note.txt 2>/dev/null | sed "s/^/FLAKY $(date -u +%F): /" || true
           python3 -I tools/check-test-minimums.py phone | tee -a "$GITHUB_STEP_SUMMARY"; min=${PIPESTATUS[0]}
+          echo "Run time so far: $(( ($(date +%s) - START_S) / 60 + 1 )) min" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(cat tests-exit.txt 2>/dev/null)" = 0 && test "$min" = 0
 
       - name: Keep the results

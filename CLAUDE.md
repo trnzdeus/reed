@@ -36,8 +36,8 @@ The owner (Terry) is a complete beginner at app development and is using this pr
   - :app – Compose screens, Media3 player, Android glue.
 - Automated tests: unit tests for :sync-engine and :epub from the start; Experiment 1 becomes a
   regression test (accuracy must not get worse).
-- GitHub Actions CI (set up 24 Nov 2026, `.github/workflows/ci.yml`; since 27 Nov it runs only on main, on demand and on
-  "[ci]" / "[floors]" commits: see "Sessions: cloud, Mac and GitHub"): it builds the debug app and
+- GitHub Actions CI (set up 24 Nov 2026, `.github/workflows/ci.yml`; since 27 Nov a second check on pushes to main and on
+  demand only: see "Night shift"): it builds the debug app and
   runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :archive, :app; ~450 pass, ~33 that
   need testdata/ skip themselves). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
   never runs there (REED_BENCH only, needs testdata). Gradle, the speech model and the pinned NDK (28.2, checked before it's cached; Step 50) are cached: a typical run ~4 min (first
@@ -378,8 +378,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   `./gradlew --stop` before every emulator run (tools/device-test.sh does it, and stops the Kotlin daemon);
   Gradle's and Kotlin's daemons are capped in gradle.properties (quiet mode, below; heavy: tools/gradle-heavy.sh). The Mac must stay awake
   for long runs (`caffeinate`): a sleeping Mac froze the emulator twice.
-- Where each kind of work runs (by day cloud sessions, at night the Mac, GitHub for checks; 27 Nov 2026): see
-  "Sessions: cloud, Mac and GitHub" below. By day the Mac is only a fallback (docs/prompts/day.md).
+- Night shift (27 Nov 2026): all Reed building and testing happens in NIGHT RUNS on this Mac (`tools/night.sh N`); by
+  day no Reed work runs on the Mac by default. See "Night shift" below.
 - Quiet mode, the DEFAULT whenever Terry hasn't said otherwise (Terry, 27 Nov 2026: he works on the Mac while Claude works):
   - no emulator and no Python AI models (Whisper, Kokoro, OCR) on the Mac; only the fast computer tests
     (`:sync-engine`, `:epub`, the unit tests);
@@ -388,12 +388,14 @@ highlight ✅ (design build done, 9 Nov 2026).
     `assembleDebug` 3.3 GB (target ~3 GB);
   - `tools/free-memory.sh` stops everything Reed-related at once (emulator, Gradle, Kotlin, adb, Reed's Python) and prints
     how much memory came back. Run it at the end of any session that used more.
-  - Heavy work (the local emulator, Whisper, Kokoro, OCR runs, timing sessions) only when Terry says so (e.g. "heavy OK
-    until 8 am"); Gradle then runs through `tools/gradle-heavy.sh` (3 GB + 1.5 GB, 4 workers).
+  - Heavy work (the local emulator, Whisper, Kokoro, OCR runs, timing sessions) only in night runs (`tools/night.sh N`)
+    or when Terry says so; Gradle then runs through `tools/gradle-heavy.sh` (3 GB + 1.5 GB, 4 workers).
+  - Since the night shift (27 Nov) there is normally no Reed work by day at all; quiet mode is for the rare daytime
+    session Terry starts himself.
 - Emulator tests on GitHub (27 Nov 2026, `.github/workflows/emulator.yml`): every on-phone test (`connectedDebugAndroidTest`,
-  all modules) on an x86_64 emulator with KVM on ubuntu-latest, after every push to main (not docs-only), on "[emulator]"
-  commits (at most 3 a day by themselves), by hand
-  (`gh workflow run emulator.yml`) and on `ci-try/*` branches. The app is built with `-Preed.allAbis=true` (adds x86_64; the
+  all modules) on an x86_64 emulator with KVM on ubuntu-latest, since 27 Nov only on "[emulator]" commits and by hand
+  ("Night shift")
+  (`gh workflow run emulator.yml`). The app is built with `-Preed.allAbis=true` (adds x86_64; the
   APK Reed ships stays arm64 only). The emulator's snapshot is cached. Results: test reports, logcat and a screenshot as
   the run's artifacts (`gh run download <id>`). Tests that need Dawnshard or other local files skip themselves; nothing
   copyrighted is ever uploaded (public-domain books may be downloaded there from their public sources with checksums).
@@ -404,32 +406,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   wasn't readable without a wider `gh` login). If minutes run short: run it by hand only, or nightly.
   It is a fresh emulator on GitHub's machine, so it never touches Terry's emulator data. The Mac's emulator stays for what
   needs Dawnshard, timing sessions and screenshots of real books (heavy mode only).
-- Claude Code cloud sessions (27 Nov 2026): Anthropic's cloud machine (Ubuntu 24.04, ~4 CPUs, 16 GB, Java 21, no
-  emulator). Setup script: `tools/cloud-setup.sh` (SDK command-line tools, platform 37, build-tools 36.0.0, CMake 3.22.1,
-  NDK 28.2 pinned, licences accepted; 32 s on a clean GitHub Ubuntu 24.04, 2.8 GB; `--no-ndk` 9 s). Then build + all
-  computer tests ~5 min. Network (Custom network access) domains:
-  `dl.google.com`, `dl-ssl.google.com`, `maven.google.com` (Android SDK and Google's Maven),
-  `maven-central.storage-download.googleapis.com`, `repo.maven.apache.org`, `repo1.maven.org` (Maven Central),
-  `services.gradle.org`, `plugins.gradle.org`, `downloads.gradle.org` (Gradle),
-  `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the speech model's release files,
-  pushing branches), `huggingface.co`, `cdn-lfs.huggingface.co`, `cas-bridge.xethub.hf.co` (the OCR and Experiment models),
-  `www.gutenberg.org`, `gutenberg.pglaf.org`, `librivox.org`, `archive.org`, `*.us.archive.org`, `web.archive.org` (public-domain test books).
-  Since 27 Nov also `raw.githubusercontent.com` (CMUdict for the floors) and `api.github.com` (the test pack and the model
-  mirror, releases on the private repo).
-  - Before sync work a cloud session runs `tools/fetch-public-books.sh` (27 Nov 2026): the four public-domain books (Jekyll,
-    The Call of the Wild, A Christmas Carol, Pride and Prejudice: the exact Gutenberg EPUBs and LibriVox MP3s, 87 files,
-    ~640 MB) into testdata/, each checked against its SHA-256 in `tools/public-books.tsv` (made from the Mac's copies; files
-    already right are never downloaded again). `--check` tests every link without downloading (sizes + archive.org's own
-    SHA-1s), `--verify` only the local copies. Gutenberg rebuilds EPUBs now and then (P&P's changed by 23 bytes after 15 Nov),
-    so the EPUBs fall back to a pinned Wayback Machine copy. That gives the cloud the four public-domain books for the floors;
-    Dawnshard's floors stay on the Mac. Note: RealBookAlignmentTest reads each book's `testdata/<book>-aligner/` (Reed's
-    exported loudness + the measured truth), made on an emulator, not downloadable: until those reach the cloud (a question
-    for Terry), the floors skip themselves there and the tests that read the books' own files run. Not run by the GitHub
-    jobs (minutes).
-  - A cloud session CAN: write code, build the app, run the computer tests, push branches (and so trigger CI and the
-    GitHub emulator job).
-  - It CAN'T (stays on the Mac): anything with Dawnshard (never leaves the Mac), the Mac's emulator and its data, timing
-    sessions, the five-book Mac tests and the speed benchmark (they need testdata/), Whisper ear checks.
+- Claude Code cloud sessions: not used (27 Nov 2026: the team's GitHub connection for Claude is off). The cloud setup
+  (tools/cloud-setup.sh, the test pack) was removed; see docs/decisions.md.
 - Work in progress (Terry, 21 Nov 2026): during a step, each verified piece of work is saved as a WIP commit on a branch
   (`step-NN-…`), never on main, so a bad edit can always be undone; the branch is merged into main when the step passes.
 - Working rhythm (from Step 47):
@@ -579,55 +557,54 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.
 
-## Sessions: cloud, Mac and GitHub (Terry, 27 Nov 2026; his company allows cloud sessions)
-Reed runs from docs/todo.md ("work top to bottom") with standing prompts, so Terry types one line.
-- **Where work runs:**
-  - By day: Claude Code CLOUD sessions on Anthropic's machines (environment "Reed": `tools/cloud-setup.sh` + the Custom
-    network domains in "Testing on devices"; the Claude GitHub App on trnzdeus/reed only). Prompt: docs/prompts/cloud.md.
-    No load on the Mac.
-  - At night: this MAC in heavy time (`tools/heavy.sh N`, then docs/prompts/heavy.md): Dawnshard checks, the Mac emulator,
-    timing, and the merges of "Waiting for the Mac" items.
-  - By day the Mac is only a fallback, when cloud sessions are unavailable: "GitHub-first quiet mode"
-    (docs/prompts/day.md): edit, push with "[ci]", read the results with gh; a quick one-module compile only when
-    `tools/mac-check.sh --room` says yes (pressure normal, ≥ 4 GB free); never the emulator or Python AI by day.
-  - GitHub: the repo + Actions: CI (main, on demand, "[ci]", floors only on "[floors]"; docs-only and tags skip; older runs
-    on a branch cancelled), the emulator job (main, on demand, "[emulator]"; at most ~3 a day), the daily report (07:00
-    IST, docs only). `tools/minutes.sh` = minutes used and left this month.
-- **Usage** (Terry's Claude usage is shared with his day job): by day ONE Claude Code session in total (normally a cloud
-  session); at night up to two (the Mac's heavy session + one cloud session). A session at the usage limit stops cleanly
-  (commit, push, report) and the next one picks up from docs/todo.md.
-- **Test data in the cloud and on GitHub:** `tools/fetch-testpack.sh` downloads release testpack-v<N> (the four
-  public-domain books' aligner folders + TEST 51; made on the Mac by `tools/make-testpack.sh`, never Dawnshard; every file
-  < 50 MB, SHA256SUMS; gh → $GH_TOKEN → $GITHUB_TOKEN). Fallback when a cloud session can't download it (Terry said yes,
-  27 Nov): commit the pack's files under `testpack/` (only `*-aligner.tar.gz`, `ocr-51.tar.gz`, SHA256SUMS,
-  testpack-version.txt, README.md: the copyright guard refuses anything else there); fetch-testpack.sh then unpacks from it.
-  The floors check the pack's aligner format (RealBookAlignmentTest.ALIGNER_FORMAT): "test pack out of date" → add a
-  [night] item "regenerate the test pack". `REED_REQUIRE_FLOORS=1` (cloud and night sessions): missing floor data fails
-  instead of skipping; the floors print "FLOOR RAN" / "FLOOR SKIPPED". Not in the pack: PictureLineRuleTest's fixtures
-  (813 MB; `tools/experiment-3/dump_fixtures_52.py` remakes them where Python is allowed) and the word tests' audio16k.
-- **Models:** Gradle downloads them from their official sources; if that fails, from release models-v1 on the private
-  repo (same SHA-256s; needs a token; `REED_FORCE_MIRROR=1` tests it). Actions cache them.
-- **Checks that can't lie:** tools/test-minimums.txt + `tools/check-test-minimums.py` (a suite that ran fewer tests than
-  its minimum fails; raise the numbers when adding tests); the copyright guard `tools/guard-files.sh` (pre-commit hook via
-  `tools/install-hooks.sh`, which cloud-setup.sh runs, and CI): nothing under testdata/, no .epub/.m4b/.m4a/.mp3/.aax/.cbz/
-  .cbr/.cb7/.cbt/.pdf outside */src/test/resources/, */src/androidTest/assets/ and testpack/, nothing over 20 MB.
-- **Backups:** device-test.sh keeps the newest three + the newest of each older database version, AND one pinned backup
+## Night shift (Terry, 27 Nov 2026)
+Only this Mac and GitHub (Claude cloud sessions can't be used). Terry's day belongs to his job: by default NO Reed work
+runs on the Mac by day, and Reed uses none of his daytime Claude usage.
+- **Night runs:** `tools/night.sh N` (hours) works through docs/todo.md ("work top to bottom"):
+  - it refuses to start off the charger (logs it, opens a short issue), detaches (keeps going if the Terminal window is
+    closed), keeps the Mac awake (caffeinate) and stops hard at START + N;
+  - one fresh headless Claude Code run per item (`claude -p` with docs/prompts/night.md), in a loop until START + N − 30
+    min, nothing runnable, or Claude's usage limit (detected; the loop stops and the report says so);
+  - then the wind-down run: the report docs/reports/<date>.md, the GitHub issue "Reed night report <date>" (label
+    night-report), quiet limits back, `tools/free-memory.sh` (nothing Reed-related left), the memory numbers in the issue,
+    main checked out and fast-forwarded. If Claude can't write the report, night.sh writes a short one itself.
+  - Log: ~/Library/Logs/reed-night-<date>.log. Test it any time: `tools/night.sh --dry-run` (10 min, no list items, a
+    TEST issue closed again).
+  - A night run does the Mac emulator (tools/device-test.sh), the Dawnshard checks, local builds (tools/gradle-heavy.sh)
+    and the five-book floors (`REED_REQUIRE_FLOORS=1`: missing floor data fails, never skips; Dawnshard included).
+  - On a day off Terry may run `tools/night.sh N` by day; the same rules apply.
+- **Unattended permissions:** `claude -p --permission-mode dontAsk --permission-prompts none` with the allow/deny lists in
+  `.claude/settings.json` (allowed: git, gh, ./gradlew, tools/*, adb, the emulator, the project's Python venvs, read-only
+  shell commands, edits inside the repo; denied: sudo, force-pushes, deleting outside the repo or in testdata/, anything
+  on Dawnshard's files, adb uninstall / pm clear, the rest of ~/Library). Anything not allowed is refused and reported,
+  never waited on. Never a mode that skips all permission checks. (Claude Code's own sandbox isn't used: the run needs the
+  emulator, adb, Gradle's caches and the network.)
+- **Reports and Terry's answers go through GitHub:** each night opens the issue "Reed night report <date>" (Terry gets a
+  phone notification). Format, plain language: a 3-line summary (done / waiting / does Terry need to do anything), then
+  1. Done (items, hashes) 2. Needs your input (recommendation first, as checkboxes "- [ ] A (recommended): …", what it
+  blocks, and whether it may go ahead as an easy-to-undo CHOICE if unanswered or must wait) 3. Problems found and how they
+  were solved 4. Process corrections 5. Health (tests against minimums, the five floors and how many books ran, flaky
+  tests, GitHub minutes, any usage-limit stop, disk, memory at wind-down) 6. Next. Terry answers by ticking boxes or
+  commenting; the next night reads the answers, records them in docs/todo.md and closes the issue.
+- **Morning watchdog** (.github/workflows/morning-watchdog.yml, 08:00 IST): no night report on main since 20:00 the
+  evening before → an issue "No night run last night" with the likely causes and what to check.
+- **GitHub Actions** (minutes stay low): CI = the computer tests on a clean machine as a second check, on pushes to main
+  (not docs-only) and on demand; branch pushes start nothing. The emulator job only on demand or "[emulator]" commits
+  (an older Android, Android 17, foldable). `tools/minutes.sh` = minutes used and left this month.
+- **Checks that can't lie:** tools/test-minimums.txt + `tools/check-test-minimums.py` (fewer tests than the minimum =
+  failure; raise the numbers when adding tests); the copyright guard `tools/guard-files.sh` (pre-commit hook via
+  `tools/install-hooks.sh`, and CI): nothing under testdata/, no .epub/.m4b/.m4a/.mp3/.aax/.cbz/.cbr/.cb7/.cbt/.pdf outside
+  */src/test/resources/ and */src/androidTest/assets/, nothing over 20 MB.
+- **Backups:** device-test.sh keeps the newest three + the newest of each older database version, and one pinned backup
   per database version that is never rotated (`~/.reed-backups-pinned/v<N>`).
-- **Flaky tests:** every test that needed its rerun goes into docs/flaky-tests.md (device-test.sh on the Mac; the daily
-  report collects GitHub's); three times in a week → a to-do item to fix it.
-- **Keeping the Mac's folder in step:** `tools/sync-laptop.sh` (launchd agent com.trnzdeus.reed.sync, every 15 min;
-  `--install` / `--uninstall`; log ~/Library/Logs/reed-sync.log): fetches, pushes new docs/inbox/ files to main, and
-  fast-forwards main only when it's checked out and clean. Every Mac session ends with main checked out and fast-forwarded.
-- **docs/inbox/:** Claude in the Reed chat writes files there (design sections, Terry's answers). Every session starts by
-  applying new inbox files (answers into docs/todo.md, design text into docs/design.md) and moving them to docs/inbox/done/.
-- **Reports:** each session writes docs/sessions/<YYYY-MM-DD-HHMM>-<cloud|day|night>-<item>.md: a 3-line summary (done /
-  waiting / does Terry need to do anything), then: 1. What's happening now. 2. Done. 3. Needs your input. 4. Problems found
-  and how they were solved. 5. Process corrections. 6. Waiting for the Mac. 7. Health. 8. Next. `tools/daily-report.sh`
-  (GitHub, 07:00 IST) builds docs/reports/<date>.md from them, newest first.
-- **The list's rules:** in docs/todo.md ("How to use this list"); database versions are reserved there (one
-  database-changing item at a time); merged branches are deleted on GitHub (main keeps their history).
-- **Moving between places:** cloud → Mac with `claude --teleport` (or the Claude app's "Continue in"); Mac → cloud by
-  commit, push and a session report, after which a cloud session continues from docs/todo.md.
+- **Flaky tests:** docs/flaky-tests.md (device-test.sh writes it); three reruns of one test in a week → a list item.
+- **docs/inbox/:** Claude in the Reed chat writes files there through the Mac link (mockups, design sections, answers);
+  each night run applies them (answers into docs/todo.md, design text into docs/design.md) and moves them to
+  docs/inbox/done/.
+- **The list's rules, database versions** (one database-changing item at a time) and Terry's open questions: docs/todo.md.
+  Merged branches are deleted on GitHub; every run ends with main checked out and fast-forwarded.
+- **Models:** downloaded by Gradle from their official sources; if that fails, from release models-v1 on the private
+  repo (same SHA-256s; needs a token; `REED_FORCE_MIRROR=1` tests it).
 
 ## Test-data rules (from Step 49; Terry, 25 Nov 2026)
 - Test copies carry "TEST <step>" in the file name AND in the title inside (ComicInfo / PDF title), so a test copy's

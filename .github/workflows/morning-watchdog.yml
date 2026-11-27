@@ -1,0 +1,44 @@
+# The morning watchdog (night shift, 27 Nov 2026): every day at 08:00 India time (02:30 UTC), and on demand. If no night
+# report (docs/reports/<date>.md) reached main since 20:00 India time the evening before, it opens an issue "No night run
+# last night" with the likely causes and what to check. ~1 minute a day; it changes no files.
+name: Morning watchdog
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 50
+      - name: Was there a night report?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(TZ=Asia/Kolkata date -d "yesterday 20:00" -u +%Y-%m-%dT%H:%M:%SZ)
+          n=$(git log origin/main --since="$since" --format=%H -- 'docs/reports/*.md' | wc -l)
+          echo "Night-report commits on main since $since: $n"
+          [ "$n" -gt 0 ] && exit 0
+          day=$(TZ=Asia/Kolkata date +%F)
+          gh issue list --state open --search "No night run last night $day in:title" --json number --jq length | grep -qx 0 || exit 0
+          gh label create night-report --color 5A1E24 >/dev/null 2>&1 || true
+          gh issue create --label night-report --title "No night run last night ($day)" --body "$(cat <<'B'
+          No night report reached main since 20:00 yesterday (India time). Likely causes, most likely first:
+          - **No run was started** (tools/night.sh wasn't run, or the automatic start isn't set up).
+          - **The Mac was asleep, the lid was closed, or it was off the charger** (night.sh refuses to start on battery and
+            says so in an issue of its own).
+          - **Claude's usage limit** was reached before the report was written (the log says "usage limit").
+          - **An error**: read the night's log on the Mac, `~/Library/Logs/reed-night-<date>.log` (the last lines), and
+            `tools/night.sh` printed when it would finish.
+          What to check: the Mac is plugged in and awake; `ls ~/Library/Logs/reed-night-*`; start tonight's run with
+          `tools/night.sh 7`.
+          B
+          )"

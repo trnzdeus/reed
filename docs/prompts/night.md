@@ -1,0 +1,61 @@
+# Night run (one Claude Code run, started by tools/night.sh; nobody is watching)
+
+tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<YYYY-MM-DD>` (tonight's report date),
+`STOP_AT=<HH:MM>` (finish this run before then; never start a part that can't) and `RUN=<n>`.
+
+## Every run starts like this
+1. `git fetch --all --prune`; check out main and `git merge --ff-only origin/main` (if main isn't clean, leave it and use
+   a branch; never discard anyone's work). Run `tools/install-hooks.sh` (the copyright guard; safe to repeat).
+2. Read CLAUDE.md, docs/todo.md, and new files in docs/inbox/ (not done/): apply them (Terry's answers into docs/todo.md,
+   design text into docs/design.md), move each to docs/inbox/done/, one docs-only commit to main, push.
+3. Read the open GitHub issues labelled night-report (`gh issue list --label night-report --state open`): ticked boxes
+   and Terry's comments are his answers. Record them in docs/todo.md ("Questions for Terry" → answered, with the date),
+   comment "Read by the night run <DATE>" and close the issue (`gh issue close`). A question nobody answered stays open
+   in docs/todo.md; if it is a technical, easy-to-undo choice, go ahead with the recommendation as a "CHOICE:" commit.
+
+## MODE=item: one item
+- Take the first item in docs/todo.md "The list" that isn't DONE, whose Needs are done, tagged [night], and that can
+  finish (or reach a tested, pushed part) before STOP_AT. Claim it: add "IN PROGRESS: night <DATE> RUN <n>, <branch>"
+  under it, commit (docs only) to main and push.
+- Do it on its branch (`step-…`), WIP commits after each verified piece. Heavy settings are fine: tools/gradle-heavy.sh,
+  the Mac emulator through tools/device-test.sh (tools/emulator.sh light; never a timing session unless the item says so),
+  the project's Python venvs (smallest model that works, stopped right after).
+- Tests: `export REED_REQUIRE_FLOORS=1`; the computer tests, then `python3 -I tools/check-test-minimums.py unit
+  --floors 5` (all five books incl. Dawnshard); Dawnshard's byte-for-byte check (tools/dump-book-tables.sh before and
+  after) when the item can touch sync data; emulator tests through tools/device-test.sh. Raise tools/test-minimums.txt
+  when you add tests. A test that needed its rerun goes into docs/flaky-tests.md (device-test.sh does it); three in a
+  week → add a list item "added by <DATE>".
+- Finish: when "Done when" is met, merge into main (`git merge --no-ff`), push main and the branch, delete the branch on
+  GitHub (`git push origin --delete <branch>`), mark the item "DONE <DATE>, <hash>: <one line>". If time runs out:
+  commit and push the branch, write under the item what's done and what's left.
+- Write your part of tonight's report: append to docs/reports/<DATE>-runs.md under "## Run <n>: <item>": what you did
+  (hashes), questions for Terry (recommendation first, as checkboxes "- [ ] A (recommended): …", "- [ ] B: …", what it
+  blocks, and whether it may go ahead as an easy-to-undo CHOICE if unanswered or must wait), problems and their fixes,
+  test counts and floors. Commit and push (docs only).
+- Last line of your reply, exactly one of:
+  `NIGHT-STATUS: item-done`, `NIGHT-STATUS: part-done`, `NIGHT-STATUS: nothing-runnable`, `NIGHT-STATUS: error <why>`.
+
+## MODE=wind-down: the night's report and a light Mac
+- Write docs/reports/<DATE>.md from docs/reports/<DATE>-runs.md and docs/todo.md, in the report format (CLAUDE.md
+  "Night shift"): a 3-line summary (done / waiting / does Terry need to do anything), then 1. Done 2. Needs your input
+  (checkboxes, recommendation first) 3. Problems found and how they were solved 4. Process corrections 5. Health 6. Next.
+  Health: tests against minimums, the five floors (how many books ran), flaky tests, `tools/minutes.sh`, any usage-limit
+  stop (tools/night.sh writes it into docs/reports/<DATE>-runs.md), disk.
+- Commit and push it (docs only). tools/night.sh then opens the GitHub issue from it and adds the memory numbers after
+  tools/free-memory.sh.
+- Quiet limits back (gradle.properties: 2 workers, 1.5 GB, Kotlin 1 GB, 60 s idle; tools/gradle-heavy.sh changes
+  nothing on disk), `./gradlew --stop`, `tools/emulator.sh stop`.
+- Main checked out and fast-forwarded. Last line: `NIGHT-STATUS: wind-down-done`.
+
+## Rules (always)
+- Never wait for Terry; nothing that asks for a password or a confirmation (anything not allowed is refused: note it in
+  the report and go on). Choices are easy to undo, each in its own commit whose message starts with "CHOICE:", and listed
+  in the report; anything users see or hard to undo waits for Terry (a question in the report).
+- Data: emulator installs and tests only through tools/device-test.sh (with its database backups; pinned per version);
+  never uninstall Reed or wipe its data; never touch Dawnshard's files; never commit testdata/ (the pre-commit hook
+  refuses it); never edit Reed's database by hand; TEST copies carry "TEST <step>" in the file name AND the title and
+  are removed through Remove after checking the name; tests that play audio use a public-domain TEST book; sentence IDs
+  never change; Dawnshard never leaves the Mac (never GitHub, never an issue or a report beyond numbers).
+- One database-changing item at a time (docs/todo.md "Database versions"). Don't reorder or add big items; small
+  follow-ups may be added, marked "added by <DATE>".
+- Explain simply in the report (Terry is a beginner); end it with "Lesson you can reuse:".
