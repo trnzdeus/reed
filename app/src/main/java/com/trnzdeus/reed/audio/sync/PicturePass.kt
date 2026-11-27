@@ -170,7 +170,7 @@ class PicturePass(
                                     items += PictureLineRule.Item.Text(SpokenWords.of(sentences[i].text))
                                     if (i == beforeIdx) items += PictureLineRule.Item.Picture(0, lineTexts)
                                 }
-                                val decision = PictureLineRule.decide(session.scores(x), session.tokens, items, textOptional = true)
+                                val decision = PictureLineRule.decide(scoresInParts(session, x), session.tokens, items, textOptional = true)
                                 Log.i(TAG, "Pictures: ${f.path} window ${a / 1000.0}–${b / 1000.0} s, ${items.size} items, picture after text ${beforeIdx?.let { it - firstText }}")
                                 decision.pictures[0].orEmpty().forEachIndexed { k, d ->
                                     if (!d.read) Log.i(TAG, "Pictures: not read '${d.text}' (used ${d.used}, heard '${d.heard}', sim ${d.sim})")
@@ -203,6 +203,38 @@ class PicturePass(
     private suspend fun mark(bookId: String, audioChapter: Int, pictures: Int, found: Int, placed: Int, ms: Long, slowest: Long): SyncStatus {
         this.pictures.insertChapter(PictureChapterEntity(bookId, audioChapter, OCR_VERSION, PictureLineRule.VERSION, pictures, found, placed, ms, slowest, System.currentTimeMillis()))
         return SyncStatus.Synced
+    }
+
+    /**
+     * The speech model's scores for a window of any length, [PART_S] s at a time with [CONTEXT_S] s of sound on each side
+     * for context, keeping only each part's own frames (as Experiment 3's optalign did with 30 s parts). The model's memory
+     * grows much faster than the length it is given: a 90 s window in one go took Reed to 851 MB on the emulator; 15 s parts
+     * keep it to the word pass's peaks (Step 46).
+     */
+    private fun scoresInParts(session: com.trnzdeus.reed.speech.SpeechSession, x: FloatArray): com.trnzdeus.reed.sync.words.Scores {
+        val part = PART_S * 16_000
+        val ctx = CONTEXT_S * 16_000
+        val fpp = com.trnzdeus.reed.sync.words.Scores.FRAME_MS * 16
+        if (x.size <= part + 2 * ctx) return session.scores(x)
+        val rows = ArrayList<FloatArray>()
+        var vocab = 0
+        var frames = 0
+        var a = 0
+        while (a < x.size) {
+            val lo = maxOf(0, a - ctx)
+            val hi = minOf(x.size, a + part + ctx)
+            val s = session.scores(x.copyOfRange(lo, hi))
+            vocab = s.vocab
+            val first = (a - lo) / fpp
+            val n = minOf((minOf(part, x.size - a) + fpp - 1) / fpp, s.frames - first)
+            rows += s.lp.copyOfRange(first * s.vocab, (first + n) * s.vocab)
+            frames += n
+            a += part
+        }
+        val lp = FloatArray(frames * vocab)
+        var at = 0
+        for (r in rows) { r.copyInto(lp, at); at += r.size }
+        return com.trnzdeus.reed.sync.words.Scores(frames, vocab, lp)
     }
 
     /** ARGB pixels, width, height; a picture over 4,000 px on its long side is decoded at most 1,280 px (plan §8). */
@@ -242,5 +274,9 @@ class PicturePass(
 
         /** A slow narrator's time per word (~130 words a minute), for how far a window must reach. */
         const val MS_PER_WORD = 460L
+
+        /** The speech model is given at most this much sound at once (plus the context on both sides). */
+        const val PART_S = 15
+        const val CONTEXT_S = 2
     }
 }
