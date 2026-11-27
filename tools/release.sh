@@ -33,8 +33,19 @@ echo "Reed $NAME (versionCode $CODE)"
 
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "The release $TAG already exists: reusing its APK."
-  rm -f "$APK" "$APK.sha256"
-  gh release download "$TAG" --pattern "$APK_NAME" --pattern "$APK_NAME.sha256" --dir "$OUT"
+  # its checksum first; a local copy with that checksum is the release's APK; only otherwise download it
+  # (from GitHub's API, which lists each file's SHA-256: the company network may block GitHub's download server)
+  want=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"$APK_NAME\") | .digest" | sed 's/^sha256://')
+  [ -n "$want" ] || { echo "The release $TAG has no $APK_NAME." >&2; exit 1; }
+  for f in "$APK" app/build/outputs/apk/release/app-release.apk; do
+    if [ -f "$f" ] && [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$want" ]; then
+      [ "$f" = "$APK" ] || cp "$f" "$APK"; break
+    fi
+  done
+  if [ ! -f "$APK" ] || [ "$(shasum -a 256 "$APK" | cut -d' ' -f1)" != "$want" ]; then
+    tmp=$(mktemp -d); gh release download "$TAG" --pattern "$APK_NAME" --dir "$tmp" && mv "$tmp/$APK_NAME" "$APK"; rm -rf "$tmp"
+  fi
+  echo "$want  $APK_NAME" > "$APK.sha256"
   (cd "$OUT" && shasum -a 256 -c "$APK_NAME.sha256")
 else
   [ -z "$(git status --porcelain)" ] || { echo "The working tree isn't clean: commit first (a release must match a commit)." >&2; exit 1; }

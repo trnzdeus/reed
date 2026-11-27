@@ -347,8 +347,25 @@ Design build (after Milestone 6, before 7): 23a save docs/design.md + fonts ✅ 
 highlight ✅ (design build done, 9 Nov 2026).
 
 ## Testing on devices (decided 10 Nov 2026)
-- Terry won't connect the phone until all milestones are done. Test on the emulator only, always through
-  tools/device-test.sh. Never ask Terry to plug the phone in.
+- Test on the emulator only, always through tools/device-test.sh. Never ask Terry to plug the phone in.
+- The Redmi connected early (Terry's own choice, 27 Nov 2026: he wants Reed on his phone now; the full phone round still
+  comes at the end):
+  - Reed on it is the RELEASE build (tools/release.sh, the first one v0.52.0, a private GitHub pre-release), installed
+    over USB or from the copy in the phone's Download folder (Files → Downloads → Reed-X.Y.Z.apk; tapping it reinstalls
+    or updates Reed and keeps the library, as long as it is signed with the same key). Never a debug build on it (another
+    key), never uninstall, never clear data. MIUI refuses USB installs unless "Install via USB" is on and its pop-up is
+    tapped in time.
+  - The release key: ~/.reed-keys/reed-release.jks, its password only in the macOS Keychain ("reed-release-keystore");
+    never in the repo, never on GitHub, never made again (a lost key = an uninstall = the phone's library wiped). Terry
+    keeps his own backup of both. Releases only on this Mac in a session Terry is at, never in GitHub Actions. Versions:
+    docs/decisions.md (0.52.0 = code 5200; the code only goes up).
+  - Safety: every adb tool targets the emulator only (tools/emulator-serial.sh: an "emulator-" serial that reports
+    qemu = 1; device-test.sh refuses anything else). Night and day runs never install on, uninstall from, clear data on,
+    push files to or test on a physical device: adb only as `adb -e` / `adb -s emulator-…`, and the rest refused
+    (tools/unattended-deny.txt, passed as --disallowedTools). Only a session Terry is at may use the phone, by its exact
+    serial (c427823c).
+  - MIUI: Settings → Apps → Manage apps → Reed: Battery saver "No restrictions" and Autostart on keep background sync
+    alive; the rest of MIUI's behaviour is checked in the phone round.
 - Anything only a real phone can show goes into docs/phone-checklist.md, with exactly what to check. Every step adds its
   own items there. Milestone 9 (Phone round) works through the list.
 - Speed rule: the phone is about 4× slower than the emulator. Anything that must keep up with playback (syncing a
