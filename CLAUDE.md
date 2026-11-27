@@ -378,6 +378,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   `./gradlew --stop` before every emulator run (tools/device-test.sh does it, and stops the Kotlin daemon);
   Gradle's and Kotlin's daemons are capped in gradle.properties (quiet mode, below; heavy: tools/gradle-heavy.sh). The Mac must stay awake
   for long runs (`caffeinate`): a sleeping Mac froze the emulator twice.
+- Where each kind of work runs (by day cloud sessions, at night the Mac, GitHub for checks; 27 Nov 2026): see
+  "Sessions: cloud, Mac and GitHub" below. By day the Mac is only a fallback (docs/prompts/day.md).
 - Quiet mode, the DEFAULT whenever Terry hasn't said otherwise (Terry, 27 Nov 2026: he works on the Mac while Claude works):
   - no emulator and no Python AI models (Whisper, Kokoro, OCR) on the Mac; only the fast computer tests
     (`:sync-engine`, `:epub`, the unit tests);
@@ -412,6 +414,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the speech model's release files,
   pushing branches), `huggingface.co`, `cdn-lfs.huggingface.co`, `cas-bridge.xethub.hf.co` (the OCR and Experiment models),
   `www.gutenberg.org`, `gutenberg.pglaf.org`, `librivox.org`, `archive.org`, `*.us.archive.org`, `web.archive.org` (public-domain test books).
+  Since 27 Nov also `raw.githubusercontent.com` (CMUdict for the floors) and `api.github.com` (the test pack and the model
+  mirror, releases on the private repo).
   - Before sync work a cloud session runs `tools/fetch-public-books.sh` (27 Nov 2026): the four public-domain books (Jekyll,
     The Call of the Wild, A Christmas Carol, Pride and Prejudice: the exact Gutenberg EPUBs and LibriVox MP3s, 87 files,
     ~640 MB) into testdata/, each checked against its SHA-256 in `tools/public-books.tsv` (made from the Mac's copies; files
