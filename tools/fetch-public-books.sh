@@ -56,7 +56,10 @@ while IFS=$'\t' read -r folder file sum bytes urls; do
   mkdir -p "$DATA/$folder"
   done_one=no
   for u in $urls; do
-    if curl -fsSL --max-time 900 --retry 3 -o "$dest.part" "$u" && [ "$(sha "$dest.part")" = "$sum" ]; then
+    # a source that already says it has a different size (e.g. a rebuilt EPUB) is skipped without downloading it
+    size=$(curl -sIL --max-time 20 "$u" | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n}')
+    if [ -n "$size" ] && [ "$size" != "$bytes" ]; then continue; fi
+    if curl -fsSL --max-time 1800 --retry 3 -o "$dest.part" "$u" && [ "$(sha "$dest.part")" = "$sum" ]; then
       mv "$dest.part" "$dest"; done_one=yes; got=$((got + 1)); echo "got $dest"; break
     fi
     rm -f "$dest.part"
