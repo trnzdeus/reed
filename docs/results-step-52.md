@@ -71,4 +71,30 @@ No book worse (all exactly as before).
 - Per picture (OCR, emulator): 137–1,083 ms; the slowest is the clipping (32 lines; Experiment 3's bench 631 ms), just
   over the 1 s bar; all others ≤ 650 ms. Model loads per chapter: OCR ~85 ms + the speech model ~400 ms. Phone round: log them.
 - Memory: Reed's peak PSS during prepare (sync, landmarks, words, pictures) 369 MB (bar 400); while playing 187–192 MB
-  (bar 250).
+  (bar 250). After the 15 s-parts fix (below), picture passes alone peak 362 MB.
+
+### The exam book in Reed (emulator, `Just so stories TEST 52`, LibriVox files + the illustrated EPUB)
+- Reed's multi-file matcher paired only 2 of the 12 audio files with text, both with title-page sections: this edition's
+  table of contents points at its plates and title pages ("Just So Stories", "Jvst So Stories"), not the stories. A
+  chapter-matching finding, not Step 52's; the stories themselves weren't synced, so their pictures weren't tried there.
+- What ran: 88 pictures (86 in the section with the page scans), 139 lines found, 79 tried, **0 placed, so 0 unread
+  placed** (judged against Whisper's transcripts like real_decide.py). The Mac cross-check covers the stories: the Kotlin
+  rule gives Python's answer on all 70 exam lines (0 placed).
+- Memory problem found and fixed here: the first run reached **851 MB** PSS, because a picture's whole audio window (up
+  to 90 s) went through the speech model in one go. Windows are now scored 15 s at a time with 2 s of context (as the
+  word pass does): 362 MB peak, placements unchanged on both books.
+
+## Not built tonight, on purpose: moving the sentence starts next to a read picture line (plan §3)
+Measured on `Reed Test Pictures files TEST 51`: the sentence right after a read picture starts far too early today
+("She folded the letter…" 20.0 s early; the notes 5.3 / 7.6 / 5.8 s; "The rest of the article…" 15.7 s), so the fix is
+worth doing. It wasn't done tonight because two existing parts would fight it: Step 47's start correction recomputes
+starts from the aligner's start (`aligned_ms`) and would move them back, and the word pass has already timed those
+sentences' words in the wrong place (its pieces come from the aligner's starts), so the sweep would look wrong until that
+stretch is redone. Doing it right: the picture pass moves the start (keeping `aligned_ms`), marks the sentence fixed for
+`correctStarts`, and has the word pass redo the pieces that cover the window; then the five-book floors and TEST 51's
+starts are measured. Estimate: 2–3 hours of heavy time.
+
+## Also found
+- Chapter finding doesn't know about picture words (single file: TEST 51 chapters 14–40 s off; multi-file: the matcher
+  pairs text with the wrong file when a chapter is mostly picture words) and this Gutenberg edition's contents point at
+  plates. A later step (it changes chapter finding, so the floors judge it).
