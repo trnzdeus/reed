@@ -98,3 +98,11 @@ starts are measured. Estimate: 2–3 hours of heavy time.
 - Chapter finding doesn't know about picture words (single file: TEST 51 chapters 14–40 s off; multi-file: the matcher
   pairs text with the wrong file when a chapter is mostly picture words) and this Gutenberg edition's contents point at
   plates. A later step (it changes chapter finding, so the floors judge it).
+
+## GitHub's emulator job on this branch
+- Run 45930923136 (27 Nov, ~21 min): app 78 passed, 10 skipped (the on-request runs, incl. the new PicturePassRun),
+  data 145 passed (incl. the two new 30 → 31 migration tests), 0 failed. Main at the same time: 221 passed, 9 skipped.
+- Found and fixed on the way (also merged into main): since its first green run the job had been passing with NO tests
+  run: the cached emulator disk kept the APKs signed by another machine's debug key, so every install was refused and
+  Gradle still said "BUILD SUCCESSFUL". `tools/ci-emulator-tests.sh` now uninstalls every Reed package on GitHub's
+  throwaway emulator first and fails when an install fails or the app/data modules have no results.
