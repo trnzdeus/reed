@@ -151,12 +151,19 @@ class PicturePass(
                                 val firstText = beforeIdx ?: after ?: continue
                                 val secondAfter = (after ?: (beforeIdx!! + 1)) + 1
                                 val fromMs = if (beforeIdx != null) (starts[sentences[beforeIdx].let { it.id.chapter to it.id.sentence }] ?: continue) - 500 else chapter.startMs
-                                val toMs = (sentences.getOrNull(secondAfter)?.let { starts[it.id.chapter to it.id.sentence] }?.plus(300)) ?: chapter.endMs
+                                val synced = (sentences.getOrNull(secondAfter)?.let { starts[it.id.chapter to it.id.sentence] }?.plus(300)) ?: chapter.endMs
+                                val lineTexts = tried.map { lines.getValue(f)[it].text }
+                                // the sentence starts right after a read picture are the ones the pause aligner gets wrong (it
+                                // doesn't know the picture's words are spoken there: Experiment 3 saw up to 23 s), so the
+                                // window also reaches as far as saying the window's text AND the picture's lines would take
+                                // (generous: text and lines are optional in the path, and the ears still have to agree)
+                                val spoken = (firstText until secondAfter.coerceAtMost(sentences.size)).sumOf { SpokenWords.of(sentences[it].text).size } +
+                                    lineTexts.sumOf { SpokenWords.of(it).size }
+                                val toMs = maxOf(synced, fromMs + 2_000 + spoken * MS_PER_WORD)
                                 val a = fromMs.coerceIn(chapter.startMs, chapter.endMs)
                                 val b = toMs.coerceIn(a, minOf(chapter.endMs, a + MAX_WINDOW_MS))
                                 if (b - a < 1000) continue
                                 val x = decoder.decode(book.audioFiles, durations, a, b)
-                                val lineTexts = tried.map { lines.getValue(f)[it].text }
                                 val items = ArrayList<PictureLineRule.Item>()
                                 if (beforeIdx == null) items += PictureLineRule.Item.Picture(0, lineTexts)
                                 for (i in firstText until secondAfter.coerceAtMost(sentences.size)) {
@@ -164,7 +171,9 @@ class PicturePass(
                                     if (i == beforeIdx) items += PictureLineRule.Item.Picture(0, lineTexts)
                                 }
                                 val decision = PictureLineRule.decide(session.scores(x), session.tokens, items, textOptional = true)
+                                Log.i(TAG, "Pictures: ${f.path} window ${a / 1000.0}–${b / 1000.0} s, ${items.size} items, picture after text ${beforeIdx?.let { it - firstText }}")
                                 decision.pictures[0].orEmpty().forEachIndexed { k, d ->
+                                    if (!d.read) Log.i(TAG, "Pictures: not read '${d.text}' (used ${d.used}, heard '${d.heard}', sim ${d.sim})")
                                     if (!d.read || d.wordFrames.isEmpty()) return@forEachIndexed
                                     val words = d.wordFrames.toSortedMap().values.map { a + it.toLong() * com.trnzdeus.reed.sync.words.Scores.FRAME_MS }
                                     timings += PictureLineTimingEntity(bookId, f.file, f.index, tried[k], audioChapter, words.first(), null,
@@ -230,5 +239,8 @@ class PicturePass(
 
         /** The longest audio window decided at once (memory: the path search grows with it). */
         const val MAX_WINDOW_MS = 90_000L
+
+        /** A slow narrator's time per word (~130 words a minute), for how far a window must reach. */
+        const val MS_PER_WORD = 460L
     }
 }
