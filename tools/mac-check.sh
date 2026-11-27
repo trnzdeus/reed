@@ -52,18 +52,6 @@ pressure_now() {
 swap_now() { sysctl -n vm.swapusage | sed -E 's/.*used = ([0-9.]+)M.*/\1/' | cut -d. -f1; }
 swapouts_now() { vm_stat | awk '/Swapouts/ { gsub("\\.", "", $2); print $2 }'; }
 
-# --room (27 Nov 2026, the daytime Mac fallback "GitHub-first quiet mode"): may a quick local compile run now (one
-# module, quiet limits)? Yes only when memory pressure is normal AND at least 4 GB is free (free + inactive + speculative
-# pages, what macOS can hand out without swapping). Exit 0 = yes, 1 = no. Never the emulator or Python AI by day.
-if [ "${1:-}" = --room ]; then
-  lvl=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)
-  pg=$(sysctl -n hw.pagesize)
-  free_mb=$(vm_stat | awk -v p="$pg" '/Pages free/ {f=$3} /Pages inactive/ {i=$3} /Pages speculative/ {s=$3}
-    END { gsub("\\.","",f); gsub("\\.","",i); gsub("\\.","",s); printf "%d", (f+i+s)*p/1048576 }')
-  if [ "$lvl" = 1 ] && [ "$free_mb" -ge 4096 ]; then echo "Room: yes (pressure normal, ${free_mb} MB free)"; exit 0; fi
-  echo "Room: no (pressure level ${lvl:-?}, ${free_mb} MB free; needs normal and >= 4096 MB): push with [ci] and read the results with gh"; exit 1
-fi
-
 if [ "${1:-}" = --watch ]; then
   LOG=${2:?Usage: tools/mac-check.sh --watch LOG}
   page_kb=$(( $(sysctl -n hw.pagesize) / 1024 ))
