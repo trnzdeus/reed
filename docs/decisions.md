@@ -1859,3 +1859,24 @@ Question for Terry: is a release file on the private repo OK for these public-do
   fast-forwarded, tools/free-memory.sh).
 - Why: when Terry has usage to spare by day, the slow part of an item (writing code, CI rounds) can happen then, and the
   night spends its hours on what only the Mac can check.
+
+## 27 Nov 2026 – Versions, the release key and tools/release.sh (Terry put Reed on his Redmi early)
+- **Versions:** versionName X.Y.Z, where Y is the last merged step (0.52.0 after Step 52; a fix release on top of it is
+  0.52.1), and versionCode = X·10000 + Y·100 + Z (0.52.0 = 5200). The versionCode only ever goes up: tools/release.sh
+  refuses one that isn't higher than the last release's. Android refuses to update an app with a lower versionCode.
+- **The release key:** ~/.reed-keys/reed-release.jks (alias reed, RSA 4096, valid 100 years; certificate SHA-256
+  23:81:7E:45:…:FF:D4:22), its password only in the macOS Keychain (item "reed-release-keystore"). Never in the repo, never
+  on GitHub (no secrets), never made again: Android only installs an update signed with the SAME key, so a lost key means
+  uninstalling Reed, which wipes the phone's library. Terry keeps his own backup of the file and the password.
+- **tools/release.sh:** always on this Mac (the key never leaves it), never in GitHub Actions and never in unattended
+  runs (tools/unattended-deny.txt). It builds the signed arm64 APK, checks its signature and 16 KB alignment, tags
+  vX.Y.Z and makes a private GitHub pre-release with Reed-X.Y.Z.apk, its SHA-256 and plain-language notes
+  (docs/releases/vX.Y.Z.md). An existing release is reused, never rebuilt. `--to-phone SERIAL` copies the APK into the
+  phone's Download folder, only when Terry asks in that session.
+- **The release build isn't shrunk by R8 yet** (CHOICE): the first release runs exactly the code the tests ran; R8 for
+  Reed comes with the Baseline Profile (list item 14).
+- **Phone safety:** every adb tool goes to the emulator only (tools/emulator-serial.sh: an "emulator-" serial that also
+  reports qemu = 1); device-test.sh refuses anything else; unattended runs may use adb only as `adb -e` or with an
+  emulator- serial, and are refused installs, pushes and shells on the phone, release.sh and the Keychain. Those refusals
+  are in tools/unattended-deny.txt (passed as --disallowedTools), not in .claude/settings.json, because that file also
+  applies to sessions Terry is at, which may use the phone by its exact serial (Terry's yes, 27 Nov).

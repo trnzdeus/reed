@@ -1,0 +1,26 @@
+# Extra refusals for UNATTENDED runs only (tools/night.sh and tools/day.sh pass each line as --disallowedTools), on top
+# of .claude/settings.json. They live here, not in settings.json, because that file also applies to sessions Terry is at,
+# and those may use his phone (by its exact serial), the release key and tools/release.sh (Terry, 27 Nov 2026).
+# A real phone is never touched by an unattended run: adb only as `adb -e` / `adb -s emulator-...` (allowed in settings.json).
+Bash(adb -d *)
+Bash(adb -s c427823c*)
+Bash(adb install*)
+Bash(adb push*)
+Bash(adb shell*)
+Bash(adb exec-out*)
+Bash(adb exec-in*)
+Bash(adb pull*)
+Bash(adb pair*)
+Bash(adb connect*)
+Bash(* adb install*)
+Bash(* adb push*)
+Bash(~/Library/Android/sdk/platform-tools/adb *)
+Bash(./gradlew *install*)
+Bash(./gradlew *Install*)
+Bash(./gradlew *connected*)
+Bash(./gradlew *Connected*)
+Bash(tools/release.sh*)
+Bash(./tools/release.sh*)
+Bash(security *)
+Read(~/.reed-keys/**)
+Edit(~/.reed-keys/**)

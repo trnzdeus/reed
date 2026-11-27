@@ -12,6 +12,9 @@ set -euo pipefail
 title=${1:?book title}; out=${2:?output file}
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
 APP=com.trnzdeus.reed
+# the emulator only, never a real phone (tools/emulator-serial.sh)
+ANDROID_SERIAL=$("$(dirname "$0")/emulator-serial.sh") || exit 2
+export ANDROID_SERIAL
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 for f in reed.db reed.db-wal reed.db-shm; do
   adb exec-out run-as "$APP" cat "databases/$f" > "$tmp/$f" 2>/dev/null || rm -f "$tmp/$f"

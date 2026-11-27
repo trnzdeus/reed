@@ -19,8 +19,11 @@ android {
         applicationId = "com.trnzdeus.reed"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // Versions (27 Nov 2026, docs/decisions.md): versionName X.Y.Z (Y = the last merged step: 0.52.0 after Step 52),
+        // versionCode = X*10000 + Y*100 + Z, so it only ever goes up; tools/release.sh refuses a code that isn't higher
+        // than the last release's.
+        versionCode = 5200
+        versionName = "0.52.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // on-phone tests
         // The speech model's native libraries: arm64 only (both phones and the emulator are arm64)
         ndk {
@@ -31,7 +34,31 @@ android {
         }
     }
 
+    // Release signing (27 Nov 2026): the key stays on this Mac (~/.reed-keys/reed-release.jks); its password is in the
+    // macOS Keychain and reaches Gradle only through tools/release.sh's environment (REED_KEYSTORE_PASSWORD). Without it
+    // the release build is left unsigned (and release.sh refuses it). Never in the repo, never on GitHub.
+    signingConfigs {
+        create("release") {
+            val ks = file(System.getProperty("user.home") + "/.reed-keys/reed-release.jks")
+            val pw = providers.environmentVariable("REED_KEYSTORE_PASSWORD").orNull
+            if (ks.exists() && pw != null) {
+                storeFile = ks
+                storePassword = pw
+                keyAlias = "reed"
+                keyPassword = pw
+            }
+        }
+    }
+
     buildTypes {
+        // the real Reed for the phones: not shrunk by R8 yet (CHOICE 27 Nov 2026: the first release behaves exactly like
+        // the tested debug code; R8 for Reed itself comes with the Baseline Profile, list item 14)
+        getByName("release") {
+            isMinifyEnabled = false
+            isDebuggable = false
+            val rel = signingConfigs.getByName("release")
+            if (rel.storeFile != null) signingConfig = rel
+        }
         // "benchmark" (Step 34b): built like a release (shrunk and optimised by R8, not debuggable) so speed can be
         // measured as a real user would feel it, but installed as a SEPARATE app, "Reed Bench"
         // (com.trnzdeus.reed.bench), with its own data, so the real Reed and its books are never touched.
