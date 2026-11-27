@@ -1208,4 +1208,79 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** A version-30 file: everything before plus a page bookmark and a named page. */
+    private fun fillVersion30(db: SupportSQLiteDatabase) = fillVersion29(db).apply {
+        execSQL("UPDATE comic_pages SET label = 'Cover' WHERE book_id = 'c9' AND page_index = 0")
+        execSQL("INSERT INTO comic_bookmarks (book_id, page_index, created_at) VALUES ('c9', 1, 7)")
+    }
+
+    /** Every row of every table, by the columns the table had BEFORE the migration (so new columns don't count). */
+    private fun everyRow(db: SupportSQLiteDatabase, columns: Map<String, List<String>>) = columns.mapValues { (table, cols) ->
+        db.query("SELECT ${cols.joinToString { "`$it`" }} FROM `$table` ORDER BY ${cols.indices.joinToString { "${it + 1}" }}").use { c ->
+            buildList { while (c.moveToNext()) add((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }) }
+        }
+    }
+
+    private fun tableColumns(db: SupportSQLiteDatabase): Map<String, List<String>> {
+        val tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata', 'room_master_table') ORDER BY name")
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        return tables.associateWith { t -> db.query("PRAGMA table_info(`$t`)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } } }
+    }
+
+    @Test
+    fun version30To31AddsThePictureTablesAndKeepsEveryRow() {
+        val name = "migration-test-31.db"
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 30).apply {
+            fillVersion30(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 31, true, MIGRATION_30_31)
+        // every existing table: the same rows, value for value (sentence IDs, the sync map, word timings, comics…)
+        assertEquals(before, everyRow(db, columns))
+        assertTrue("the test file has sync map rows to compare", before.getValue("sync_map").isNotEmpty())
+        android.util.Log.i("MigrationTest", "30 -> 31 rows per table: " + before.mapValues { it.value.size })
+        // the new tables are empty, and no book's pictures have been read yet
+        for (t in listOf("picture_lines", "picture_line_timings", "picture_chapters")) {
+            db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+        }
+        db.query("SELECT COUNT(*) FROM books WHERE pictures_read_version = 0").use { c -> c.moveToFirst(); assertEquals(before.getValue("books").size, c.getInt(0)) }
+        // the new tables take rows, and removing the book removes them (the foreign keys cascade)
+        db.execSQL("PRAGMA foreign_keys = ON")
+        val book = before.getValue("books").first()[columns.getValue("books").indexOf("id")]
+        db.execSQL("INSERT INTO picture_lines VALUES ('$book', 3, 0, 0, 'images/map.png', 'TO THE SEA', 1, 2, 30, 12, 0.98, 4, 1, 1)")
+        db.execSQL("INSERT INTO picture_line_timings VALUES ('$book', 3, 0, 0, 2, 61000, 62000, 1, '61000,61500,61800')")
+        db.execSQL("INSERT INTO picture_chapters VALUES ('$book', 2, 1, 1, 1, 1, 1, 400, 380, 9)")
+        db.execSQL("DELETE FROM books WHERE id = '$book'")
+        for (t in listOf("picture_lines", "picture_line_timings", "picture_chapters")) {
+            db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+        }
+    }
+
+    /** The app's own way of opening a version-30 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion30DatabaseKeepsEveryRow() {
+        val name = "migration-test-31-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 30).apply {
+            fillVersion30(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(before, everyRow(db, columns))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

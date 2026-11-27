@@ -47,13 +47,15 @@ import androidx.room.TypeConverters
  *  29 = + books.page_count / comic_page / comic_updated_at / comic_fit / comic_direction / comic_sha256, comic_pages
  *       table (comics; Step 48)
  *  30 = + books.comic_cover_page, comic_pages.label, comic_bookmarks table (page bookmarks, ComicInfo.xml; Step 48b)
+ *  31 = + picture_lines, picture_line_timings, picture_chapters tables, books.pictures_read_version (words in pictures; Step 52)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class,
-        AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class, ComicPageEntity::class, ComicBookmarkEntity::class],
-    version = 30,
+        AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class, ComicPageEntity::class, ComicBookmarkEntity::class,
+        PictureLineEntity::class, PictureLineTimingEntity::class, PictureChapterEntity::class],
+    version = 31,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -64,6 +66,8 @@ abstract class ReedDatabase : RoomDatabase() {
     abstract fun comicPageDao(): ComicPageDao
 
     abstract fun comicBookmarkDao(): ComicBookmarkDao
+
+    abstract fun pictureDao(): PictureDao
 
     abstract fun readerSettingsDao(): ReaderSettingsDao
 

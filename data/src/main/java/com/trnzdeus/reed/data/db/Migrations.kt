@@ -411,10 +411,43 @@ internal val MIGRATION_29_30 = object : Migration(29, 30) {
     }
 }
 
+/**
+ * Version 31 (Step 52): words read in a book's pictures. Three new tables (the lines found, the times of the lines the
+ * narrator reads, and which chapters are done) and one books column with a default. Additive: no existing row changes,
+ * sentence IDs and the sync map untouched.
+ */
+internal val MIGRATION_30_31 = object : Migration(30, 31) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `books` ADD COLUMN `pictures_read_version` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `picture_lines` (`book_id` TEXT NOT NULL, `file_index` INTEGER NOT NULL, " +
+                "`picture_index` INTEGER NOT NULL, `line_index` INTEGER NOT NULL, `picture_path` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`x0` REAL NOT NULL, `y0` REAL NOT NULL, `x1` REAL NOT NULL, `y1` REAL NOT NULL, `conf` REAL NOT NULL, " +
+                "`after_sentence` INTEGER, `tried` INTEGER NOT NULL, `ocr_version` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`book_id`, `file_index`, `picture_index`, `line_index`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `picture_line_timings` (`book_id` TEXT NOT NULL, `file_index` INTEGER NOT NULL, " +
+                "`picture_index` INTEGER NOT NULL, `line_index` INTEGER NOT NULL, `audio_chapter` INTEGER NOT NULL, " +
+                "`start_ms` INTEGER NOT NULL, `end_ms` INTEGER, `rule_version` INTEGER NOT NULL, `words` TEXT NOT NULL, " +
+                "PRIMARY KEY(`book_id`, `file_index`, `picture_index`, `line_index`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `picture_chapters` (`book_id` TEXT NOT NULL, `audio_chapter` INTEGER NOT NULL, " +
+                "`ocr_version` INTEGER NOT NULL, `rule_version` INTEGER NOT NULL, `pictures` INTEGER NOT NULL, " +
+                "`lines_found` INTEGER NOT NULL, `lines_placed` INTEGER NOT NULL, `ocr_ms` INTEGER NOT NULL, " +
+                "`slowest_picture_ms` INTEGER NOT NULL, `done_at` INTEGER NOT NULL, PRIMARY KEY(`book_id`, `audio_chapter`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
     MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28,
-    MIGRATION_28_29, MIGRATION_29_30,
+    MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
 )

@@ -41,6 +41,9 @@ class ReedData(context: Context) {
     val chapterStore: ChapterStore by lazy { ChapterStore(database.audioChapterDao()) }
 
     val syncStore: SyncStore by lazy { SyncStore(database.syncDao()) }
+
+    /** Step 52: the words found in pictures, and the times of those the narrator reads. */
+    val pictureDao: com.trnzdeus.reed.data.db.PictureDao get() = database.pictureDao()
     val landmarkStore: LandmarkStore by lazy { LandmarkStore(database.landmarkDao(), syncStore) }
 
     val bookmarkStore: BookmarkStore by lazy { BookmarkStore(database.bookmarkDao()) }

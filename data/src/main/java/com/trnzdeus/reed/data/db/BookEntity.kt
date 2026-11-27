@@ -76,4 +76,6 @@ data class BookEntity(
     @ColumnInfo(name = "comic_sha256") val comicSha256: String? = null,
     /** Which page a comic's cover is (0 = the first; ComicInfo.xml's FrontCover; Step 48b, version 30). */
     @ColumnInfo(name = "comic_cover_page", defaultValue = "0") val comicCoverPage: Int = 0,
+    /** Which OCR version has read this book's pictures (Step 52, version 31); 0 = not yet. */
+    @ColumnInfo(name = "pictures_read_version", defaultValue = "0") val picturesReadVersion: Int = 0,
 )
