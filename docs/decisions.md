@@ -1781,3 +1781,5 @@ visible thumbnails 0.095 → 0.06 s (page 7, 4000 × 6000, 36 → 0 ms).
 - Finding: chapter finding (one file without markers, and the multi-file matcher) shares the audio by the text's words
   only, so a book whose narrator reads a lot of picture text (TEST 51) gets its chapters misplaced. Fix later: count the
   picture lines worth trying (it changes chapter finding, so it needs the floors).
+- Merged into main the same day: Terry said yes to the three recommended answers, to keeping every choice listed in the
+  report, and to merging. ~/reed-step52-rollback/ is no longer needed (delete it once Terry says so).

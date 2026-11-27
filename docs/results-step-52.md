@@ -1,4 +1,4 @@
-# Step 52: PaddleOCR built into Reed (27 Nov 2026, heavy window; NOT merged, waiting for Terry's yes)
+# Step 52: PaddleOCR built into Reed (27 Nov 2026; merged into main after Terry's yes)
 
 Branch `step-52-ocr`. Plan: docs/plan-step-52-ocr.md. No visible change except one credit line in Settings (a CHOICE
 commit). Database version 31 (additive).
