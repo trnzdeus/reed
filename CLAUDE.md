@@ -38,8 +38,8 @@ The owner (Terry) is a complete beginner at app development and is using this pr
   regression test (accuracy must not get worse).
 - GitHub Actions CI (set up 24 Nov 2026, `.github/workflows/ci.yml`; since 27 Nov a second check on pushes to main and on
   demand only: see "Night shift"): it builds the debug app and
-  runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :archive, :app; ~450 pass, ~33 that
-  need testdata/ skip themselves). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
+  runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :archive, :app; ~610 pass, ~40 that
+  need testdata/ skip themselves; 5 Dec 2026). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
   never runs there (REED_BENCH only, needs testdata). Gradle, the speech model and the pinned NDK (28.2, checked before it's cached; Step 50) are cached: a typical run ~4 min (first
   run on a new branch or after a model change ~6–8 min). A test-count table is on each run's page and in its log.
 - After every step that's merged into main: push main and the step branch to GitHub, then check that CI passes and
@@ -410,6 +410,9 @@ highlight ✅ (design build done, 9 Nov 2026).
   at 1×) (Terry, 21 Nov 2026).
 - Emulator memory (Step 41h): the Pixel_8 AVD needs 4 GB (it raises anything less to 4096 MB by itself). The Mac (16 GB)
   was swapping, which made speeds swing 1.4–54× and decoders fail. Run `./gradlew --stop` after each step's builds.
+- Older Android (W9c, 5 Dec 2026, docs/results-w9c.md): a second AVD, Reed_API26 (Android 8.0, minSdk), for checks on the
+  oldest Android Reed supports: `export REED_AVD=Reed_API26 && tools/emulator.sh light`. It starts empty every time
+  (`-wipe-data`; a throwaway test phone, nothing of Terry's on it); the Pixel_8 AVD is never wiped.
 - Starting the emulator (Terry, 26 Nov 2026): `tools/emulator.sh light` for normal steps (no window, no audio, quick boot
   from the saved snapshot in ~5 s; macOS counts ~5.8 GB against it instead of ~7.2 GB with a window: ~1.3 GB saved;
   screenshots with `tools/emulator.sh shot F.png`); `tools/emulator.sh timing` (a cold boot with its window, as before)
@@ -449,7 +452,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   the run's artifacts (`gh run download <id>`). Tests that need Dawnshard or other local files skip themselves; nothing
   copyrighted is ever uploaded (public-domain books may be downloaded there from their public sources with checksums).
   Pixel 8 screen, API 36 google_apis x86_64, 3 GB; failed tests get ONE rerun (`tools/ci-emulator-tests.sh`, as
-  device-test.sh). Its first green run (27 Nov, run 45884974432): 221 passed, 9 skipped (need Dawnshard/local files), 0
+  device-test.sh; since W10b, 5 Dec, the rerun keeps the first run's options and an all-skipped rerun counts as failed:
+  `tools/rerun-check.py`). Its first green run (27 Nov, run 45884974432): 221 passed, 9 skipped (need Dawnshard/local files), 0
   failed; ~28 min (build 5, snapshot 2.5 the first time, tests 18.5). Minutes: ~28 merges a month × ~27 min ≈ 750–800,
   plus ordinary CI ~90 runs × 5 min ≈ 450: ~1,250 of GitHub Free's 2,000 private-repo minutes a month (the plan itself
   wasn't readable without a wider `gh` login). If minutes run short: run it by hand only, or nightly.

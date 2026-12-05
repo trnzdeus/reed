@@ -2005,3 +2005,10 @@ Question for Terry: is a release file on the private repo OK for these public-do
   walk through; package rules cover the same screens with nothing to re-record when screens change.
 - **Why:** APK 80.7 → 70.9 MB; first openings compiled ahead of time (Step 34c's 110–340 ms panel openings, the comic
   helper's 0.32 s cold start). The speed itself is judged on the phones (docs/phone-checklist.md W9d).
+
+## 5 Dec 2026 – W11: the weekend's work ships as 0.52.1 (not 0.52.2)
+- 0.52.1 (code 5201) was made ready by R4 but never built or installed (no tag v0.52.1). W5–W10b merged after it, all
+  under Step 52 (52c, 52d) or fixes, so the release ready for Terry stays 0.52.1 with its notes widened
+  (docs/releases/v0.52.1.md) instead of a 0.52.2 nobody would ever see 0.52.1 before.
+- Why: one release, one install, one set of spot checks on the Redmi. To switch: bump to 0.52.2 / 5202 in
+  app/build.gradle.kts and move the "Also in this release" part into docs/releases/v0.52.2.md.
