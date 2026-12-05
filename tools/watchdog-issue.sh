@@ -24,6 +24,12 @@ find_issue() {  # prints "NUMBER STATE" of the newest issue with the label and t
     --jq "map(select(.title == \"$TITLE\")) | sort_by(-.number) | .[0] // empty | \"\(.number) \(.state)\""
 }
 
+settle() {  # $1 = "NUMBER STATE": GitHub's issue list shows a new issue, a reopen or a close only after a few seconds (the
+            # first real test, 5 Dec, made a second issue): wait until it does, so the next call sees this change
+  for _ in $(seq "${REED_LIST_WAIT_S:-60}"); do [ "$(find_issue)" = "$1" ] && return 0; sleep 1; done
+  echo "(the issue list still doesn't show #$1)"
+}
+
 issue_text() {  # the issue's body (kept in a function: macOS's bash 3.2 misreads quotes in a heredoc inside "$(…)")
   cat <<'B'
 A night run was missed: no night report (docs/reports/<date>.md) reached main overnight. This one issue is reused: each
@@ -54,12 +60,12 @@ case "${1:-}" in
       url=$("$GH" issue create -R "$SLUG" --label "$LABEL" --title "$TITLE" --body "$body") \
         || { echo "couldn't create the issue"; exit 1; }
       num=${url##*/}
-      echo "created #$num"
+      echo "created #$num"; settle "$num OPEN"
     else
       if "$GH" issue view "$num" -R "$SLUG" --json comments --jq '.comments[].body' | grep -qF "**$day:**"; then
         echo "#$num already has $day: nothing to do"; exit 0
       fi
-      if [ "$state" != OPEN ]; then "$GH" issue reopen "$num" -R "$SLUG" >/dev/null && echo "reopened #$num"; fi
+      if [ "$state" != OPEN ]; then "$GH" issue reopen "$num" -R "$SLUG" >/dev/null && echo "reopened #$num" && settle "$num OPEN"; fi
     fi
     "$GH" issue comment "$num" -R "$SLUG" --body "$note" >/dev/null && echo "commented on #$num: $day"
     ;;
@@ -67,7 +73,7 @@ case "${1:-}" in
     text=${2:?Usage: tools/watchdog-issue.sh close TEXT}
     found=$(find_issue); num=${found%% *}; state=${found#* }
     if [ -n "$found" ] && [ "$state" = OPEN ]; then
-      "$GH" issue close "$num" -R "$SLUG" --comment "$BOT $text" >/dev/null && echo "closed #$num"
+      "$GH" issue close "$num" -R "$SLUG" --comment "$BOT $text" >/dev/null && echo "closed #$num" && settle "$num CLOSED"
     else
       echo "no open \"$TITLE\" issue: nothing to close"
     fi

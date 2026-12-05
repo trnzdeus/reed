@@ -24,6 +24,7 @@ check "a later miss reopens the same issue" bash -c "tools/watchdog-issue.sh mis
 check "  and comments" grep -qF "**2026-12-09:**" "$FAKE_GH_DIR/comments"
 check "  still only one issue created" test "$(grep -c 'issue create' "$FAKE_GH_DIR/calls")" = 1
 check "another title is a different issue" bash -c "REED_WATCHDOG_TITLE='TEST: No night run' tools/watchdog-issue.sh close x | grep -q 'nothing to close'"
+check "the list's lag was waited out (fake gh lags 2 calls)" test "$(cat "$FAKE_GH_DIR/lag")" = 0
 check "no arguments: usage, exit 2" bash -c "tools/watchdog-issue.sh >/dev/null; [ \$? = 2 ]"
 check "night.sh parses" bash -n tools/night.sh
 check "night.sh calls close only for real runs" grep -qE 'TEST" = no \] && \[ \$DRY = no \] && \[ -n "\$url" \]; then' tools/night.sh
