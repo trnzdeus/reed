@@ -645,7 +645,10 @@ runs on the Mac by day, and Reed uses none of his daytime Claude usage.
   tests, GitHub minutes, any usage-limit stop, disk, memory at wind-down) 6. Next. Terry answers by ticking boxes or
   commenting; the next night reads the answers, records them in docs/todo.md and closes the issue.
 - **Morning watchdog** (.github/workflows/morning-watchdog.yml, 08:00 IST): no night report on main since 20:00 the
-  evening before → an issue "No night run last night" with the likely causes and what to check.
+  evening before → a comment on the ONE reused issue "No night run" (label night-watchdog; created the first time,
+  reopened if closed; the likely causes and what to check at its top). tools/night.sh closes it after any real run that
+  finishes (W5, 5 Dec 2026; `tools/watchdog-issue.sh`, tests `tools/test/test-watchdog-issue.sh`, the workflow's own test
+  `gh workflow run morning-watchdog.yml -f test=true`). The weekend heartbeat check stays separate.
 - **GitHub Actions** (minutes stay low): CI = the computer tests on a clean machine as a second check, on pushes to main
   (not docs-only), on demand, and on branch pushes whose newest commit says "[ci]" (day sessions); other branch pushes
   start nothing. The emulator job only on demand or "[emulator]" commits
