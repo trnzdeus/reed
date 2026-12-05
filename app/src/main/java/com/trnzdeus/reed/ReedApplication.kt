@@ -164,6 +164,9 @@ class ReedApplication : Application() {
         )
     }
 
+    /** The saved chapters (R3's on-request emulator run sets a wrong pairing on a TEST copy to see the check repair it). */
+    val chapterStore get() = data.chapterStore
+
     /** Step 52: the words found in pictures and their times (the developer screen and the on-request runs read them). */
     val pictureDao get() = data.pictureDao
 

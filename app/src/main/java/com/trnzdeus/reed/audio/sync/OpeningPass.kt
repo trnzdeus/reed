@@ -69,13 +69,21 @@ class OpeningPass(
             var loadMs = 0L
             if (missing.isNotEmpty()) withContext(dispatcher) {
                 ClipDecoder().use { decoder ->
-                    model.open().use { session ->
-                        loadMs = session.loadMs
-                        for (c in missing) {
+                    // A few openings at a time: decoded first (the slow part), then the model is loaded for the listening
+                    // alone and closed straight after (Step 45's lesson: the model is the big part of the memory)
+                    for (batch in missing.chunked(BATCH)) {
+                        val clips = batch.map { c ->
                             ensureActive()
-                            val (words, ms) = hear(decoder, session, book.audioFiles, durations, c)
-                            heardMs += ms
-                            saved[c.startMs] = OpeningCheck.judge(OpeningCheck.window(words), checkSections)
+                            decoder.decode(book.audioFiles, durations, c.startMs, minOf(c.endMs, c.startMs + OpeningCheck.HEAR_MS))
+                        }
+                        model.open().use { session ->
+                            loadMs += session.loadMs
+                            for ((c, samples) in batch.zip(clips)) {
+                                ensureActive()
+                                val (words, ms) = hear(session, samples)
+                                heardMs += ms
+                                saved[c.startMs] = OpeningCheck.judge(OpeningCheck.window(words), checkSections)
+                            }
                         }
                     }
                 }
@@ -100,28 +108,24 @@ class OpeningPass(
         }
     }
 
-    /** Hears one chapter's opening: (word, ms from the chapter's start) in order, and how much audio was decoded. */
-    private suspend fun hear(
-        decoder: ClipDecoder,
-        session: SpeechSession,
-        files: List<File>,
-        durations: List<Long>,
-        chapter: BookChapter,
-    ): Pair<List<Pair<String, Long>>, Long> {
+    /**
+     * Hears one decoded opening ([samples], 16 kHz, from the chapter's start) in 15 s pieces, until [OpeningCheck.LISTEN_MS]
+     * after the first heard word: (word, ms from the chapter's start) in order, and how much was heard (ms).
+     */
+    private fun hear(session: SpeechSession, samples: FloatArray): Pair<List<Pair<String, Long>>, Long> {
         val words = ArrayList<Pair<String, Long>>()
-        val end = minOf(chapter.endMs, chapter.startMs + OpeningCheck.HEAR_MS)
-        var at = chapter.startMs
-        while (at < end) {
+        val piece = (PIECE_MS * Fbank.RATE / 1000).toInt()
+        var at = 0
+        while (at < samples.size) {
+            val atMs = at * 1000L / Fbank.RATE
             val first = words.firstOrNull()?.second
-            if (first != null && at - chapter.startMs >= first + OpeningCheck.LISTEN_MS) break
-            val to = minOf(end, at + PIECE_MS)
-            if (to - at < 500) break
-            val samples = decoder.decode(files, durations, at, to)
-            val offset = at - chapter.startMs
-            if (samples.size >= Fbank.RATE / 2) session.recognise(samples).forEach { words += it.text to it.startMs + offset }
+            if (first != null && atMs >= first + OpeningCheck.LISTEN_MS) break
+            val to = minOf(samples.size, at + piece)
+            if (to - at < Fbank.RATE / 2) break
+            session.recognise(samples.copyOfRange(at, to)).forEach { words += it.text to it.startMs + atMs }
             at = to
         }
-        return words to (at - chapter.startMs)
+        return words to at * 1000L / Fbank.RATE
     }
 
     /** Each section as the check sees it: its name and its first words. */
@@ -191,6 +195,8 @@ class OpeningPass(
         private const val FILE = "opening-check.tsv"
         private const val HEADER = "# Reed listening check, rule"
         private const val PIECE_MS = 15_000L
+        /** Openings decoded per model load (~4.5 min of audio, ~17 MB of samples). */
+        private const val BATCH = 3
 
         /**
          * The chapters (keyed as [OpeningDoubts] wants) whose opening was heard as other text: the verdict doesn't agree
