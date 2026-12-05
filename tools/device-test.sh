@@ -94,6 +94,9 @@ adb shell input keyevent KEYCODE_HOME
 LOG=$(mktemp "${TMPDIR:-/tmp}/reed-gradle.XXXXXX")
 MARK=$(mktemp "${TMPDIR:-/tmp}/reed-mark.XXXXXX")
 trap 'rm -f "$LOG" "$MARK"' EXIT
+# W11b (6 Dec 2026): the start of this run, for `tools/check-test-minimums.py phone --since build/device-test-start`
+# (counts only result files this run wrote)
+mkdir -p build && touch build/device-test-start
 ./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"
 STATUS=${PIPESTATUS[0]}
 # W9c (5 Dec 2026): when the test app can't be installed, AGP 9.5 runs no tests and still says BUILD SUCCESSFUL (seen on
