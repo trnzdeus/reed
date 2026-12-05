@@ -245,8 +245,14 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   docs/results-step-52.md): OCR in sync-engine `ocr` (pure Kotlin) + `:speech` `OnnxOcr` (models from pinned Hugging Face
   commits, SHA-256 checked by Gradle); the rule in sync-engine `pictures` (`PictureLineRule` v1 = decide.py v3.1, identical
   on 456 lines); `PicturePass` = a quiet queue stage after each chapter's word pass (OCR model per batch, then the speech
-  model; tables `picture_lines`, `picture_line_timings`, `picture_chapters`). The sync map is never written yet (start
-  moves next to read lines: later). Switches: `ReedApplication.PICTURES_ON`, `SyncPlan.PICTURES_IN_BACKGROUND`.
+  model; tables `picture_lines`, `picture_line_timings`, `picture_chapters`). Switches: `ReedApplication.PICTURES_ON`,
+  `SyncPlan.PICTURES_IN_BACKGROUND`.
+- Step 52c DONE (W6, 5 Dec 2026, DB v32, docs/results-step-52c.md): the first sentence after a picture with a read line
+  starts at its first word from the picture pass's own path (`PictureStartRule` v1: ears ≥ 0.75 on its first 3 words,
+  after the line's words, later than before, before the next start, > 300 ms, never a corrected sentence). Saved in
+  the sync map (`aligned_ms` keeps the aligner's start) + `picture_starts`; the word pieces around it are redone; Step 47
+  treats it as fixed; a re-synced chapter forgets its moves. TEST 51: 5 of 5 within 0.5 s (were 5–20 s early). Switch:
+  `PicturePass.MOVE_STARTS`.
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

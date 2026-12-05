@@ -93,7 +93,10 @@ W6. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md): DB v
     migration test, a pinned backup first; no extra re-align after a moved start at first (Terry, 27 Nov). Cap 5h. Done
     when the tests, the five floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration pass;
     then merge and delete ~/reed-step52-rollback/.
-    IN PROGRESS: night 2026-12-05 RUN 7, step-52c-picture-starts (DB v32: R3 left it free).
+    DONE 2026-12-05, 6d0ce20: the sentence after a read picture now starts where the narrator really says it (TEST 51:
+    5 of 5 within 0.5 s, were 5–20 s early); DB v32 (`picture_starts`); floors, Dawnshard byte-for-byte, migration pass.
+    ~/reed-step52-rollback/ NOT deleted (the run isn't allowed outside the project): on Needs Terry.
+    TEST 51 (one MP3 per chapter, "Reed Test Pictures TEST 51") left in the emulator's library for W8's screenshots.
 W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (Just So Stories 12 of 12 files paired;
     the title search on all books once measured); part 2: R3 built the listening check (it hears each found chapter
     start and doubts a wrong one), but NOT moving a one-file book's break to the heard title: that placement is still
