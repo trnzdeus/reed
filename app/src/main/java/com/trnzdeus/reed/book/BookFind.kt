@@ -58,6 +58,7 @@ import com.trnzdeus.reed.ui.theme.PanelTrack
 import com.trnzdeus.reed.ui.theme.ReedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
@@ -90,9 +91,46 @@ object BookFind {
     /** A whole text folded character by character, so a position in it is the same position in the original. */
     fun fold(text: String): String = buildString(text.length) { text.forEach { append(fold(it)) } }
 
+    /** The query as it's compared: trimmed, inner spaces made one, folded. */
+    private fun foldQuery(query: String): String = fold(query.trim().replace(Regex("\\s+"), " "))
+
+    /**
+     * W9a: the book's sentences folded ONCE (when Find opens), so each search is only a look through ready text: Pride and
+     * Prejudice is searched in a few ms on the Mac instead of folding ~700,000 characters again for every word typed.
+     * Holds about twice the book's text in memory, so Find drops it when its panel closes.
+     */
+    class Index(private val sentences: List<Pair<SentenceId, String>>) {
+        private val folded = Array(sentences.size) { fold(sentences[it].second) }
+        val size: Int get() = sentences.size
+
+        /**
+         * As [BookFind.search]. [wanted] is asked every [CHECK_EVERY] sentences; when it says no (a newer search started),
+         * this one stops and returns null.
+         */
+        fun search(query: String, limit: Int = LIMIT, wanted: () -> Boolean = { true }): Result? {
+            val q = foldQuery(query)
+            if (q.length < MIN_LENGTH) return Result(emptyList(), 0)
+            val hits = ArrayList<Hit>()
+            var total = 0
+            for (i in folded.indices) {
+                if (i % CHECK_EVERY == 0 && !wanted()) return null
+                val at = folded[i].indexOf(q)
+                if (at < 0) continue
+                total++
+                if (hits.size < limit) sentences[i].let { (id, text) -> hits += Hit(id, text, at, q.length) }
+            }
+            return Result(hits, total)
+        }
+
+        companion object {
+            private const val CHECK_EVERY = 512
+            fun of(chapters: List<Chapter>) = Index(sentencesOf(chapters).toList())
+        }
+    }
+
     /** Every sentence of [sentences] that contains [query] (trimmed; at least [MIN_LENGTH] characters), in reading order. */
     fun search(query: String, sentences: Sequence<Pair<SentenceId, String>>, limit: Int = LIMIT): Result {
-        val q = fold(query.trim().replace(Regex("\\s+"), " "))
+        val q = foldQuery(query)
         if (q.length < MIN_LENGTH) return Result(emptyList(), 0)
         val hits = ArrayList<Hit>()
         var total = 0
@@ -130,13 +168,17 @@ fun FindPanelContent(
 ) {
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<BookFind.Result?>(null) }
+    // W9a: the book's text folded once per opening (see BookFind.Index), dropped when the panel closes
+    var index by remember(chapters) { mutableStateOf<BookFind.Index?>(null) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } }
+    LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } else index = null }
     LaunchedEffect(query, chapters) {
         if (query.trim().length < BookFind.MIN_LENGTH) { result = null; return@LaunchedEffect }
         delay(250) // not on every letter typed
-        result = withContext(Dispatchers.Default) { BookFind.search(query, BookFind.sentencesOf(chapters)) }
+        val ready = index ?: withContext(Dispatchers.Default) { BookFind.Index.of(chapters) }.also { index = it }
+        // A newer letter typed cancels this effect; the search then stops at its next check instead of running on
+        result = withContext(Dispatchers.Default) { ready.search(query) { isActive } } ?: return@LaunchedEffect
     }
     Box(
         Modifier
