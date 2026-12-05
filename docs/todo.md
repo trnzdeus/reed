@@ -128,7 +128,10 @@ W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s thro
 W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-images;android-26;google_apis;arm64-v8a,
     installed 5 Dec; create it with avdmanager, never touching the Pixel_8 AVD), Reed's tests there; fix what breaks.
     Cap 3h.
-    IN PROGRESS: night 2026-12-05 RUN 2, step-w9c-old-android
+    DONE 2026-12-05, 70ce275: Reed_API26 AVD (Android 8.0; `export REED_AVD=Reed_API26 && tools/emulator.sh light`,
+    starts empty); all 242 on-phone tests there: 227 passed, 15 skipped, 0 failed. Fixed a real Android 8.0 bug (the
+    comic helper was killed too early, Android counted a crash and delayed its next start 1 s, 4 s…, "looks damaged")
+    and a lying check (device-test.sh passed runs and reruns whose test app couldn't install). docs/results-w9c.md.
 W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for the release build if the tests pass with
     it (docs/decisions.md "release build isn't shrunk"). Cap 4h.
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
@@ -140,6 +143,8 @@ W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/fl
     rerun" (W7's run saw the same with ImportTestBookRun). Fix: the rerun keeps the original runner arguments, and a rerun
     where every test was skipped counts as "failed again", not a pass; test it with a fake on-request failure; mark the
     old lines in docs/flaky-tests.md. Cap 1h.
+    Note from W9c (5 Dec): a rerun whose test app couldn't be INSTALLED now counts as failed (device-test.sh); the
+    dropped runner arguments and the all-skipped rerun are still W10b's.
 W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
     caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
     docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
