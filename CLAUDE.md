@@ -84,7 +84,20 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   three adapters, "No audio for this part" and following all work by sentence, never by file.
 - "Sync unsure" (Step 41e): a chapter whose words per minute of audio is outside 75–320 (no narrator reads like that: the
   wrong text was matched) gets no sentence highlight; the page follows at chapter level and the pill says
-  "SYNC UNSURE" (docs/design.md).
+  "SYNC UNSURE" (docs/design.md). Since R2 (5 Dec 2026) short audio is judged too (200+ words in under 2 min = too fast),
+  and an aligner guess (no placement fitted, sentences spread evenly) is unsure (kept in memory only, until a restart).
+- Chapter-opening listening check (R3, 5 Dec 2026, after Razorblade Tears: its M4B's "Chapter N" markers were track
+  numbers and every track was paired one chapter late; docs/diagnosis-razorblade.md): once per book, in the background,
+  the speech model hears each audio chapter's opening and compares it with every section's title + first words
+  (`OpeningCheck` v1: clear = score ≥ 0.40 and ≥ 0.20 above the runner-up; no text (credits) = below 0.25 or most like a
+  copyright / "Also by" page; numbers chosen on the five tuning books only). The matcher takes the verdicts as costs, so
+  books with markers or one file per chapter are re-paired (a changed chapter is synced again); a chapter whose opening
+  sounds like other text is doubted (SYNC UNSURE). Markers named only by their own track number are not chapter numbers.
+  Verdicts in books/<id>/opening-check.tsv (numbers only, no database change). Razorblade: 47 of 47 tracks right.
+- Sync safety rules (R2, docs/decisions.md): the flowing sweep runs ONLY on a confident sync made for the chapter's
+  current audio stretch and text (`ChapterText.mayHighlight`); preparing, re-paired, unsure or a guess = chapter-level
+  follow, no sweep. Every jump (Chapters panel, bookmarks, highlights, word-card mentions) moves the audio with the page
+  (`ReedAudioPlayer.jumpWithPage`): a seek when the book is loaded, else its saved listening place.
 
 ### Step 2 – Per-chapter processing, lazily
 - Process the chapter the user opens first (target: a few seconds), then the next chapters
