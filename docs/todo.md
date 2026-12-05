@@ -160,6 +160,7 @@ W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/fl
 W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
     caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
     docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
+    IN PROGRESS: night 2026-12-05 RUN 6, step-w11-final-retest
 
 Done before:
 0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
