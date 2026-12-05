@@ -121,7 +121,10 @@ W9a. [night] Polish round: the polish items that need no new look decision (Find
     legible (7.8:1 on white), unchanged. Look questions (Find's look, badge over a cover's title) stay with item 10.
 W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s through (docs/decisions.md). Redesign, tuned on
     Dawnshard's tuning set only; five-book floors. Cap 5h.
-    IN PROGRESS: night 2026-12-05 RUN 1, step-w9b-landmark-shift.
+    DONE 2026-12-05, 35cbd76: redesigned ("filter 5": a clip's words slid ±30 s against the pause map), two versions
+    tuned on Dawnshard only; both catch most shifted clips but drop right landmarks on A Christmas Carol (−0.72, −0.48),
+    so by the rule written first it stays OFF (nothing changes in the app). docs/results-w9b.md. Next idea on Needs
+    Terry: compare the decoded clip's own loudness with the chapter's loudness map.
 W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-images;android-26;google_apis;arm64-v8a,
     installed 5 Dec; create it with avdmanager, never touching the Pixel_8 AVD), Reed's tests there; fix what breaks.
     Cap 3h.
