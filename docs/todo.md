@@ -116,6 +116,7 @@ W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype 
     branch (night 2026-12-05 RUN 9).
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
+    IN PROGRESS: night 2026-12-05 RUN 10, step-w9a-polish.
 W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s through (docs/decisions.md). Redesign, tuned on
     Dawnshard's tuning set only; five-book floors. Cap 5h.
 W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-images;android-26;google_apis;arm64-v8a,
