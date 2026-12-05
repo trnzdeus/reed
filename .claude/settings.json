@@ -62,7 +62,14 @@
       "Bash(pmset -g*)",
       "Bash(sleep *)",
       "Bash(timeout *)",
-      "Bash(caffeinate *)"
+      "Bash(caffeinate *)",
+      "Bash(~/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd *)",
+      "Bash(~/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager list*)",
+      "Bash(~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --list*)",
+      "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd *)",
+      "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager list*)",
+      "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --list*)",
+      "Bash(/Users/terence-9431/Library/Android/sdk/emulator/emulator *)"
     ],
     "deny": [
       "Bash(sudo *)",

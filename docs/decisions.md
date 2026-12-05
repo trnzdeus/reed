@@ -1880,3 +1880,16 @@ Question for Terry: is a release file on the private repo OK for these public-do
   emulator- serial, and are refused installs, pushes and shells on the phone, release.sh and the Keychain. Those refusals
   are in tools/unattended-deny.txt (passed as --disallowedTools), not in .claude/settings.json, because that file also
   applies to sessions Terry is at, which may use the phone by its exact serial (Terry's yes, 27 Nov).
+
+## 5 Dec 2026 – The weekend run (Terry gave the Mac to Reed for the weekend)
+- `tools/night.sh --until "Mon 06:30"`: one long unattended run through the list (docs/plan-weekend.md has the order and
+  the caps), with a clean early stop, pause/resume (also from the phone, by comments on the weekend issue, trnzdeus only),
+  item caps and BLOCKED parking, waiting out Claude's usage limit, the battery rule, a heartbeat with an hourly launchd
+  check, and the release script pausing the run for a phone install. Tested with tools/test-night.sh (a fake Claude).
+- night.sh now chooses the item (ITEM=…) instead of leaving it to the run, so it can count each item's time and failures.
+- R1–R4 (Razorblade) first; 52d part 2 is folded into R3 (both listen for spoken chapter titles); 52c takes DB v33 if R3
+  takes v32; 52b is built to the unconfirmed prototype v14 look as a listed choice; new: sync problem reports (W10).
+- Local-only notes go to local/ (git-ignored and refused by the copyright guard): testdata/ stays read-only for night
+  runs (two attempts to loosen that rule were refused; a new folder needed no loosening).
+- Why: a weekend is ~43 hours; without caps one stuck item could eat it, and without a heartbeat and the phone issue
+  Terry couldn't tell whether it was still working.

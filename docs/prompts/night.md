@@ -14,6 +14,9 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
    in docs/todo.md; if it is a technical, easy-to-undo choice, go ahead with the recommendation as a "CHOICE:" commit.
 
 ## MODE=item: one item
+- ITEM=<id> names the item tools/night.sh chose for this run (the first [night] item that isn't DONE or BLOCKED): work on
+  exactly that one. If it's "PART BUILT"/"IN PROGRESS" or has a pushed branch, continue from its branch (a parked run
+  left its work there as a "WIP parked" commit); never redo what's done.
 - FIRST, work done by day (tools/day.sh, docs/prompts/day.md): an item marked "BUILT by day on <branch>" (or "PART
   BUILT by day") comes before everything else. Check out its branch and verify it as a night item: the computer tests,
   `check-test-minimums.py unit --floors 5` (the five-book floors, Dawnshard included), Dawnshard's byte-for-byte check
@@ -41,10 +44,18 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   (hashes), questions for Terry (recommendation first, as checkboxes "- [ ] A (recommended): …", "- [ ] B: …", what it
   blocks, and whether it may go ahead as an easy-to-undo CHOICE if unanswered or must wait), problems and their fixes,
   test counts and floors. Commit and push (docs only).
+- The weekend issue / Terry's phone (WEEKEND=yes, and also on a normal night): end your reply with a short block for the
+  issue comment, between a line `COMMENT-START` and a line `COMMENT-END` (at most ~15 lines): what finished, merged or
+  not (hashes), tests and floors, what's next. NO book text in it, ever. Add what needs Terry to NEEDS_FILE (a checkbox
+  line "- [ ] …") and each easy-to-undo choice to CHOICES_FILE ("- <choice>; other option: …; to switch: …"), committed
+  with your docs. Before each push: `tools/minutes.sh` (keep ≥ 400 minutes; fewer than ~600 left → batch merges).
+  Heavy work one thing at a time (never the emulator, the speech model and a big Gradle build together).
 - Last line of your reply, exactly one of:
   `NIGHT-STATUS: item-done`, `NIGHT-STATUS: part-done`, `NIGHT-STATUS: nothing-runnable`, `NIGHT-STATUS: error <why>`.
 
-## MODE=wind-down: the night's report and a light Mac
+## MODE=wind-down: the night's (or weekend's) report and a light Mac
+(WEEKEND=yes: the report covers the whole weekend since it started; tools/night.sh posts it as "Reed weekend report
+<date>" and closes the weekend issue.)
 - Write docs/reports/<DATE>.md from docs/reports/<DATE>-runs.md, docs/todo.md and every docs/reports/*-day.md written
   since the last night report (what the day sessions did: in "1. Done", marked "by day", with what tonight verified), in the report format (CLAUDE.md
   "Night shift"): a 3-line summary (done / waiting / does Terry need to do anything), then 1. Done 2. Needs your input
