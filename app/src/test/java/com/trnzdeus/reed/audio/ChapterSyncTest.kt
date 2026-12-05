@@ -128,4 +128,16 @@ class ChapterSyncTest {
         assertTrue(ChapterSync.hasAudio(staves, SentenceId(2, 239)))
         assertFalse(ChapterSync.hasAudio(staves, SentenceId(3, 0)))
     }
+
+    /** R2: a jump moves the audio to the start paired with the place the text jumps to. */
+    @Test
+    fun aJumpGoesToThePairedAudioStart() {
+        assertEquals(600_000L, ChapterSync.jumpTarget(chapters, 600_000L, p(9))) // a Chapters panel row with its start
+        assertEquals(600_000L, ChapterSync.jumpTarget(chapters, null, p(9))) // a contents row: its paired chapter's start
+        assertEquals(29_000L, ChapterSync.jumpTarget(chapters, null, SentenceId(8, 4))) // inside the Prologue's second file
+        assertEquals(1_234_567L, ChapterSync.jumpTarget(chapters, 1_234_567L, p(9))) // a synced sentence's own time wins
+        assertEquals(1_850_000L, ChapterSync.jumpTarget(chapters, 1_850_000L, null)) // an audio-only row (credits)
+        assertNull(ChapterSync.jumpTarget(emptyList(), null, p(9))) // no chapters yet: the player finds them itself
+        assertNull(ChapterSync.jumpTarget(chapters, null, null))
+    }
 }

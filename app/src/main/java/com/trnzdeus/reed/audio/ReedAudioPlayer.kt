@@ -256,6 +256,24 @@ class ReedAudioPlayer(
         }
     }
 
+    /**
+     * R2: a jump on the page (a Chapters panel row, a bookmark, a highlight, a mention) moves the audio with it, to
+     * [startMs] or else the start of the audio chapter paired with [at] ([ChapterSync.jumpTarget]; the chapters are
+     * found first if the page didn't know them yet). Loaded: a seek; not loaded (another book playing, or none):
+     * [bookId]'s saved listening place, so Play starts where the page is. Never silently skipped.
+     */
+    fun jumpWithPage(bookId: String, startMs: Long?, at: SentenceId?) {
+        if (startMs != null) return moveTo(bookId, startMs)
+        mainScope.launch {
+            val target = ChapterSync.jumpTarget(chapterLoader.chapters(bookId), null, at)
+            if (target == null) {
+                Log.i(TAG, "Jump in $bookId to $at: no audio for that place, the audio stays")
+                return@launch
+            }
+            moveTo(bookId, target)
+        }
+    }
+
     /** Jumps to [positionMs] (whole-book audio time) and plays from there. */
     fun playFrom(positionMs: Long) = withController { c ->
         seek(c, positionMs)

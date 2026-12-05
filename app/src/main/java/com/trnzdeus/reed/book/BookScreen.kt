@@ -1375,12 +1375,9 @@ private fun BookScreen(
                 wordCard.open = false
                 // Page and audio together, as for a bookmark
                 jumpRequests.value = JumpRequest(m.sentence.chapter, m.sentence)
-                if (audio.thisBook) scope.launch {
-                    onAudioStartOf(m.sentence)?.let { start ->
-                        following = true
-                        player.seekToBookPosition(start)
-                    }
-                }
+                // (R2: also when this book isn't loaded: its saved listening place moves)
+                if (audio.thisBook) following = true
+                if (hasAudio) scope.launch { player.jumpWithPage(bookId, onAudioStartOf(m.sentence), m.sentence) }
             },
         )
 
@@ -1506,11 +1503,8 @@ private fun BookScreen(
                     // Page and audio together: the page to the sentence, the audio (if this book is loaded) to its start
                     val id = line.id
                     jumpRequests.value = JumpRequest(id.chapter, id)
-                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, id)?.let { audioChapters[it].startMs }
-                    if (start != null && audio.thisBook) {
-                        following = true
-                        player.seekToBookPosition(start)
-                    }
+                    if (audio.thisBook) following = true
+                    if (hasAudio) player.jumpWithPage(bookId, ChapterSync.jumpTarget(audioChapters, line.startMs, id), id)
                 },
                 onRemoveBookmark = { line -> line.id?.let { onRemoveBookmark(it, true) } ?: line.startMs?.let(onRemoveAudioBookmark) },
                 highlights = highlightLines,
@@ -1518,11 +1512,8 @@ private fun BookScreen(
                     panel = OpenPanel.NONE
                     // Page and audio together, as for a bookmark: to the highlight's first sentence
                     jumpRequests.value = JumpRequest(line.start.chapter, line.start)
-                    val start = line.startMs ?: ChapterSync.audioChapterFor(audioChapters, line.start)?.let { audioChapters[it].startMs }
-                    if (start != null && audio.thisBook) {
-                        following = true
-                        player.seekToBookPosition(start)
-                    }
+                    if (audio.thisBook) following = true
+                    if (hasAudio) player.jumpWithPage(bookId, ChapterSync.jumpTarget(audioChapters, line.startMs, line.start), line.start)
                 },
                 onRemoveHighlight = { line -> savedHighlights.firstOrNull { it.id == line.id }?.let(::removeHighlight) },
             ) {
@@ -1532,12 +1523,11 @@ private fun BookScreen(
                 ChaptersPanelContent(lines, prep, footer, addAudio) { line ->
                     panel = OpenPanel.NONE
                     // Text and audio move together: the text to the chapter's first sentence (Step 41e: it can start inside a
-                    // file), the audio (if this book is loaded) to its start
+                    // file), the audio to the start paired with it (R2: also when this book isn't loaded: its saved
+                    // listening place moves, so Play starts here; a contents row without a time: its paired chapter's start)
                     line.at?.let { jumpRequests.value = JumpRequest(it.chapter, it) } ?: line.page?.let { jumpRequests.value = JumpRequest(it) }
-                    if (line.startMs != null && audio.thisBook) {
-                        following = true
-                        player.seekToBookPosition(line.startMs)
-                    }
+                    if (audio.thisBook) following = true
+                    if (hasAudio) player.jumpWithPage(bookId, ChapterSync.jumpTarget(audioChapters, line.startMs, line.at), line.at ?: line.page?.let { SentenceId(it, 0) })
                 }
             }
         }

@@ -31,6 +31,23 @@ class SentenceHoldTest {
         assertEquals(0, hold.index(corrected, corrected.indexAt(4_300), 4_300))
     }
 
+    /**
+     * R2: playback started before the chapter was synced (no timeline, nothing highlighted); the sync arrives at 8,500 ms.
+     * The highlight starts at the sentence being spoken then, never back at the chapter's first sentence, and the sweep
+     * inside it starts at the word being spoken (its progress through the sentence, not 0).
+     */
+    @Test
+    fun aSyncArrivingMidPlayStartsAtTheSentenceBeingSpoken() {
+        val empty = SyncTimeline(emptyList())
+        assertEquals(-1, empty.indexAt(8_500)) // still preparing: nothing to highlight
+        val hold = SentenceHold(null, 0) // nothing was shown
+        val i = hold.index(corrected, corrected.indexAt(8_500), 8_500)
+        assertEquals(2, i)
+        // 500 ms into sentence c (it starts at 8,000 ms; the next is 4 s later): the sweep is already past the first letters
+        val timing = com.trnzdeus.reed.sync.timing.SweepTiming.of("Then the sea went calm and still.")
+        assertEquals(true, timing.position(8_500 - corrected.startAt(i)!!, 4_000) > 2f)
+    }
+
     @Test
     fun nothingHeldIsTheTimelinesOwnAnswer() {
         val hold = SentenceHold(null, 0)

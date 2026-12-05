@@ -76,6 +76,27 @@ class ChapterTextTest {
         assertFalse(ChapterText.isUpToDate(ranged, chapter.copy(startSentence = 41, epubEnd = 9), engineVersion = 1))
     }
 
+    /** R2: the sweep runs only on a sync made for this exact pairing, judged confident. */
+    @Test
+    fun theHighlightNeedsAConfidentSyncOfThisPairing() {
+        val range = TextRange(SentenceId(7, 0), SentenceId(9, 0))
+        val chapter = BookChapter("Prologue", 251_000, 844_000, epubChapter = 7, epubEnd = 9)
+        val synced = SyncedChapter(3, 251_000, 844_000, engineVersion = 1, syncedAt = 0, sentenceCount = 5, loudnessMs = 0, alignMs = 0, text = range, words = 1_500)
+        assertTrue(ChapterText.mayHighlight(synced, chapter)) // 152 wpm
+        assertTrue(ChapterText.mayHighlight(synced.copy(engineVersion = 0), chapter)) // an older engine's: kept while it's redone
+        assertFalse(ChapterText.mayHighlight(null, chapter)) // still preparing
+        assertFalse(ChapterText.mayHighlight(synced, null))
+        // the chapters were found again: the audio stretch or the text changed, so the old times belong to another pairing
+        assertFalse(ChapterText.mayHighlight(synced, chapter.copy(startMs = 223_000)))
+        assertFalse(ChapterText.mayHighlight(synced, chapter.copy(endMs = 900_000)))
+        assertFalse(ChapterText.mayHighlight(synced, chapter.copy(startSentence = 3)))
+        // unsure: the text and the audio don't fit at any narrator's pace
+        assertFalse(ChapterText.mayHighlight(synced.copy(words = 9_000), chapter)) // 912 wpm
+        // Razorblade's credits track: 28 s of audio with a 493-word chapter
+        val credits = BookChapter("Chapter 1", 0, 28_000, epubChapter = 7, epubEnd = 9)
+        assertFalse(ChapterText.mayHighlight(synced.copy(startMs = 0, endMs = 28_000, words = 493), credits))
+    }
+
     @Test
     fun aBareNumberHeadingIsReadAsChapterN() {
         val heading = BookSentence(SentenceId(9, 0), "12", endsParagraph = true, isHeading = true)

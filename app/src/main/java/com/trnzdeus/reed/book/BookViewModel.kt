@@ -638,7 +638,10 @@ class BookViewModel(
         if (key == mapKey) return
         mapKey = key
         viewModelScope.launch {
-            val range = ChapterSync.textFor(chapters, audioChapter)
+            // R2: only a confident sync made for THIS pairing drives the highlight; otherwise an empty timeline (the page
+            // follows at chapter level until the chapter is synced, then the sweep starts at the word being spoken)
+            val trusted = com.trnzdeus.reed.audio.sync.ChapterText.mayHighlight(syncStore.syncedChapter(bookId, audioChapter), chapters.getOrNull(audioChapter))
+            val range = ChapterSync.textFor(chapters, audioChapter)?.takeIf { trusted }
             val starts = if (range == null) emptyList() else syncStore.sentenceStarts(bookId, range)
             val clauses = if (range == null) emptyList() else syncStore.clauseStarts(bookId, range)
             val words = if (range == null) emptyList() else syncStore.wordTimings(bookId, audioChapter) // Step 46

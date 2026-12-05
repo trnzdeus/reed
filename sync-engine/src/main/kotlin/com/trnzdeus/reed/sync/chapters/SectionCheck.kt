@@ -13,7 +13,7 @@ object SectionCheck {
     const val MIN_WPM = 75.0
     const val MAX_WPM = 320.0
 
-    /** Too short to judge (credits, a title page, a dedication): never called unsure. */
+    /** Too little text (a title page, a dedication) is never called unsure; too little audio is never called too slow. */
     const val MIN_AUDIO_MS = 120_000L
     const val MIN_WORDS = 200
 
@@ -23,9 +23,15 @@ object SectionCheck {
         fun describe(): String = "%,d words in %.1f min = %.0f wpm (narrators: %.0f–%.0f)".format(words, audioMs / 60_000.0, wpm, MIN_WPM, MAX_WPM)
     }
 
+    /**
+     * R2 (5 Dec 2026): SHORT audio is judged too (it can only ever be too fast: 200+ words in under 2 minutes is over 100
+     * wpm). Razorblade Tears' 28 s credits track was paired with a 493-word chapter (1,056 wpm), counted as synced, and
+     * the sweep ran through the chapter while only the announcement played. [MIN_AUDIO_MS] now only guards "too slow".
+     */
     fun check(words: Int, audioMs: Long): Result {
         val wpm = if (audioMs > 0) words / (audioMs / 60_000.0) else 0.0
-        val judged = audioMs >= MIN_AUDIO_MS && words >= MIN_WORDS
-        return Result(words, audioMs, wpm, unsure = judged && (wpm < MIN_WPM || wpm > MAX_WPM))
+        val tooSlow = audioMs >= MIN_AUDIO_MS && wpm < MIN_WPM
+        val tooFast = audioMs > 0 && wpm > MAX_WPM
+        return Result(words, audioMs, wpm, unsure = words >= MIN_WORDS && (tooSlow || tooFast))
     }
 }

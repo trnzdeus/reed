@@ -52,6 +52,15 @@ object ChapterSync {
         return at < end
     }
 
+    /**
+     * R2: where the audio goes when you jump to a place (a Chapters panel row, a bookmark, a highlight, a mention): its
+     * own audio time [startMs] when it has one, else the start of the audio chapter paired with [at]. Null only when
+     * neither is known (no chapters found yet, or text the audio doesn't cover); the player then finds the chapters
+     * itself. Text and audio always move together: this is the same pairing the page uses.
+     */
+    fun jumpTarget(chapters: List<BookChapter>, startMs: Long?, at: SentenceId?): Long? =
+        startMs ?: at?.let { audioChapterFor(chapters, it) }?.let { chapters[it].startMs }
+
     /** Is [positionMs] (whole-book audio time) inside [chapter]? */
     fun contains(chapter: BookChapter, positionMs: Long): Boolean = positionMs >= chapter.startMs && positionMs < chapter.endMs
 

@@ -2,10 +2,10 @@
 # running nothing (27 Nov 2026: the emulator job passed for a day with no tests). tools/check-test-minimums.py reads it.
 # Raise a number when tests are added (never lower it without a reason in the commit message).
 # suite            minimum   (where it was measured)
-unit:app           243       # CI, main, 27 Nov (no testdata)
+unit:app           246       # CI, main, 27 Nov (no testdata); +3 R2 (5 Dec)
 unit:archive       15
 unit:data          68
 unit:epub          64
-unit:sync-engine   166
+unit:sync-engine   167
 phone:app          78        # GitHub emulator job, 27 Nov
 phone:data         145
