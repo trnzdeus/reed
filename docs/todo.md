@@ -85,7 +85,9 @@ R4. [night] Re-check and hand over Razorblade (docs/plan-razorblade.md "R4"). Ca
 W5. [night] Watchdog: ONE reused "No night run" issue instead of a new one every day (comment on it when another night
     is missed), closed automatically after a run that finishes (night.sh closes it). Keep the weekend heartbeat check
     separate (tools/heartbeat-check.sh). Cap 2h. Test with `gh workflow run morning-watchdog.yml` once; no other Actions.
-    IN PROGRESS: night 2026-12-05 RUN 6, step-w5-watchdog-issue
+    DONE 2026-12-05, 8260b63: a missed night is now a comment on ONE issue "No night run" (label night-watchdog;
+    reopened if closed, created only the first time); night.sh closes it after a real run finishes
+    (tools/watchdog-issue.sh). Tested with a fake gh (19 checks) and on GitHub (test=true run 47498352449 green).
 W6. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md): DB v33 if R3 took v32, else v32; additive, a
     migration test, a pinned backup first; no extra re-align after a moved start at first (Terry, 27 Nov). Cap 5h. Done
     when the tests, the five floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration pass;
