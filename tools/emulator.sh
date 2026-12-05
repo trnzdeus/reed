@@ -52,15 +52,18 @@ case "${1:-}" in
     started=$(date +%s)
     if [ "$1" = light ]; then
       # Reed_API26 hung at its first boot with the default graphics (adb connected, `adb shell` never answered); with
-      # software graphics and no snapshot it boots cold in ~17 s (W9c)
-      extra=(); [ "$AVD" = Reed_API26 ] && extra=(-gpu swiftshader_indirect -no-snapshot)
+      # software graphics and no snapshot it boots cold in ~17 s (W9c).
+      # It also starts EMPTY every time (-wipe-data): on Android 8.0 the test runner can't replace a test app that's
+      # already installed (INSTALL_FAILED_ALREADY_EXISTS), so each module's tests run once per fresh start. Reed_API26
+      # is a throwaway test phone (no library on it, like GitHub's fresh emulator); Pixel_8 is never wiped.
+      extra=(); [ "$AVD" = Reed_API26 ] && extra=(-gpu swiftshader_indirect -no-snapshot -wipe-data)
       nohup "$EMU" -avd "$AVD" -no-window -no-audio ${extra[@]+"${extra[@]}"} > "$LOG" 2>&1 &
     else
       nohup "$EMU" -avd "$AVD" -no-snapshot-load -no-boot-anim > "$LOG" 2>&1 &
     fi
     wait_boot || exit 1
     echo "Emulator $AVD up ($1 mode) in $(( $(date +%s) - started )) s."
-    [ "$1" = timing ] && echo "Timing session: wait until tools/mac-check.sh --settled says so (15 min) before timing anything."
+    if [ "$1" = timing ]; then echo "Timing session: wait until tools/mac-check.sh --settled says so (15 min) before timing anything."; fi
     ;;
   stop)
     if running; then adb -e emu kill >/dev/null; while running; do sleep 1; done; echo "Emulator stopped."; else echo "No emulator running."; fi
