@@ -127,12 +127,19 @@ class ChapterRefiner(
                         val offset = from + p * 1000L / Fbank.RATE
                         session.recognise(x).forEach { heard += it.text to it.startMs + offset }
                     }
-                    val all = search.all()
-                    val at = search.found.getValue(b)
-                    val m = TitleBreak.moved(at, heard, narrated[b].name, all.getOrElse(b - 1) { 0L }, all.getOrElse(b + 1) { total }, endings[b].orEmpty())
+                    // Only found neighbours limit the move (a guess next door is as far off as this break was)
+                    val found = search.found
+                    val at = found.getValue(b)
+                    val after = found.filterKeys { it < b }.values.maxOrNull() ?: 0L
+                    val before = found.filterKeys { it > b }.values.minOrNull() ?: total
+                    val m = TitleBreak.moved(at, heard, narrated[b].name, after, before, endings[b].orEmpty())
                     if (m != null) {
                         search.record(b, m.breakMs)
                         Log.i(TAG, "Chapter break ${b + 1}: title heard at ${m.firstWordMs} ms (share %.2f); break moved $at → ${m.breakMs} ms".format(m.share))
+                    } else TitleBreak.find(heard, narrated[b].name)?.let { h ->
+                        val ending = TitleBreak.endingShare(at, heard, h, endings[b].orEmpty())
+                        Log.i(TAG, "Chapter break ${b + 1}: title heard at ${h.firstWordMs} ms, break kept at $at ms (heard before the title: " +
+                            "${ending?.let { "%.2f".format(it) } ?: "too few words"} the previous chapter's ending)")
                     }
                 }
             }

@@ -85,14 +85,42 @@ object TitleBreak {
         val h = find(heard, title) ?: return null
         if (kotlin.math.abs(h.breakMs - foundMs) < MIN_MOVE_MS) return null
         if (h.breakMs <= afterMs || h.breakMs >= beforeMs) return null
-        if (h.breakMs > foundMs) {
-            val between = heard.filter { it.second in foundMs until h.firstWordMs }.flatMap { OpeningCheck.tokens(it.first) }
-            if (between.size < MIN_BETWEEN_WORDS) return null
-            val ending = OpeningCheck.tokens(previousEnding).takeLast(ENDING_WORDS)
-            if (OpeningCheck.score(between, ending) < MIN_SHARE) return null
-        }
+        if (h.breakMs > foundMs && !textBefore(foundMs, heard, h, previousEnding)) return null
         return h
     }
+
+    /**
+     * Is what's heard between [foundMs] and the title [h] book text (the break came too early), not a spoken notice? Either
+     * clearly the previous chapter's ending ([MIN_ENDING_SHARE]), or partly ([MIN_SOME_SHARE]: a chapter whose read picture
+     * lines aren't in its text, TEST 51 scored 0.19–0.65) with no notice words ([NOTICE]: LibriVox's spoken notices scored
+     * up to 0.42 by their common words alone).
+     */
+    fun textBefore(foundMs: Long, heard: List<Pair<String, Long>>, h: Heard, previousEnding: String): Boolean {
+        val share = endingShare(foundMs, heard, h, previousEnding) ?: return false
+        if (share >= MIN_ENDING_SHARE) return true
+        val between = heard.filter { it.second in foundMs until h.firstWordMs }.flatMap { OpeningCheck.tokens(it.first) }
+        val notice = between.zipWithNext().any { (a, b) -> "$a $b" in NOTICE } || between.any { it in NOTICE }
+        return share >= MIN_SOME_SHARE && !notice
+    }
+
+    /** Words (and word pairs) only a spoken notice says between chapters ("This is a LibriVox recording…"). */
+    private val NOTICE = setOf("librivox", "recording", "recordings", "public domain", "volunteer", "volunteers", "visit")
+
+    /** See [textBefore]. */
+    const val MIN_SOME_SHARE = 0.15
+
+    /**
+     * The share of the words heard between [foundMs] and the title [h] that are the previous chapter's ending, in order;
+     * null when fewer than [MIN_BETWEEN_WORDS] are heard there.
+     */
+    fun endingShare(foundMs: Long, heard: List<Pair<String, Long>>, h: Heard, previousEnding: String): Double? {
+        val between = heard.filter { it.second in foundMs until h.firstWordMs }.flatMap { OpeningCheck.tokens(it.first) }
+        if (between.size < MIN_BETWEEN_WORDS) return null
+        return OpeningCheck.score(between, OpeningCheck.tokens(previousEnding).takeLast(ENDING_WORDS))
+    }
+
+    /** Moving later: at least this share of the words heard before the title must be the previous chapter's ending. */
+    const val MIN_ENDING_SHARE = 0.75
 
     /** Moving later needs at least this many words heard before the title (fewer: nothing to tell text from a notice). */
     const val MIN_BETWEEN_WORDS = 4

@@ -62,6 +62,9 @@ class TitleBreakTest {
         // A LibriVox notice between the break and the title: no text, the break stays before it
         val notice = words("chapter two of the fox tales this is a librivox recording", 40_000) + words("chapter two the fox", 50_000)
         assertNull(TitleBreak.moved(39_000, notice, "Chapter Two: The Fox", 0, 100_000, ending))
+        // Partly the ending, partly a picture's words read aloud (not in the text), no notice: moves
+        val picture = words("the old fox walked home a sign said fresh eggs for sale today", 40_000) + words("chapter two the fox", 50_000)
+        assertEquals(49_250L, TitleBreak.moved(39_000, picture, "Chapter Two: The Fox", 0, 100_000, ending)!!.breakMs)
         // Nothing heard in between (silence, music): stays
         assertNull(TitleBreak.moved(39_000, words("chapter two the fox", 50_000), "Chapter Two: The Fox", 0, 100_000, ending))
     }

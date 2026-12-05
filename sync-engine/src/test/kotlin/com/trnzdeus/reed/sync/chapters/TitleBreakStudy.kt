@@ -61,6 +61,13 @@ class TitleBreakStudy {
                 val wrong = tried.count { r -> TitleBreak.moved(r.found + shift, heard[r.b].orEmpty(), r.name, r.prev, r.next, r.ending)?.let { !r.ok(it.breakMs) } == true }
                 println("  ${file.nameWithoutExtension}: breaks put ${shift / 1000} s off: $back of ${tried.size} moved back right, $wrong moved somewhere still wrong")
             }
+            // The ending shares: before a title heard after the break as found (a notice, an intro: must stay) and 20 s early
+            // (the previous chapter's text: should move)
+            fun shares(shift: Long) = rows.mapNotNull { r ->
+                val words = heard[r.b].orEmpty()
+                TitleBreak.find(words, r.name)?.takeIf { it.breakMs > r.found + shift }?.let { TitleBreak.endingShare(r.found + shift, words, it, r.ending) }
+            }.sorted().joinToString(" ") { "%.2f".format(it) }
+            println("  ${file.nameWithoutExtension}: ending shares as found [${shares(0)}]; 20 s early [${shares(-20_000)}]")
             fun med(x: List<Long>) = x.sorted()[x.size / 2]
             println("${file.nameWithoutExtension}: ${rows.size} breaks; title heard at $heardTitles; moved $moved; right before $okBefore, after $okAfter " +
                 "(fixed $fixed, hurt $hurt); median error ${med(errBefore)} → ${med(errAfter)} ms, worst ${errBefore.max()} → ${errAfter.max()} ms")
