@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
@@ -27,15 +28,24 @@ class ArchiveService : Service() {
     private val worker = HandlerThread("archive-helper").apply { start() }
     private val messenger = Messenger(Handler(worker.looper) { msg -> handle(msg); true })
 
+    /** Who to tell [ArchiveProtocol.BYE] (the last client that wrote). */
+    @Volatile private var client: Messenger? = null
+
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
+        // W9c: tell Reed it may end the process once Android has let go of this service. Android 8.0 only lets go after
+        // onDestroy has RETURNED and the main thread has reported it, so the BYE is posted to run after that; killed
+        // any earlier, it counts as a crash and the helper's next start waits 1 s, 4 s, 16 s… ("looks damaged")
+        val to = client
+        if (to != null) Handler(Looper.getMainLooper()).post { runCatching { send(to, ArchiveProtocol.BYE, 0) } }
         worker.quitSafely()
         super.onDestroy()
     }
 
     private fun handle(msg: Message) {
         val reply = msg.replyTo ?: return
+        client = reply
         val data = msg.data
         try {
             when (msg.what) {
@@ -141,6 +151,7 @@ internal object ArchiveProtocol {
     const val FAILED = 13
     const val PDF_COUNTED = 14
     const val PDF_DONE = 15
+    const val BYE = 16 // from onDestroy: Android has unbound the helper (W9c)
 
     const val PATH = "path"
     const val OUT_DIR = "outDir"

@@ -13,9 +13,14 @@ import android.os.Messenger
 import android.os.Process
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -187,7 +192,22 @@ class ArchiveClient(
             // unbind first (so Android doesn't start it again), then end it: on success, error, timeout and Cancel
             if (bound) runCatching { app.unbindService(connection) }
             if (pid <= 0) pid = helperPid() // never said hello: find it by its process name
-            if (pid > 0 && pid != Process.myPid()) Process.killProcess(pid)
+            if (pid > 0 && pid != Process.myPid()) {
+                // W9c: wait (≤ 1 s) for the helper's BYE, i.e. until Android has really let go of it. Killed before that,
+                // Android 8.0 counts a crash and delays the next start (1 s, 4 s, 16 s…), which then looks "damaged".
+                // A frozen or dead helper never says it: killed after the second, as before.
+                if (bound) withContext(NonCancellable) {
+                    withTimeoutOrNull(BYE_WAIT_MS) {
+                        try { while (replies.receive().what != ArchiveProtocol.BYE) Unit } catch (e: ClosedReceiveChannelException) { Unit }
+                    }
+                }
+                Process.killProcess(pid)
+                // ...and wait (≤ 2 s) until Android has seen it die: a next job bound sooner is put into the dying
+                // process, which Android 8.0 also counts as a crash (DeadObjectException in scheduleCreateService)
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(GONE_WAIT_MS) { while (helperPid() == pid) delay(10) }
+                }
+            }
             replies.close()
             thread.quitSafely()
         }
@@ -200,5 +220,7 @@ class ArchiveClient(
 
     private companion object {
         const val TAG = "ComicArchive"
+        const val BYE_WAIT_MS = 1_000L
+        const val GONE_WAIT_MS = 2_000L
     }
 }
