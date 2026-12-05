@@ -48,7 +48,9 @@ committed or posted). An item at its cap, or failed twice, is parked on its bran
 R1. [night] Diagnose Razorblade Tears, no app code changes (docs/plan-razorblade.md "R1"). Cap 4h. Done when
     docs/diagnosis-razorblade.md (committed, no book text) and local/razorblade-tears/diagnosis-full.md (local) answer
     every R1 question.
-    IN PROGRESS: night 2026-12-05 RUN 1, step-r1-diagnose-razorblade
+    DONE 2026-12-05, 0478c9d: every audio track is paired one chapter late (the M4B's "Chapter N" names are track
+    numbers; the matcher's title bonus beats the lengths); tracks 1 and 47 are credits; the listening check matched all
+    45 narrated tracks clearly (0.78–1.00 vs ≤ 0.34). docs/diagnosis-razorblade.md.
 R2. [night] Safety fixes: the sweep only in confidently synced chapters; every chapter jump moves text AND audio
     (docs/plan-razorblade.md "R2"). Cap 4h. Not blocked by R1 (if R1 failed, still do R2). Branch step-r2-sync-safety.
     Done when the unit + emulator tests (a public-domain book), the five floors and Dawnshard's byte-for-byte check pass;
