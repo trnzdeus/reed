@@ -593,6 +593,19 @@ runs on the Mac by day, and Reed uses none of his daytime Claude usage.
   - On a day off Terry may run `tools/night.sh N` by day; the same rules apply.
   - Started by hand (Terry, 27 Nov 2026: no automatic start for the first week, then revisit), 5 hours a night
     (`tools/night.sh 5`) for the first week, then decided from the usage numbers in the reports.
+- **Weekend mode** (Terry, 5 Dec 2026; docs/plan-weekend.md): `tools/night.sh --until "Mon 06:30"` (a stop time on the
+  Mac's clock; items stop then, the wind-down is done and proven by 07:00). `tools/night.sh status | stop | pause |
+  resume`. night.sh gives Claude one item at a time (ITEM=…, the first [night] item not DONE/BLOCKED); each item has a cap
+  ("Cap Nh", 2–6 h): at its cap or after two failed runs it's parked on its branch and marked BLOCKED. Claude's usage
+  limit: night.sh reads the reset time, waits awake and continues the same item; a weekly limit winds down. More than 10
+  minutes on battery: the step gets 10 more minutes, then the wind-down (no restart by itself). A heartbeat every 5
+  minutes; an hourly launchd check (tools/heartbeat-check.sh, its copy outside Documents) opens "Weekend run stopped
+  unexpectedly" if it's older than 90 minutes. The issue "Reed weekend run <date>" shows Needs Terry, Choices I made and
+  the queue, gets a comment per run, and takes Terry's comments (trnzdeus only): stop, pause, resume, status, "Add to the
+  END of the queue …" (before the final re-test), anything else = a problem that becomes the next item. The end: "Reed
+  weekend report <date>" with the ps check. `tools/release.sh --to-phone` pauses a running run at a safe point (≤ 20
+  min), builds and installs, then resumes it (never two Gradle builds at once). Tests: `tools/test-night.sh` (a fake
+  Claude, fake power, its own state folder).
 - **Optional day session** (27 Nov 2026; OFF unless Terry starts it): `tools/day.sh H` (hours, default 3; `tools/day.sh
   stop` ends it) runs Claude Code headless once per item with docs/prompts/day.md and the same permission lists, plus
   refusals for the emulator, adb, device-test.sh, gradle-heavy.sh and the Python AI venvs. GitHub-first quiet mode: it

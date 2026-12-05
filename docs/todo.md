@@ -41,56 +41,71 @@
 - Only one database-changing item at a time.
 
 ## The list
-Razorblade Tears first (Terry, 5 Dec 2026): R1–R4 come before every other item; plan and rules: docs/plan-razorblade.md
-(local-only files, no book text in anything committed or posted).
+WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until "Mon 06:30"`. Caps and rules:
+docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
+committed or posted). An item at its cap, or failed twice, is parked on its branch and marked BLOCKED; the run moves on.
 
-R1. [night] Diagnose Razorblade Tears, no app code changes (docs/plan-razorblade.md "R1"). Done when
+R1. [night] Diagnose Razorblade Tears, no app code changes (docs/plan-razorblade.md "R1"). Cap 4h. Done when
     docs/diagnosis-razorblade.md (committed, no book text) and local/razorblade-tears/diagnosis-full.md (local) answer
     every R1 question.
 R2. [night] Safety fixes: the sweep only in confidently synced chapters; every chapter jump moves text AND audio
-    (docs/plan-razorblade.md "R2"). Not blocked by R1 (if R1 failed, still do R2). Branch step-r2-sync-safety. Done when
-    the unit + emulator tests (a public-domain book), the five floors and Dawnshard's byte-for-byte check pass; then merge.
-R3. [night] Chapter-opening listening check inside Reed (docs/plan-razorblade.md "R3"). Needs R1. Branch
-    step-r3-listen-check; may take v32 (see "Database versions"). Done when Razorblade (local regression book) pairs every
-    chapter and catches every extra track, the five floors hold, memory bars met; then merge. In parts.
-R4. [night] Re-check and hand over (docs/plan-razorblade.md "R4"). Needs R2 and R3 to have been TRIED (re-check what
-    merged). Done when main is green (tests, floors, 16 KB, CI), docs updated, and the night report has the choices list
-    and Terry's morning to-do. No release APK.
+    (docs/plan-razorblade.md "R2"). Cap 4h. Not blocked by R1 (if R1 failed, still do R2). Branch step-r2-sync-safety.
+    Done when the unit + emulator tests (a public-domain book), the five floors and Dawnshard's byte-for-byte check pass;
+    then merge.
+R3. [night] Chapter-opening listening check inside Reed (docs/plan-razorblade.md "R3"). Cap 6h. Needs R1. Branch
+    step-r3-listen-check; may take v32 (see "Database versions"). It also covers 52d part 2 (listening for spoken chapter
+    titles; docs/plan-step-52d.md): build it once, here, and mark 52d part 2 done in R3's DONE line. Done when Razorblade
+    (local regression book) pairs every chapter and catches every extra track, the five floors hold, memory bars met;
+    then merge. In parts.
+R4. [night] Re-check and hand over Razorblade (docs/plan-razorblade.md "R4"). Cap 3h. Needs R2 and R3 to have been TRIED
+    (re-check what merged). Done when main is green (tests, floors, 16 KB, CI), docs updated, a release ready for Terry
+    (the version and docs/releases/vX.Y.Z.md on main; no APK built: Terry runs tools/release.sh --to-phone), and, when R4
+    is merged, the weekend issue has the comment "Ready for your phone: plug in the Redmi and type tools/release.sh
+    --to-phone, then spot-check chapters X, Y, Z" (chapter numbers and what to listen for only) and the same line on
+    Needs Terry.
+W5. [night] Watchdog: ONE reused "No night run" issue instead of a new one every day (comment on it when another night
+    is missed), closed automatically after a run that finishes (night.sh closes it). Keep the weekend heartbeat check
+    separate (tools/heartbeat-check.sh). Cap 2h. Test with `gh workflow run morning-watchdog.yml` once; no other Actions.
+W6. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md): DB v33 if R3 took v32, else v32; additive, a
+    migration test, a pinned backup first; no extra re-align after a moved start at first (Terry, 27 Nov). Cap 5h. Done
+    when the tests, the five floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration pass;
+    then merge and delete ~/reed-step52-rollback/.
+W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (Just So Stories 12 of 12 files paired;
+    the title search on all books once measured); part 2 is done inside R3. Branch step-52d-chapters. Cap 5h. Done when
+    the unit tests, the five books' chapter tests, the floors, Dawnshard byte-for-byte and Just So Stories pass; then
+    merge.
+W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
+    confirmed it: put it on "Choices I made" with how to change it, and keep the look in one place so it's easy to
+    adjust). Screenshots of the emulator in the weekend issue (public-domain book only). Cap 5h. Needs W6.
+W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
+    covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
+W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s through (docs/decisions.md). Redesign, tuned on
+    Dawnshard's tuning set only; five-book floors. Cap 5h.
+W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-images;android-26;google_apis;arm64-v8a,
+    installed 5 Dec; create it with avdmanager, never touching the Pixel_8 AVD), Reed's tests there; fix what breaks.
+    Cap 3h.
+W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for the release build if the tests pass with
+    it (docs/decisions.md "release build isn't shrunk"). Cap 4h.
+W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
+    weekend brief, copied into the plan), then build it in parts. Cap 6h. Add "Try Report a sync problem on the phone" to
+    Needs Terry.
+W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
+    caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
+    docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
 
-0. [night] This setup (night shift: tools/night.sh, the night prompt, permissions, reports through GitHub issues, the
-   morning watchdog). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
-1. [terry] Reed folder connected to the Reed chat. DONE 27 Nov 2026 (works for messages sent from the Claude desktop app
-   on this Mac).
-2. [terry] GitHub notifications on your phone for the reed repo (the GitHub mobile app; the repo set to "Watching"), so
-   night reports arrive as notifications.
-3. [night] 52d part 1, the contents fix (docs/plan-step-52d.md). Branch step-52d-chapters. Done when the unit tests, the
-   five books' chapter tests, the five-book floors (Dawnshard included), Dawnshard's byte-for-byte check and Just So
-   Stories (12 of 12 files paired) pass; then merge.
-4. [night] 52d part 2: re-find later chapters with the picture pass's decisions plus spoken chapter titles (on all books
-   once measured). Needs 3. Done when TEST 51 gets all 13 chapters right, the same checks pass and a Mac emulator check
-   is green; then merge.
-5. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md), database v33 (reserved; v32 may go to R3), additive, with a
-   migration test; no extra re-align after a moved start at first (Terry, 27 Nov). Needs 4. Done when the tests, the five
-   floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration 31 → 32 (pinned backup first:
-   ~/.reed-backups-pinned) pass; then merge and delete ~/reed-step52-rollback/.
-6. [terry][chat] 52b look: Terry confirms the picture moment in the prototype ("Hear the picture"); Claude in the chat
-   writes its design.md section into docs/inbox/.
-7. [night] 52b build per docs/design.md, with screenshots in the night report. Needs 5 and 6. Merge only after Terry has
-   ticked "looks right" in the report.
-8. [chat][terry] Fold8 big-screen layouts mockup: the wide inside screen; the cover screen = the phone layout; tabletop
-   posture; comics' two-page spreads; every screen at any size, in either orientation and in split screen. Terry
-   confirms.
-9. [night] Fold8 layouts build, in parts, on the Mac's foldable emulator; folding keeps the place, playback, open panel
-   and selection; one "[emulator]" run with an Android 17 image before the last merge. Needs 8.
-10. [chat][terry] Polish mockup round: Find in this book, badge legibility on light covers, a Credits and licences screen,
-    clean chapter titles (numbering that skips front matter), and the default for "How should Reed prepare your books?"
-    (Automatic or "I'll pick").
-11. [night] Polish build from 10, in parts. Needs 10.
-12. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s through (docs/decisions.md). Redesign, tuned on
-    Dawnshard's tuning set only; five-book floors.
-13. [night] Older-Android check: an "[emulator]" run on the Redmi's Android version (12); fix what breaks.
-14. [night] Baseline Profile once the screens are final (include the :archive helper's start path). Needs 9 and 11.
-15. [night] Final re-test of all books and one whole-app timing session (Terry restarts the Mac before that night's run).
+Done before:
+0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
+1. [terry] Reed folder connected to the Reed chat. DONE 27 Nov 2026.
+52d part 2 (spoken chapter titles): folded into R3 (5 Dec 2026).
+
+Not in the weekend run (needs Terry or a design round in the chat; also on the weekend issue's "Needs Terry"):
+2. [terry] GitHub notifications on your phone for the reed repo (the GitHub mobile app; the repo set to "Watching").
+8. [chat][terry] Fold8 big-screen layouts mockup (the wide inside screen, the cover screen = the phone layout, tabletop
+   posture, comics' two-page spreads, any size, orientation and split screen); then the build on the foldable emulator.
+10. [chat][terry] Polish mockup round for what needs a look decision (a Credits and licences screen; the default for "How
+    should Reed prepare your books?").
+15. [terry] Whole-app timing session (Terry restarts the Mac before it).
 16. [terry] Phone round: the Redmi and the Fold8, docs/phone-checklist.md item by item; fix what it finds.
+17. [terry][chat] Experiment 4 and the sync-route decision; Play Store work.
 
 Optional, for Terry to decide later: onnxruntime memory trim.

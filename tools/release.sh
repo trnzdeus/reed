@@ -2,8 +2,10 @@
 # Makes a Reed release on THIS Mac (never in GitHub Actions: the signing key never leaves the Mac). 27 Nov 2026.
 #
 #   tools/release.sh                       build (or reuse) the version in app/build.gradle.kts and publish it
-#   tools/release.sh --to-phone SERIAL     also copy the APK into that phone's Download folder (only when Terry asks for
-#                                          it in the session he's at; the exact serial from `adb devices`)
+#   tools/release.sh --to-phone [SERIAL]   also copy the APK into the phone's Download folder and install it (only when
+#                                          Terry types it; the serial defaults to the one real phone connected). If a
+#                                          night/weekend run is going, it's paused at a safe point first and resumed after
+#   tools/release.sh --test-pause          only that pause/resume handshake (no build, no phone)
 #
 # Steps (each one checks first and skips what's already done, so running it twice is safe):
 #   1. The version: versionName / versionCode from app/build.gradle.kts. If the GitHub release vX.Y.Z already exists, its
@@ -21,8 +23,41 @@ cd "$(dirname "$0")/.."
 export PATH="$PATH:$HOME/Library/Android/sdk/platform-tools"
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 KS="$HOME/.reed-keys/reed-release.jks"
-PHONE=""
-if [ "${1:-}" = --to-phone ]; then PHONE=${2:?Usage: tools/release.sh --to-phone SERIAL}; fi
+PHONE=""; TESTPAUSE=no
+case "${1:-}" in
+  --to-phone)  # the serial is optional: the one real phone that's connected (never an emulator)
+    PHONE=${2:-$(adb devices | tr -d '\r' | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ { print $1 }' | head -1)}
+    [ -n "$PHONE" ] || { echo "No phone connected (adb devices): plug in the Redmi and allow USB debugging." >&2; exit 1; } ;;
+  --test-pause) TESTPAUSE=yes ;;   # only the pause/resume handshake with a running night/weekend run: no build, no phone
+esac
+
+# A night or weekend run going? Ask it to pause at a safe point first (it parks its work on its branch and stops Gradle),
+# so two Gradle builds never run in the project at once; resume it at the end, whatever happens (27 Nov / 5 Dec 2026).
+NSTATE="${REED_NIGHT_STATE:-$HOME/Library/Logs/reed-night-state}"
+run_alive() { [ -f "$NSTATE/pid" ] && kill -0 "$(cat "$NSTATE/pid")" 2>/dev/null; }
+PAUSED_RUN=no; BACK_TO=""
+resume_run() {
+  [ -n "$BACK_TO" ] && [ "$(git branch --show-current)" != "$BACK_TO" ] && git checkout -q "$BACK_TO" 2>/dev/null
+  if [ $PAUSED_RUN = yes ]; then echo "resume" > "$NSTATE/request"; echo "Asked the night/weekend run to resume."; fi
+}
+if run_alive; then
+  echo "A night/weekend run is going: asking it to pause at a safe point (up to 20 minutes)…"
+  echo "pause:tools/release.sh (a phone release)" > "$NSTATE/request"; PAUSED_RUN=yes
+  trap resume_run EXIT
+  for _ in $(seq 240); do [ -f "$NSTATE/paused" ] && break; sleep 5; done
+  [ -f "$NSTATE/paused" ] || { echo "The run didn't reach a safe point in 20 minutes: nothing was built. Try again later." >&2; exit 1; }
+  echo "The run is paused (since $(cat "$NSTATE/paused"))."
+  if [ $TESTPAUSE = no ]; then
+    pgrep -f GradleDaemon >/dev/null && ./gradlew --stop >/dev/null 2>&1
+    BACK_TO=$(git branch --show-current)
+    [ -z "$(git status --porcelain)" ] || { echo "The run left uncommitted changes on $BACK_TO: not building." >&2; exit 1; }
+    git checkout -q main && git pull -q --ff-only origin main
+  fi
+fi
+if [ $TESTPAUSE = yes ]; then
+  [ $PAUSED_RUN = yes ] && { echo "Test: paused OK; resuming without building."; exit 0; }
+  echo "Test: no night/weekend run is going."; exit 0
+fi
 
 NAME=$(sed -nE 's/^ *versionName = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' app/build.gradle.kts)
 CODE=$(sed -nE 's/^ *versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
@@ -98,5 +133,11 @@ if [ -n "$PHONE" ]; then
     have=$(adb -s "$PHONE" shell stat -c %s "$dest" | tr -d '\r')
     [ "$have" = "$size" ] || { echo "Copy on the phone has $have bytes, expected $size." >&2; exit 1; }
     echo "Copied to the phone: $dest ($size bytes, the same as here)."
+  fi
+  # install over the old Reed (keeps the library: the same key); MIUI may refuse USB installs
+  if adb -s "$PHONE" install -r "$APK" 2>&1 | tail -1 | tee /dev/stderr | grep -q Success; then
+    echo "Installed on the phone: Reed $NAME."
+  else
+    echo "MIUI refused the USB install. On the phone: tap Install on the pop-up in time (Developer options → \"Install via USB\"), or open Files → Downloads → $APK_NAME and tap it." >&2
   fi
 fi
