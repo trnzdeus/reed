@@ -66,5 +66,17 @@ class OpeningPassTest {
         // the same audio paired with other text is judged afresh (not doubted by the old key)
         assertNull(OpeningDoubts.reason("b", chapters[1].copy(epubChapter = 3, epubEnd = 4)))
         OpeningDoubts.set("b", emptyMap())
+
+        // saved and read back (after a restart, the doubts come from the book's file, nothing heard again)
+        val text = OpeningPass.format(verdicts, doubts)
+        assertEquals(verdicts.keys, OpeningPass.readVerdicts(text).keys)
+        assertEquals(verdicts.getValue(60_000L).copy(bestScore = 0.5), OpeningPass.readVerdicts(text).getValue(60_000L))
+        assertEquals(doubts, OpeningPass.readDoubts(text))
+        // made with another rule: ignored (heard again)
+        assertTrue(OpeningPass.readVerdicts(text.replaceFirst(Regex("rule \\d+"), "rule 0")).isEmpty())
+        // read lazily the first time a book is asked about
+        OpeningDoubts.saved = { id -> if (id == "c") OpeningPass.readDoubts(text) else emptyMap() }
+        assertTrue(OpeningDoubts.reason("c", chapters[1]) != null)
+        OpeningDoubts.saved = null
     }
 }

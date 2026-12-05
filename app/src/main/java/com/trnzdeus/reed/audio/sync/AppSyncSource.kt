@@ -34,14 +34,7 @@ class AppSyncSource(
     private val openingPass: OpeningPass? = null,
 ) : SyncQueue.Source {
 
-    /** R3: books whose saved listening verdicts were read back this session (their doubts restored). */
-    private val restored = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-
-    override suspend fun openingNeeded(bookId: String): Boolean {
-        val pass = openingPass ?: return false
-        if (restored.add(bookId)) pass.restore(bookId)
-        return pass.needed(bookId)
-    }
+    override suspend fun openingNeeded(bookId: String): Boolean = openingPass?.needed(bookId) ?: false
 
     override suspend fun opening(bookId: String, waitedFor: Boolean): SyncStatus =
         openingPass?.run(bookId, if (waitedFor) Dispatchers.Default else background) ?: SyncStatus.Synced

@@ -47,6 +47,8 @@ class ReedApplication : Application() {
         if (com.trnzdeus.reed.archive.ArchiveProcess.isHelper(this)) return
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
+        // R3: chapters the listening check doubted, read from each book's saved file the first time it's asked about
+        com.trnzdeus.reed.audio.sync.OpeningDoubts.saved = { id -> openingPass?.savedDoubts(id).orEmpty() }
         audioOutput // starts watching the audio output, so every change is logged
         // Step 43: audio-time bookmarks of a book that gained its text become sentence bookmarks as chapters are synced
         appScope.launch { audioBookmarkConverter.watch(syncQueue.finished) }

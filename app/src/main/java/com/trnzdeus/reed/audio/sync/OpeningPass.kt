@@ -87,13 +87,13 @@ class OpeningPass(
                         }
                     }
                 }
-                save(bookId, saved)
             }
             val estimated = chapterLoader.isEstimated(bookId)
             val heard = chapters.map { saved[it.startMs] }
             val changed = !estimated && chapterLoader.repair(bookId, sections, heard)
             val final = if (changed) chapterLoader.chapters(bookId) else chapters
             val doubts = doubtsOf(final, sections, saved)
+            save(bookId, saved, doubts)
             OpeningDoubts.set(bookId, doubts)
             val tookMs = SystemClock.elapsedRealtime() - began
             Log.i(TAG, "Listening check of $bookId: ${missing.size} openings heard (%.0f s of audio) in $tookMs ms (model load $loadMs ms); "
@@ -147,56 +147,75 @@ class OpeningPass(
 
     private fun file(bookId: String) = File(folderOf(bookId), FILE)
 
-    /** The saved verdicts by chapter start (ms), or none if they were made with another rule. */
-    internal fun load(bookId: String): Map<Long, OpeningCheck.Verdict> = try {
-        val f = file(bookId)
-        if (!f.exists()) emptyMap() else {
-            val lines = f.readLines()
-            if (lines.firstOrNull() != "$HEADER ${OpeningCheck.VERSION}") emptyMap()
-            else lines.drop(1).mapNotNull(::parse).toMap()
-        }
+    private fun text(bookId: String): String? = try {
+        file(bookId).takeIf(File::exists)?.readText()
     } catch (e: Exception) {
         Log.w(TAG, "Couldn't read the listening check of $bookId: $e")
-        emptyMap()
+        null
     }
 
-    private fun save(bookId: String, verdicts: Map<Long, OpeningCheck.Verdict>) {
+    /** The saved verdicts by chapter start (ms). */
+    internal fun load(bookId: String): Map<Long, OpeningCheck.Verdict> = text(bookId)?.let { readVerdicts(it) }.orEmpty()
+
+    /** The saved doubts (read when [OpeningDoubts] first needs this book: no EPUB to open, nothing heard). */
+    fun savedDoubts(bookId: String): Map<OpeningDoubts.Key, String> = text(bookId)?.let { readDoubts(it) }.orEmpty()
+
+    private fun save(bookId: String, verdicts: Map<Long, OpeningCheck.Verdict>, doubts: Map<OpeningDoubts.Key, String>) {
         val f = file(bookId)
         if (f.parentFile?.exists() != true) return // the book is gone
         val tmp = File(f.path + ".tmp")
-        tmp.writeText(buildString {
-            append("$HEADER ${OpeningCheck.VERSION}\n")
-            for ((start, v) in verdicts.toSortedMap()) {
-                append("$start\t${v.kind}\t${v.best ?: ""}\t${"%.4f".format(java.util.Locale.ROOT, v.bestScore)}\t${v.second ?: ""}\t")
-                append("${"%.4f".format(java.util.Locale.ROOT, v.secondScore)}\t${v.heardWords}\n")
-            }
-        })
+        tmp.writeText(format(verdicts, doubts))
         tmp.renameTo(f)
-    }
-
-    private fun parse(line: String): Pair<Long, OpeningCheck.Verdict>? {
-        val p = line.split("\t")
-        if (p.size < 7) return null
-        return p[0].toLong() to OpeningCheck.Verdict(
-            OpeningCheck.Kind.valueOf(p[1]), p[2].toIntOrNull(), p[3].toDouble(), p[4].toIntOrNull(), p[5].toDouble(), p[6].toInt(),
-        )
-    }
-
-    /** At start-up (and after a check): the doubts of [bookId] from its saved verdicts, without hearing anything. */
-    suspend fun restore(bookId: String) {
-        val saved = load(bookId)
-        if (saved.isEmpty()) return
-        val sections = chapterLoader.sectionsOf(bookId) ?: return
-        OpeningDoubts.set(bookId, doubtsOf(chapterLoader.chapters(bookId), sections, saved))
     }
 
     companion object {
         private const val TAG = "OpeningPass"
         private const val FILE = "opening-check.tsv"
         private const val HEADER = "# Reed listening check, rule"
+        /** A line that names a doubted chapter (its audio and text) rather than a verdict. */
+        private const val DOUBT = "D"
         private const val PIECE_MS = 15_000L
         /** Openings decoded per model load (~4.5 min of audio, ~17 MB of samples). */
         private const val BATCH = 3
+
+        /** The saved file: a header with the rule's version, one line per verdict, one "D" line per doubted chapter. */
+        fun format(verdicts: Map<Long, OpeningCheck.Verdict>, doubts: Map<OpeningDoubts.Key, String>): String = buildString {
+            append("$HEADER ${OpeningCheck.VERSION}\n")
+            for ((start, v) in verdicts.toSortedMap()) {
+                append("$start\t${v.kind}\t${v.best ?: ""}\t${"%.4f".format(java.util.Locale.ROOT, v.bestScore)}\t${v.second ?: ""}\t")
+                append("${"%.4f".format(java.util.Locale.ROOT, v.secondScore)}\t${v.heardWords}\n")
+            }
+            for ((k, reason) in doubts) {
+                append("$DOUBT\t${k.startMs}\t${k.endMs}\t${k.text?.start?.chapter ?: ""}\t${k.text?.start?.sentence ?: 0}\t")
+                append("${k.text?.end?.chapter ?: ""}\t${k.text?.end?.sentence ?: 0}\t${reason.replace('\t', ' ').replace('\n', ' ')}\n")
+            }
+        }
+
+        /** The file's lines after its header; none if it was made with another rule. */
+        private fun body(text: String): List<String> {
+            val lines = text.lines().filter { it.isNotEmpty() }
+            return if (lines.firstOrNull() != "$HEADER ${OpeningCheck.VERSION}") emptyList() else lines.drop(1)
+        }
+
+        fun readVerdicts(text: String): Map<Long, OpeningCheck.Verdict> = body(text).filterNot { it.startsWith("$DOUBT\t") }.mapNotNull { line ->
+            val p = line.split("\t")
+            if (p.size < 7) return@mapNotNull null
+            p[0].toLong() to OpeningCheck.Verdict(
+                OpeningCheck.Kind.valueOf(p[1]), p[2].toIntOrNull(), p[3].toDouble(), p[4].toIntOrNull(), p[5].toDouble(), p[6].toInt(),
+            )
+        }.toMap()
+
+        fun readDoubts(text: String): Map<OpeningDoubts.Key, String> = body(text).filter { it.startsWith("$DOUBT\t") }.mapNotNull { line ->
+            val p = line.split("\t")
+            if (p.size < 8) return@mapNotNull null
+            val range = p[3].toIntOrNull()?.let { c ->
+                com.trnzdeus.reed.data.TextRange(
+                    com.trnzdeus.reed.epub.SentenceId(c, p[4].toInt()),
+                    p[5].toIntOrNull()?.let { e -> com.trnzdeus.reed.epub.SentenceId(e, p[6].toInt()) },
+                )
+            }
+            OpeningDoubts.Key(p[1].toLong(), p[2].toLong(), range) to p[7]
+        }.toMap()
 
         /**
          * The chapters (keyed as [OpeningDoubts] wants) whose opening was heard as other text: the verdict doesn't agree
@@ -217,9 +236,10 @@ class OpeningPass(
 }
 
 /**
- * R3: chapters whose opening the listening check heard as other text, kept in memory for every screen (from the saved
- * verdicts at start-up, [OpeningPass.restore]). A doubted chapter is SYNC UNSURE: no sentence highlight, the page
- * follows at chapter level. Keyed by the chapter's audio and text, so a new pairing is judged afresh.
+ * R3: chapters whose opening the listening check heard as other text, kept in memory for every screen (read from the
+ * book's saved file the first time a book is asked about: [saved], set by the app). A doubted chapter is SYNC UNSURE: no
+ * sentence highlight, the page follows at chapter level. Keyed by the chapter's audio and text, so a new pairing is judged
+ * afresh.
  */
 object OpeningDoubts {
     data class Key(val startMs: Long, val endMs: Long, val text: com.trnzdeus.reed.data.TextRange?) {
@@ -230,12 +250,17 @@ object OpeningDoubts {
 
     private val byBook = java.util.concurrent.ConcurrentHashMap<String, Map<Key, String>>()
 
+    /** Reads a book's saved doubts (a small file; null in tests = none saved). */
+    @Volatile var saved: ((String) -> Map<Key, String>)? = null
+
     fun set(bookId: String, doubts: Map<Key, String>) {
         byBook[bookId] = doubts
     }
 
     /** Why [chapter] of [bookId] is doubted, or null if it isn't. */
-    fun reason(bookId: String, chapter: BookChapter?): String? = chapter?.let { byBook[bookId]?.get(Key.of(it)) }
+    fun reason(bookId: String, chapter: BookChapter?): String? = chapter?.let {
+        byBook.getOrPut(bookId) { saved?.invoke(bookId).orEmpty() }[Key.of(it)]
+    }
 
     /** [status] made unsure when the listening doubts [chapter]. */
     fun apply(bookId: String, chapter: BookChapter?, status: SyncStatus): SyncStatus =
