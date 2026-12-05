@@ -34,6 +34,7 @@
 # - installs an hourly launchd check (tools/heartbeat-check.sh): a heartbeat older than 90 minutes without an end →
 #   an issue "Weekend run stopped unexpectedly"; the wind-down removes it;
 # - ends with the issue "Reed weekend report <date>" and closes the weekend issue with a link to it.
+# Every real run that finishes also closes the morning watchdog's one "No night run" issue (tools/watchdog-issue.sh).
 # Logs: ~/Library/Logs/reed-night-<date>.log. Tests override the state folder (REED_NIGHT_STATE), Claude
 # (REED_FAKE_CLAUDE), the power reading (REED_FAKE_POWER_FILE), the list (REED_TODO) and the timings (see below).
 set -u
@@ -520,6 +521,10 @@ log "report issue: $url"
 if [ -n "$ISSUE" ]; then
   issue_update
   timeout 60 gh issue close "$ISSUE" -R "$SLUG" --comment "$BOT The run ended ($why). Report: $url" >/dev/null 2>&1
+fi
+# a run finished: the morning watchdog's one "No night run" issue is closed (W5; real runs with a report issue only)
+if [ "$TEST" = no ] && [ $DRY = no ] && [ -n "$url" ]; then
+  timeout 60 tools/watchdog-issue.sh close "A $KIND run finished ($(date '+%a %d %b %H:%M')). Report: $url" >> "$LOG" 2>&1
 fi
 if [ "$TEST" = yes ] || [ $DRY = yes ]; then
   timeout 60 gh issue close "$url" -R "$SLUG" --comment "Pre-flight test, not a fault." >/dev/null 2>&1 && log "test report issue closed"
