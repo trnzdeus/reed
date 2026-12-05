@@ -1,5 +1,7 @@
 # Copyrighted test books/audio: never commit
 /testdata/
+# Local-only notes that may quote copyrighted books (e.g. local/razorblade-tears/diagnosis-full.md): never commit
+/local/
 
 # macOS
 .DS_Store

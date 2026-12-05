@@ -36,10 +36,27 @@
 
 ## Database versions
 - v31 = Step 52 (pictures), merged 27 Nov 2026.
-- v32 = 52c (moved starts next to read pictures), RESERVED.
+- v32 = R3 (the chapter-opening listening check) IF it needs a database change (5 Dec 2026); otherwise unused.
+- v33 = 52c (moved starts next to read pictures), RESERVED (was v32 until 5 Dec).
 - Only one database-changing item at a time.
 
 ## The list
+Razorblade Tears first (Terry, 5 Dec 2026): R1–R4 come before every other item; plan and rules: docs/plan-razorblade.md
+(local-only files, no book text in anything committed or posted).
+
+R1. [night] Diagnose Razorblade Tears, no app code changes (docs/plan-razorblade.md "R1"). Done when
+    docs/diagnosis-razorblade.md (committed, no book text) and local/razorblade-tears/diagnosis-full.md (local) answer
+    every R1 question.
+R2. [night] Safety fixes: the sweep only in confidently synced chapters; every chapter jump moves text AND audio
+    (docs/plan-razorblade.md "R2"). Not blocked by R1 (if R1 failed, still do R2). Branch step-r2-sync-safety. Done when
+    the unit + emulator tests (a public-domain book), the five floors and Dawnshard's byte-for-byte check pass; then merge.
+R3. [night] Chapter-opening listening check inside Reed (docs/plan-razorblade.md "R3"). Needs R1. Branch
+    step-r3-listen-check; may take v32 (see "Database versions"). Done when Razorblade (local regression book) pairs every
+    chapter and catches every extra track, the five floors hold, memory bars met; then merge. In parts.
+R4. [night] Re-check and hand over (docs/plan-razorblade.md "R4"). Needs R2 and R3 to have been TRIED (re-check what
+    merged). Done when main is green (tests, floors, 16 KB, CI), docs updated, and the night report has the choices list
+    and Terry's morning to-do. No release APK.
+
 0. [night] This setup (night shift: tools/night.sh, the night prompt, permissions, reports through GitHub issues, the
    morning watchdog). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
 1. [terry] Reed folder connected to the Reed chat. DONE 27 Nov 2026 (works for messages sent from the Claude desktop app
@@ -52,7 +69,7 @@
 4. [night] 52d part 2: re-find later chapters with the picture pass's decisions plus spoken chapter titles (on all books
    once measured). Needs 3. Done when TEST 51 gets all 13 chapters right, the same checks pass and a Mac emulator check
    is green; then merge.
-5. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md), database v32 (reserved), additive, with a
+5. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md), database v33 (reserved; v32 may go to R3), additive, with a
    migration test; no extra re-align after a moved start at first (Terry, 27 Nov). Needs 4. Done when the tests, the five
    floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration 31 → 32 (pinned backup first:
    ~/.reed-backups-pinned) pass; then merge and delete ~/reed-step52-rollback/.

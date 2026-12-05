@@ -20,7 +20,10 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   when it can touch sync data, the Mac emulator through tools/device-test.sh as the item needs. Fix what fails. Green and
   "Done when" met → merge, push, delete the branch, mark it DONE as below. A part → finish it, or leave a note. Only when
   nothing BUILT by day is left, go on with the list.
-- Take the first item in docs/todo.md "The list" that isn't DONE, whose Needs are done, tagged [night], and that can
+- BLOCKED (5 Dec 2026): an item whose "Needs" didn't finish (not DONE, or its result is missing) is never started and
+  never guessed past: mark it "BLOCKED <DATE>: needs <item>, missing <what>" in docs/todo.md (docs-only commit to main),
+  say so in the report, and go on to the next item. The same when an item's input files are missing or changed.
+- Take the first item in docs/todo.md "The list" that isn't DONE or BLOCKED, whose Needs are done, tagged [night], and that can
   finish (or reach a tested, pushed part) before STOP_AT. Claim it: add "IN PROGRESS: night <DATE> RUN <n>, <branch>"
   under it, commit (docs only) to main and push.
 - Do it on its branch (`step-…`), WIP commits after each verified piece. Heavy settings are fine: tools/gradle-heavy.sh,
@@ -55,6 +58,9 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
 - Main checked out and fast-forwarded. Last line: `NIGHT-STATUS: wind-down-done`.
 
 ## Rules (always)
+- Commands must match the allow list in .claude/settings.json: set environment variables as `export X=1 && ./gradlew …`
+  (a `X=1 ./gradlew …` prefix doesn't match and is refused); local-only notes that may quote a book go to local/
+  (git-ignored; testdata/ is read-only for data files).
 - Never wait for Terry; nothing that asks for a password or a confirmation (anything not allowed is refused: note it in
   the report and go on). Choices are easy to undo, each in its own commit whose message starts with "CHOICE:", and listed
   in the report; anything users see or hard to undo waits for Terry (a question in the report).
