@@ -34,7 +34,8 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   the project's Python venvs (smallest model that works, stopped right after).
 - Tests: `export REED_REQUIRE_FLOORS=1`; the computer tests, then `python3 -I tools/check-test-minimums.py unit
   --floors 5` (all five books incl. Dawnshard); Dawnshard's byte-for-byte check (tools/dump-book-tables.sh before and
-  after) when the item can touch sync data; emulator tests through tools/device-test.sh. Raise tools/test-minimums.txt
+  after) when the item can touch sync data; emulator tests through tools/device-test.sh (their counts: `python3 -I
+  tools/check-test-minimums.py phone --since build/device-test-start` after a run of every module). Raise tools/test-minimums.txt
   when you add tests. A test that needed its rerun goes into docs/flaky-tests.md (device-test.sh does it); three in a
   week → add a list item "added by <DATE>".
 - Finish: when "Done when" is met, merge into main (`git merge --no-ff`), push main and the branch, delete the branch on

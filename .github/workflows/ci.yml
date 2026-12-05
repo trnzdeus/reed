@@ -36,6 +36,9 @@ jobs:
       - name: The emulator tests' one-rerun rule (W10b; a few seconds)
         run: tools/test/test-rerun-check.sh
 
+      - name: The phone test counts (W11b; old build-type folders aren't added; ~1 s)
+        run: tools/test/test-check-test-minimums.sh
+
       - name: Java 21
         uses: actions/setup-java@v6
         with:
