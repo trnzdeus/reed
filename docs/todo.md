@@ -64,6 +64,7 @@ R3. [night] Chapter-opening listening check inside Reed (docs/plan-razorblade.md
     titles; docs/plan-step-52d.md): build it once, here, and mark 52d part 2 done in R3's DONE line. Done when Razorblade
     (local regression book) pairs every chapter and catches every extra track, the five floors hold, memory bars met;
     then merge. In parts.
+    IN PROGRESS: night 2026-12-05 RUN 3, step-r3-listen-check
 R4. [night] Re-check and hand over Razorblade (docs/plan-razorblade.md "R4"). Cap 3h. Needs R2 and R3 to have been TRIED
     (re-check what merged). Done when main is green (tests, floors, 16 KB, CI), docs updated, a release ready for Terry
     (the version and docs/releases/vX.Y.Z.md on main; no APK built: Terry runs tools/release.sh --to-phone), and, when R4
