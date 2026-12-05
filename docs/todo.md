@@ -128,6 +128,7 @@ W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s thro
 W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-images;android-26;google_apis;arm64-v8a,
     installed 5 Dec; create it with avdmanager, never touching the Pixel_8 AVD), Reed's tests there; fix what breaks.
     Cap 3h.
+    IN PROGRESS: night 2026-12-05 RUN 2, step-w9c-old-android
 W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for the release build if the tests pass with
     it (docs/decisions.md "release build isn't shrunk"). Cap 4h.
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
