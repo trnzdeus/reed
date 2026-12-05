@@ -134,6 +134,7 @@ W9c. [night] Older-Android check on the Mac emulator: an API 26 AVD (system-imag
     and a lying check (device-test.sh passed runs and reruns whose test app couldn't install). docs/results-w9c.md.
 W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for the release build if the tests pass with
     it (docs/decisions.md "release build isn't shrunk"). Cap 4h.
+    IN PROGRESS: night 2026-12-05 RUN 3, step-w9d-baseline-profile
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
     weekend brief, copied into the plan), then build it in parts. Cap 6h. Add "Try Report a sync problem on the phone" to
     Needs Terry.
