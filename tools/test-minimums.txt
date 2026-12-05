@@ -7,5 +7,5 @@ unit:archive       15
 unit:data          68
 unit:epub          64
 unit:sync-engine   193       # +7 R3 (OpeningCheckTest; the real-book listening tests count only on the Mac); +8 W6 (PictureStartRuleTest); +7 W7 (TitleBreakTest); +4 W9b (LandmarksTest filter 5)
-phone:app          80        # GitHub emulator job, 27 Nov; +2 W9a (FindPanelTest)
+phone:app          82        # GitHub emulator job, 27 Nov; +2 W9a (FindPanelTest); +2 W9d (R8SmokeTest)
 phone:data         147       # +2 W6 (migration 31 -> 32)

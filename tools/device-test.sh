@@ -104,11 +104,21 @@ if grep -qE "AndroidTestRunner failed on|Failed to install APK" "$LOG"; then
   echo "  export REED_AVD=Reed_API26 && tools/emulator.sh stop && tools/emulator.sh light   (it starts empty)" >&2
   STATUS=1   # no rerun follows: no result file lists a failed test
 fi
+# W9d (5 Dec 2026): when the test app itself crashes at start (seen with the R8 build: a class the test runner needs had
+# been shrunk away), AGP 9.5 writes one made-up test "testRunFailed" ("Instrumentation run failed due to Process
+# crashed"), runs nothing and still says BUILD SUCCESSFUL. That is never a pass, and a rerun can't help.
+CRASHED=$(find . -path '*/build/outputs/androidTest-results/connected/*' -name '*.xml' -newer "$MARK" -print 2>/dev/null | while read -r f; do grep -l 'testRunFailed\|Instrumentation run failed' "$f"; done)
+if [ -n "$CRASHED" ]; then
+  echo "" >&2
+  echo "FAILED: the test run crashed before finishing (no or only some tests ran): $CRASHED" >&2
+  echo "  See the crash: adb -e logcat -d -b crash | tail -40" >&2
+  STATUS=1; NO_RERUN=1
+fi
 
 # A test that fails on timing (e.g. BookGesturesTest.scrollingUpALittleShowsTheBar under load) gets ONE rerun before it
 # counts as a failure (Terry, 26 Nov 2026): the failed tests of each connected-test task, from this run's result files
 RERUN_NOTE=""
-if [ "$STATUS" -ne 0 ]; then
+if [ "$STATUS" -ne 0 ] && [ -z "${NO_RERUN:-}" ]; then
   RERUN_OK=1; RERAN=0
   for task in "$@"; do
     [[ "$task" =~ ^:([A-Za-z0-9_-]+):(connected[A-Za-z]*AndroidTest)$ ]] || continue

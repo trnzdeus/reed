@@ -1990,3 +1990,18 @@ Question for Terry: is a release file on the private repo OK for these public-do
 - **Why (docs/results-w9c.md):** on Android 8.0, killing the helper too early counted as a service crash and delayed its
   next start 1 s, 4 s, 16 s… ("looks damaged" under the 10 s stall watch); AGP 9.5 can't replace an installed test app
   there and then reports success with no tests run. All 242 on-phone tests: 227 passed, 15 skipped, 0 failed on 8.0.
+
+## 5 Dec 2026 – W9d: the release is shrunk by R8 and carries a Baseline Profile
+- **Decision:** the release build is shrunk and optimised by R8 (the rules the benchmark build has used since Step 34b;
+  this ends the 27 Nov CHOICE "the release build isn't shrunk"), and Reed ships a Baseline Profile written as rules
+  (app, data and the :archive helper's start path; the background maths left to the just-in-time compiler), installed
+  on sideloaded phones by androidx.profileinstaller. release.sh keeps R8's mapping file (gzipped) with each release.
+- **How it's proven:** on-phone tests can run against the R8 build (`-Preed.testBuildType=benchmark`): the full suite
+  with test-only keep rules for Reed's own classes (its tests call them directly), and R8SmokeTest against Reed shrunk
+  exactly as released (`-Preed.r8Strict=true`, screen only). 97 / 0 failed and 2 / 0 failed; the real release never gets
+  the test keep files. docs/results-w9d.md.
+- **Why rules, not a recorded profile:** recording needs the Macrobenchmark plugin, which installs its own build of Reed
+  under Reed's package name (a signature clash with the emulator's Reed and its books) and a library with books to
+  walk through; package rules cover the same screens with nothing to re-record when screens change.
+- **Why:** APK 80.7 → 70.9 MB; first openings compiled ahead of time (Step 34c's 110–340 ms panel openings, the comic
+  helper's 0.32 s cold start). The speed itself is judged on the phones (docs/phone-checklist.md W9d).

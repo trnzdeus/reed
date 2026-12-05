@@ -696,3 +696,13 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   archives, `tools/make-test-archives.py`), then a PDF comic. **Pass:** each is added within a few seconds; none says
   "looks damaged"; `adb logcat | grep "Scheduling restart of crashed service"` shows nothing for Reed's ":archive" helper
   (on the Android 8.0 emulator before W9c each one waited 1–4 s more, and a longer run could reach "looks damaged").
+
+## W9d: Baseline Profile and R8 in the release (5 Dec 2026, docs/results-w9d.md)
+- [ ] **The R8 release works everywhere (both phones, the first release after W9d). Do:** install it over the old one
+  (keeps the library), then open a book, play it a minute, open every panel (Aa, Chapters, word card, Note, Find), import
+  an EPUB and a CBR comic, let a chapter prepare. **Pass:** no crash anywhere; if one happens, keep the crash text and read
+  it with that release's `Reed-X.Y.Z-mapping.txt.gz` (Android Studio: Analyze Stack Trace).
+- [ ] **First opening after install is quick (the Redmi). Do:** right after installing, wait ~1 min, then open Reed, a
+  book and the word card; `adb shell dumpsys package dexopt | grep -A3 com.trnzdeus.reed` once Reed has run. **Pass:** the
+  status says `speed-profile` (Android used the profile); opening a panel feels instant (Step 34c measured ~110–340 ms
+  before; logcat tag PanelTiming); a CBR comic's helper starts in well under 0.3 s.
