@@ -104,6 +104,7 @@ class SyncSafetyRun {
             player.unload(book.id)
             Log.i(TAG, "\n$log")
         }
+        Unit // (a test method returns nothing)
     }
 
     /**
@@ -123,6 +124,7 @@ class SyncSafetyRun {
         }
         waitFor("the test copies to be gone", 30_000) { app.libraryRepository.books().first().none { it.title == TEST_TITLE } }
         Log.i(TAG, "Removed ${copies.size} test cop${if (copies.size == 1) "y" else "ies"}")
+        Unit
     }
 
     private suspend fun waitFor(what: String, timeoutMs: Long = 20_000, condition: suspend () -> Boolean) {
