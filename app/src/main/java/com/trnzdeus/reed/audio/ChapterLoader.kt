@@ -50,7 +50,34 @@ class ChapterLoader(
     }
 
     private suspend fun saved(bookId: String): List<BookChapter>? =
-        store.chapters(bookId, FINDER_VERSION)?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }
+        (store.chapters(bookId, FINDER_VERSION) ?: keptFromFinder7(bookId))?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }
+
+    /**
+     * Step 52d: finder 8 changed only which nested contents entries are sections (stories under a title page). A book
+     * saved by finder 7 whose sections are the same under both rules keeps its chapters exactly as they are (found breaks,
+     * pairing; so nothing is synced again); only books whose sections changed (Just So Stories) are looked at again.
+     */
+    private suspend fun keptFromFinder7(bookId: String): List<BookChapter>? {
+        val old = store.chapters(bookId, 7) ?: return null
+        val epub = repository.bookForReading(bookId)?.epubFile
+        val same = try {
+            epub == null || !epub.exists() || EpubFile.open(epub).use { e ->
+                val chapters = e.chapters().toList()
+                val toc = e.tableOfContents()
+                BookSections.of(chapters, toc).map { it.range to it.name } == BookSections.of(chapters, toc, nestedRuns = false).map { it.range to it.name }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't compare the sections; the chapters are looked for again", e)
+            false
+        }
+        if (!same) {
+            Log.i(TAG, "Finder 8: this book's contents give other sections now; its chapters are looked for again")
+            return null
+        }
+        store.save(bookId, FINDER_VERSION, old)
+        Log.i(TAG, "Finder 8: sections unchanged, the ${old.size} saved chapters are kept")
+        return old
+    }
 
     private val locks = HashMap<String, kotlinx.coroutines.sync.Mutex>()
     private fun lockFor(bookId: String) = synchronized(locks) { locks.getOrPut(bookId) { kotlinx.coroutines.sync.Mutex() } }
@@ -219,7 +246,8 @@ class ChapterLoader(
         // 5: chapters are table-of-contents sections, which can start and end inside a file (Step 41e)
         // 6: chapter names from the chapter's own heading, without picture captions (Step 41h; matching unchanged)
         // 7: one file: front/back matter may be unread; the pattern of chapter lengths finds where the reading is (Step 41i)
-        const val FINDER_VERSION = 7
+        // 8: chapters nested under a title page are sections (Step 52d; books whose sections didn't change keep theirs)
+        const val FINDER_VERSION = 8
         private const val TAG = "ChapterLoader"
     }
 }

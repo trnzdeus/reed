@@ -49,9 +49,13 @@ object BookSections {
      * 3. Pages the contents leave out but that have a name of their own (PageLabel: Dawnshard's Dedication) are sections
      *    too, so they're never mixed into another chapter's text.
      *
+     * 4. Step 52d: **a run of chapters nested under a title page** (Just So Stories: all 12 stories one level under the
+     *    decorated title page "JVST SO STORIES") are sections of their own, see [nestedRuns]. [nestedRuns] = false gives
+     *    the rule before 52d (only used to tell whether a saved book's sections changed).
+     *
      * For a book whose contents link to whole files, this is exactly what it was before Step 41e (whole files).
      */
-    fun of(chapters: List<Chapter>, tocEntries: List<TocEntry>): List<Section> {
+    fun of(chapters: List<Chapter>, tocEntries: List<TocEntry>, nestedRuns: Boolean = true): List<Section> {
         val byIndex = chapters.associateBy { it.index }
         val toc = tocEntries.ifEmpty { headingEntries(chapters) }
         fun at(entry: TocEntry): SentenceId {
@@ -60,7 +64,11 @@ object BookSections {
             } ?: 0 // unknown anchor: the file's start
             return SentenceId(entry.chapterIndex, anchor)
         }
-        val listed = toc.filterIndexed { i, entry -> i == 0 || entry.depth == 0 || looksLikeChapter(entry.title) || !nestedUnderPrevious(toc, i) }
+        val promoted = if (nestedRuns) nestedRuns(chapters, toc, ::at) else emptySet()
+        val listed = toc.filterIndexed { i, entry ->
+            i in promoted || !(nestedRuns && pageNumber(entry.title)) &&
+                (i == 0 || entry.depth == 0 || looksLikeChapter(entry.title) || !nestedUnderPrevious(toc, i))
+        }
         val unlisted = ChapterText.unlistedNamedPages(chapters, toc).map { TocEntry(it.label!!, it.index) }
         val starts = (listed.map { Triple(it, at(it), true) } + unlisted.map { Triple(it, SentenceId(it.chapterIndex, 0), false) })
             .sortedBy { it.second } // stable: entries at the same place stay in their own order
@@ -143,6 +151,66 @@ object BookSections {
     /** The first sentence of Project Gutenberg's "*** END OF THE PROJECT GUTENBERG EBOOK …" line, if the book has one. */
     private fun gutenbergEnd(chapters: List<Chapter>): SentenceId? = chapters.firstNotNullOfOrNull { chapter ->
         chapter.blocks.firstOrNull { GUTENBERG_END.containsMatchIn(it.textOrNull.orEmpty()) }?.sentencesOrEmpty?.firstOrNull()?.id
+    }
+
+    /**
+     * Step 52d: the contents entries (by index in [toc]) that are nested under another entry but are chapters all the
+     * same. A run of entries one level under the same parent counts when:
+     * - at least [MIN_RUN] of them start at a heading of their own (the heading's words are the entry's label, as
+     *   [nameOf] checks), not counting page numbers ("[12]", "p. 12", "Page 12": a "Pages" list is never chapters);
+     * - and the parent's own text, before its first nested entry, is short (at most [MAX_PARENT_WORDS] read-aloud words:
+     *   a title page or a part title, not a chapter).
+     * Only the entries that start at their own heading become sections. Captions and subtitles nested under a chapter
+     * stay inside it: they don't start at a heading named like them (a caption) or come alone (a stave's subtitle), and a
+     * chapter has more than a few hundred words before its first picture.
+     */
+    private fun nestedRuns(chapters: List<Chapter>, toc: List<TocEntry>, at: (TocEntry) -> SentenceId): Set<Int> {
+        val byIndex = chapters.associateBy { it.index }
+        val parentOf = toc.indices.associateWith { i -> (i - 1 downTo 0).firstOrNull { toc[it].depth < toc[i].depth } }
+        val out = mutableSetOf<Int>()
+        for ((parent, run) in toc.indices.filter { parentOf[it] != null }.groupBy { parentOf.getValue(it)!! }) {
+            val sameLevel = run.filter { toc[it].depth == toc[parent].depth + 1 }
+            val headed = sameLevel.filter { i ->
+                val start = at(toc[i])
+                !pageNumber(toc[i].title) && headingNamed(byIndex[start.chapter], start, toc[i].title)
+            }
+            if (headed.size < MIN_RUN) continue
+            val parentStart = at(toc[parent])
+            val firstChild = at(toc[sameLevel.first()])
+            val own = if (firstChild <= parentStart) 0 else wordCount(chapters, TextRange(parentStart, firstChild))
+            if (own <= MAX_PARENT_WORDS) out += headed
+        }
+        return out
+    }
+
+    /** Step 52d: a run needs this many nested chapters (two could be a chapter's pair of subtitles). */
+    private const val MIN_RUN = 3
+
+    /** Step 52d: the most read-aloud words a parent may have before its nested chapters (a title page, a part title). */
+    private const val MAX_PARENT_WORDS = 300
+
+    private val PAGE_NUMBER = Regex("""^\s*(\[\s*\d+\s*]|(p\.|page)\s*\d+)\s*$""", RegexOption.IGNORE_CASE)
+
+    /** Step 52d: a contents entry that is only a printed page number ("[12]", "p. 12", "Page 12"). */
+    fun pageNumber(title: String): Boolean = PAGE_NUMBER.matches(title)
+
+    /** Does [chapter]'s text at [start] open with a heading whose words are [label]'s (pictures before it don't matter)? */
+    private fun headingNamed(chapter: Chapter?, start: SentenceId, label: String): Boolean {
+        val heading = headingAt(chapter, start) ?: return false
+        val base = letters(heading.name ?: heading.text)
+        return base.isNotEmpty() && base in letters(label)
+    }
+
+    /** The first heading at [start], when nothing but pictures and scene breaks comes before it. */
+    private fun headingAt(chapter: Chapter?, start: SentenceId): Block.Heading? {
+        val blocks = chapter?.blocks.orEmpty()
+        var sentence = 0
+        var first = blocks.size
+        for ((i, b) in blocks.withIndex()) {
+            if (sentence >= start.sentence && b.sentencesOrEmpty.isNotEmpty()) { first = i; break }
+            sentence += b.sentencesOrEmpty.size
+        }
+        return blocks.drop(first).firstOrNull { it !is Block.Image && it != Block.SceneBreak } as? Block.Heading
     }
 
     /** Is entry [i] nested under an earlier entry (a deeper level than some entry before it)? */
