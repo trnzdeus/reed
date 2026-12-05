@@ -152,7 +152,11 @@ if [ $DRY = yes ]; then
     echo "**Done:** a 10-minute dry run of tools/night.sh: charger checked, the loop started and stopped, one headless Claude run."
     echo "**Waiting:** nothing (no list item was touched)."
     echo "**Does Terry need to do anything?** No: this issue is a test and is closed automatically."; echo
-    echo "## 1. Done"; echo "- Headless run 1 ended with status: ${status:-none}"; echo; echo "Its answer:"; echo; echo '```'
+    echo "## 1. Done"; echo "- Headless run 1 ended with status: ${status:-none}"
+    echo "- Tonight's queue (the first [night] items that aren't DONE or BLOCKED, in docs/todo.md order):"
+    awk '/^ *R?[0-9]+\. /{if(it!="")print it; it=$0; next} /^   /{if(it!=""){it=it" "$0}; next} {if(it!="")print it; it=""} END{if(it!="")print it}' docs/todo.md \
+      | grep '\[night\]' | grep -vE 'DONE|BLOCKED' | head -6 | cut -c1-90 | sed 's/^ */  - /'
+    echo; echo "Its answer:"; echo; echo '```'
     grep -v "^$" "$STATE/run-1.out.txt" 2>/dev/null | tail -8; echo '```'; } > "$REPORT"
 elif [ "$usage_stop" = no ]; then
   n=$((n + 1)); run_claude wind-down "$WIND_END" "$n"

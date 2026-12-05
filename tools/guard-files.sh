@@ -12,6 +12,7 @@ while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
     testdata/*) echo "REFUSED (testdata/ is never committed): $f"; bad=1; continue;;
+    local/*) echo "REFUSED (local/ holds local-only notes that may quote books: never committed): $f"; bad=1; continue;;
   esac
   lower=$(printf "%s" "$f" | tr '[:upper:]' '[:lower:]')
   case "$lower" in
