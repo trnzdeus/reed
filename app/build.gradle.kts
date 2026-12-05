@@ -111,6 +111,9 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.androidx.work.runtime)
+    // W9d: installs the Baseline Profile (src/main/baseline-prof.txt) on a sideloaded Reed; Compose already pulled it in,
+    // named here so it can't disappear unnoticed
+    implementation(libs.androidx.profileinstaller)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Compose UI tests on the phone (test-only; the manifest part adds an empty test screen to debug builds)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

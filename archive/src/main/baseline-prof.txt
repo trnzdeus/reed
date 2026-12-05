@@ -1,0 +1,6 @@
+# The comic-archive helper's start path (W9d, 5 Dec 2026): the ":archive" process starts fresh for every CBR / CB7 /
+# CBT / PDF comic, so its code is compiled ahead of time (the 26 Nov timing session saw 0.32 s for a fresh helper start
+# before Android had compiled it, 0.06 s after). AGP merges a library's src/main/baseline-prof.txt into the app.
+# Also the main process's side (ArchiveClient, ArchiveProcess). H = hot, S = start-up, P = after start-up, L = class.
+HSPLcom/trnzdeus/reed/archive/**;->**(**)**
+Lcom/trnzdeus/reed/archive/**;

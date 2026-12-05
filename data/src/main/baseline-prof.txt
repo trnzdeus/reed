@@ -1,0 +1,8 @@
+# The database side of opening Reed and a book (W9d, 5 Dec 2026): the repositories and Room's generated code (the
+# Library loads from them at start-up). AGP merges a library's src/main/baseline-prof.txt into the app.
+# Left out: importing (runs once per book, for seconds). H = hot, S = start-up, P = after start-up, L = class.
+HSPLcom/trnzdeus/reed/data/*;->**(**)**
+Lcom/trnzdeus/reed/data/*;
+HSPLcom/trnzdeus/reed/data/db/**;->**(**)**
+Lcom/trnzdeus/reed/data/db/**;
+HSPLcom/trnzdeus/reed/data/comics/**;->**(**)**

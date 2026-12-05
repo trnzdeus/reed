@@ -1,0 +1,49 @@
+# Reed's Baseline Profile (W9d, 5 Dec 2026): the code Android compiles ahead of time when Reed is installed, so the
+# first time a screen opens it runs fast instead of being interpreted (Step 34c measured opening a panel at ~110–340 ms
+# on the emulator before this). Rules, not a recording: whole packages of the screens a person opens, with wildcards
+# (** = anything). H = hot, S = runs at start-up, P = runs after start-up, L = load the class early.
+# The libraries (Compose, Media3, Room, WorkManager, coroutines) bring their own profiles; AGP merges them in.
+# Left out on purpose: the background maths (sync engine, audio analysis, the speech and OCR passes): it runs for minutes
+# and the just-in-time compiler handles it after a few seconds; the developer screens.
+# How it reaches the phone: AGP compiles this into the APK (assets/dexopt/baseline.prof) and androidx.profileinstaller
+# hands it to Android after a sideload install (no Play Store needed). R8 rewrites the names when it shrinks the code.
+
+# Start-up: the Application, the one Activity, the theme
+HSPLcom/trnzdeus/reed/ReedApplication;->**(**)**
+HSPLcom/trnzdeus/reed/MainActivity**;->**(**)**
+Lcom/trnzdeus/reed/ReedApplication;
+Lcom/trnzdeus/reed/MainActivity**;
+HSPLcom/trnzdeus/reed/ui/**;->**(**)**
+Lcom/trnzdeus/reed/ui/**;
+
+# The Library (deck, shelf, import panel, remove, settings)
+HSPLcom/trnzdeus/reed/library/**;->**(**)**
+Lcom/trnzdeus/reed/library/**;
+
+# The Book screen: text, panels (Aa, Chapters, word card, Note, Find), selection, highlights, listening view
+HSPLcom/trnzdeus/reed/book/**;->**(**)**
+Lcom/trnzdeus/reed/book/**;
+HSPLcom/trnzdeus/reed/reader/**;->**(**)**
+Lcom/trnzdeus/reed/reader/**;
+
+# The player pill and sheet
+HSPLcom/trnzdeus/reed/player/PlayerPill**;->**(**)**
+HSPLcom/trnzdeus/reed/player/PillText**;->**(**)**
+HSPLcom/trnzdeus/reed/player/SheetMath**;->**(**)**
+HSPLcom/trnzdeus/reed/player/ChapterNumbering**;->**(**)**
+
+# Playing a book: the player, its service, chapters and timing (not the analysis or the sync passes)
+HSPLcom/trnzdeus/reed/audio/*;->**(**)**
+Lcom/trnzdeus/reed/audio/*;
+HSPLcom/trnzdeus/reed/audio/sync/PositionPredictor**;->**(**)**
+HSPLcom/trnzdeus/reed/audio/sync/SyncTimeline**;->**(**)**
+HSPLcom/trnzdeus/reed/audio/sync/SentencePlace**;->**(**)**
+HSPLcom/trnzdeus/reed/audio/sync/ChapterText**;->**(**)**
+
+# The comic reader (pages, zoom, gestures, Pages panel)
+HSPLcom/trnzdeus/reed/comic/**;->**(**)**
+Lcom/trnzdeus/reed/comic/**;
+
+# Opening a book reads its EPUB (the :epub module is plain Kotlin, so its rules live here)
+HSPLcom/trnzdeus/reed/epub/**;->**(**)**
+Lcom/trnzdeus/reed/epub/**;
