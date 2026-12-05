@@ -55,7 +55,10 @@ R2. [night] Safety fixes: the sweep only in confidently synced chapters; every c
     (docs/plan-razorblade.md "R2"). Cap 4h. Not blocked by R1 (if R1 failed, still do R2). Branch step-r2-sync-safety.
     Done when the unit + emulator tests (a public-domain book), the five floors and Dawnshard's byte-for-byte check pass;
     then merge.
-    IN PROGRESS: night 2026-12-05 RUN 2, step-r2-sync-safety
+    DONE 2026-12-05, 8869a3f: the sweep runs only on a confident sync made for the chapter's current pairing (short
+    audio now judged "too fast", aligner guesses unsure in memory); Chapters panel, bookmark, highlight and mention
+    jumps always move the audio too (a seek, or the saved listening place when the book isn't loaded).
+    Follow-up for a database item (R3 if it takes v32, else later): store "a guess" so it survives a restart.
 R3. [night] Chapter-opening listening check inside Reed (docs/plan-razorblade.md "R3"). Cap 6h. Needs R1. Branch
     step-r3-listen-check; may take v32 (see "Database versions"). It also covers 52d part 2 (listening for spoken chapter
     titles; docs/plan-step-52d.md): build it once, here, and mark 52d part 2 done in R3's DONE line. Done when Razorblade
