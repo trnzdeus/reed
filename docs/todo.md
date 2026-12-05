@@ -79,7 +79,9 @@ W6. [night] 52c, start moves next to read pictures (docs/plan-step-52c.md): DB v
     when the tests, the five floors (none worse), Dawnshard byte-for-byte, TEST 51 and the Mac emulator migration pass;
     then merge and delete ~/reed-step52-rollback/.
 W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (Just So Stories 12 of 12 files paired;
-    the title search on all books once measured); part 2 is done inside R3. Branch step-52d-chapters. Cap 5h. Done when
+    the title search on all books once measured); part 2: R3 built the listening check (it hears each found chapter
+    start and doubts a wrong one), but NOT moving a one-file book's break to the heard title: that placement is still
+    part 2 here (added by 2026-12-05). Branch step-52d-chapters. Cap 5h. Done when
     the unit tests, the five books' chapter tests, the floors, Dawnshard byte-for-byte and Just So Stories pass; then
     merge.
 W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
