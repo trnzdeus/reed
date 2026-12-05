@@ -1935,3 +1935,10 @@ Question for Terry: is a release file on the private repo OK for these public-do
 - **Not done here (52d part 2's placement):** moving a one-file book's chapter break to where the title is heard. The
   check only doubts a wrongly placed start; the placement stays with W7.
 - Why: names and lengths can both be fooled (Razorblade's track numbers); hearing the text is independent evidence.
+
+## 5 Dec 2026 – R4: Reed 0.52.1 ready for the phone (the Razorblade fixes)
+- Version 0.52.1 (code 5201): a fix release on top of 0.52.0 (the rule from 27 Nov: R1–R3 are fixes, not a new step).
+  Notes in docs/releases/v0.52.1.md. No APK made by the night run: Terry runs `tools/release.sh --to-phone` in a session
+  he's at (the key and the phone).
+- Why: R2 and R3 change what Terry sees on the Redmi (Razorblade re-paired, no sweep on doubtful chapters); he checks it
+  on the phone with three chapters (3, 17, 40, as in docs/phone-checklist.md "R3").
