@@ -125,7 +125,7 @@ class RealBookLandmarksTest {
                 val kept = found.values.sumOf { it.kept.size }
                 val rejected = found.values.flatMap { it.rejected }
                 val refused = found.values.flatMap { it.refused }
-                summary.append("%s/%s: %.1f%% (%d ms) → %.1f%% (%d ms); filters off %.1f%%; landmarks kept %d, rejected %d %s, clips refused %d %s\n".format(
+                summary.append("%s/%s: %.2f%% (%d ms) → %.2f%% (%d ms); filters off %.2f%%; landmarks kept %d, rejected %d %s, clips refused %d %s\n".format(
                     folder, truth, b.percent, b.medianGapMs, a.percent, a.medianGapMs, u.percent, kept, rejected.size,
                     rejected.groupingBy { it.reason }.eachCount(), refused.size, refused.groupingBy { it.reason }.eachCount()))
                 summary.append("   per chapter before:${b.perChapter}\n   per chapter after: ${a.perChapter}\n")
