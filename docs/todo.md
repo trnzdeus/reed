@@ -129,6 +129,12 @@ W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
     weekend brief, copied into the plan), then build it in parts. Cap 6h. Add "Try Report a sync problem on the phone" to
     Needs Terry.
+W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/flaky-tests.md three times this week, and
+    PicturePassRun twice. Likely not flaky tests: tools/device-test.sh's rerun passes only `-P…class=<failed>` and drops the
+    other runner arguments, so an on-request run (needs its argument) just skips on the rerun and counts as "passed on its
+    rerun" (W7's run saw the same with ImportTestBookRun). Fix: the rerun keeps the original runner arguments, and a rerun
+    where every test was skipped counts as "failed again", not a pass; test it with a fake on-request failure; mark the
+    old lines in docs/flaky-tests.md. Cap 1h.
 W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
     caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
     docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
