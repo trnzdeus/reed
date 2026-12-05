@@ -30,6 +30,18 @@ class SectionCheckTest {
     fun shortChaptersAreNeverJudged() {
         assertFalse(SectionCheck.check(words = 24, audioMs = 14_000).unsure) // a dedication
         assertFalse(SectionCheck.check(words = 150, audioMs = 10 * minute).unsure) // too few words to tell
-        assertFalse(SectionCheck.check(words = 2_000, audioMs = 90_000).unsure) // too little audio to tell
+        assertFalse(SectionCheck.check(words = 200, audioMs = 90_000).unsure) // 133 wpm in short audio: fine
+    }
+
+    @Test
+    fun shortAudioIsJudgedOnlyForBeingTooFast() {
+        // R2: Razorblade Tears' 28 s credits track paired with a 493-word chapter (1,056 wpm) is a wrong pairing
+        assertTrue(SectionCheck.check(words = 493, audioMs = 28_000).unsure)
+        assertTrue(SectionCheck.check(words = 2_000, audioMs = 90_000).unsure) // 1,333 wpm
+        // ...a usual pace in short audio is fine
+        assertFalse(SectionCheck.check(words = 210, audioMs = 110_000).unsure) // 115 wpm
+        assertFalse(SectionCheck.check(words = 250, audioMs = 50_000).unsure) // 300 wpm: fast, still possible
+        // no audio at all: nothing to judge
+        assertFalse(SectionCheck.check(words = 5_000, audioMs = 0).unsure)
     }
 }

@@ -93,6 +93,19 @@ class ChapterSyncer(
     private var job: Job? = null
     private var jobKey: Pair<String, Int>? = null
 
+    /**
+     * R2: chapters whose aligner found no placement that fits and spread the sentences out evenly (a guess). Their sync
+     * is saved as before, but reported as unsure (no sweep) while the app runs. Not saved: kept in memory until a
+     * database item can store it (key: book, audio chapter, start, end, engine version).
+     */
+    private val guesses = java.util.Collections.synchronizedSet(HashSet<List<Any>>())
+
+    private fun guessKey(bookId: String, chapter: BookChapter, audioChapter: Int): List<Any> =
+        listOf(bookId, audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION)
+
+    private fun guessStatus(bookId: String, chapter: BookChapter, audioChapter: Int, status: SyncStatus): SyncStatus =
+        if (status is SyncStatus.Synced && guessKey(bookId, chapter, audioChapter) in guesses) SyncStatus.Unsure(GUESS_REASON) else status
+
     /** Stops syncing [bookId] if that's what is running (the book is being removed). */
     fun cancel(bookId: String) {
         if (jobKey?.first != bookId) return
@@ -133,7 +146,7 @@ class ChapterSyncer(
             when {
                 chapter == null || chapter.epubChapter == null -> SyncStatus.NoText
                 !force && ChapterText.isUpToDate(store.syncedChapter(bookId, audioChapter), chapter) ->
-                    ChapterText.statusOf(store.syncedChapter(bookId, audioChapter), chapter)
+                    guessStatus(bookId, chapter, audioChapter, ChapterText.statusOf(store.syncedChapter(bookId, audioChapter), chapter))
                 else -> {
                     post(SyncStatus.Syncing(0f))
                     when (val r = compute(bookId, chapters, audioChapter, dispatcher, decodeDispatcher, maxDecoders, post)) {
@@ -151,9 +164,13 @@ class ChapterSyncer(
                             )
                             Log.i(TAG, r.timings.logLine("Synced audio chapter $audioChapter (text ${r.range}, ${r.starts.size} sentences)"))
                             val check = SectionCheck.check(r.words, chapter.endMs - chapter.startMs)
+                            if (r.fellBack) guesses += guessKey(bookId, chapter, audioChapter) else guesses -= guessKey(bookId, chapter, audioChapter)
                             if (check.unsure) {
                                 Log.w(TAG, "Audio chapter $audioChapter: sync unsure: ${check.describe()}; following at chapter level")
                                 SyncStatus.Unsure(check.describe())
+                            } else if (r.fellBack) {
+                                Log.w(TAG, "Audio chapter $audioChapter: no placement fitted, sentences spread evenly (a guess): ${check.describe()}; following at chapter level")
+                                SyncStatus.Unsure(GUESS_REASON)
                             } else {
                                 Log.i(TAG, "Audio chapter $audioChapter: ${check.describe()}")
                                 SyncStatus.Synced
@@ -201,6 +218,8 @@ class ChapterSyncer(
             val timings: SyncTimings,
             val clauses: List<ClauseStart> = emptyList(),
             val habits: com.trnzdeus.reed.sync.align.NarratorHabits? = null,
+            /** R2: the aligner found no placement that fits and spread the sentences evenly (a guess). */
+            val fellBack: Boolean = false,
         ) : Computed
         class Stopped(val status: SyncStatus) : Computed
     }
@@ -280,7 +299,7 @@ class ChapterSyncer(
         val starts = aligned.map { SentenceStart(it.id, chapter.startMs + it.startMs) }
         // Step 40c: where each clause after a ; or : starts (extra time points inside sentences)
         val clauses = aligned.flatMap { a -> a.clauses.map { ClauseStart(a.id, it.char, chapter.startMs + it.startMs) } }
-        return Computed.Done(ChapterText.words(text.sentences), text.range, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses, learned.own)
+        return Computed.Done(ChapterText.words(text.sentences), text.range, starts, SyncTimings(loudness.audioMs, textMs, loudness.decodeMs, alignMs), clauses, learned.own, learned.fellBack)
     }
 
     /**
@@ -679,6 +698,7 @@ class ChapterSyncer(
 
     private companion object {
         const val TAG = "ChapterSyncer"
+        const val GUESS_REASON = "no placement fitted the pauses: the sentences were spread evenly"
         /** Step 46: pieces decoded per batch before the model is loaded to score them (~3.5 min of audio, ~15 MB of scratch). */
         const val WORD_BATCH = 16
     }

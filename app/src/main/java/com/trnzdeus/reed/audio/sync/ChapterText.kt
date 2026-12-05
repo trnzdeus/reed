@@ -98,6 +98,16 @@ object ChapterText {
         synced != null && synced.engineVersion == engineVersion && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs &&
             sameText(synced.text, text)
 
+    /**
+     * R2 (5 Dec 2026): may the sentence highlight use [synced]'s saved times for [chapter]? Only if they were made for
+     * THIS pairing: the same audio stretch and the same text. An older engine's sync of the same pairing is fine (kept
+     * on purpose while it's redone, Step 40); a sync of a different pairing (the chapters were found again and the
+     * sentences now belong to other audio), no sync yet (still preparing), or an unsure one is not: no sweep there.
+     */
+    fun mayHighlight(synced: SyncedChapter?, chapter: BookChapter?): Boolean =
+        synced != null && chapter != null && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs &&
+            sameText(synced.text, chapter.text) && statusOf(synced, chapter) is SyncStatus.Synced
+
     /** The words of [sentences] (Step 41e: the "Sync unsure" check compares them with the chapter's audio). */
     fun words(sentences: List<BookSentence>): Int = sentences.sumOf { s -> s.text.split(WHITESPACE).count { it.isNotEmpty() } }
 
