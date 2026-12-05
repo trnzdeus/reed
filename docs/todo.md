@@ -141,6 +141,10 @@ W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
     weekend brief, copied into the plan), then build it in parts. Cap 6h. Add "Try Report a sync problem on the phone" to
     Needs Terry.
+    BLOCKED 2026-12-05: needs the weekend brief's parts a–f, missing: they aren't on this Mac (not in docs/, the inbox,
+    local/ or the git history; only the cap table's "plan, DB, UI, logging, export, fetch tool"). docs/plan-sync-reports.md
+    holds a DRAFT outline from those words only. To unblock: the brief's parts a–f into docs/inbox/ (or a comment on the
+    weekend issue); then remove this BLOCKED line. Nothing built, no branch (night 2026-12-05 RUN 4).
 W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/flaky-tests.md three times this week, and
     PicturePassRun twice. Likely not flaky tests: tools/device-test.sh's rerun passes only `-P…class=<failed>` and drops the
     other runner arguments, so an on-request run (needs its argument) just skips on the rerun and counts as "passed on its
