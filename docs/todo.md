@@ -167,6 +167,8 @@ W11. [night] Final re-test on main: all tests; all six books (Razorblade: every 
 W11b. [night] (added by 2026-12-06) check-test-minimums.py phone counts every results folder, so an old one (W9d's
     benchmark run) is added to tonight's debug run (phone:app said 164 instead of 82). Count only result files written
     by the current run (newer than its start), or only the build type that ran. Cap 1h.
+    DONE 2026-12-05 (night run 7), 7f67b6b: per module only the build type written last counts; `--since
+    build/device-test-start` (device-test.sh touches it) counts only that run's files; 8 checks on CI.
 
 Done before:
 0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
