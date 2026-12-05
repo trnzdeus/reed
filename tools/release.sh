@@ -111,12 +111,17 @@ else
   python3 -I tools/check-16kb.py "$built"
   cp "$built" "$APK"
   (cd "$OUT" && shasum -a 256 "$APK_NAME" > "$APK_NAME.sha256")
+  # W9d: the release is shrunk by R8, so a crash report names renamed code; R8's mapping file turns it back into Reed's
+  # real names (Android Studio's "Analyze Stack Trace" or retrace). Kept with each release (names only, no secrets).
+  # (~70 MB as text, so gzipped)
+  MAPPING="$OUT/Reed-$NAME-mapping.txt.gz"
+  gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "$MAPPING" || { echo "No R8 mapping file was made." >&2; exit 1; }
   body="$OUT/$TAG-notes.md"
   { cat "$NOTES"; echo; echo "---"; echo "File: $APK_NAME, versionCode $CODE, SHA-256 \`$(cut -d' ' -f1 "$APK.sha256")\`."
     echo "Signed with Reed's release key (certificate SHA-256 \`$got\`). Built on the Mac from $(git rev-parse --short HEAD)."; } > "$body"
   git rev-parse "$TAG" >/dev/null 2>&1 || git tag -a "$TAG" -m "Reed $NAME (versionCode $CODE)"
   git push -q origin "$TAG"
-  gh release create "$TAG" "$APK" "$APK.sha256" --prerelease --title "Reed $NAME" --notes-file "$body"
+  gh release create "$TAG" "$APK" "$APK.sha256" "$MAPPING" --prerelease --title "Reed $NAME" --notes-file "$body"
 fi
 echo "APK: $APK ($(stat -f %z "$APK") bytes), SHA-256 $(cut -d' ' -f1 "$APK.sha256")"
 echo "Release: $(gh release view "$TAG" --json url -q .url)"

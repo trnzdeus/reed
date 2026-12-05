@@ -357,7 +357,10 @@ Flow: Splash → Library → tap a book → Book screen. That's it.
    Bluetooth device by address; "Nearby devices" asked only when Android hides it; debug "Sim Buds") with an optional
    quick check ("Match the pulse", Step 37, instead of tap-along); "Narrator is here" correction (DONE in Step 38).
 8. Polish (incl. a Baseline Profile, made once the screens are final: ahead-of-time compiled code for opening a book,
-   the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator); then word-level
+   the panels and the word card; Step 34c measured opening a panel at ~110–340 ms on the emulator; DONE in W9d as package
+   rules (app, data, the :archive helper's start path), and the release is shrunk by R8 since then: on-phone tests run
+   against the R8 build with `-Preed.testBuildType=benchmark`, R8SmokeTest strict with `-Preed.r8Strict=true`, release.sh
+   keeps the gzipped mapping file; docs/results-w9d.md); then word-level
    highlighting (just-in-time alignment), phoneme estimates (DONE, Step 40), narrator learning, landmarks, OCR, image
    moments.
    Big screens and foldables are part of the polish, mockup first:
