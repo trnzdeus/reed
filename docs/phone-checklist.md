@@ -672,3 +672,13 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   each only a few seconds (emulator: most 374 MB PSS, above 300 MB ≤ 1.5 s at a time).
 - [ ] **Done once. Do:** close and reopen Reed. **Pass:** no second "Listening check of <Razorblade>" with openings heard
   (the verdicts are kept in the book's folder); a doubted chapter still shows SYNC UNSURE after the restart.
+
+## W7 (Step 52d): nested contents and heard chapter titles (5 Dec 2026, docs/results-step-52d.md)
+- [ ] **Opening a chapter of a one-file book. Do:** import a public-domain TEST copy with one MP3 and no markers (e.g.
+  `tools/make-test-w7-onefile.py`, title "Reed Test Pictures TEST W7 one file"); open Chapter 6 first, then 10. **Pass:**
+  each is ready within ~15 s on the Redmi (emulator: ~9 s per chapter, ~2.8 s of it the title check; logcat "Title check
+  of 1 breaks took … ms"); playback never stutters; each chapter's text starts at its "Chapter …" line.
+- [ ] **Memory. Do:** `adb shell dumpsys meminfo com.trnzdeus.reed` while a chapter's break is found. **Pass:** ≤ 400 MB,
+  only for a few seconds (the speech model is loaded for the title check only).
+- [ ] **Dawnshard unchanged. Do:** open Dawnshard after the update. **Pass:** same chapters and highlight timing; logcat
+  "Finder 8: sections unchanged, the … saved chapters are kept" once.

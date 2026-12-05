@@ -1942,3 +1942,16 @@ Question for Terry: is a release file on the private repo OK for these public-do
   he's at (the key and the phone).
 - Why: R2 and R3 change what Terry sees on the Redmi (Razorblade re-paired, no sweep on doubtful chapters); he checks it
   on the phone with three chapters (3, 17, 40, as in docs/phone-checklist.md "R3").
+
+## 5 Dec 2026 – W7 (Step 52d): nested contents and heard chapter titles (docs/results-step-52d.md)
+- **Finder version 8:** a run of ≥ 3 contents entries nested under one parent, each starting at its own heading, under a
+  parent with ≤ 300 words of its own, are chapters (Just So Stories: 12 of 12 paired, was 1). Page-number entries never.
+  A book saved by finder 7 whose sections are unchanged keeps its chapters as saved (no re-finding, no re-sync); only
+  changed books are looked at again. Why: a version bump alone would have re-found every one-file book's breaks.
+- **TitleBreak v1 (on, `ReedApplication.TITLE_BREAKS_ON`):** a one-file book's found break moves to 0.75 s before the heard
+  chapter title. Earlier always; later only when the words before the title are book text (≥ 75% the previous chapter's
+  ending, or ≥ 15% with no spoken-notice words). Only found neighbours limit a move. Why: the first version (any heard
+  title) moved all 9 of Jekyll's right breaks past LibriVox's notice; this one moves 0 of 127 right breaks on the five
+  books and puts TEST 51's one-file breaks right (11 of 12, was 0).
+- Cost: ~2.8 s per break on the emulator (the model loaded per chapter); breaks already found are never heard again.
+  To switch it off: `TITLE_BREAKS_ON = false` (the refiner then gets no speech model; breaks as before).
