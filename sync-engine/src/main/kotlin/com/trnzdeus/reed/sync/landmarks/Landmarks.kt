@@ -46,6 +46,16 @@ object Landmarks {
          * doesn't start inside a pause; a long gap between heard words holds a pause). See [wordAgreement].
          */
         val minWordAgreement: Double = 0.0,
+        /**
+         * W9b, filter 5 (null = off): a clip is dropped when its share of word checks agreeing with the sound where it was
+         * heard is lower than at its best other place within ±30 s by more than this (see [shiftFit]).
+         */
+        val minShiftLead: Double? = null,
+        /**
+         * W9b, filter 5 version 2 (null = off): a clip is dropped when its best other place within ±30 s beats where it was
+         * heard by more than this many spreads of its fits elsewhere ([ShiftFit.standOut]).
+         */
+        val maxShiftStandOut: Double? = null,
     )
 
     /** A clip the recogniser heard: [startMs, endMs) and its words (times in chapter ms). */
@@ -105,6 +115,7 @@ object Landmarks {
         val candidates = ArrayList<Landmark>()
         val offPauses = ArrayList<Landmark>()
         val refused = ArrayList<Refusal>()
+        var frames: PauseFrames? = null // filter 5's lookups, made once per chapter when first needed
         for (clip in clips) {
             val expected = expectedWords(starts, firstWordOf, words.size, clip, settings.expectedWithinMs)
             when (val r = LandmarkMatcher.match(clip.words, words, expected)) {
@@ -126,10 +137,17 @@ object Landmarks {
                     // Filter 4 (Step 46): every heard word checked against the sound, not only the sentence starts
                     val (agree, checks) = wordAgreement(clip, pauses)
                     val wordsAgree = settings.minWordAgreement <= 0.0 || checks < MIN_WORD_CHECKS || agree >= settings.minWordAgreement * checks
+                    // Filter 5 (W9b): the clip as a whole fits the sound better somewhere else within ±30 s
+                    val shiftOn = settings.minShiftLead != null || settings.maxShiftStandOut != null
+                    val fit = if (shiftOn && filters && linesUp && wordsAgree) shiftFit(clip, frames ?: PauseFrames(pauses).also { f -> frames = f }, chapterMs) else null
+                    val fitsHere = fit == null || fit.checks < MIN_WORD_CHECKS ||
+                        ((settings.minShiftLead == null || fit.atZero - fit.bestElsewhere >= settings.minShiftLead) &&
+                            (settings.maxShiftStandOut == null || fit.standOut <= settings.maxShiftStandOut))
                     when {
                         !filters -> candidates += found.map { it.first }
                         !linesUp -> for ((l, _) in found) offPauses += l.copy(reason = "doesn't line up with the pauses ($onPauses of ${heardStarts.size} starts)")
                         !wordsAgree -> for ((l, _) in found) offPauses += l.copy(reason = "words don't line up with the sound ($agree of $checks)")
+                        !fitsHere -> for ((l, _) in found) offPauses += l.copy(reason = "fits the sound better %+.1f s away".format(fit!!.bestShiftMs / 1000.0))
                         else -> candidates += found.map { it.first }
                     }
                 }
@@ -188,6 +206,98 @@ object Landmarks {
 
     /** CTC hears a word ~68 ms before its voice (Step 44): the check looks a little after the heard time. */
     private const val WORD_INTO_MS = 80L
+
+    /**
+     * W9b, filter 5 (the clip judged as a whole): the clip's word checks ([wordAgreement]'s two kinds) are scored with
+     * the whole clip slid along the chapter's sound, every [stepMs] up to [rangeMs] either way. [atZero] is the share that
+     * agrees where the clip was heard; [bestElsewhere] the best share at least [awayMs] from there. A clip at its true
+     * time fits the sound best where it is; one whose time is wrong (a seek gone astray) fits better at its true place.
+     * Judged relative to the clip itself, so a noisy recording (where every share is lower) isn't held to a fixed bar.
+     */
+    class ShiftFit(
+        val atZero: Double,
+        val bestElsewhere: Double,
+        val bestShiftMs: Long,
+        val checks: Int,
+        /** the fits at every other place tried (≥ [SHIFT_AWAY_MS] away): their mean and spread (standard deviation) */
+        val meanElsewhere: Double = 0.0,
+        val spreadElsewhere: Double = 0.0,
+    ) {
+        /**
+         * Version 2: by how many spreads the best other place beats where the clip was heard. A rough pause map (a noisy
+         * recording) widens the spread for every place alike; a clip whose time is wrong has one place that stands out.
+         */
+        val standOut: Double get() = if (spreadElsewhere <= 0.0) 0.0 else (bestElsewhere - atZero) / spreadElsewhere
+    }
+
+    /** Pauses as fast lookups: in a pause at frame f; the earliest end of a pause that starts at frame f or later. */
+    class PauseFrames(pauses: PauseMap) {
+        val frames: Int
+        private val inPause: BooleanArray
+        private val firstEndFrom: IntArray
+        init {
+            val real = pauses.pauses.filter { it.frames >= pauses.minPauseFrames }
+            frames = maxOf(pauses.pauses.maxOfOrNull { it.end } ?: 0, 1) + 1
+            inPause = BooleanArray(frames)
+            firstEndFrom = IntArray(frames + 1) { Int.MAX_VALUE }
+            for (p in real) {
+                for (f in p.start until minOf(p.end, frames)) inPause[f] = true
+                if (p.start in 0 until frames) firstEndFrom[p.start] = minOf(firstEndFrom[p.start], p.end)
+            }
+            for (f in frames - 1 downTo 0) firstEndFrom[f] = minOf(firstEndFrom[f], firstEndFrom[f + 1])
+        }
+        fun paused(ms: Long): Boolean { val f = (ms / FRAME_MS).toInt(); return f in 0 until frames && inPause[f] }
+        fun pauseBetween(a: Long, b: Long): Boolean {
+            val fa = (a / FRAME_MS).toInt().coerceAtLeast(0); val fb = (b / FRAME_MS).toInt()
+            return fa < frames && firstEndFrom[fa] <= fb
+        }
+    }
+
+    fun shiftFit(
+        clip: Clip,
+        pauses: PauseFrames,
+        chapterMs: Long,
+        rangeMs: Long = SHIFT_RANGE_MS,
+        stepMs: Long = SHIFT_STEP_MS,
+        awayMs: Long = SHIFT_AWAY_MS,
+    ): ShiftFit {
+        val heard = clip.words.sortedBy { it.startMs }
+        val gaps = heard.zipWithNext().filter { (a, b) -> b.startMs - a.startMs >= LONG_GAP_MS }
+        val checks = heard.size + gaps.size
+        if (checks == 0) return ShiftFit(1.0, 0.0, 0, 0)
+        val first = heard.first().startMs
+        val last = heard.last().startMs
+        fun share(d: Long): Double {
+            var agree = 0
+            for (w in heard) if (!pauses.paused(w.startMs + d + WORD_INTO_MS)) agree++
+            for ((a, b) in gaps) if (pauses.pauseBetween(a.startMs + d + WORD_INTO_MS, b.startMs + d + WORD_INTO_MS)) agree++
+            return agree.toDouble() / checks
+        }
+        val atZero = share(0)
+        var best = 0.0
+        var bestD = 0L
+        var n = 0
+        var sum = 0.0
+        var sumSq = 0.0
+        var d = -rangeMs
+        while (d <= rangeMs) {
+            // only where the whole clip stays inside the chapter's sound
+            if (abs(d) >= awayMs && first + d >= 0 && last + d < chapterMs) {
+                val s = share(d)
+                n++; sum += s; sumSq += s * s
+                if (s > best) { best = s; bestD = d }
+            }
+            d += stepMs
+        }
+        val mean = if (n > 0) sum / n else 0.0
+        val spread = if (n > 1) kotlin.math.sqrt(maxOf(0.0, sumSq / n - mean * mean)) else 0.0
+        return ShiftFit(atZero, best, bestD, checks, mean, spread)
+    }
+
+    /** Filter 5's search: ±30 s (seek errors of seconds to tens of seconds), every 20 ms, ignoring the nearest second. */
+    const val SHIFT_RANGE_MS = 30_000L
+    const val SHIFT_STEP_MS = 20L
+    const val SHIFT_AWAY_MS = 1_000L
 
     /** How far the nearest possible sentence start (a pause's end, as the aligner sees them) is from [atMs]. */
     fun nearestCandidateMs(pauses: PauseMap, atMs: Long): Long =

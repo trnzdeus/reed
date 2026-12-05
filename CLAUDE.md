@@ -171,7 +171,9 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   worse by more than 0.5 points (Carol's Stave One and P&P's notice chapters fixed). Own table `auto_landmarks` (DB v26),
   landmark version 1 per chapter (no engine bump). Memory: playing 166 MB, landmark peaks 319 MB PSS for ≤ 12 s (Terry's
   bars 250 / 400 MB); the model is loaded only for the listening. Decode loops stop after 10 s without output
-  (`StallWatch`). Open: 3–17% of clips shifted ±20 s still get through.
+  (`StallWatch`). Open: 3–17% of clips shifted ±20 s still get through. W9b (5 Dec 2026, docs/results-w9b.md) tried
+  "filter 5" (the clip's words slid ±30 s against the pause map): it catches most shifted clips but drops right ones on
+  A Christmas Carol (−0.48 points), so it's off; next idea: compare the decoded clip's own loudness with the chapter's.
 - Step 46 (20 Nov 2026, chosen by Terry): the model now runs with onnxruntime-android 1.28.0 instead of sherpa-onnx
   (whose Android library gives no per-frame scores, needed for word timings). Features (`Fbank`, sherpa's exact settings)
   and the readings (`CtcGreedy`, `CtcAligner`) are Kotlin in :sync-engine; the Mac tests run the same path with

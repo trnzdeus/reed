@@ -22,7 +22,46 @@ class RealBookLandmarksTest {
     private val testdata = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
 
     /** Step 46: REED_LM_AGREE=0.8 switches filter 4 on with that share (docs/results-words.md). */
-    private val lm = Landmarks.Settings(minWordAgreement = System.getenv("REED_LM_AGREE")?.toDouble() ?: 0.0)
+    private val lm = Landmarks.Settings().let { d ->
+        d.copy(minWordAgreement = System.getenv("REED_LM_AGREE")?.toDouble() ?: d.minWordAgreement,
+            // W9b: REED_LM_SHIFT=off switches filter 5 off, a number sets its bar (docs/results-w9b.md)
+            minShiftLead = System.getenv("REED_LM_SHIFT")?.let { if (it == "off") null else it.toDouble() } ?: d.minShiftLead,
+            maxShiftStandOut = System.getenv("REED_LM_STANDOUT")?.let { if (it == "off") null else it.toDouble() } ?: d.maxShiftStandOut)
+    }
+
+    /**
+     * W9b: filter 5's bar tried on Dawnshard's TUNING set only (`REED_LANDMARK_SHIFT_GRID=1`): the score with landmarks,
+     * and how many clips shifted ±20 s are still used, for each bar.
+     */
+    @Test
+    fun tuneShiftOnDawnshardsTuningSet() {
+        if (System.getenv("REED_LANDMARK_SHIFT_GRID") !in setOf("1", "2")) return
+        val clips = heard("dawnshard-aligner") ?: return
+        val book = load("dawnshard-aligner", "truth.tsv") ?: return
+        val before = book.alignFull(learning = true)
+        val local = { c: RealChapters.Chapter -> before.getValue(c.index).map { it.startMs - c.startMs } }
+        // REED_LANDMARK_SHIFT_GRID=2: version 2's stand-out limits instead of version 1's bars
+        val v2 = System.getenv("REED_LANDMARK_SHIFT_GRID") == "2"
+        val bars: List<Double?> = if (v2) listOf(null, 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0) else listOf(null, -0.10, -0.075, -0.05, -0.03, -0.02, 0.0)
+        for (bar in bars) {
+            val s = if (v2) Landmarks.Settings(maxShiftStandOut = bar) else Landmarks.Settings(minShiftLead = bar)
+            val a = book.score(aligned = book.starts(book.alignWithLandmarks(clips, landmarkSettings = s, before = before)))
+            val used = listOf(20_000L, -20_000L).map { shift ->
+                book.chapters.sumOf { c ->
+                    val starts = local(c)
+                    clips[c.index].orEmpty().count { clip ->
+                        val moved = Landmarks.Clip(clip.startMs - c.startMs + shift, clip.endMs - c.startMs + shift,
+                            clip.words.map { it.copy(startMs = it.startMs - c.startMs + shift) })
+                        val r = Landmarks.find(c.sentences.map { it.text }, starts, Pauses.detect(c.loudness), c.endMs - c.startMs,
+                            listOf(moved), fileStart = c.windowMs >= 60_000, settings = s)
+                        r.kept.any { abs(it.atMs - starts[it.sentenceIndex]) > 10_000 }
+                    }
+                }
+            }
+            println("shift bar %s: tuning %.2f%% (%d ms); shifted clips used +20 s %d, -20 s %d".format(
+                bar?.let { "%+.3f".format(it) } ?: "off", a.percent, a.medianGapMs, used[0], used[1]))
+        }
+    }
 
     /** folder, the truth files to score (first = the one the keep rule uses) */
     private val books = listOf(
@@ -90,7 +129,7 @@ class RealBookLandmarksTest {
                 val kept = found.values.sumOf { it.kept.size }
                 val rejected = found.values.flatMap { it.rejected }
                 val refused = found.values.flatMap { it.refused }
-                summary.append("%s/%s: %.1f%% (%d ms) → %.1f%% (%d ms); filters off %.1f%%; landmarks kept %d, rejected %d %s, clips refused %d %s\n".format(
+                summary.append("%s/%s: %.2f%% (%d ms) → %.2f%% (%d ms); filters off %.2f%%; landmarks kept %d, rejected %d %s, clips refused %d %s\n".format(
                     folder, truth, b.percent, b.medianGapMs, a.percent, a.medianGapMs, u.percent, kept, rejected.size,
                     rejected.groupingBy { it.reason }.eachCount(), refused.size, refused.groupingBy { it.reason }.eachCount()))
                 summary.append("   per chapter before:${b.perChapter}\n   per chapter after: ${a.perChapter}\n")
@@ -140,7 +179,7 @@ class RealBookLandmarksTest {
         val before = book.alignFull(learning = true)
         val found = HashMap<Int, Landmarks.Result>()
         val env = { k: String -> System.getenv(k) }
-        val ls = Landmarks.Settings().let { d -> d.copy(slackMs = env("REED_LM_SLACK")?.toLong() ?: d.slackMs,
+        val ls = lm.let { d -> d.copy(slackMs = env("REED_LM_SLACK")?.toLong() ?: d.slackMs,
             costPerSecond = env("REED_LM_COST")?.toDouble() ?: d.costPerSecond, preferenceCostPerSecond = env("REED_LM_PREF")?.toDouble() ?: d.preferenceCostPerSecond) }
         val after = book.alignWithLandmarks(clips, landmarkSettings = ls, found = found, before = before)
         val errs = mutableListOf<Long>()
@@ -280,6 +319,65 @@ class RealBookLandmarksTest {
         }
         println(out)
         testdata.resolve("landmarks-wrong.txt").writeText(out.toString())
+    }
+
+    /**
+     * W9b (filter 5): for each clip, how well it fits the sound where it was heard minus how well it fits at its best
+     * other place within ±30 s ("lead"), for the real clips and the same clips shifted ±20 s
+     * (`REED_LANDMARK_SHIFT=<folder>[,<folder>…]`). Only clips the matcher accepts count (the others never become
+     * landmarks). Prints the leads' spread and, for each bar, how many real clips it would drop and shifted clips it
+     * would catch.
+     */
+    @Test
+    fun shiftStudy() {
+        val folders = System.getenv("REED_LANDMARK_SHIFT")?.split(",") ?: return
+        for (folder in folders) {
+            val clips = heard(folder) ?: continue
+            val book = load(folder, books.first { it.first == folder }.second.last()) ?: continue
+            val before = book.alignFull(learning = true)
+            val real = ArrayList<Double>()
+            val shifted = ArrayList<Double>()
+            val realOut = ArrayList<Double>()
+            val shiftedOut = ArrayList<Double>()
+            val t0 = System.nanoTime()
+            var n = 0
+            for (c in book.chapters) {
+                val chapterMs = c.endMs - c.startMs
+                val pauses = Pauses.detect(c.loudness)
+                val frames = Landmarks.PauseFrames(pauses)
+                val starts = before.getValue(c.index).map { it.startMs - c.startMs }
+                val texts = c.sentences.map { it.text }
+                for (clip in clips[c.index].orEmpty()) {
+                    for (shift in listOf(0L, 20_000L, -20_000L)) {
+                        val local = Landmarks.Clip(clip.startMs - c.startMs + shift, clip.endMs - c.startMs + shift,
+                            clip.words.map { it.copy(startMs = it.startMs - c.startMs + shift) })
+                        // only clips that would give landmarks (filters 1–4 aside)
+                        val r = Landmarks.find(texts, starts, pauses, chapterMs, listOf(local), filters = false)
+                        if (r.kept.isEmpty()) continue
+                        val fit = Landmarks.shiftFit(local, frames, chapterMs); n++
+                        if (fit.checks < Landmarks.MIN_WORD_CHECKS) continue
+                        (if (shift == 0L) real else shifted) += fit.atZero - fit.bestElsewhere
+                        (if (shift == 0L) realOut else shiftedOut) += fit.standOut
+                    }
+                }
+            }
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            fun q(l: List<Double>, p: Double) = l.sorted().let { s -> if (s.isEmpty()) Double.NaN else s[((s.size - 1) * p).toInt()] }
+            println("== $folder: real clips ${real.size}, shifted ${shifted.size} ($n fits, $ms ms)")
+            println("   real lead    min %.3f  5%% %.3f  25%% %.3f  median %.3f".format(q(real, 0.0), q(real, 0.05), q(real, 0.25), q(real, 0.5)))
+            println("   shifted lead median %.3f  75%% %.3f  95%% %.3f  max %.3f".format(q(shifted, 0.5), q(shifted, 0.75), q(shifted, 0.95), q(shifted, 1.0)))
+            for (bar in listOf(-0.10, -0.05, -0.02, 0.0, 0.02, 0.05)) {
+                println("   bar lead >= %+.2f: real dropped %d of %d, shifted caught %d of %d".format(bar,
+                    real.count { it < bar }, real.size, shifted.count { it < bar }, shifted.size))
+            }
+            // version 2: stand-out (spreads by which the best other place beats this one)
+            println("   v2 real stand-out    median %.2f  75%% %.2f  95%% %.2f  max %.2f".format(q(realOut, 0.5), q(realOut, 0.75), q(realOut, 0.95), q(realOut, 1.0)))
+            println("   v2 shifted stand-out min %.2f  5%% %.2f  25%% %.2f  median %.2f".format(q(shiftedOut, 0.0), q(shiftedOut, 0.05), q(shiftedOut, 0.25), q(shiftedOut, 0.5)))
+            for (k in listOf(0.5, 1.0, 1.5, 2.0, 2.5, 3.0)) {
+                println("   v2 stand-out <= %.1f: real dropped %d of %d, shifted caught %d of %d".format(k,
+                    realOut.count { it > k }, realOut.size, shiftedOut.count { it > k }, shiftedOut.size))
+            }
+        }
     }
 
     /**

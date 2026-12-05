@@ -175,4 +175,63 @@ class LandmarksTest {
         val right = Landmarks.find(texts, starts, breaths, 40 * 8 * msPerWord, listOf(Landmarks.Clip(32_000, 47_000, heard(32_000, 47_000))))
         assertTrue(right.kept.isNotEmpty())
     }
+
+    /**
+     * W9b, filter 5 (off in the app, docs/results-w9b.md): two minutes of speech with pauses at uneven places (seeded), a
+     * word every 250 ms in speech; a clip of 15 s heard where it was said fits best there, and the same clip with its time
+     * moved by 20 s fits clearly better 20 s back.
+     */
+    private val unevenPauses = java.util.Random(9).let { rnd ->
+        val list = ArrayList<Pause>()
+        var f = 50
+        while (f < 12_000) { val len = 25 + rnd.nextInt(40); list += Pause(f, f + len); f += len + 80 + rnd.nextInt(300) }
+        PauseMap(list, emptyList(), 0, 12_000)
+    }
+    private fun spokenWords(fromMs: Long, toMs: Long, shiftMs: Long = 0): List<Heard> {
+        val out = ArrayList<Heard>()
+        var t = fromMs
+        while (t < toMs) {
+            val f = (t / 10).toInt()
+            val p = unevenPauses.pauses.firstOrNull { f >= it.start - 25 && f < it.end }
+            if (p != null) t = p.end * 10L + 20 else { out += Heard("w", t + shiftMs); t += 250 }
+        }
+        return out
+    }
+
+    @Test
+    fun aClipFitsTheSoundBestWhereItWasHeard() {
+        val frames = Landmarks.PauseFrames(unevenPauses)
+        val clip = Landmarks.Clip(40_000, 55_000, spokenWords(40_000, 55_000))
+        val fit = Landmarks.shiftFit(clip, frames, 120_000)
+        assertTrue(fit.checks >= Landmarks.MIN_WORD_CHECKS)
+        assertEquals(1.0, fit.atZero, 0.001)
+        assertTrue(fit.atZero > fit.bestElsewhere, "here ${fit.atZero}, best elsewhere ${fit.bestElsewhere} at ${fit.bestShiftMs}")
+        assertTrue(fit.standOut < 0, "stand-out ${fit.standOut}")
+    }
+
+    @Test
+    fun aClipWithAWrongTimeFitsBetterAtItsTruePlace() {
+        val frames = Landmarks.PauseFrames(unevenPauses)
+        val moved = Landmarks.Clip(60_000, 75_000, spokenWords(40_000, 55_000, shiftMs = 20_000))
+        val fit = Landmarks.shiftFit(moved, frames, 120_000)
+        // several shifts close to −20 s fit perfectly; the first one found counts
+        assertTrue(abs(fit.bestShiftMs + 20_000) <= 200, "best place ${fit.bestShiftMs}")
+        assertTrue(fit.bestElsewhere - fit.atZero > 0.05, "here ${fit.atZero}, there ${fit.bestElsewhere}")
+        assertTrue(fit.standOut > 2.5, "stand-out ${fit.standOut}")
+    }
+
+    @Test
+    fun pauseLookupsMatchThePauseList() {
+        val frames = Landmarks.PauseFrames(PauseMap(listOf(Pause(100, 130), Pause(300, 302)), emptyList(), 0, 400, minPauseFrames = 5))
+        assertTrue(frames.paused(1_000) && frames.paused(1_290) && !frames.paused(1_300) && !frames.paused(990))
+        assertTrue(!frames.paused(3_000), "a dip shorter than the recording's shortest pause isn't a pause")
+        assertTrue(frames.pauseBetween(900, 1_400) && !frames.pauseBetween(1_100, 1_400) && !frames.pauseBetween(2_900, 3_100))
+        assertTrue(!frames.paused(-50) && !frames.paused(100_000))
+    }
+
+    @Test
+    fun filter5IsOffInTheApp() {
+        assertEquals(null, Landmarks.Settings().minShiftLead)
+        assertEquals(null, Landmarks.Settings().maxShiftStandOut)
+    }
 }
