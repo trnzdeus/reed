@@ -42,7 +42,10 @@ class TextFactsLoader(private val epubOf: suspend (bookId: String) -> File?) {
          */
         fun of(sections: List<BookSections.Section>): TextFacts {
             val numbers = com.trnzdeus.reed.audio.ChapterNumbers.of(sections.map(::part))
-            return TextFacts(sections.mapIndexed { i, s -> TextChapter(s.range.start, s.section.words, numbers[i], s.name) })
+            // W9a: the name as shown (it's only ever shown: bookmark rows, the Continue card)
+            return TextFacts(sections.mapIndexed { i, s ->
+                TextChapter(s.range.start, s.section.words, numbers[i], com.trnzdeus.reed.ui.ChapterTitles.tidy(s.name))
+            })
         }
 
         /** A section as [com.trnzdeus.reed.audio.ChapterNumbers] sees it: its heading, its contents entry and its words. */
