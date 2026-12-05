@@ -37,7 +37,8 @@
 ## Database versions
 - v31 = Step 52 (pictures), merged 27 Nov 2026.
 - v32 = R3 (the chapter-opening listening check) IF it needs a database change (5 Dec 2026); otherwise unused.
-- v33 = 52c (moved starts next to read pictures), RESERVED (was v32 until 5 Dec).
+- v32 = 52c (moved starts next to read pictures, `picture_starts`): R3 needed no database change, so W6 took v32
+  (5 Dec 2026). v33 is free again.
 - Only one database-changing item at a time.
 
 ## The list

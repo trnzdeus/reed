@@ -59,6 +59,23 @@ class PicturePassRun {
             for (t in app.pictureDao.timings(book.id, index)) {
                 out.append("placed\t$index\t${t.fileIndex}\t${t.pictureIndex}\t${t.lineIndex}\t\t\t${t.startMs}\t${t.words}\t\t\n")
             }
+            // Step 52c: the starts moved after read pictures; then the word pass redoes the pieces around them (its Step 47
+            // starts run at its end) and must keep every move, also when the starts are corrected once more
+            val moves = app.pictureDao.starts(book.id, index)
+            if (moves.isNotEmpty()) {
+                val text = chapter.text
+                fun startOf(c: Int, s: Int) = text?.let { r -> app.syncStore.startRows(book.id, r).firstOrNull { it.id.chapter == c && it.id.sentence == s } }
+                val w0 = android.os.SystemClock.elapsedRealtime()
+                val pieces0 = app.syncStore.wordPieces(book.id, index).size
+                app.chapterSyncer.wordPass(book.id, index)
+                val wordMs = android.os.SystemClock.elapsedRealtime() - w0
+                Log.i(TAG, "audio chapter $index: word pass after the moves in $wordMs ms (pieces $pieces0 → ${app.syncStore.wordPieces(book.id, index).size})")
+                for (m in moves) {
+                    val row = startOf(m.chapter, m.sentence)
+                    out.append("moved\t$index\t${m.chapter}\t${m.sentence}\t\tfrom ${m.fromMs}\t\t${m.toMs}\tmap ${row?.startMs} aligned ${row?.alignedMs}\t\t$wordMs\n")
+                    check(row != null && row.startMs == m.toMs && row.alignedMs == m.fromMs) { "the word pass undid the move of ${m.chapter}:${m.sentence}: $row" }
+                }
+            }
         }
         for (l in app.pictureDao.allLines(book.id)) {
             out.append("line\t\t${l.fileIndex}\t${l.pictureIndex}\t${l.lineIndex}\t${l.text.replace('\t', ' ')}\t${l.tried}\t\t\t\t\n")
