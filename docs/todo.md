@@ -160,7 +160,13 @@ W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/fl
 W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
     caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
     docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
-    IN PROGRESS: night 2026-12-05 RUN 6, step-w11-final-retest
+    DONE 2026-12-06, a3f3718: main re-tested: computer tests 637 run, 0 failed (5 floor books ran, all above their
+    floors); Razorblade 47 of 47 paired, both credit tracks caught; 16 KB OK (debug + R8 release); GitHub emulator job
+    app 82 + data 147 passed, 0 failed (run 47553828133); Mac emulator the same, Reed's data intact; CI green. Release
+    ready: 0.52.1 with its notes widened to the whole weekend (CHOICE; no APK).
+W11b. [night] (added by 2026-12-06) check-test-minimums.py phone counts every results folder, so an old one (W9d's
+    benchmark run) is added to tonight's debug run (phone:app said 164 instead of 82). Count only result files written
+    by the current run (newer than its start), or only the build type that ran. Cap 1h.
 
 Done before:
 0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).
