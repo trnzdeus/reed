@@ -132,7 +132,8 @@ object LibraryModel {
         val index = BookChapters.indexAt(chapters, positionMs) ?: return null
         return com.trnzdeus.reed.audio.ChapterNumbers.of(com.trnzdeus.reed.audio.ChapterNumbers.parts(chapters))[index]
             ?.let { "CH %02d".format(it) }
-            ?: chapters[index].let { it.epubTitle ?: it.audioTitle }?.trim()?.takeIf(String::isNotEmpty)
+            ?: chapters[index].let { it.epubTitle ?: it.audioTitle }
+                ?.let(com.trnzdeus.reed.ui.ChapterTitles::tidy)?.takeIf(String::isNotEmpty) // W9a: shown tidy
     }
 
     /** The number of the chapter at [positionMs] (see [chapterLabel]); null before the first or for a part that isn't one. */

@@ -74,7 +74,7 @@ class ChapterNumbersTest {
         }
         labels("carol-multi-test.epub")?.let { assertEquals(listOf("Illustrations", "CH 01", "CH 02", "CH 03", "CH 04", "CH 05"), it.subList(6, 12)) }
         labels("cotw-multi-test.epub")?.let { assertEquals(listOf("The Call of the Wild", "Contents", "CH 01"), it.take(3)) }
-        labels("pp-multi-41g.epub")?.let { assertEquals(listOf("PRIDE. and PREJUDICE", "CH 01"), it.take(2)); assertEquals("CH 61", it[it.size - 2]) }
+        labels("pp-multi-41g.epub")?.let { assertEquals(listOf("Pride and Prejudice", "CH 01") /* W9a: shown tidy */, it.take(2)); assertEquals("CH 61", it[it.size - 2]) }
         labels("dawnshard-mp3-test.epub")?.let {
             assertEquals(listOf("Title Page", "Dedication", "Acknowledgments", "Contents", "Dawnshard", "Prologue", "CH 01"), it.take(7))
             assertEquals(listOf("CH 19", "Epilogue", "About the Author", "Also by Brandon Sanderson", "Worlds of the Cosmere", "Copyright Notice"), it.takeLast(6))

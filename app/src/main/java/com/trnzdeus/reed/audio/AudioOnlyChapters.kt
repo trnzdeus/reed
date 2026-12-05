@@ -32,8 +32,27 @@ object AudioOnlyChapters {
         if (raw.isEmpty() || OWN_COPY.matches(raw)) {
             return picked?.trim()?.takeIf { it.isNotEmpty() }?.let(AudioTagRules::chapterName) ?: "Chapter $number"
         }
+        if (isMachineName(raw)) return "Chapter ${numberIn(raw) ?: number}"
         return AudioTagRules.chapterName(raw)
     }
 
+    /**
+     * W9a: a title tag that is a machine's file name, not a title ("just_so_stories_05_kipling_reynard_64kb", as some
+     * LibriVox tracks carry): words joined by "_", no spaces, no capital letters. "03_The_Toil" has capitals: it's a
+     * title ("The Toil").
+     */
+    fun isMachineName(raw: String): Boolean {
+        val name = withoutExtension(raw)
+        return ' ' !in name && '_' in name && name.none(Char::isUpperCase) && name.any(Char::isLetter)
+    }
+
+    /** The first number standing alone in a machine name: "just_so_stories_05_kipling_reynard_64kb" → 5 (never 64). */
+    private fun numberIn(raw: String): Int? =
+        withoutExtension(raw).split('_', '-').firstOrNull { it.isNotEmpty() && it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 }
+
+    private fun withoutExtension(raw: String) =
+        if (raw.substringAfterLast('.', "").lowercase() in AUDIO) raw.substringBeforeLast('.') else raw
+
+    private val AUDIO = setOf("mp3", "m4a", "m4b")
     private val OWN_COPY = Regex("audio-\\d{3}(\\.(mp3|m4a|m4b))?", RegexOption.IGNORE_CASE)
 }

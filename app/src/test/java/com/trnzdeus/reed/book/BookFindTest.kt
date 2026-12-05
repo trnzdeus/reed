@@ -36,6 +36,52 @@ class BookFindTest {
         assertEquals(0, find("dragon").total)
     }
 
+    /**
+     * W9a: how long a search takes in a whole real book (Pride and Prejudice, ~122,000 words; testdata/, Mac only). The
+     * phone check wants results within about a second on the Redmi (~4× slower than the emulator, slower again than the
+     * Mac), so the Mac must answer in well under 100 ms once the book's text is folded.
+     */
+    @Test
+    fun aWholeBookIsSearchedQuickly() {
+        val file = java.io.File(System.getProperty("user.dir")).parentFile.resolve("testdata/pp-one-test.epub")
+        org.junit.Assume.assumeTrue("needs testdata/pp-one-test.epub", file.exists())
+        val chapters = com.trnzdeus.reed.epub.EpubFile.open(file).use { it.chapters().toList() }
+        val started = System.nanoTime()
+        val index = BookFind.Index.of(chapters)
+        val folded = (System.nanoTime() - started) / 1_000_000
+        repeat(3) { index.search("elizabeth") } // warm up
+        var slowest = 0L
+        for (q in listOf("the", "elizabeth", "pemberley", "mr. darcy", "qqzz")) {
+            val t = System.nanoTime()
+            val r = index.search(q)!!
+            val ms = (System.nanoTime() - t) / 1_000_000
+            slowest = maxOf(slowest, ms)
+            println("Find '$q': ${r.total} sentences in $ms ms")
+        }
+        println("Find: ${index.size} sentences folded in $folded ms; slowest search $slowest ms")
+        assertEquals(index.size, BookFind.sentencesOf(chapters).count())
+        org.junit.Assert.assertTrue("slowest search $slowest ms", slowest < 100)
+        // The index finds exactly what the plain search finds
+        for (q in listOf("the", "elizabeth", "mr. darcy")) {
+            assertEquals(BookFind.search(q, BookFind.sentencesOf(chapters)), index.search(q))
+        }
+    }
+
+    @Test
+    fun theIndexFindsWhatThePlainSearchFinds() {
+        val chapters = sentences.asSequence()
+        val index = BookFind.Index(sentences)
+        for (q in listOf("Cafe", "didn't", "\"let us", "  hyde   was ", "a", "dragon")) assertEquals(q, BookFind.search(q, chapters), index.search(q))
+    }
+
+    @Test
+    fun aSearchThatIsNoLongerWantedStops() {
+        val many = (0 until 5000).map { SentenceId(1, it) to "the same line" }
+        var asked = 0
+        val result = BookFind.Index(many).search("same") { ++asked < 3 }
+        assertEquals(null, result)
+    }
+
     @Test
     fun onlyTheFirstOnesAreKeptButAllAreCounted() {
         val many = (0 until 250).map { SentenceId(1, it) to "the same line" }.asSequence()

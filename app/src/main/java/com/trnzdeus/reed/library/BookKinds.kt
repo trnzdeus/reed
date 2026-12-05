@@ -98,5 +98,8 @@ fun KindBadge(kind: BookKind, modifier: Modifier = Modifier) {
     }
 }
 
-/** #1C1214 at 74% (design: "a light blur": Compose can't blur what's behind on Android 11 and older, so it's a little darker). */
-private val BadgeColor = Color(0xFF1C1214).copy(alpha = 0.78f)
+/**
+ * #1C1214 at 74% (design: "a light blur": Compose can't blur what's behind on Android 11 and older, so it's a little darker).
+ * W9a: KindBadgeContrastTest checks the icons stay legible on any cover, white included (at least 4.5:1).
+ */
+internal val BadgeColor = Color(0xFF1C1214).copy(alpha = 0.78f)

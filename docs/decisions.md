@@ -1955,3 +1955,19 @@ Question for Terry: is a release file on the private repo OK for these public-do
   books and puts TEST 51's one-file breaks right (11 of 12, was 0).
 - Cost: ~2.8 s per break on the emulator (the model loaded per chapter); breaks already found are never heard again.
   To switch it off: `TITLE_BREAKS_ON = false` (the refiner then gets no speech model; breaks as before).
+
+## 5 Dec 2026 – W9a: polish round (Find, badge legibility, chapter names), no new look
+- **Chapter names are tidied where they're SHOWN, never where they're found or saved** (`ChapterTitles.tidy`, used by
+  the top bar, Chapters panel, player, bookmarks and the Library). Why: saved chapters carry a finder version; changing
+  the names there would mean re-finding (and maybe re-syncing) every book, and the matcher, the listening check and
+  sync would see different text. Shown-only is free: books added long ago get the tidy names too. Rules: capitals with
+  small lower-case words count as capitals ("PRIDE. and PREJUDICE" → "Pride and Prejudice"); "Chapter I. Into the
+  Primitive" → "Chapter I: Into the Primitive" (as the staves); a paragraph-long name → its first sentence, ≤ 80
+  characters. An audiobook-only title tag that is a lower-case machine file name ("just_so_stories_05_…_64kb") becomes
+  "Chapter 5" (only new audiobook-only imports; saved names are kept).
+- **Find folds the book once per opening** (`BookFind.Index`), not on every search; a stale search stops early. Pride and
+  Prejudice: 25 ms to fold, < 1 ms per search on the Mac (was ~25 ms of folding per search). Memory: about twice the
+  book's text while the panel is open, dropped when it closes.
+- **Badges:** measured, not changed: the cream icons on the 78% dark pill are 7.8:1 on a white cover and 16:1 on black
+  (bar 4.5:1; `KindBadgeContrastTest` guards it). Whether the badge covers part of a cover's printed title, and Find's
+  look, stay for the polish mockup round (todo item 10).

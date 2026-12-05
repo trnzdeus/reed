@@ -371,6 +371,18 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
 - It finds every sentence containing what's typed (2 letters or more), ignoring capitals, accents ("cafe" finds "café") and
   curly vs straight quotes; a mono count above ("12 SENTENCES", "NOTHING FOUND"); the first 200 are listed.
 - Works for every kind of book. A mockup round can refine its look later.
+- W9a (5 Dec 2026): the book's text is folded (lower case, no accents, straight quotes) once when Find opens and dropped
+  when it closes; each search then takes under 1 ms on the Mac for Pride and Prejudice (folding: 25 ms). A search made
+  stale by more typing stops early. Look unchanged.
+
+## Chapter names as shown (W9a, 5 Dec 2026)
+- One rule for every screen (top bar, Chapters panel, player, bookmarks, Library), applied only when a name is SHOWN
+  (`ChapterTitles.tidy`); saved chapters and sync never change:
+  - ALL CAPITALS → title case (as before); capitals whose only lower-case words are small ones count too ("PRIDE. and
+    PREJUDICE" → "Pride and Prejudice", the stray full stop going);
+  - a label and number before a title get a colon, like the staves: "Chapter I: Into the Primitive";
+  - a name that is really a paragraph is cut to its first sentence, at most 80 characters (a word boundary + "…");
+  - an audiobook's title tag that is a machine file name ("just_so_stories_05_kipling_reynard_64kb") shows as "Chapter 5".
 
 ## Listening highlight ("eye flow")
 - Past sentences in full ink; the current sentence has a faint rounded tint behind its lines (tint at ~34% in light themes, ~55% in Night; fades 250 ms); inside it a continuous sweep moves letter by letter: spoken characters at full ink, characters ahead at 60% ink, joined by a soft edge ~4 characters wide. Upcoming sentences at 70% ink.

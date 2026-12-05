@@ -38,7 +38,8 @@ object PillText {
 
     /** A chapter's own name (its EPUB name, else its audio title); null if it has none. */
     fun name(chapters: List<BookChapter>, index: Int): String? =
-        chapters[index].let { it.epubTitle?.takeIf(String::isNotBlank) ?: it.audioTitle }?.trim()?.takeIf(String::isNotEmpty)
+        chapters[index].let { it.epubTitle?.takeIf(String::isNotBlank) ?: it.audioTitle }
+            ?.let(com.trnzdeus.reed.ui.ChapterTitles::tidy)?.takeIf(String::isNotEmpty) // W9a: shown tidy
 
     /** "0:41": real time left in the chapter at [speed] (CLAUDE.md: divided by the speed); null without a chapter. */
     fun chapterLeft(chapters: List<BookChapter>, positionMs: Long, speed: Float): String? =
