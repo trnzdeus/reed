@@ -51,10 +51,12 @@ android {
     }
 
     buildTypes {
-        // the real Reed for the phones: not shrunk by R8 yet (CHOICE 27 Nov 2026: the first release behaves exactly like
-        // the tested debug code; R8 for Reed itself comes with the Baseline Profile, list item 14)
+        // the real Reed for the phones: shrunk and optimised by R8 since W9d (5 Dec 2026), with the same rules the
+        // "benchmark" build has used since Step 34b; the on-phone tests run against that R8 build with
+        // -Preed.testBuildType=benchmark (docs/results-w9d.md). The Baseline Profile's names are rewritten by R8.
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             isDebuggable = false
             val rel = signingConfigs.getByName("release")
             if (rel.storeFile != null) signingConfig = rel
@@ -70,9 +72,20 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".bench"
             matchingFallbacks += listOf("release")
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // W9d: only while the on-phone tests run against this build: keep what the tests use (proguard-test-rules.pro:
+            // the shared libraries; proguard-test-keep-reed.pro: Reed's own classes, left out with -Preed.r8Strict=true
+            // so R8SmokeTest sees Reed shrunk exactly as released)
+            if (providers.gradleProperty("reed.testBuildType").orNull == "benchmark") {
+                proguardFile("proguard-test-rules.pro")
+                if (providers.gradleProperty("reed.r8Strict").orNull != "true") proguardFile("proguard-test-keep-reed.pro")
+            }
         }
     }
+
+    // W9d: the on-phone tests normally run against the debug build. -Preed.testBuildType=benchmark runs them against
+    // the R8 build ("Reed Bench", com.trnzdeus.reed.bench, its own data: the real Reed on the emulator is never touched),
+    // to prove the shrunk code still works.
+    testBuildType = providers.gradleProperty("reed.testBuildType").orNull ?: "debug"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -117,6 +130,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Compose UI tests on the phone (test-only; the manifest part adds an empty test screen to debug builds)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // W9d: the same empty test screen in "Reed Bench" (never published), so the screen tests can run against the R8 build
+    "benchmarkImplementation"(libs.androidx.compose.ui.test.manifest)
 
     // Tests in src/test: run on the Mac, for plain logic (no phone needed)
     testImplementation(libs.junit)
