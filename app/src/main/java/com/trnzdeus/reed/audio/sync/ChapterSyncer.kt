@@ -357,8 +357,11 @@ class ChapterSyncer(
             val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
             // Step 47: word times from older word rules (no confidence or onset) are done again from scratch
             if (store.hasOldWordTimings(bookId, audioChapter)) store.forgetOldWords(bookId, audioChapter)
-            // the pieces' text windows come from the aligner's starts (before any correction from the word times)
-            val saved = store.startRows(bookId, text.range).associate { it.id to (it.alignedMs ?: it.startMs) - chapter.startMs }
+            // the pieces' text windows come from the aligner's starts (before any correction from the word times), except a
+            // start the picture pass moved (Step 52c): that one is where the sentence really starts
+            val startRows = store.startRows(bookId, text.range).associateBy { it.id }
+            val moved = store.pictureStarts(bookId, audioChapter, startRows)
+            val saved = startRows.mapValues { (id, it) -> (moved[id] ?: it.alignedMs ?: it.startMs) - chapter.startMs }
             val starts = text.sentences.map { saved[it.id] ?: return SyncStatus.Synced }
             val texts = text.sentences.map { it.text }
             // what's done already (pieces that worked): never done twice
@@ -469,7 +472,9 @@ class ChapterSyncer(
     suspend fun correctStarts(bookId: String, audioChapter: Int, chapter: BookChapter, text: ChapterSentences, complete: Boolean) {
         val t0 = SystemClock.elapsedRealtime()
         val rows = store.startRows(bookId, text.range).associateBy { it.id }
-        val base = text.sentences.map { (rows[it.id] ?: return).let { r -> (r.alignedMs ?: r.startMs) - chapter.startMs } }
+        // Step 52c: a start the picture pass moved is kept like a landmark (its moved start, never moved back or crossed)
+        val pictureMoved = store.pictureStarts(bookId, audioChapter, rows)
+        val base = text.sentences.map { (rows[it.id] ?: return).let { r -> (pictureMoved[it.id] ?: r.alignedMs ?: r.startMs) - chapter.startMs } }
         val index = text.sentences.withIndex().associate { it.value.id to it.index }
         val words = store.wordTimings(bookId, audioChapter).mapNotNull { w ->
             index[w.id]?.let { k ->
@@ -482,6 +487,7 @@ class ChapterSyncer(
         // the listener's corrections win (and keep the sentences on either side), landmarks stay anchors
         for (l in landmarks?.forRange(bookId, text.range).orEmpty()) index[l.sentence]?.let { k -> fixed += (k - 1)..(k + 1) }
         for (l in store.autoLandmarks(bookId, audioChapter)) if (l.kept) l.sentence?.let { index[it] }?.let { fixed += it }
+        for (id in pictureMoved.keys) index[id]?.let { fixed += it }
         val result = com.trnzdeus.reed.sync.words.StartRule.apply(
             com.trnzdeus.reed.sync.words.StartRule.Input(
                 base,
@@ -493,7 +499,9 @@ class ChapterSyncer(
         )
         val changed = text.sentences.mapIndexedNotNull { k, s ->
             val moved = result.why[k] == com.trnzdeus.reed.sync.words.StartRule.Why.MOVED
-            val row = com.trnzdeus.reed.data.StartRow(s.id, chapter.startMs + result.starts[k], if (moved) chapter.startMs + base[k] else null)
+            // a picture move keeps its own row as it is (the moved start, the aligner's start beside it)
+            val row = rows[s.id]?.takeIf { s.id in pictureMoved }
+                ?: com.trnzdeus.reed.data.StartRow(s.id, chapter.startMs + result.starts[k], if (moved) chapter.startMs + base[k] else null)
             row.takeIf { rows[s.id] != it }
         }
         if (changed.isNotEmpty() || complete) {

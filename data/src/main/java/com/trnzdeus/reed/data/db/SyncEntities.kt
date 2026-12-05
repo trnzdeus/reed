@@ -394,6 +394,28 @@ interface SyncDao {
         // …and its word times (they belong to the old timings; the word pass does them again)
         deleteWordTimings(chapter.bookId, chapter.audioChapter)
         deleteWordPieces(chapter.bookId, chapter.audioChapter)
+        // …and (Step 52c) the starts its picture pass moved: they belonged to the old timings, so its picture pass is done
+        // again (the lines read stay until then)
+        deletePictureStarts(chapter.bookId, chapter.audioChapter)
         upsertChapter(chapter)
+    }
+
+    @Query("SELECT * FROM picture_starts WHERE book_id = :bookId AND audio_chapter = :audioChapter ORDER BY chapter, sentence")
+    suspend fun pictureStarts(bookId: String, audioChapter: Int): List<PictureStartEntity>
+
+    @Query("DELETE FROM picture_starts WHERE book_id = :bookId AND audio_chapter = :audioChapter")
+    suspend fun deletePictureStartRows(bookId: String, audioChapter: Int)
+
+    @Query(
+        "DELETE FROM picture_chapters WHERE book_id = :bookId AND audio_chapter = :audioChapter AND EXISTS " +
+            "(SELECT 1 FROM picture_starts WHERE book_id = :bookId AND audio_chapter = :audioChapter)",
+    )
+    suspend fun forgetPicturePassWithMoves(bookId: String, audioChapter: Int)
+
+    /** Step 52c: a chapter synced again forgets its moved starts, and (only if it had any) its picture pass is redone. */
+    @Transaction
+    suspend fun deletePictureStarts(bookId: String, audioChapter: Int) {
+        forgetPicturePassWithMoves(bookId, audioChapter)
+        deletePictureStartRows(bookId, audioChapter)
     }
 }

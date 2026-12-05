@@ -1283,4 +1283,61 @@ class MigrationTest {
             context.deleteDatabase(name)
         }
     }
+
+    /** A version-31 file: everything before plus a picture line, its timing and the chapter's picture marker. */
+    private fun fillVersion31(db: SupportSQLiteDatabase) = fillVersion30(db).apply {
+        val book = query("SELECT id FROM books ORDER BY id LIMIT 1").use { c -> c.moveToFirst(); c.getString(0) }
+        execSQL("INSERT INTO picture_lines VALUES ('$book', 3, 0, 0, 'images/map.png', 'TO THE SEA', 1, 2, 30, 12, 0.98, 4, 1, 1)")
+        execSQL("INSERT INTO picture_line_timings VALUES ('$book', 3, 0, 0, 2, 61000, 62000, 1, '61000,61500,61800')")
+        execSQL("INSERT INTO picture_chapters VALUES ('$book', 2, 1, 1, 1, 1, 1, 400, 380, 9)")
+    }
+
+    @Test
+    fun version31To32AddsPictureStartsAndKeepsEveryRow() {
+        val name = "migration-test-32.db"
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 31).apply {
+            fillVersion31(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 32, true, MIGRATION_31_32)
+        // every existing table: the same rows, value for value (the sync map, word timings, picture lines…)
+        assertEquals(before, everyRow(db, columns))
+        assertTrue("the test file has sync map rows to compare", before.getValue("sync_map").isNotEmpty())
+        assertTrue("the test file has picture lines to compare", before.getValue("picture_lines").isNotEmpty())
+        android.util.Log.i("MigrationTest", "31 -> 32 rows per table: " + before.mapValues { it.value.size })
+        db.query("SELECT COUNT(*) FROM picture_starts").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        // the new table takes rows, and removing the book removes them (the foreign key cascades)
+        db.execSQL("PRAGMA foreign_keys = ON")
+        val book = before.getValue("books").first()[columns.getValue("books").indexOf("id")]
+        db.execSQL("INSERT INTO picture_starts VALUES ('$book', 3, 5, 2, 61000, 66300, 1)")
+        db.execSQL("DELETE FROM books WHERE id = '$book'")
+        db.query("SELECT COUNT(*) FROM picture_starts").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-31 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion31DatabaseKeepsEveryRow() {
+        val name = "migration-test-32-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 31).apply {
+            fillVersion31(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(before, everyRow(db, columns))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
 }

@@ -12,6 +12,7 @@ import com.trnzdeus.reed.data.db.PictureChapterEntity
 import com.trnzdeus.reed.data.db.PictureDao
 import com.trnzdeus.reed.data.db.PictureLineEntity
 import com.trnzdeus.reed.data.db.PictureLineTimingEntity
+import com.trnzdeus.reed.data.db.PictureStartEntity
 import com.trnzdeus.reed.epub.Block
 import com.trnzdeus.reed.epub.EpubFile
 import com.trnzdeus.reed.epub.sentencesOrEmpty
@@ -33,9 +34,14 @@ import java.io.File
  *  2. lines worth trying (≥ 3 letters, not repeating the text right next to the picture) are decided by the "path and
  *     ears" rule (sync-engine `PictureLineRule`, v3.1 frozen by the Step 52 exam) on an audio window around the
  *     picture, with the speech model (loaded after the OCR model is closed, never both at once);
- *  3. one transaction saves the lines found, the times of the lines the narrator reads, and the chapter's marker.
- * Never touches the sync map, sentence IDs, word timings or landmarks (Dawnshard's pictures hold no text: nothing of it
- * changes). Moving the sentence starts next to a read line is not done yet (plan §3; see docs/results-step-52.md).
+ *  3. Step 52c (docs/plan-step-52c.md): the first sentence after a picture with a read line gets its first word's time
+ *     from the same path as its new start, when sync-engine `PictureStartRule` is sure (ears, order, > 300 ms, not
+ *     corrected by the listener);
+ *  4. one transaction saves the lines found, the times of the lines the narrator reads, the moved starts (the sync map's
+ *     start, the aligner's kept as `aligned_ms`, a `picture_starts` row) and the chapter's marker; the word pieces around
+ *     a move are forgotten so the word pass redoes just those with the new start.
+ * Never touches sentence IDs or landmarks; the sync map only for moves (Dawnshard's pictures hold no text: nothing of it
+ * changes).
  */
 class PicturePass(
     private val repository: LibraryRepository,
@@ -44,6 +50,8 @@ class PicturePass(
     private val pictures: PictureDao,
     private val ocr: com.trnzdeus.reed.speech.Ocr,
     private val speech: com.trnzdeus.reed.speech.Speech?,
+    /** Step 52c: the listener's "Narrator is here" corrections (a corrected sentence and its neighbours never move). */
+    private val landmarks: com.trnzdeus.reed.data.LandmarkStore? = null,
 ) {
     /** Whether chapters [bookId] has already done with the current versions. */
     suspend fun done(bookId: String): Set<Int> =
@@ -135,11 +143,22 @@ class PicturePass(
                 }
                 // 2. decide them (the speech model, after the OCR model is closed)
                 val timings = ArrayList<PictureLineTimingEntity>()
+                val moves = LinkedHashMap<com.trnzdeus.reed.epub.SentenceId, PictureStartEntity>()
+                val redo = ArrayList<LongRange>()
                 val model = speech
                 if (tryThem.isNotEmpty() && model != null) {
                     val book = repository.bookForListening(bookId) ?: error("Book not found")
                     val durations = withContext(Dispatchers.IO) { book.audioFiles.map { AudioFiles.durationOf(it) ?: error("Unknown length: ${it.name}") } }
-                    val starts = store.startRows(bookId, range).associate { (it.id.chapter to it.id.sentence) to it.startMs }
+                    val startRows = store.startRows(bookId, range)
+                    val starts = startRows.associate { (it.id.chapter to it.id.sentence) to it.startMs }
+                    val aligned = startRows.associate { it.id to (it.alignedMs ?: it.startMs) }
+                    // Step 52c: sentences that keep their start (as Step 47's correctStarts): the listener's corrections and
+                    // the sentences on either side, and kept automatic landmarks
+                    val fixed = HashSet<com.trnzdeus.reed.epub.SentenceId>()
+                    for (l in landmarks?.forRange(bookId, range).orEmpty()) order[l.sentence.chapter to l.sentence.sentence]?.let { k ->
+                        for (j in (k - 1)..(k + 1)) sentences.getOrNull(j)?.let { fixed += it.id }
+                    }
+                    for (l in store.autoLandmarks(bookId, audioChapter)) if (l.kept) l.sentence?.let { fixed += it }
                     ClipDecoder().use { decoder ->
                         model.open().use { session ->
                             loadMs += session.loadMs
@@ -165,12 +184,15 @@ class PicturePass(
                                 if (b - a < 1000) continue
                                 val x = decoder.decode(book.audioFiles, durations, a, b)
                                 val items = ArrayList<PictureLineRule.Item>()
+                                var afterItem: Int? = null // the item of the first sentence after the picture
                                 if (beforeIdx == null) items += PictureLineRule.Item.Picture(0, lineTexts)
                                 for (i in firstText until secondAfter.coerceAtMost(sentences.size)) {
+                                    if (i == after) afterItem = items.size
                                     items += PictureLineRule.Item.Text(SpokenWords.of(sentences[i].text))
                                     if (i == beforeIdx) items += PictureLineRule.Item.Picture(0, lineTexts)
                                 }
-                                val decision = PictureLineRule.decide(scoresInParts(session, x), session.tokens, items, textOptional = true)
+                                val scores = scoresInParts(session, x)
+                                val decision = PictureLineRule.decide(scores, session.tokens, items, textOptional = true)
                                 Log.i(TAG, "Pictures: ${f.path} window ${a / 1000.0}–${b / 1000.0} s, ${items.size} items, picture after text ${beforeIdx?.let { it - firstText }}")
                                 decision.pictures[0].orEmpty().forEachIndexed { k, d ->
                                     if (!d.read) Log.i(TAG, "Pictures: not read '${d.text}' (used ${d.used}, heard '${d.heard}', sim ${d.sim})")
@@ -180,13 +202,36 @@ class PicturePass(
                                         PictureLineRule.VERSION, words.joinToString(","))
                                     Log.i(TAG, "Pictures: read line '${d.text}' placed at ${words.first() / 1000.0} s (heard '${d.heard}', sim %.2f)".format(d.sim ?: 0.0))
                                 }
+                                // Step 52c: the first sentence after a picture with a read line starts after the line's words
+                                val lastLineFrame = decision.pictures[0].orEmpty().filter { it.read }.flatMap { it.wordFrames.values }.maxOrNull()
+                                val next = after?.let { sentences[it] }
+                                if (lastLineFrame != null && after != null && next != null && afterItem != null && MOVE_STARTS) {
+                                    val old = starts[next.id.chapter to next.id.sentence] ?: continue
+                                    val nextStart = sentences.getOrNull(after + 1)?.let { starts[it.id.chapter to it.id.sentence] } ?: chapter.endMs
+                                    val r = com.trnzdeus.reed.sync.pictures.PictureStartRule.check(scores, session.tokens, SpokenWords.of(next.text),
+                                        decision.text[afterItem].orEmpty(), lastLineFrame, a, old, nextStart, next.id in fixed)
+                                    Log.i(TAG, "PictureStarts: sentence ${next.id.chapter}:${next.id.sentence} at ${old / 1000.0} s: ${r.why}" +
+                                        (r.toMs?.let { " → ${it / 1000.0} s" } ?: "") + (r.sim?.let { " (heard '${r.heard}', sim %.2f)".format(it) } ?: ""))
+                                    val to = r.toMs
+                                    if (to != null && to > (moves[next.id]?.toMs ?: Long.MIN_VALUE)) {
+                                        moves[next.id] = PictureStartEntity(bookId, next.id.chapter, next.id.sentence, audioChapter,
+                                            aligned[next.id] ?: old, to, com.trnzdeus.reed.sync.pictures.PictureStartRule.VERSION)
+                                        redo += a..b
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 val placed = timings.size
                 pictures.saveChapter(found.map { it.file to it.index }, rows, timings,
-                    PictureChapterEntity(bookId, audioChapter, OCR_VERSION, PictureLineRule.VERSION, found.size, rows.size, placed, ocrMs, slowest, System.currentTimeMillis()))
+                    PictureChapterEntity(bookId, audioChapter, OCR_VERSION, PictureLineRule.VERSION, found.size, rows.size, placed, ocrMs, slowest, System.currentTimeMillis()),
+                    moves.values.toList(), redo)
+                if (moves.isNotEmpty()) {
+                    store.announceChange()
+                    Log.i(TAG, "PictureStarts for audio chapter $audioChapter: ${moves.size} moved (" +
+                        moves.values.joinToString { "${it.chapter}:${it.sentence} +${it.toMs - it.fromMs} ms" } + "); word pieces in ${redo.size} windows redone next")
+                }
                 Log.i(TAG, "Pictures for audio chapter $audioChapter: ${found.size} pictures, ${lines.count { it.value.isNotEmpty() }} with text, " +
                     "${rows.size} lines found, ${tryThem.values.sumOf { it.size }} tried, $placed placed | OCR $ocrMs ms (slowest $slowest ms) | " +
                     "model loads $loadMs ms | total ${SystemClock.elapsedRealtime() - began} ms | peak memory %d MB".format(com.trnzdeus.reed.speech.ModelSpeech.peakMemoryMb()))
@@ -260,6 +305,9 @@ class PicturePass(
 
     companion object {
         private const val TAG = "PicturePass"
+
+        /** Step 52c: move the start of the sentence after a read picture (false = only time the lines, as in Step 52). */
+        const val MOVE_STARTS = true
 
         /** The OCR engine + reading order version (PaddleOCR PP-OCRv5 mobile, Experiment 3's XY-cut). */
         const val OCR_VERSION = 1

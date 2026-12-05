@@ -108,6 +108,9 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         _version.value++
     }
 
+    /** Step 52c: tells screens the sync map changed elsewhere (the picture pass moved starts in its own transaction). */
+    fun announceChange() = changed()
+
     suspend fun syncedChapter(bookId: String, audioChapter: Int): SyncedChapter? =
         dao.syncedChapter(bookId, audioChapter)?.let(::toSynced)
 
@@ -255,6 +258,18 @@ class SyncStore internal constructor(private val dao: SyncDao) {
         dao.saveStartCorrections(bookId, audioChapter, rows.map { SyncMapEntity(bookId, it.id.chapter, it.id.sentence, it.startMs, it.alignedMs) }, version)
         changed()
     }
+
+    /**
+     * Step 52c: the starts the picture pass moved in an audio chapter (sentence → the new start, whole-book ms), only those
+     * still standing: the sync map's `aligned_ms` still holds the start the move was made from (anything that re-made the
+     * sentence's start since, e.g. "Narrator is here", ends the move).
+     */
+    suspend fun pictureStarts(bookId: String, audioChapter: Int, rows: Map<SentenceId, StartRow>): Map<SentenceId, Long> =
+        dao.pictureStarts(bookId, audioChapter).mapNotNull { p ->
+            val id = SentenceId(p.chapter, p.sentence)
+            val row = rows[id] ?: return@mapNotNull null
+            if (row.alignedMs == p.fromMs) id to p.toMs else null
+        }.toMap()
 
     /** True when an audio chapter has word times from older word rules (they are done again from scratch). */
     suspend fun hasOldWordTimings(bookId: String, audioChapter: Int): Boolean = dao.oldWordTimings(bookId, audioChapter) > 0
