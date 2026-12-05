@@ -80,3 +80,46 @@ It must also cost nothing on Dawnshard's tuning set (checked next); if it does, 
 **Keep rule:** the same three conditions as version 1 (no book's landmark number drops, two decimals; fewer shifted clips
 used on every book, 0 from other chapters or repeated phrases; the computer tests and five floors pass). No further
 version is tried tonight: if version 2 fails, filter 5 stays off and the doc says why.
+
+## Version 2 results (measured after the part above was committed, 5 Dec 2026)
+
+**Dawnshard's tuning set at 2.5:** 95.88%, the same as off (shifted clips used 24 / 24 → 5 / 7). So 2.5 was measured.
+
+| book | landmarks, filter 5 off | version 2 at 2.5 | real clips' landmarks dropped by it |
+|---|---|---|---|
+| Dawnshard held-out | 95.59% | 95.59% | 0 |
+| Jekyll | 94.41% | 94.51% | 13 |
+| The Call of the Wild | 92.89% | 93.22% | 15 |
+| A Christmas Carol | 97.31% | **96.83%** | 29 |
+| Pride and Prejudice | 94.42% | 94.45% | 9 |
+
+| shifted clips still used (+20 s / −20 s) | off | version 2 |
+|---|---|---|
+| Dawnshard | 24 / 24 of 190 | 5 / 7 |
+| Jekyll | 17 / 7 of 79 | 5 / 4 |
+| The Call of the Wild | 19 / 14 of 84 | 3 / 5 |
+| A Christmas Carol | 11 / 10 of 64 | 0 / 0 |
+| Pride and Prejudice | 54 / 27 of 318 | 18 / 10 |
+
+Clips from another chapter and repeated phrases: 0 used, as before.
+
+**Keep rule: FAILED** (rule 1: A Christmas Carol −0.48 points; the other four are the same or better).
+
+**Why (a diagnosis, no tuning):** the 29 Carol landmarks version 2 dropped were nearly all RIGHT (most within ~0.1 s of
+the measured start; a few 1–7 s off). Most are in Stave One (its score with landmarks 371 → 364 of 381), where landmarks
+fixed the preface opening in Step 45. So on that recording the words-against-pauses signal itself is misleading, not just
+the limit: a real clip there can fit the sound clearly better 5–20 s away. A check built only on "do the heard words sit
+between the detected pauses" can't be made safe for every narrator.
+
+## Outcome
+- **Filter 5 stays in the code, switched off** (`Landmarks.Settings.minShiftLead` and `maxShiftStandOut` = null), like
+  Step 46's filter 4. The app's landmarks are unchanged (no landmark version change, nothing re-done).
+- The tools stay for a later attempt: `RealBookLandmarksTest.shiftStudy` (`REED_LANDMARK_SHIFT=<folders>`),
+  `tuneShiftOnDawnshardsTuningSet` (`REED_LANDMARK_SHIFT_GRID=1` or `2`), and `REED_LM_SHIFT` / `REED_LM_STANDOUT` for
+  `beforeAndAfter`, `wrongMatchesOnPurpose` and `diagnose`.
+- **The real risk stays small:** a shifted clip needs a seek error, and `ClipDecoder` seeks exactly like the loudness
+  reader. On the five books the filters-on landmarks are the same with or without filters (Step 45).
+- **A better idea for later (not built):** check the clip's own SOUND, not its words. The clip decoder could measure the
+  loudness of the 15 s it decoded and compare it with the chapter's loudness map at the time it claims to be. A seek
+  error then shows up directly (the two loudness curves don't match), whatever the narrator or the room noise. On the Mac
+  that needs the clips' audio (today the test data holds only the heard words), so it is a small app-side item.

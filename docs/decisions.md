@@ -1971,3 +1971,13 @@ Question for Terry: is a release file on the private repo OK for these public-do
 - **Badges:** measured, not changed: the cream icons on the 78% dark pill are 7.8:1 on a white cover and 16:1 on black
   (bar 4.5:1; `KindBadgeContrastTest` guards it). Whether the badge covers part of a cover's printed title, and Find's
   look, stay for the polish mockup round (todo item 10).
+
+## 5 Dec 2026 – W9b: landmark clips with a wrong time, "filter 5" tried and NOT kept
+- **Decision:** filter 5 (each clip's heard words slid ±30 s along the chapter's pause map; dropped when another place
+  fits clearly better) stays in the code, switched off, like Step 46's filter 4. Nothing changes in the app.
+- **Why (docs/results-w9b.md, the rule written before measuring):** two versions, each tuned on Dawnshard's tuning set
+  only. Both catch most clips shifted ±20 s (v1: 0–2 used per book, was 7–54), but both drop right landmarks on A
+  Christmas Carol (v1 −0.72 points, v2 −0.48; v1 also P&P −0.40). The dropped Carol landmarks were nearly all right: on
+  that recording the words-against-pauses signal misleads, so no limit makes it safe for every narrator.
+- **Next idea (not built):** compare the decoded clip's own loudness with the chapter's loudness map at the time it
+  claims. A seek error is then visible directly, whatever the narrator or room noise.

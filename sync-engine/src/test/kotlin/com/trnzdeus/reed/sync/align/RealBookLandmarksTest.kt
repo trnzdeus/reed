@@ -179,7 +179,7 @@ class RealBookLandmarksTest {
         val before = book.alignFull(learning = true)
         val found = HashMap<Int, Landmarks.Result>()
         val env = { k: String -> System.getenv(k) }
-        val ls = Landmarks.Settings().let { d -> d.copy(slackMs = env("REED_LM_SLACK")?.toLong() ?: d.slackMs,
+        val ls = lm.let { d -> d.copy(slackMs = env("REED_LM_SLACK")?.toLong() ?: d.slackMs,
             costPerSecond = env("REED_LM_COST")?.toDouble() ?: d.costPerSecond, preferenceCostPerSecond = env("REED_LM_PREF")?.toDouble() ?: d.preferenceCostPerSecond) }
         val after = book.alignWithLandmarks(clips, landmarkSettings = ls, found = found, before = before)
         val errs = mutableListOf<Long>()
