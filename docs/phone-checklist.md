@@ -690,3 +690,9 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
 - [ ] **Tidy chapter names. Do:** open The Call of the Wild (or a test copy) and the Chapters panel and top bar.
   **Pass:** "Chapter I: Into the Primitive" (a colon, as Stave One: Marley’s Ghost), no name in capitals, no name cut
   mid-word without "…".
+
+## W9c: older Android (5 Dec 2026, docs/results-w9c.md)
+- [ ] **Comics one after another (both phones). Do:** import three CBR/CB7/CBT comics in a row (e.g. the TEST 49
+  archives, `tools/make-test-archives.py`), then a PDF comic. **Pass:** each is added within a few seconds; none says
+  "looks damaged"; `adb logcat | grep "Scheduling restart of crashed service"` shows nothing for Reed's ":archive" helper
+  (on the Android 8.0 emulator before W9c each one waited 1–4 s more, and a longer run could reach "looks damaged").

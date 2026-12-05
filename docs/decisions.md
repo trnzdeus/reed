@@ -1981,3 +1981,12 @@ Question for Terry: is a release file on the private repo OK for these public-do
   that recording the words-against-pauses signal misleads, so no limit makes it safe for every narrator.
 - **Next idea (not built):** compare the decoded clip's own loudness with the chapter's loudness map at the time it
   claims. A seek error is then visible directly, whatever the narrator or room noise.
+
+## 5 Dec 2026 – W9c: Android 8.0 emulator, the comic helper ends cleanly
+- **Decision:** a second Mac AVD, Reed_API26 (Android 8.0 = Reed's minSdk), started empty each time (`-wipe-data`;
+  `export REED_AVD=Reed_API26 && tools/emulator.sh light`). Reed's comic helper now waits for the helper's BYE (posted
+  after `onDestroy`) before killing it, then until Android has seen it die. tools/device-test.sh fails a run (or a rerun)
+  whose test app couldn't be installed.
+- **Why (docs/results-w9c.md):** on Android 8.0, killing the helper too early counted as a service crash and delayed its
+  next start 1 s, 4 s, 16 s… ("looks damaged" under the 10 s stall watch); AGP 9.5 can't replace an installed test app
+  there and then reports success with no tests run. All 242 on-phone tests: 227 passed, 15 skipped, 0 failed on 8.0.
