@@ -7,6 +7,9 @@ import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.ChapterStore
 import com.trnzdeus.reed.data.LibraryRepository
 import com.trnzdeus.reed.sync.chapters.SingleFileChapters
+import com.trnzdeus.reed.sync.chapters.TitleBreak
+import com.trnzdeus.reed.sync.words.Fbank
+import kotlinx.coroutines.ensureActive
 import com.trnzdeus.reed.audio.analysis.Mp3Indexes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,6 +29,8 @@ class ChapterRefiner(
     private val repository: LibraryRepository,
     private val loader: ChapterLoader,
     private val store: ChapterStore,
+    /** Step 52d: the speech model, to hear each found break's chapter title ([TitleBreak]); null = off. */
+    private val speech: com.trnzdeus.reed.speech.Speech? = null,
 ) {
     private val lock = Mutex()
     private val sections = HashMap<String, List<BookSections.Section>>()
@@ -82,11 +87,72 @@ class ChapterRefiner(
             search.forget(todo[1])
             findOne(todo[1])
         }
+        if (speech != null) hearTitles(bookId, file, total, narrated, todo, search)
         val updated = chaptersFrom(narrated, search.all(), search.found.keys, total)
         store.updateTimes(bookId, updated)
         loader.changed()
         Log.i(TAG, "Audio chapter $audioChapter ready to sync in ${SystemClock.elapsedRealtime() - began} ms (${search.found.size} of ${narrated.size + 1} breaks found)")
         return updated
+    }
+
+    /**
+     * Step 52d part 2: hears ±[TitleBreak.HALF_WINDOW_MS] round each just-found break ([todo]) and moves it to where the
+     * chapter's title is heard, when [TitleBreak.moved] says so (a break too late always; too early only when the end of
+     * the previous chapter is heard before the title). The model is loaded once for these breaks and closed after. Any
+     * failure keeps the breaks as found.
+     */
+    private suspend fun hearTitles(bookId: String, file: File, total: Long, narrated: List<BookSections.Section>, todo: List<Int>, search: SingleFileChapters.Search) {
+        val model = speech ?: return
+        val breaks = todo.filter { it < narrated.size } // the closing credits have no title
+        if (breaks.isEmpty()) return
+        val began = SystemClock.elapsedRealtime()
+        try {
+            val windows = com.trnzdeus.reed.audio.analysis.ClipDecoder().use { decoder ->
+                breaks.associateWith { b ->
+                    val at = search.found.getValue(b)
+                    val from = (at - TitleBreak.HALF_WINDOW_MS).coerceAtLeast(0)
+                    from to decoder.decode(listOf(file), listOf(total), from, minOf(total, at + TitleBreak.HALF_WINDOW_MS))
+                }
+            }
+            val endings = previousEndings(bookId, narrated, breaks)
+            model.open().use { session ->
+                for (b in breaks) {
+                    kotlin.coroutines.coroutineContext.ensureActive()
+                    val (from, samples) = windows.getValue(b)
+                    val piece = (15_000L * Fbank.RATE / 1000).toInt()
+                    val heard = ArrayList<Pair<String, Long>>()
+                    for (p in samples.indices step piece) {
+                        val x = samples.copyOfRange(p, minOf(samples.size, p + piece))
+                        if (x.size < Fbank.RATE / 2) continue
+                        val offset = from + p * 1000L / Fbank.RATE
+                        session.recognise(x).forEach { heard += it.text to it.startMs + offset }
+                    }
+                    val all = search.all()
+                    val at = search.found.getValue(b)
+                    val m = TitleBreak.moved(at, heard, narrated[b].name, all.getOrElse(b - 1) { 0L }, all.getOrElse(b + 1) { total }, endings[b].orEmpty())
+                    if (m != null) {
+                        search.record(b, m.breakMs)
+                        Log.i(TAG, "Chapter break ${b + 1}: title heard at ${m.firstWordMs} ms (share %.2f); break moved $at → ${m.breakMs} ms".format(m.share))
+                    }
+                }
+            }
+            Log.i(TAG, "Title check of ${breaks.size} breaks took ${SystemClock.elapsedRealtime() - began} ms")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Title check failed; breaks kept as found", e)
+        }
+    }
+
+    /** The last sentences of the section before each break's chapter (what's heard before a title moved later). */
+    private suspend fun previousEndings(bookId: String, narrated: List<BookSections.Section>, breaks: List<Int>): Map<Int, String> {
+        val epub = repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists) ?: return emptyMap()
+        return com.trnzdeus.reed.epub.EpubFile.open(epub).use { e ->
+            val chapters = e.chapters().toList()
+            breaks.filter { it > 0 }.associateWith { b ->
+                com.trnzdeus.reed.audio.sync.ChapterText.sentences(chapters, narrated[b - 1].range).takeLast(40).joinToString(" ") { it.text }
+            }
+        }
     }
 
     companion object {

@@ -42,6 +42,14 @@ class RealBookChaptersTest {
         val minMedianMs: Long,
     )
 
+    /** Each book's quiet threshold, worked out once (it reads the whole book's loudness). */
+    private val thresholds = HashMap<Int, Float>()
+
+    // The text-less stretches, read once (the export checks hundreds of times per break)
+    private val cotwOk by lazy { cotwTextless() }
+    private val carolOk by lazy { carolTextless() }
+    private val ppOk by lazy { ppTextless() }
+
     // ---- Dawnshard ----
     private val dawnshardEpub = dir.resolve("dawnshard-mp3-test.epub")
     private val dawnshardKey = dir.resolve("dawnshard-m4b-chapters.json")
@@ -52,7 +60,7 @@ class RealBookChaptersTest {
 
     /** Within 1 s of the marker, or (where the publisher put a marker in the middle of a silence) inside that same silence. */
     private val withinOneSecondOrSameSilence = { _: Int, found: Long, truth: Long, loud: FloatArray ->
-        val threshold = com.trnzdeus.reed.sync.align.Pauses.threshold(loud)
+        val threshold = thresholds.getOrPut(System.identityHashCode(loud)) { com.trnzdeus.reed.sync.align.Pauses.threshold(loud) }
         abs(found - truth) <= 1_000 || ((minOf(found, truth) / 10).toInt() until (maxOf(found, truth) / 10).toInt()).all { loud[it] < threshold }
     }
 
@@ -122,7 +130,7 @@ class RealBookChaptersTest {
         "Call of the Wild one CBR file", cotwEpub, dir.resolve("cotw-one.f32"), dir.resolve("cotw-one-test.mp3"),
         truth = ::cotwTruth,
         openFirst = 3,
-        acceptable = { b, found, _, _ -> found in cotwTextless().getValue(b) },
+        acceptable = { b, found, _, _ -> found in cotwOk.getValue(b) },
         // Today (Step 41b): median 1.2 s from the join (the break often lands before the previous file's outro, which is
         // as right for sync); a later change may not make it worse than 2 s
         minMedianMs = 2_000,
@@ -176,7 +184,7 @@ class RealBookChaptersTest {
         "Christmas Carol one CBR file", carolEpub, dir.resolve("carol-one.f32"), dir.resolve("carol-one-test.mp3"),
         truth = ::carolTruth,
         openFirst = 2,
-        acceptable = { b, found, _, _ -> found in carolTextless().getValue(b) },
+        acceptable = { b, found, _, _ -> found in carolOk.getValue(b) },
         minMedianMs = 2_000, // the same rule as the third book's, fixed in Step 41b
     )
 
@@ -231,7 +239,7 @@ class RealBookChaptersTest {
         "Pride and Prejudice one CBR file", ppEpub, dir.resolve("pp-one.f32"), dir.resolve("pp-one-test.mp3"),
         truth = ::ppTruth,
         openFirst = 30,
-        acceptable = { b, found, _, _ -> found in ppTextless().getValue(b) },
+        acceptable = { b, found, _, _ -> found in ppOk.getValue(b) },
         minMedianMs = 2_000, // the same rule as the third and fourth books'
     )
 
@@ -352,8 +360,35 @@ class RealBookChaptersTest {
         val sorted = errors.map { abs(it.second) }.sorted()
         val median = sorted[sorted.size / 2]
         println("${book.label}: median error $median ms, worst ${sorted.last()} ms, ${sorted.count { it <= 1_000 }} of ${sorted.size} within 1 s; audio listened to: ${decodedMs / 60_000} min of ${totalMs / 60_000}")
+        exportBreaks(book, found, truth, loud, { b -> sections.getOrNull(narrated.getOrNull(b) ?: -1)?.name }) { b ->
+            sections.getOrNull(narrated.getOrNull(b - 1) ?: -1)?.let { s ->
+                com.trnzdeus.reed.audio.sync.ChapterText.sentences(epubChapters, s.range).takeLast(40).joinToString(" ") { it.text }
+            }.orEmpty()
+        }
         for ((b, e) in errors) assertTrue("${book.label} boundary $b: $e ms off", book.acceptable(b, found[b], truth.getValue(b), loud))
         assertTrue("${book.label}: median $median ms", median <= book.minMedianMs)
+    }
+
+    /**
+     * Step 52d part 2: with REED_52D_EXPORT=1, writes local/52d/<book>.tsv (git-ignored: it holds chapter names) for
+     * sync-engine's TitleBreakStudy: each break as found, its truth, and the stretch where a break is still right
+     * (sampled every 250 ms within ±90 s of the truth), the name of the chapter it starts and the MP3.
+     */
+    private fun exportBreaks(book: Book, found: LongArray, truth: Map<Int, Long>, loud: FloatArray, nameOf: (Int) -> String?, endingOf: (Int) -> String) {
+        if (System.getenv("REED_52D_EXPORT") != "1" || book.mp3 == null) return
+        val out = dir.parentFile.resolve("local/52d").apply { mkdirs() }
+        val slug = book.label.substringBefore(",").lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        out.resolve("$slug.tsv").writeText(buildString {
+            append("boundary\tfound_ms\ttruth_ms\tok_from\tok_to\tname\tmp3\tprev_ms\tnext_ms\tprev_ending\n")
+            for ((b, t) in truth.toSortedMap()) {
+                val ok = (-360..360).map { t + it * 250L }.filter { it >= 0 && book.acceptable(b, it, t, loud) }
+                val name = nameOf(b) ?: continue // the closing credits have no title
+                append("$b\t${found[b]}\t$t\t${ok.minOrNull() ?: t}\t${ok.maxOrNull() ?: t}\t${name.replace('\t', ' ')}\t${book.mp3.path}\t")
+                append("${found.getOrElse(b - 1) { 0L }}\t${found.getOrElse(b + 1) { loud.size * 10L }}\t")
+                append(endingOf(b).replace(Regex("\\s+"), " ") + "\n")
+            }
+        })
+        println("Exported ${truth.size} breaks to local/52d/$slug.tsv")
     }
 
     /** Step 39b: the first guesses moved onto the silence map's best candidates (nothing decoded), as right after import. */

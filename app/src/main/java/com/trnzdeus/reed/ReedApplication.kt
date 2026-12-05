@@ -175,7 +175,10 @@ class ReedApplication : Application() {
 
     /** One audio file without markers (Step 39): its chapter breaks, found as they're needed. */
     val chapterRefiner: com.trnzdeus.reed.audio.ChapterRefiner by lazy {
-        com.trnzdeus.reed.audio.ChapterRefiner(libraryRepository, chapterLoader, data.chapterStore)
+        com.trnzdeus.reed.audio.ChapterRefiner(
+            libraryRepository, chapterLoader, data.chapterStore,
+            speech = if (TITLE_BREAKS_ON && LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
+        )
     }
 
     /** The "Narrator is here" corrections (Step 38). */
@@ -262,5 +265,11 @@ class ReedApplication : Application() {
 
         /** R3: each chapter's opening heard once and checked against the text (docs/decisions.md, R3). */
         const val OPENINGS_ON = true
+
+        /**
+         * Step 52d part 2: a one-file book's found chapter break moves to where its title is heard (TitleBreak; measured on
+         * the five books: no right break harmed, docs/results-step-52d.md). Off = the pause search's breaks as before.
+         */
+        const val TITLE_BREAKS_ON = true
     }
 }
