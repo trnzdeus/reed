@@ -109,6 +109,11 @@ W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (J
 W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
     confirmed it: put it on "Choices I made" with how to change it, and keep the look in one place so it's easy to
     adjust). Screenshots of the emulator in the weekend issue (public-domain book only). Cap 5h. Needs W6.
+    BLOCKED 2026-12-05: needs the prototype v14 look, missing: it isn't on this Mac (docs/design.md has no picture-moment
+    section, docs/inbox/ had no file for it, design/prototype is v5; the v14 prototype lives only in the Reed chat).
+    To unblock: Claude in the Reed chat writes the v14 "Hear the picture" section into docs/inbox/ (what shows, where,
+    when it appears and goes, sizes and colours, the setting if any); then remove this BLOCKED line. Nothing built, no
+    branch (night 2026-12-05 RUN 9).
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
 W9b. [night] Part F: landmarks still let 3–17% of clips shifted by ±20 s through (docs/decisions.md). Redesign, tuned on
