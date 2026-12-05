@@ -1,6 +1,8 @@
 package com.trnzdeus.reed.audio
 
 import com.trnzdeus.reed.epub.EpubFile
+import com.trnzdeus.reed.epub.sentencesOrEmpty
+import com.trnzdeus.reed.epub.textOrNull
 import com.trnzdeus.reed.sync.chapters.AudioFileInfo
 import com.trnzdeus.reed.sync.chapters.ChapterFinder
 import com.trnzdeus.reed.sync.chapters.ChapterMatcher
@@ -47,9 +49,32 @@ class RazorbladeDiagnosisTest {
         val notRead = sections.indices - matches.mapNotNull { it.textIndex }.toSet()
         out.appendLine("sections with no audio: ${notRead.joinToString { "[$it] ${sections[it].name}" }}")
         out.appendLine("saved BookChapters: ${chapters.size}, audio only: ${chapters.count { it.isAudioOnly }}")
+
+        // What-if (test only, no app change): marker titles that are just "Chapter <its own track number>" carry no more
+        // than the order, so the same matcher is run with them removed (lengths and order decide)
+        val untitled = audio.mapIndexed { i, a -> if (a.title?.trim()?.lowercase() == "chapter ${i + 1}") a.copy(title = null) else a }
+        val whatIf = ChapterMatcher.match(untitled, sections.map { it.section })
+        out.appendLine("what-if, track-number titles ignored: " + whatIf.joinToString(" ") { "${it.audioIndex + 1}→${it.textIndex ?: "-"}" })
         println(out)
-        File(System.getProperty("user.dir")).parentFile.resolve("local/razorblade-tears").apply { mkdirs() }
-            .resolve("r1-pairing.md").writeText(out.toString())
+        val local = File(System.getProperty("user.dir")).parentFile.resolve("local/razorblade-tears").apply { mkdirs() }
+        local.resolve("r1-pairing.md").writeText(out.toString())
+
+        // For the listening check (sync-engine's RazorbladeListenStudy): Reed's pairing, and every section's title and
+        // opening words. BOOK TEXT: local/ only (git-ignored, refused by the copyright guard).
+        local.resolve("r1-reed-pairing.tsv").writeText(buildString {
+            append("audio\ttitle\tstart_ms\tend_ms\treed_section\n")
+            audio.forEachIndexed { i, a -> append("${i + 1}\t${a.title}\t${a.startMs}\t${a.endMs}\t${matches[i].textIndex ?: ""}\n") }
+        })
+        val chaptersByIndex = EpubFile.open(epub).use { e -> e.chapters().toList() }.associateBy { it.index }
+        local.resolve("r1-sections.tsv").writeText(buildString {
+            append("section\tname\twords\topening\n")
+            sections.forEachIndexed { j, s ->
+                val opening = s.range.pages.asSequence().mapNotNull(chaptersByIndex::get).flatMap { c -> c.blocks.asSequence() }
+                    .flatMap { b -> b.sentencesOrEmpty.filter { it.id in s.range }.map { b.textOrNull.orEmpty().substring(it.start, it.end) } }
+                    .joinToString(" ").split(Regex("\\s+")).filter { it.isNotEmpty() }.take(120).joinToString(" ")
+                append("$j\t${s.name.replace('\t', ' ')}\t${s.section.words}\t${opening.replace('\t', ' ')}\n")
+            }
+        })
     }
 
     private fun time(ms: Long) = "%d:%02d:%02d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60)
