@@ -36,7 +36,10 @@ class PicturePassRun {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
         val pass = app.picturePass ?: error("Pictures are off")
         val wanted = args.getString("book")
-        val book = app.libraryRepository.books().first().let { all -> wanted?.let { t -> all.first { it.title == t } } ?: all.first() }
+        val all = app.libraryRepository.books().first()
+        Log.i(TAG, "TEST books: " + all.filter { "TEST" in it.title }.joinToString(" | ") { it.title })
+        val book = wanted?.let { t -> all.firstOrNull { it.title == t } ?: all.firstOrNull { t in it.title } ?: error("No book titled '$t'") } ?: all.first()
+        Log.i(TAG, "Book: ${book.title}")
         // Reed's own queue would prepare in this same process meanwhile: stop it for this session (in memory only)
         for (b in app.libraryRepository.books().first()) app.syncQueue.cancel(b.id)
         val chapters = app.chapterLoader.chapters(book.id)
@@ -63,8 +66,8 @@ class PicturePassRun {
             // starts run at its end) and must keep every move, also when the starts are corrected once more
             val moves = app.pictureDao.starts(book.id, index)
             if (moves.isNotEmpty()) {
-                val text = chapter.text
-                fun startOf(c: Int, s: Int) = text?.let { r -> app.syncStore.startRows(book.id, r).firstOrNull { it.id.chapter == c && it.id.sentence == s } }
+                val text = chapter.text ?: error("audio chapter $index has no text")
+                suspend fun startOf(c: Int, s: Int) = app.syncStore.startRows(book.id, text).firstOrNull { it.id.chapter == c && it.id.sentence == s }
                 val w0 = android.os.SystemClock.elapsedRealtime()
                 val pieces0 = app.syncStore.wordPieces(book.id, index).size
                 app.chapterSyncer.wordPass(book.id, index)
