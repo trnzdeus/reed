@@ -31,8 +31,11 @@ print(",".join(sorted(out)))' 2>/dev/null)
     reran=1
     mkdir -p "rerun/$m"; cp -r "$d" "rerun/$m/first-run"   # keep the first run's results
     echo "== Rerunning the failed tests of :$m once: $failed" | tee -a android-tests.log
+    touch .ci-rerun-mark; sleep 1
+    # a rerun counts only if a test really ran and none failed: every test skipped = failed again (W10b)
     if ./gradlew --no-daemon -Preed.allAbis=true ":$m:connectedDebugAndroidTest" \
-        "-Pandroid.testInstrumentationRunnerArguments.class=$failed" >> android-tests.log 2>&1; then
+        "-Pandroid.testInstrumentationRunnerArguments.class=$failed" >> android-tests.log 2>&1 \
+        && python3 -I tools/rerun-check.py verdict .ci-rerun-mark "$d" >> android-tests.log 2>&1; then
       note="${note}passed on their rerun: $failed. "
     else
       ok=0; note="${note}failed again on their rerun: $failed. "

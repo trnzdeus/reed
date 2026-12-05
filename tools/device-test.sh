@@ -120,27 +120,32 @@ fi
 RERUN_NOTE=""
 if [ "$STATUS" -ne 0 ] && [ -z "${NO_RERUN:-}" ]; then
   RERUN_OK=1; RERAN=0
+  # W10b (5 Dec 2026): the rerun keeps the first run's options (an on-request test's runner argument, e.g.
+  # -Pandroid.testInstrumentationRunnerArguments.w7=true): without it the test skipped itself and counted as a pass
+  RERUN_ARGS=()
+  while IFS= read -r a; do [ -n "$a" ] && RERUN_ARGS+=("$a"); done < <(python3 -I tools/rerun-check.py keep-args "$@")
+  RMARK=$(mktemp "${TMPDIR:-/tmp}/reed-rmark.XXXXXX")
   for task in "$@"; do
     [[ "$task" =~ ^:([A-Za-z0-9_-]+):(connected[A-Za-z]*AndroidTest)$ ]] || continue
     module=${BASH_REMATCH[1]}
-    failed=$(find "$module/build/outputs/androidTest-results/connected" -name '*.xml' -newer "$MARK" -print0 2>/dev/null | xargs -0 python3 -c '
-import sys, xml.etree.ElementTree as E
-out = set()
-for f in sys.argv[1:]:
-    for tc in E.parse(f).getroot().iter("testcase"):
-        if tc.find("failure") is not None or tc.find("error") is not None: out.add(tc.get("classname") + "#" + tc.get("name"))
-print(",".join(sorted(out)))' 2>/dev/null)
+    RESULTS="$module/build/outputs/androidTest-results/connected"
+    failed=$(python3 -I tools/rerun-check.py failed "$MARK" "$RESULTS" 2>/dev/null)
     if [ -z "$failed" ]; then RERUN_OK=0; continue; fi   # failed for another reason (build, install): no rerun
     echo ""; echo "== Rerunning the failed tests of $task once: $failed"
     RERAN=1
     RLOG=$(mktemp "${TMPDIR:-/tmp}/reed-rerun.XXXXXX")
-    ./gradlew "$task" "-P$KEEP" "-Pandroid.testInstrumentationRunnerArguments.class=$failed" > "$RLOG" 2>&1
+    touch "$RMARK"; sleep 1   # the rerun's result files are the ones written after this
+    ./gradlew "$task" ${RERUN_ARGS[@]+"${RERUN_ARGS[@]}"} "-P$KEEP" "-Pandroid.testInstrumentationRunnerArguments.class=$failed" > "$RLOG" 2>&1
     rs=$?; tail -5 "$RLOG" | tee -a "$LOG"
     # a rerun that couldn't install its test app ran nothing: never a pass (W9c)
     if grep -qE "AndroidTestRunner failed on|Failed to install APK" "$RLOG"; then echo "(the rerun's test app couldn't be installed: no tests ran)"; rs=1; fi
+    # a rerun where every test skipped itself (or no result was written) ran nothing: never a pass (W10b)
+    python3 -I tools/rerun-check.py verdict "$RMARK" "$RESULTS" | tee -a "$LOG"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || rs=1
     rm -f "$RLOG"
     if [ "$rs" -eq 0 ]; then RERUN_NOTE="${RERUN_NOTE}passed on their rerun: $failed. "; else RERUN_OK=0; RERUN_NOTE="${RERUN_NOTE}failed again on their rerun: $failed. "; fi
   done
+  rm -f "$RMARK"
   [ "$RERAN" = 1 ] && [ "$RERUN_OK" = 1 ] && STATUS=0
 fi
 
