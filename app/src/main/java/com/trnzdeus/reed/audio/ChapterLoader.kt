@@ -101,6 +101,40 @@ class ChapterLoader(
 
     private suspend fun isOneFile(bookId: String): Boolean = repository.bookForListening(bookId)?.audioFiles?.size == 1
 
+    /** R3: the book's text sections (as the matcher sees them), or null if it has no readable EPUB. */
+    suspend fun sectionsOf(bookId: String): List<BookSections.Section>? = withContext(Dispatchers.IO) {
+        repository.bookForReading(bookId)?.epubFile?.takeIf(File::exists)?.let(::textSections)
+    }
+
+    /**
+     * R3: is this one audio file without chapter markers (Step 39)? Then its chapters come from the words' shares and the
+     * pauses, in the text's own order: listening can doubt a chapter's start, but there's no pairing to change.
+     */
+    suspend fun isEstimated(bookId: String): Boolean = withContext(Dispatchers.IO) {
+        val file = repository.bookForListening(bookId)?.audioFiles?.singleOrNull() ?: return@withContext false
+        file.exists() && FileSource(file).use(Mp4Chapters::read).isEmpty()
+    }
+
+    /**
+     * R3: pairs the book's audio chapters with its sections again, now with what the listening check heard at each
+     * opening ([heard], by audio chapter). Saves and tells everyone only if the pairing changed (the chapters whose text
+     * changed are then synced again: a saved sync counts only for the same audio and text). True if it changed.
+     */
+    suspend fun repair(bookId: String, sections: List<BookSections.Section>, heard: List<com.trnzdeus.reed.sync.chapters.OpeningCheck.Verdict?>): Boolean =
+        lockFor(bookId).withLock {
+            val saved = saved(bookId) ?: return@withLock false
+            if (saved.isEmpty() || saved.any { !it.startFound }) return@withLock false
+            val audio = saved.map { AudioChapter(it.audioTitle, it.startMs, it.endMs) }
+            val paired = BookSections.chapters(audio, sections, heard)
+            if (paired.map { it.text } == saved.map { it.text }) return@withLock false
+            store.save(bookId, FINDER_VERSION, paired)
+            val moved = paired.indices.count { paired[it].text != saved[it].text }
+            Log.i(TAG, "Listening check: $moved of ${paired.size} audio chapters now read other text; chapters saved again")
+            if (BuildConfig.DEBUG) logMatches(audio, paired, sections)
+            changed()
+            true
+        }
+
     /**
      * The read-aloud sections of [bookId]'s EPUB (Step 39: a book with one audio file and no markers), with their word
      * counts, in order. Null if the EPUB can't be read.

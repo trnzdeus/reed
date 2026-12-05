@@ -57,7 +57,8 @@ class AudioBookmarkConverter(
         val synced = syncStore.syncedChapters(bookId).associateBy { it.audioChapter }
         val spans = chapters.mapIndexed { i, c ->
             val s = synced[i]?.takeIf { it.startMs == c.startMs && it.endMs == c.endMs } // made for these chapter times
-            BookmarkConversion.Span(c.startMs, c.endMs, synced = s != null && ChapterText.statusOf(s, c) == SyncStatus.Synced)
+            // (R3: and the listening check didn't hear other text at its opening)
+            BookmarkConversion.Span(c.startMs, c.endMs, synced = s != null && OpeningDoubts.apply(bookId, c, ChapterText.statusOf(s, c)) == SyncStatus.Synced)
         }
         // The sync maps of the synced chapters that hold a bookmark (read once each)
         val timelines = marks.mapNotNull { BookChapters.indexAt(chapters, it.positionMs) }.distinct().filter { spans[it].synced }.associateWith { i ->
