@@ -682,3 +682,11 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   only for a few seconds (the speech model is loaded for the title check only).
 - [ ] **Dawnshard unchanged. Do:** open Dawnshard after the update. **Pass:** same chapters and highlight timing; logcat
   "Finder 8: sections unchanged, the … saved chapters are kept" once.
+
+## W9a: polish round (5 Dec 2026)
+- [ ] **Find while typing. Do:** open Find in Pride and Prejudice (or another long book) and type "elizabeth" quickly,
+  then change it to "pemberley". **Pass:** the count and results follow the last word typed within about a second on the
+  Redmi (Mac: 25 ms to prepare the book once, then < 1 ms per search); no stutter while typing.
+- [ ] **Tidy chapter names. Do:** open The Call of the Wild (or a test copy) and the Chapters panel and top bar.
+  **Pass:** "Chapter I: Into the Primitive" (a colon, as Stave One: Marley’s Ghost), no name in capitals, no name cut
+  mid-word without "…".
