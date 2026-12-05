@@ -96,6 +96,14 @@ MARK=$(mktemp "${TMPDIR:-/tmp}/reed-mark.XXXXXX")
 trap 'rm -f "$LOG" "$MARK"' EXIT
 ./gradlew "$@" "-P$KEEP" 2>&1 | tee "$LOG"
 STATUS=${PIPESTATUS[0]}
+# W9c (5 Dec 2026): when the test app can't be installed, AGP 9.5 runs no tests and still says BUILD SUCCESSFUL (seen on
+# Android 8.0: INSTALL_FAILED_ALREADY_EXISTS). That is never a pass.
+if grep -qE "AndroidTestRunner failed on|Failed to install APK" "$LOG"; then
+  echo "" >&2
+  echo "FAILED: the tests never ran (the test app couldn't be installed; see above). On Reed_API26: restart it with" >&2
+  echo "  export REED_AVD=Reed_API26 && tools/emulator.sh stop && tools/emulator.sh light   (it starts empty)" >&2
+  STATUS=1   # no rerun follows: no result file lists a failed test
+fi
 
 # A test that fails on timing (e.g. BookGesturesTest.scrollingUpALittleShowsTheBar under load) gets ONE rerun before it
 # counts as a failure (Terry, 26 Nov 2026): the failed tests of each connected-test task, from this run's result files
@@ -115,8 +123,13 @@ print(",".join(sorted(out)))' 2>/dev/null)
     if [ -z "$failed" ]; then RERUN_OK=0; continue; fi   # failed for another reason (build, install): no rerun
     echo ""; echo "== Rerunning the failed tests of $task once: $failed"
     RERAN=1
-    ./gradlew "$task" "-P$KEEP" "-Pandroid.testInstrumentationRunnerArguments.class=$failed" 2>&1 | tail -5 | tee -a "$LOG"
-    if [ "${PIPESTATUS[0]}" -eq 0 ]; then RERUN_NOTE="${RERUN_NOTE}passed on their rerun: $failed. "; else RERUN_OK=0; RERUN_NOTE="${RERUN_NOTE}failed again on their rerun: $failed. "; fi
+    RLOG=$(mktemp "${TMPDIR:-/tmp}/reed-rerun.XXXXXX")
+    ./gradlew "$task" "-P$KEEP" "-Pandroid.testInstrumentationRunnerArguments.class=$failed" > "$RLOG" 2>&1
+    rs=$?; tail -5 "$RLOG" | tee -a "$LOG"
+    # a rerun that couldn't install its test app ran nothing: never a pass (W9c)
+    if grep -qE "AndroidTestRunner failed on|Failed to install APK" "$RLOG"; then echo "(the rerun's test app couldn't be installed: no tests ran)"; rs=1; fi
+    rm -f "$RLOG"
+    if [ "$rs" -eq 0 ]; then RERUN_NOTE="${RERUN_NOTE}passed on their rerun: $failed. "; else RERUN_OK=0; RERUN_NOTE="${RERUN_NOTE}failed again on their rerun: $failed. "; fi
   done
   [ "$RERAN" = 1 ] && [ "$RERUN_OK" = 1 ] && STATUS=0
 fi
