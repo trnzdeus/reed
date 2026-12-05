@@ -74,6 +74,7 @@ R4. [night] Re-check and hand over Razorblade (docs/plan-razorblade.md "R4"). Ca
     is merged, the weekend issue has the comment "Ready for your phone: plug in the Redmi and type tools/release.sh
     --to-phone, then spot-check chapters X, Y, Z" (chapter numbers and what to listen for only) and the same line on
     Needs Terry.
+    IN PROGRESS: night 2026-12-05 RUN 4, step-r4-handover
 W5. [night] Watchdog: ONE reused "No night run" issue instead of a new one every day (comment on it when another night
     is missed), closed automatically after a run that finishes (night.sh closes it). Keep the weekend heartbeat check
     separate (tools/heartbeat-check.sh). Cap 2h. Test with `gh workflow run morning-watchdog.yml` once; no other Actions.
