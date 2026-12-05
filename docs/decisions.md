@@ -1907,3 +1907,31 @@ Question for Terry: is a release file on the private repo OK for these public-do
   panel rows, bookmarks, highlights and word-card mentions; a seek when the book is loaded, else its saved listening
   place (before: silently skipped); a contents row without a time goes to its paired chapter's start.
 - Why: a confident highlight on the wrong words, or text and audio in different chapters, is worse than no highlight.
+
+## 5 Dec 2026 – R3: the chapter-opening listening check (Terry's idea; docs/plan-razorblade.md "R3")
+- **What it does:** once per book, in the background, Reed's speech model hears each audio chapter's opening (from its
+  start; 45 s from the first heard word, at most 90 s decoded), and the words are compared with every section's title +
+  first 200 words (`OpeningCheck`, sync-engine; share of heard words found in order, misheard words forgiven).
+- **The rule** (`OpeningCheck` v1), numbers chosen on the five tuning books' 109 chapter openings only (never Razorblade):
+  - clear = best score ≥ **0.40** and ≥ **0.20** above the runner-up (right sections scored 0.44–0.99; the best wrong
+    section at most 0.28, once 0.42 on a 24-word opening, with the right one at 0.96);
+  - no text (credits, an intro) = best below **0.25** (Dawnshard's end credits 0.14), or the best match is a page that's
+    normally not read (copyright, "Also by"… by name: an announcement reads the same facts);
+  - a short section (< 300 words: a preface, a title page) read just before a chapter still agrees with that chapter
+    (A Christmas Carol's first file reads the preface before Stave One).
+  Result on the tuning books: 109 of 109 verdicts agree with the right pairing, and the pairing with listening is
+  unchanged. Razorblade (judged only, never tuned on): 47 of 47 right (45 clear, both credit tracks "no text").
+- **How it's used:** the chapter matcher takes the verdicts as costs (a clear verdict ±8, twice a title agreement;
+  "no text" makes the audio extra). Books with markers or one file per chapter are paired again (a chapter whose text
+  changes is synced again: a saved sync only counts for the same audio and text). One file without markers keeps its
+  order (nothing to pair). Any chapter whose opening sounds like other text is **doubted**: SYNC UNSURE, no sweep.
+- **Track-number titles:** audio chapters named only by their own place ("Chapter 1", "Chapter 2"… counted from 1) carry
+  no chapter numbers; the matcher ignores those titles (lengths and listening decide). Razorblade without listening:
+  45 of 47 right at once (the credits need the listening).
+- **Kept** per book in `books/<id>/opening-check.tsv` (numbers only, no words; removed with the book), not the database:
+  no DB version used (v32 stays free). To move it into a table later, a DB item reads these files once.
+- **Phone limits:** openings decoded 3 at a time, then the model loaded for the listening only (Step 45's lesson).
+  Emulator, TEST R3 copy (11 tracks): 33 s, PSS most 374 MB, above 300 MB for ≤ 1.5 s at a time.
+- **Not done here (52d part 2's placement):** moving a one-file book's chapter break to where the title is heard. The
+  check only doubts a wrongly placed start; the placement stays with W7.
+- Why: names and lengths can both be fooled (Razorblade's track numbers); hearing the text is independent evidence.

@@ -83,7 +83,23 @@ class SyncQueueTest {
 
         override suspend fun wordCoverage(bookId: String, audioChapter: Int): List<LongRange> = covered[audioChapter].orEmpty()
 
+        // ---- R3: the listening check (off unless a test switches it on)
+        var openingsAreOn = false
+        var openingFails = false
+        val heardBooks = mutableSetOf<String>()
+        /** Everything done, in order: "sync N" and "opening <book>". */
+        val events = mutableListOf<String>()
+        override suspend fun openingNeeded(bookId: String) = openingsAreOn && bookId !in heardBooks
+        override suspend fun opening(bookId: String, waitedFor: Boolean): SyncStatus {
+            events += "opening $bookId"
+            delay(5_000)
+            if (openingFails) return SyncStatus.Failed("no model")
+            heardBooks += bookId
+            return SyncStatus.Synced
+        }
+
         override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
+            events += "sync $audioChapter"
             started += bookId to audioChapter
             tries += audioChapter to clock()
             if (force) forced += audioChapter
@@ -120,6 +136,32 @@ class SyncQueueTest {
         library.synced.clear()
         queue.prepareAhead()
         assertEquals("nothing is ever redone", emptyList<Triple<String, Int, Boolean>>(), library.synced)
+    }
+
+    // ---- R3: the listening check ----
+
+    @Test
+    fun theListeningCheckRunsOnceRightAfterTheChaptersYouWaitFor() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.openingsAreOn = true
+        val queue = queue(library)
+        queue.playing("a", 2)
+        queue.prepareAhead()
+        assertEquals(listOf("sync 2", "sync 3", "opening a"), library.events.take(3))
+        assertEquals(1, library.events.count { it.startsWith("opening") })
+        assertEquals("every chapter still prepared", (1..5).toSet(), library.synced.map { it.second }.toSet())
+    }
+
+    @Test
+    fun aFailedListeningCheckIsNotRepeatedThisSessionAndNothingElseWaits() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.openingsAreOn = true
+        library.openingFails = true
+        val queue = queue(library)
+        queue.prepareAhead()
+        assertEquals(1, library.events.count { it.startsWith("opening") })
+        assertEquals((1..5).toSet(), library.synced.map { it.second }.toSet())
+        assertTrue("chapter 0's sync isn't confused with the check (it's audio only, never synced)", library.synced.none { it.second == 0 })
     }
 
     // ---- Step 41h: a chapter that fails is tried again, a little later each time ----

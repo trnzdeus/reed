@@ -660,3 +660,15 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
 - [ ] **Books already in the Library. Do:** leave the phone charging with Reed in the background for a while (Automatic
   mode). **Pass:** older books' pictures get read last (logcat "Pictures for audio chapter …" for them only after every
   sync, landmark and word pass), and the battery switches ("Only while charging", "Pause below 20%") hold them back.
+
+### R3: the chapter-opening listening check (5 Dec 2026)
+- [ ] **Razorblade Tears is paired right. Do:** after installing, open Razorblade Tears and leave it a few minutes (the
+  check runs in the background, once). logcat `OpeningPass` "Listening check of …". **Pass:** "paired again", verdicts
+  about 45 CLEAR + 2 NO_TEXT; then tap chapters 3, 17 and 40 in the Chapters panel and listen: the narrator reads the
+  chapter on screen (the bare number, then its first words). Track 1 and the last track show as audio only.
+- [ ] **How long it takes. Do:** note the "in … ms" of that log line. **Pass:** about 47 openings in a few minutes at
+  most (emulator: 11 openings in 33 s, so ~2.5 min for 47 on the Redmi by the 4× rule); playback never stutters.
+- [ ] **Memory. Do:** `adb shell dumpsys meminfo com.trnzdeus.reed` a few times while it runs. **Pass:** peaks ≤ 400 MB,
+  each only a few seconds (emulator: most 374 MB PSS, above 300 MB ≤ 1.5 s at a time).
+- [ ] **Done once. Do:** close and reopen Reed. **Pass:** no second "Listening check of <Razorblade>" with openings heard
+  (the verdicts are kept in the book's folder); a doubted chapter still shows SYNC UNSURE after the restart.

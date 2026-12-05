@@ -185,8 +185,13 @@ object BookSections {
     fun looksLikeChapter(title: String): Boolean = CHAPTER_LIKE.containsMatchIn(title.trim())
 
     /** Matches [audio] with [sections]: one [BookChapter] per audio chapter, with the text it reads (or audio only). */
-    fun chapters(audio: List<AudioChapter>, sections: List<Section>): List<BookChapter> {
-        val matches = ChapterMatcher.match(audio, sections.map { it.section })
+    fun chapters(
+        audio: List<AudioChapter>,
+        sections: List<Section>,
+        /** R3: what the listening check heard at each audio chapter's opening (empty = not heard yet). */
+        heard: List<com.trnzdeus.reed.sync.chapters.OpeningCheck.Verdict?> = emptyList(),
+    ): List<BookChapter> {
+        val matches = ChapterMatcher.match(audio, sections.map { it.section }, heard)
         return audio.mapIndexed { i, chapter ->
             val s = matches[i].textIndex?.let(sections::get)
             if (s == null) BookChapter(chapter.title, chapter.startMs, chapter.endMs) else bookChapter(chapter.title, chapter.startMs, chapter.endMs, s)

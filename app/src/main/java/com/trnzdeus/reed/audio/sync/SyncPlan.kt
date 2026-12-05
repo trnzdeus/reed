@@ -46,6 +46,8 @@ object SyncPlan {
         val toMs: Long? = null,
         /** Step 52: not a sync but its picture pass (the words in its pictures). */
         val pictures: Boolean = false,
+        /** R3: not a sync but the book's listening check (every chapter's opening; [audioChapter] is 0). */
+        val opening: Boolean = false,
     ) {
         val burst: Boolean get() = words && fromMs != null
     }
@@ -79,6 +81,8 @@ object SyncPlan {
         val burst: Burst? = null,
         /** Step 52: chapters whose word pass is done (or words are off) that still want their picture pass. */
         val needsPictures: Set<Int> = emptySet(),
+        /** R3: the book has chapter openings the listening check hasn't heard yet. */
+        val needsOpening: Boolean = false,
     )
 
     /**
@@ -179,7 +183,10 @@ object SyncPlan {
             for (i in fromHere) add(i, Kind.AHEAD, outdatedToo = true)
             outdated += picks.filterKeys { it !in beforeOutdated }.values
         }
-        return now + listOfNotNull(burst) + yours + yourWords + yourPictures + asked + rest.values + restLandmarks + restWords +
+        // R3: the listening check, once per book, right after what you're waiting for: it can pair chapters again (then
+        // they're synced again), so it comes before the passes that improve a chapter's sync
+        val opening = if (book.needsOpening) listOf(Pick(book.bookId, 0, Kind.AHEAD, opening = true)) else emptyList()
+        return now + listOfNotNull(burst) + opening + yours + yourWords + yourPictures + asked + rest.values + restLandmarks + restWords +
             restPictures + outdated
     }
 
@@ -195,8 +202,11 @@ object SyncPlan {
         skipLandmarks: Set<Pair<String, Int>> = emptySet(),
         skipWords: Set<Pair<String, Int>> = emptySet(),
         skipPictures: Set<Pair<String, Int>> = emptySet(),
+        /** R3: books whose listening check failed this session. */
+        skipOpenings: Set<String> = emptySet(),
     ): Pick? {
         val all = books.flatMap(::order).filter {
+            if (it.opening) return@filter it.bookId !in skipOpenings
             (it.bookId to it.audioChapter) !in when { it.landmarks -> skipLandmarks; it.words -> skipWords; it.pictures -> skipPictures; else -> skip }
         }
         return all.firstOrNull { it.kind == Kind.NOW } ?: if (ahead) all.firstOrNull() else null

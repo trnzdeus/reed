@@ -640,7 +640,9 @@ class BookViewModel(
         viewModelScope.launch {
             // R2: only a confident sync made for THIS pairing drives the highlight; otherwise an empty timeline (the page
             // follows at chapter level until the chapter is synced, then the sweep starts at the word being spoken)
-            val trusted = com.trnzdeus.reed.audio.sync.ChapterText.mayHighlight(syncStore.syncedChapter(bookId, audioChapter), chapters.getOrNull(audioChapter))
+            val trusted = com.trnzdeus.reed.audio.sync.ChapterText.mayHighlight(syncStore.syncedChapter(bookId, audioChapter), chapters.getOrNull(audioChapter)) &&
+                // R3: nor where the listening check heard other text at the chapter's opening
+                com.trnzdeus.reed.audio.sync.OpeningDoubts.reason(bookId, chapters.getOrNull(audioChapter)) == null
             val range = ChapterSync.textFor(chapters, audioChapter)?.takeIf { trusted }
             val starts = if (range == null) emptyList() else syncStore.sentenceStarts(bookId, range)
             val clauses = if (range == null) emptyList() else syncStore.clauseStarts(bookId, range)

@@ -30,7 +30,16 @@ class AppSyncSource(
     private val battery: () -> Pair<Int?, Boolean>,
     /** Step 52: the words in pictures; null = off. */
     private val picturePass: PicturePass? = null,
+    /** R3: the chapter-opening listening check; null = off. */
+    private val openingPass: OpeningPass? = null,
 ) : SyncQueue.Source {
+
+    override suspend fun openingNeeded(bookId: String): Boolean = openingPass?.needed(bookId) ?: false
+
+    override suspend fun opening(bookId: String, waitedFor: Boolean): SyncStatus =
+        openingPass?.run(bookId, if (waitedFor) Dispatchers.Default else background) ?: SyncStatus.Synced
+
+    override fun doubted(bookId: String, chapter: BookChapter?, status: SyncStatus): SyncStatus = OpeningDoubts.apply(bookId, chapter, status)
 
     override suspend fun books(): List<Book> {
         val hidden = hiddenBooks()

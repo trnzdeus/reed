@@ -47,6 +47,8 @@ class ReedApplication : Application() {
         if (com.trnzdeus.reed.archive.ArchiveProcess.isHelper(this)) return
         // Prepare any chapters not synced yet, in the background (does nothing if there are none, or it's running)
         PrepareSyncWorker.schedule(this)
+        // R3: chapters the listening check doubted, read from each book's saved file the first time it's asked about
+        com.trnzdeus.reed.audio.sync.OpeningDoubts.saved = { id -> openingPass?.savedDoubts(id).orEmpty() }
         audioOutput // starts watching the audio output, so every change is logged
         // Step 43: audio-time bookmarks of a book that gained its text become sentence bookmarks as chapters are synced
         appScope.launch { audioBookmarkConverter.watch(syncQueue.finished) }
@@ -156,6 +158,17 @@ class ReedApplication : Application() {
         )
     }
 
+    /** R3: the chapter-opening listening check (pairs chapters by what's heard; doubts the ones that sound wrong). */
+    val openingPass: com.trnzdeus.reed.audio.sync.OpeningPass? by lazy {
+        if (!OPENINGS_ON || !LANDMARKS_ON) null else com.trnzdeus.reed.audio.sync.OpeningPass(
+            libraryRepository, chapterLoader, com.trnzdeus.reed.speech.ModelSpeech(assets),
+            folderOf = { id -> filesDir.resolve(com.trnzdeus.reed.data.importing.BookImporter.BOOKS_FOLDER).resolve(id) },
+        )
+    }
+
+    /** The saved chapters (R3's on-request emulator run sets a wrong pairing on a TEST copy to see the check repair it). */
+    val chapterStore get() = data.chapterStore
+
     /** Step 52: the words found in pictures and their times (the developer screen and the on-request runs read them). */
     val pictureDao get() = data.pictureDao
 
@@ -192,6 +205,7 @@ class ReedApplication : Application() {
                 settings = { settingsRepository.preparingNow() },
                 battery = { BatteryState.read(this) },
                 picturePass = picturePass,
+                openingPass = openingPass,
             ),
             appScope,
             log = AppSyncSource::log,
@@ -244,5 +258,8 @@ class ReedApplication : Application() {
 
         /** Step 52: the words in pictures read and timed in the background (docs/plan-step-52-ocr.md; no visible change). */
         const val PICTURES_ON = true
+
+        /** R3: each chapter's opening heard once and checked against the text (docs/decisions.md, R3). */
+        const val OPENINGS_ON = true
     }
 }

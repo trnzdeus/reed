@@ -104,7 +104,8 @@ class ChapterSyncer(
         listOf(bookId, audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION)
 
     private fun guessStatus(bookId: String, chapter: BookChapter, audioChapter: Int, status: SyncStatus): SyncStatus =
-        if (status is SyncStatus.Synced && guessKey(bookId, chapter, audioChapter) in guesses) SyncStatus.Unsure(GUESS_REASON) else status
+        if (status is SyncStatus.Synced && guessKey(bookId, chapter, audioChapter) in guesses) SyncStatus.Unsure(GUESS_REASON)
+        else OpeningDoubts.apply(bookId, chapter, status) // R3: the listening check heard other text at its opening
 
     /** Stops syncing [bookId] if that's what is running (the book is being removed). */
     fun cancel(bookId: String) {
@@ -173,7 +174,7 @@ class ChapterSyncer(
                                 SyncStatus.Unsure(GUESS_REASON)
                             } else {
                                 Log.i(TAG, "Audio chapter $audioChapter: ${check.describe()}")
-                                SyncStatus.Synced
+                                OpeningDoubts.apply(bookId, chapter, SyncStatus.Synced)
                             }
                         }
                         is Computed.Stopped -> r.status
