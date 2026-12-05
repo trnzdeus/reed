@@ -25,7 +25,8 @@ class RealBookLandmarksTest {
     private val lm = Landmarks.Settings().let { d ->
         d.copy(minWordAgreement = System.getenv("REED_LM_AGREE")?.toDouble() ?: d.minWordAgreement,
             // W9b: REED_LM_SHIFT=off switches filter 5 off, a number sets its bar (docs/results-w9b.md)
-            minShiftLead = System.getenv("REED_LM_SHIFT")?.let { if (it == "off") null else it.toDouble() } ?: d.minShiftLead)
+            minShiftLead = System.getenv("REED_LM_SHIFT")?.let { if (it == "off") null else it.toDouble() } ?: d.minShiftLead,
+            maxShiftStandOut = System.getenv("REED_LM_STANDOUT")?.let { if (it == "off") null else it.toDouble() } ?: d.maxShiftStandOut)
     }
 
     /**
@@ -34,13 +35,16 @@ class RealBookLandmarksTest {
      */
     @Test
     fun tuneShiftOnDawnshardsTuningSet() {
-        if (System.getenv("REED_LANDMARK_SHIFT_GRID") != "1") return
+        if (System.getenv("REED_LANDMARK_SHIFT_GRID") !in setOf("1", "2")) return
         val clips = heard("dawnshard-aligner") ?: return
         val book = load("dawnshard-aligner", "truth.tsv") ?: return
         val before = book.alignFull(learning = true)
         val local = { c: RealChapters.Chapter -> before.getValue(c.index).map { it.startMs - c.startMs } }
-        for (bar in listOf(null, -0.10, -0.075, -0.05, -0.03, -0.02, 0.0)) {
-            val s = Landmarks.Settings(minShiftLead = bar)
+        // REED_LANDMARK_SHIFT_GRID=2: version 2's stand-out limits instead of version 1's bars
+        val v2 = System.getenv("REED_LANDMARK_SHIFT_GRID") == "2"
+        val bars: List<Double?> = if (v2) listOf(null, 4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0) else listOf(null, -0.10, -0.075, -0.05, -0.03, -0.02, 0.0)
+        for (bar in bars) {
+            val s = if (v2) Landmarks.Settings(maxShiftStandOut = bar) else Landmarks.Settings(minShiftLead = bar)
             val a = book.score(aligned = book.starts(book.alignWithLandmarks(clips, landmarkSettings = s, before = before)))
             val used = listOf(20_000L, -20_000L).map { shift ->
                 book.chapters.sumOf { c ->
@@ -333,6 +337,8 @@ class RealBookLandmarksTest {
             val before = book.alignFull(learning = true)
             val real = ArrayList<Double>()
             val shifted = ArrayList<Double>()
+            val realOut = ArrayList<Double>()
+            val shiftedOut = ArrayList<Double>()
             val t0 = System.nanoTime()
             var n = 0
             for (c in book.chapters) {
@@ -351,6 +357,7 @@ class RealBookLandmarksTest {
                         val fit = Landmarks.shiftFit(local, frames, chapterMs); n++
                         if (fit.checks < Landmarks.MIN_WORD_CHECKS) continue
                         (if (shift == 0L) real else shifted) += fit.atZero - fit.bestElsewhere
+                        (if (shift == 0L) realOut else shiftedOut) += fit.standOut
                     }
                 }
             }
@@ -362,6 +369,13 @@ class RealBookLandmarksTest {
             for (bar in listOf(-0.10, -0.05, -0.02, 0.0, 0.02, 0.05)) {
                 println("   bar lead >= %+.2f: real dropped %d of %d, shifted caught %d of %d".format(bar,
                     real.count { it < bar }, real.size, shifted.count { it < bar }, shifted.size))
+            }
+            // version 2: stand-out (spreads by which the best other place beats this one)
+            println("   v2 real stand-out    median %.2f  75%% %.2f  95%% %.2f  max %.2f".format(q(realOut, 0.5), q(realOut, 0.75), q(realOut, 0.95), q(realOut, 1.0)))
+            println("   v2 shifted stand-out min %.2f  5%% %.2f  25%% %.2f  median %.2f".format(q(shiftedOut, 0.0), q(shiftedOut, 0.05), q(shiftedOut, 0.25), q(shiftedOut, 0.5)))
+            for (k in listOf(0.5, 1.0, 1.5, 2.0, 2.5, 3.0)) {
+                println("   v2 stand-out <= %.1f: real dropped %d of %d, shifted caught %d of %d".format(k,
+                    realOut.count { it > k }, realOut.size, shiftedOut.count { it > k }, shiftedOut.size))
             }
         }
     }

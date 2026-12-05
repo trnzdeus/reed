@@ -59,3 +59,24 @@ Clips from another chapter and repeated phrases: 0 used, as before.
 shifted clip, but on the room-noise LibriVox recordings it also drops many real clips: there, a clip slid to some other
 place among 3,000 tries often fits the sound about as well as where it really is, because the pause map is rougher. The
 bar was chosen on Dawnshard, a clean studio recording, where that doesn't happen. Version 1 stays off.
+
+## Version 2: does a better place STAND OUT? (written before measuring the other books, 5 Dec 2026)
+
+**What changes:** instead of "the best other place fits better than here by more than a bar", the gap is measured in
+spreads (standard deviations) of the clip's own fits at all the other places: stand-out = (best elsewhere − here) ÷ spread.
+On a rough pause map every place's fit wobbles more, so the spread grows and a chance best place stands out less; a clip
+whose time is wrong has one true place far above the rest. Same checks, same ±30 s search.
+
+**Lesson taken from version 1 (structure only, no number from the other books):** choosing "the strictest bar that costs
+nothing on Dawnshard" puts the bar at the edge of a clean studio recording. So version 2's limit has a safety margin.
+
+**Seen so far: Dawnshard only.** Real clips' stand-out median −0.68, 95% 0.38, highest 1.30; shifted clips' lowest 0.45,
+5% 1.29, median 3.19.
+
+**The limit (fixed now, from Dawnshard alone):** Dawnshard's highest real stand-out (1.30) + 1.0 safety, rounded up to the
+next 0.5: **2.5**. A clip is dropped when a place at least 1 s away beats where it was heard by more than 2.5 spreads.
+It must also cost nothing on Dawnshard's tuning set (checked next); if it does, version 2 stays off.
+
+**Keep rule:** the same three conditions as version 1 (no book's landmark number drops, two decimals; fewer shifted clips
+used on every book, 0 from other chapters or repeated phrases; the computer tests and five floors pass). No further
+version is tried tonight: if version 2 fails, filter 5 stays off and the doc says why.

@@ -51,6 +51,11 @@ object Landmarks {
          * heard is lower than at its best other place within ±30 s by more than this (see [shiftFit]).
          */
         val minShiftLead: Double? = null,
+        /**
+         * W9b, filter 5 version 2 (null = off): a clip is dropped when its best other place within ±30 s beats where it was
+         * heard by more than this many spreads of its fits elsewhere ([ShiftFit.standOut]).
+         */
+        val maxShiftStandOut: Double? = null,
     )
 
     /** A clip the recogniser heard: [startMs, endMs) and its words (times in chapter ms). */
@@ -133,10 +138,11 @@ object Landmarks {
                     val (agree, checks) = wordAgreement(clip, pauses)
                     val wordsAgree = settings.minWordAgreement <= 0.0 || checks < MIN_WORD_CHECKS || agree >= settings.minWordAgreement * checks
                     // Filter 5 (W9b): the clip as a whole fits the sound better somewhere else within ±30 s
-                    val fit = settings.minShiftLead?.takeIf { filters && linesUp && wordsAgree }?.let {
-                        shiftFit(clip, frames ?: PauseFrames(pauses).also { f -> frames = f }, chapterMs)
-                    }
-                    val fitsHere = fit == null || fit.checks < MIN_WORD_CHECKS || fit.atZero - fit.bestElsewhere >= settings.minShiftLead!!
+                    val shiftOn = settings.minShiftLead != null || settings.maxShiftStandOut != null
+                    val fit = if (shiftOn && filters && linesUp && wordsAgree) shiftFit(clip, frames ?: PauseFrames(pauses).also { f -> frames = f }, chapterMs) else null
+                    val fitsHere = fit == null || fit.checks < MIN_WORD_CHECKS ||
+                        ((settings.minShiftLead == null || fit.atZero - fit.bestElsewhere >= settings.minShiftLead) &&
+                            (settings.maxShiftStandOut == null || fit.standOut <= settings.maxShiftStandOut))
                     when {
                         !filters -> candidates += found.map { it.first }
                         !linesUp -> for ((l, _) in found) offPauses += l.copy(reason = "doesn't line up with the pauses ($onPauses of ${heardStarts.size} starts)")
@@ -208,7 +214,21 @@ object Landmarks {
      * time fits the sound best where it is; one whose time is wrong (a seek gone astray) fits better at its true place.
      * Judged relative to the clip itself, so a noisy recording (where every share is lower) isn't held to a fixed bar.
      */
-    class ShiftFit(val atZero: Double, val bestElsewhere: Double, val bestShiftMs: Long, val checks: Int)
+    class ShiftFit(
+        val atZero: Double,
+        val bestElsewhere: Double,
+        val bestShiftMs: Long,
+        val checks: Int,
+        /** the fits at every other place tried (≥ [SHIFT_AWAY_MS] away): their mean and spread (standard deviation) */
+        val meanElsewhere: Double = 0.0,
+        val spreadElsewhere: Double = 0.0,
+    ) {
+        /**
+         * Version 2: by how many spreads the best other place beats where the clip was heard. A rough pause map (a noisy
+         * recording) widens the spread for every place alike; a clip whose time is wrong has one place that stands out.
+         */
+        val standOut: Double get() = if (spreadElsewhere <= 0.0) 0.0 else (bestElsewhere - atZero) / spreadElsewhere
+    }
 
     /** Pauses as fast lookups: in a pause at frame f; the earliest end of a pause that starts at frame f or later. */
     class PauseFrames(pauses: PauseMap) {
@@ -256,16 +276,22 @@ object Landmarks {
         val atZero = share(0)
         var best = 0.0
         var bestD = 0L
+        var n = 0
+        var sum = 0.0
+        var sumSq = 0.0
         var d = -rangeMs
         while (d <= rangeMs) {
             // only where the whole clip stays inside the chapter's sound
             if (abs(d) >= awayMs && first + d >= 0 && last + d < chapterMs) {
                 val s = share(d)
+                n++; sum += s; sumSq += s * s
                 if (s > best) { best = s; bestD = d }
             }
             d += stepMs
         }
-        return ShiftFit(atZero, best, bestD, checks)
+        val mean = if (n > 0) sum / n else 0.0
+        val spread = if (n > 1) kotlin.math.sqrt(maxOf(0.0, sumSq / n - mean * mean)) else 0.0
+        return ShiftFit(atZero, best, bestD, checks, mean, spread)
     }
 
     /** Filter 5's search: ±30 s (seek errors of seconds to tens of seconds), every 20 ms, ignoring the nearest second. */
