@@ -44,6 +44,10 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   (hashes), questions for Terry (recommendation first, as checkboxes "- [ ] A (recommended): …", "- [ ] B: …", what it
   blocks, and whether it may go ahead as an easy-to-undo CHOICE if unanswered or must wait), problems and their fixes,
   test counts and floors. Commit and push (docs only).
+- Never post a plain comment on a GitHub issue yourself (`gh issue comment`): the runs use Terry's login, so
+  tools/night.sh reads any comment without the prefix "🤖 Reed run:" as Terry's and makes it a list item (T1 on 5 Dec
+  2026 was R4's own hand-over line). Put it in the COMMENT-START block (night.sh adds the prefix); if an item says to
+  post a comment, start its body with "🤖 Reed run: ".
 - The weekend issue / Terry's phone (WEEKEND=yes, and also on a normal night): end your reply with a short block for the
   issue comment, between a line `COMMENT-START` and a line `COMMENT-END` (at most ~15 lines): what finished, merged or
   not (hashes), tests and floors, what's next. NO book text in it, ever. Add what needs Terry to NEEDS_FILE (a checkbox

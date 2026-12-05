@@ -45,7 +45,11 @@ WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until
 docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
 committed or posted). An item at its cap, or failed twice, is parked on its branch and marked BLOCKED; the run moves on.
 
-T1. [night] Terry's request from the phone (2026-12-05, https://github.com/trnzdeus/reed/issues/50#issuecomment-7434620547): Ready for your phone: plug in the Redmi and type tools/release.sh --to-phone, then spot-check chapters 3, 17, 40 (Razorblade Tears, Reed 0.52.1: leave the book open a few minutes first, on the charger if you can; in each chapter the narrator should say that chapter's number and read the words on screen, with the highlight following). Cap 3h.
+T1. [terry] (was a night item) Terry's request from the phone (2026-12-05, https://github.com/trnzdeus/reed/issues/50#issuecomment-7434620547): Ready for your phone: plug in the Redmi and type tools/release.sh --to-phone, then spot-check chapters 3, 17, 40 (Razorblade Tears, Reed 0.52.1: leave the book open a few minutes first, on the charger if you can; in each chapter the narrator should say that chapter's number and read the words on screen, with the highlight following). Cap 3h.
+    NOT A NIGHT TASK (night 2026-12-05 RUN 5): not Terry's comment. R4's run posted its hand-over line itself (Terry's
+    GitHub login, no "🤖 Reed run:" prefix), so night.sh read it as Terry's. It needs the phone and tools/release.sh,
+    which night runs never touch; it stays on Needs Terry. Fix: docs/prompts/night.md now forbids plain comments from
+    runs (the COMMENT-START block, or the prefix).
 R1. [night] Diagnose Razorblade Tears, no app code changes (docs/plan-razorblade.md "R1"). Cap 4h. Done when
     docs/diagnosis-razorblade.md (committed, no book text) and local/razorblade-tears/diagnosis-full.md (local) answer
     every R1 question.
