@@ -1893,3 +1893,17 @@ Question for Terry: is a release file on the private repo OK for these public-do
   runs (two attempts to loosen that rule were refused; a new folder needed no loosening).
 - Why: a weekend is ~43 hours; without caps one stuck item could eat it, and without a heartbeat and the phone issue
   Terry couldn't tell whether it was still working.
+
+## 5 Dec 2026 – R2: sync safety rules (after Razorblade Tears)
+- **The sweep runs only on a confident sync of this exact pairing** (`ChapterText.mayHighlight`): the saved sync must be
+  for the same audio stretch and text as the chapter now, and not unsure. Still preparing, a different pairing (chapters
+  found again), unsure or a guess: no sweep, chapter-level follow with the existing look. An older engine's sync of the
+  same pairing still shows while it's redone (as since Step 40).
+- **Short audio is judged too** (`SectionCheck`): 200+ words in under 2 minutes is always "too fast" (Razorblade's 28 s
+  credits track had a 493-word chapter, 1,056 wpm, and counted as synced). Short audio is never called too slow.
+- **A guess is unsure**: when the aligner finds no placement and spreads sentences evenly, the chapter is reported SYNC
+  UNSURE. Kept in memory only (no database change in R2); a later database item may store it.
+- **Every jump moves the audio with the page** (`ReedAudioPlayer.jumpWithPage`, `ChapterSync.jumpTarget`): Chapters
+  panel rows, bookmarks, highlights and word-card mentions; a seek when the book is loaded, else its saved listening
+  place (before: silently skipped); a contents row without a time goes to its paired chapter's start.
+- Why: a confident highlight on the wrong words, or text and audio in different chapters, is worse than no highlight.
