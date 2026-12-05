@@ -166,6 +166,71 @@ class TocSectionsTest {
         assertTrue(sections.all { it.range.wholeFiles && it.section.wholeFiles })
     }
 
+    /** (e) Step 52d: stories nested under a title page (Just So Stories' contents) are sections of their own. */
+    @Test
+    fun storiesNestedUnderATitlePageAreSections() {
+        val book = epub(
+            listOf(
+                "title.xhtml" to """<h1 id="t">JVST SO TALES</h1><p>Illustrated by the author.</p>""" +
+                    """<h2 id="w">HOW THE WHALE GOT HIS THROAT</h2><p>${text("Whale", 30)}</p>""" +
+                    """<h2 id="c">HOW THE CAMEL GOT HIS HUMP</h2><p>${text("Camel", 30)}</p>""",
+                "more.xhtml" to """<div><img src="x.png"/></div><h2 id="r">THE RHINOCEROS</h2><p>${text("Rhino", 30)}</p>""",
+                "pages.xhtml" to """<p id="p1">1</p><p>${text("Page", 3)}</p><p id="p2">2</p><p>${text("Page", 3)}</p><p id="p3">3</p>""",
+            ),
+            """<li><a href="title.xhtml#t">JVST SO TALES</a><ol>
+                 <li><a href="title.xhtml#w">HOW THE WHALE GOT HIS THROAT</a></li><li><a href="title.xhtml#c">HOW THE CAMEL GOT HIS HUMP</a></li>
+                 <li><a href="more.xhtml">THE RHINOCEROS</a></li></ol></li>
+               <li><a href="pages.xhtml">Pages</a><ol><li><a href="pages.xhtml#p1">[1]</a></li><li><a href="pages.xhtml#p2">[2]</a></li>
+                 <li><a href="pages.xhtml#p3">[3]</a></li></ol></li>""",
+        )
+        val sections = sections(book)
+        assertEquals(listOf("JVST SO TALES", "HOW THE WHALE GOT HIS THROAT", "HOW THE CAMEL GOT HIS HUMP", "THE RHINOCEROS", "Pages"),
+            sections.map { it.entry.title })
+        assertEquals(TextRange(SentenceId(0, 0), SentenceId(0, 2)), sections[0].range) // the title page keeps only its own text
+        assertEquals(TextRange(SentenceId(0, 2), SentenceId(0, 33)), sections[1].range)
+        // The rule before 52d: everything stays inside the title page
+        val old = EpubFile.open(book).use { BookSections.of(it.chapters().toList(), it.tableOfContents(), nestedRuns = false) }
+        assertEquals(listOf("JVST SO TALES", "Pages"), old.map { it.entry.title })
+    }
+
+    /** (f) Step 52d: picture captions nested under a chapter stay inside it, even three of them (the chapter's own text). */
+    @Test
+    fun captionsNestedUnderAChapterStayInsideIt() {
+        val book = epub(
+            listOf(
+                "one.xhtml" to """<h2 id="c1">THE FIRST TALE</h2><p>${text("One", 40)}</p>""" +
+                    (1..3).joinToString("") { """<div id="f$it"><img src="p$it.png"/></div><p>A caption $it.</p><p>${text("More", 5)}</p>""" },
+                "two.xhtml" to """<h2>THE SECOND TALE</h2><p>${text("Two", 40)}</p>""",
+                // a short part title with captions that aren't headings: not a run of chapters either
+                "three.xhtml" to """<h2 id="c3">PART THREE</h2>""" +
+                    (4..6).joinToString("") { """<div id="f$it"><img src="p$it.png"/></div><p>Picture $it.</p><p>${text("Three", 5)}</p>""" },
+            ),
+            """<li><a href="one.xhtml#c1">THE FIRST TALE</a><ol>""" +
+                (1..3).joinToString("") { """<li><a href="one.xhtml#f$it">A caption $it</a></li>""" } +
+                """</ol></li><li><a href="two.xhtml">THE SECOND TALE</a></li><li><a href="three.xhtml#c3">PART THREE</a><ol>""" +
+                (4..6).joinToString("") { """<li><a href="three.xhtml#f$it">Picture $it</a></li>""" } + "</ol></li>",
+        )
+        assertEquals(listOf("THE FIRST TALE", "THE SECOND TALE", "PART THREE"), sections(book).map { it.entry.title })
+    }
+
+    /** Step 52d: the real books' sections are exactly what they were before the nested-runs rule (finder 8 keeps them). */
+    @Test
+    fun theRealBooksSectionsAreUnchangedByNestedRuns() {
+        val dir = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
+        // Every test EPUB, also those in the books' own folders (Razorblade, TEST 51), except Just So Stories (it should change)
+        val books = dir.walk().maxDepth(2).filter { it.extension == "epub" && "just-so-stories" !in it.path }.sortedBy { it.name }.toList()
+        assumeTrue("needs testdata/", books.isNotEmpty())
+        for (file in books) {
+            val (new, old) = EpubFile.open(file).use { e ->
+                val ch = e.chapters().toList()
+                val toc = e.tableOfContents()
+                BookSections.of(ch, toc) to BookSections.of(ch, toc, nestedRuns = false)
+            }
+            println("${file.name}: ${new.size} sections")
+            assertEquals(file.name, old.map { it.range to it.name }, new.map { it.range to it.name })
+        }
+    }
+
     /** The old rule (before Step 41e): sections start at the contents' files (+ named unlisted pages), whole files. */
     private fun oldRanges(file: File): List<TextRange> = EpubFile.open(file).use { epub ->
         val chapters = epub.chapters().toList()

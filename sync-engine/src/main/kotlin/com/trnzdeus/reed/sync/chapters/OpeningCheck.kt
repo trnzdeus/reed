@@ -155,7 +155,8 @@ object OpeningCheck {
         return prev[text.size].toDouble() / heard.size
     }
 
-    private fun alike(a: String, b: String): Boolean {
+    /** Two words heard alike: equal, or (4+ letters) at least 75% of their letters alike. Also used by [TitleBreak]. */
+    internal fun alike(a: String, b: String): Boolean {
         if (a == b) return true
         if (a.length < 4 || b.length < 4) return false
         return 1.0 - distance(a, b).toDouble() / maxOf(a.length, b.length) >= 0.75

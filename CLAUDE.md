@@ -74,8 +74,15 @@ One shared engine. Only the first step (finding where chapters are) differs by f
   anywhere in the first / last 10 min). Front and back matter (preface, dedication, notes, appendix… by name, or before the
   first / after the last chapter) may be read or skipped and the audio decides (Pride and Prejudice's narrator skips its
   4,893-word preface: 12 → 60 of 60 breaks). Its breaks on clear pauses are the search's first guesses (σ 5 s). No silence
-  map (M4A/M4B without markers): unchanged. Finder version 7. Found starts keep the 0.75 s lead-in (on LibriVox it alone is
+  map (M4A/M4B without markers): unchanged. Found starts keep the 0.75 s lead-in (on LibriVox it alone is
   the 0.74 s median error).
+  W7 / Step 52d (5 Dec 2026, docs/results-step-52d.md): after each break is found, the speech model hears ±45 s round it
+  and moves it to 0.75 s before the heard chapter title (`TitleBreak` v1; earlier always, later only past book text, never
+  past a spoken LibriVox notice; switch `ReedApplication.TITLE_BREAKS_ON`). Five books: 0 right breaks moved; TEST 51 as one
+  MP3: 11 of 12 breaks within 2 s (were 13–54 s off).
+- Finder version 8 (Step 52d): stories nested under a title page are sections (`BookSections.nestedRuns`: ≥ 3 entries at
+  their own headings, parent ≤ 300 words; page-number entries never). Just So Stories 12 of 12 paired (was 1); every other
+  test book's sections identical, and books whose sections didn't change keep their saved chapters (nothing re-synced).
 All adapters output the same thing: a list of (chapter, audio start, audio end).
 - A "chapter" of text is a table-of-contents SECTION (Step 41e, docs/results-toc-sections.md): the sentences from one
   contents link (its #anchor) to the next. It can be part of an EPUB file (A Christmas Carol: staves 1–4 in one file), a
