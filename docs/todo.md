@@ -103,6 +103,7 @@ W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (J
     part 2 here (added by 2026-12-05). Branch step-52d-chapters. Cap 5h. Done when
     the unit tests, the five books' chapter tests, the floors, Dawnshard byte-for-byte and Just So Stories pass; then
     merge.
+    IN PROGRESS: night 2026-12-05 RUN 8, step-52d-chapters
 W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
     confirmed it: put it on "Choices I made" with how to change it, and keep the look in one place so it's easy to
     adjust). Screenshots of the emulator in the weekend issue (public-domain book only). Cap 5h. Needs W6.
