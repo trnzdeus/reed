@@ -153,7 +153,10 @@ W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/fl
     old lines in docs/flaky-tests.md. Cap 1h.
     Note from W9c (5 Dec): a rerun whose test app couldn't be INSTALLED now counts as failed (device-test.sh); the
     dropped runner arguments and the all-skipped rerun are still W10b's.
-    IN PROGRESS: night 2026-12-05 RUN 5, step-w10b-rerun-args
+    DONE 2026-12-05, 699f086: the rerun keeps the first run's options and is judged by its result files (≥ 1 test
+    really ran, none failed; all skipped = failed again), on the Mac and in the GitHub emulator job
+    (tools/rerun-check.py); tools/test/test-rerun-check.sh (14 checks, a fake on-request failure included) runs in CI;
+    the TitleBreakRun / PicturePassRun lines in docs/flaky-tests.md marked "NOT flaky".
 W11. [night] Final re-test on main: all tests; all six books (Razorblade: every chapter paired correctly and the credits
     caught; the other five at or above their floors); the 16 KB check; the GitHub emulator job once; CI green. Update the
     docs (progress, CLAUDE.md, todo). Leave a release ready for Terry (version + notes; no APK). Cap 4h.
