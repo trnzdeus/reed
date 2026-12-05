@@ -36,7 +36,10 @@ class PicturePassRun {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
         val pass = app.picturePass ?: error("Pictures are off")
         val wanted = args.getString("book")
-        val book = app.libraryRepository.books().first().let { all -> wanted?.let { t -> all.first { it.title == t } } ?: all.first() }
+        val all = app.libraryRepository.books().first()
+        Log.i(TAG, "TEST books: " + all.filter { "TEST" in it.title }.joinToString(" | ") { it.title })
+        val book = wanted?.let { t -> all.firstOrNull { it.title == t } ?: all.firstOrNull { t in it.title } ?: error("No book titled '$t'") } ?: all.first()
+        Log.i(TAG, "Book: ${book.title}")
         // Reed's own queue would prepare in this same process meanwhile: stop it for this session (in memory only)
         for (b in app.libraryRepository.books().first()) app.syncQueue.cancel(b.id)
         val chapters = app.chapterLoader.chapters(book.id)
@@ -58,6 +61,23 @@ class PicturePassRun {
             out.append("chapter\t$index\t\t\t\t$status\t\t\t\t$peak\t$ms\n")
             for (t in app.pictureDao.timings(book.id, index)) {
                 out.append("placed\t$index\t${t.fileIndex}\t${t.pictureIndex}\t${t.lineIndex}\t\t\t${t.startMs}\t${t.words}\t\t\n")
+            }
+            // Step 52c: the starts moved after read pictures; then the word pass redoes the pieces around them (its Step 47
+            // starts run at its end) and must keep every move, also when the starts are corrected once more
+            val moves = app.pictureDao.starts(book.id, index)
+            if (moves.isNotEmpty()) {
+                val text = chapter.text ?: error("audio chapter $index has no text")
+                suspend fun startOf(c: Int, s: Int) = app.syncStore.startRows(book.id, text).firstOrNull { it.id.chapter == c && it.id.sentence == s }
+                val w0 = android.os.SystemClock.elapsedRealtime()
+                val pieces0 = app.syncStore.wordPieces(book.id, index).size
+                app.chapterSyncer.wordPass(book.id, index)
+                val wordMs = android.os.SystemClock.elapsedRealtime() - w0
+                Log.i(TAG, "audio chapter $index: word pass after the moves in $wordMs ms (pieces $pieces0 → ${app.syncStore.wordPieces(book.id, index).size})")
+                for (m in moves) {
+                    val row = startOf(m.chapter, m.sentence)
+                    out.append("moved\t$index\t${m.chapter}\t${m.sentence}\t\tfrom ${m.fromMs}\t\t${m.toMs}\tmap ${row?.startMs} aligned ${row?.alignedMs}\t\t$wordMs\n")
+                    check(row != null && row.startMs == m.toMs && row.alignedMs == m.fromMs) { "the word pass undid the move of ${m.chapter}:${m.sentence}: $row" }
+                }
             }
         }
         for (l in app.pictureDao.allLines(book.id)) {

@@ -155,6 +155,7 @@ class ReedApplication : Application() {
             libraryRepository, chapterLoader, data.syncStore, data.pictureDao,
             com.trnzdeus.reed.speech.OnnxOcr(assets),
             if (LANDMARKS_ON) com.trnzdeus.reed.speech.ModelSpeech(assets) else null,
+            data.landmarkStore,
         )
     }
 

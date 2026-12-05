@@ -5,3 +5,5 @@ Mac and copied in by the night run from GitHub's emulator job ("FLAKY" lines). R
 a week → a to-do item to fix it (docs/todo.md, "added by <session>").
 
 - 2026-11-27 github-emulator com.trnzdeus.reed.archive.ArchiveImportTest (ComicCantOpen; before the rerun rule existed)
+- 2026-12-05 mac-emulator com.trnzdeus.reed.audio.PicturePassRun#chapters
+- 2026-12-05 mac-emulator com.trnzdeus.reed.audio.PicturePassRun#chapters

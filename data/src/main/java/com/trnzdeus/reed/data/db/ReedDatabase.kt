@@ -48,14 +48,15 @@ import androidx.room.TypeConverters
  *       table (comics; Step 48)
  *  30 = + books.comic_cover_page, comic_pages.label, comic_bookmarks table (page bookmarks, ComicInfo.xml; Step 48b)
  *  31 = + picture_lines, picture_line_timings, picture_chapters tables, books.pictures_read_version (words in pictures; Step 52)
+ *  32 = + picture_starts table (sentence starts moved next to read pictures; Step 52c)
  */
 @Database(
     entities = [BookEntity::class, ReaderSettingsEntity::class, AudioChapterEntity::class, SyncMapEntity::class, SyncedChapterEntity::class,
         PrepareRequestEntity::class, BookmarkEntity::class, HighlightEntity::class,
         WordIndexEntity::class, WordIndexDoneEntity::class, OutputProfileEntity::class, LandmarkEntity::class, SyncClauseEntity::class, NarratorHabitsEntity::class,
         AudioBookmarkEntity::class, AutoLandmarkEntity::class, WordTimingEntity::class, WordPieceEntity::class, ComicPageEntity::class, ComicBookmarkEntity::class,
-        PictureLineEntity::class, PictureLineTimingEntity::class, PictureChapterEntity::class],
-    version = 31,
+        PictureLineEntity::class, PictureLineTimingEntity::class, PictureChapterEntity::class, PictureStartEntity::class],
+    version = 32,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
