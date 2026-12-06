@@ -142,7 +142,7 @@ W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio c
     ("Cannot coerce value to an empty range: maximum -5690 is less than minimum 0", ChapterSyncer.kt:369, in wordPass);
     its sweep keeps the estimate. Find which book and why the range is negative (a chapter end before its start?), fix,
     with a unit test. Cap 1h.
-    DONE 2026-12-06, see below: "TEST W7 one file" (TEST 51 as one MP3): break 13 sat 5.7 s before break 12, so chapter
+    DONE 2026-12-06, 863ff60: "TEST W7 one file" (TEST 51 as one MP3): break 13 sat 5.7 s before break 12, so chapter
     12 ended before it started. The break search may now only place a break strictly between the breaks already found
     on either side (`SingleFileChapters.Search.inOrder`), and the word pass skips a chapter with no length (like "sync
     unsure") instead of failing. Unit test +1; computer tests 657/0, five floors pass. That test book's saved chapters
