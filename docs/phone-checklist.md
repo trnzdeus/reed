@@ -717,3 +717,7 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   **Pass:** whole picture, then the zoom again; then full screen with pinch zoom; Back closes it (not the book).
 - [ ] **Fold8 inside screen. Do:** the poem's moment on the open Fold8. **Pass:** the zoom stays inside the picture's
   frame and the band lines up with the words.
+- [ ] **W8b: the caption stays untinted (both phones). Do:** on TEST 51 chapter 4, Play from here on the sentence just
+  above the poster, and watch the caption "A poster from the summer fair." while the poster's words are read.
+  **Pass:** the caption is never tinted while the band is on the poster; the sentence above the poster keeps its tint,
+  fully read; after the poster's words the highlight moves on to the next sentence normally.
