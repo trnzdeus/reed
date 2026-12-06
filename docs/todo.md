@@ -25,6 +25,10 @@
    - Blocks nothing yet; must wait for you (it needs your login).
 
 ## Answered
+- 6 Dec 2026, weekend report 2026-12-05 (issue #56; read by the night run 2026-12-06): no boxes ticked, no comments.
+  W8 and W10 were answered in effect with A: the Reed chat wrote both designs into docs/inbox/ (applied in 67643da).
+  Still open: install 0.52.1 on the phone, the W9b follow-up (A recommended, blocks nothing), deleting
+  ~/reed-step52-rollback, and question 1 above.
 - 27 Nov 2026, the four setup questions (Terry):
   1. Start night runs automatically? **A: not yet.** Terry starts `tools/night.sh` by hand for a week, then we revisit
      (around 4 Dec). No pmset wake schedule, no Full Disk Access.
@@ -109,8 +113,9 @@ W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (J
 W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
     confirmed it: put it on "Choices I made" with how to change it, and keep the look in one place so it's easy to
     adjust). Screenshots of the emulator in the weekend issue (public-domain book only). Cap 5h. Needs W6.
-    Design arrived 6 Dec 2026 from the Reed chat: docs/inbox/2026-12-06-design-hear-the-picture.md and the v14
-    prototype (docs/inbox/2026-12-06-reed-prototype-v14.html); apply them first (night.md step 2), then build.
+    Design arrived 6 Dec 2026 from the Reed chat: applied in 67643da (docs/design.md "Pictures read aloud",
+    design/prototype/reed-prototype.html = v14).
+    IN PROGRESS: night 2026-12-06 RUN 1, step-52b-picture-moment
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names
