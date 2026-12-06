@@ -706,3 +706,14 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   book and the word card; `adb shell dumpsys package dexopt | grep -A3 com.trnzdeus.reed` once Reed has run. **Pass:** the
   status says `speed-profile` (Android used the profile); opening a panel feels instant (Step 34c measured ~110–340 ms
   before; logcat tag PanelTiming); a CBR comic's helper starts in well under 0.3 s.
+
+## W8: the picture moment, "Hear the picture" (6 Dec 2026, docs/results-w8.md)
+- [ ] **The moment, the sweep and the zoom (both phones). Do:** on TEST 51 ("Reed Test Pictures TEST 51"), let chapters
+  4 and 5 prepare, then long-press the poster (chapter 4) → Play from here, and the poem (chapter 5) → Play from here.
+  **Pass:** the picture moves to the middle above the player and stays still; a soft band sits behind the lines being
+  read and the sweep follows the narrator's voice word by word, smoothly at 1× and 3×; on the poem (small words) the
+  picture zooms in gently, travels along each line and eases back out at the end; nothing jumps.
+- [ ] **Taps (both phones). Do:** during a moment tap the picture, then tap again; after it, tap a picture; press Back.
+  **Pass:** whole picture, then the zoom again; then full screen with pinch zoom; Back closes it (not the book).
+- [ ] **Fold8 inside screen. Do:** the poem's moment on the open Fold8. **Pass:** the zoom stays inside the picture's
+  frame and the band lines up with the words.
