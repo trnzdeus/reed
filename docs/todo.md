@@ -134,6 +134,7 @@ W8b. [night] (added by 2026-12-06, found in W8) An unread caption under a read p
     caption isn't narrated). Find where the aligner places text with no audio next to a read picture and keep that
     caption out of the picture's stretch (or skip its tint while a picture moment reads); five floors, Dawnshard
     byte-for-byte if sync data can change. Cap 2h.
+    IN PROGRESS: night 2026-12-06 RUN 2, step-w8b-caption-tint
 W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio chapter 12 fails on the emulator
     ("Cannot coerce value to an empty range: maximum -5690 is less than minimum 0", ChapterSyncer.kt:369, in wordPass);
     its sweep keeps the estimate. Find which book and why the range is negative (a chapter end before its start?), fix,
