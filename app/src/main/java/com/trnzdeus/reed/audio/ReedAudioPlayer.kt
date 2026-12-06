@@ -263,6 +263,12 @@ class ReedAudioPlayer(
      * [bookId]'s saved listening place, so Play starts where the page is. Never silently skipped.
      */
     fun jumpWithPage(bookId: String, startMs: Long?, at: SentenceId?) {
+        // W10 detailed log: every jump (from where the audio was, to where)
+        com.trnzdeus.reed.audio.sync.SyncLog.record(
+            bookId, com.trnzdeus.reed.data.SyncLogKind.JUMP,
+            "from_ms" to _state.value.positionMs.takeIf { _state.value.bookId == bookId }, "to_ms" to startMs,
+            "to_ch" to at?.chapter, "to_s" to at?.sentence,
+        )
         if (startMs != null) return moveTo(bookId, startMs)
         mainScope.launch {
             val target = ChapterSync.jumpTarget(chapterLoader.chapters(bookId), null, at)
@@ -300,7 +306,10 @@ class ReedAudioPlayer(
     }
 
     /** Changes the speed (0.5×–3×). The service remembers it for this book. */
-    fun setSpeed(speed: Float) = withController { c -> c.setPlaybackSpeed(speed) }
+    fun setSpeed(speed: Float) {
+        com.trnzdeus.reed.audio.sync.SyncLog.record(_state.value.bookId, com.trnzdeus.reed.data.SyncLogKind.PLAYBACK, "speed" to speed)
+        withController { c -> c.setPlaybackSpeed(speed) }
+    }
 
     /** Starts the sleep timer: stops after [minutes] of real time. */
     fun setSleepTimer(minutes: Int) = setSleepTimerMs(minutes * 60_000L)

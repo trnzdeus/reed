@@ -95,6 +95,17 @@ class OpeningPass(
             val doubts = doubtsOf(final, sections, saved)
             save(bookId, saved, doubts)
             OpeningDoubts.set(bookId, doubts)
+            // W10 detailed log: each opening heard now, its verdict and scores, and the pairing it led to (numbers only)
+            for (c in missing) {
+                val v = saved[c.startMs] ?: continue
+                val i = chapters.indexOf(c)
+                val now = final.getOrNull(i)?.text?.let { t -> sections.indexOfFirst { it.range == t }.takeIf { it >= 0 } }
+                SyncLog.record(
+                    bookId, com.trnzdeus.reed.data.SyncLogKind.PAIRING, "audio_ch" to i, "kind" to v.kind.ordinal, "best" to v.best,
+                    "score" to v.bestScore, "second" to v.second, "second_score" to v.secondScore, "heard_words" to v.heardWords,
+                    "section" to now, "changed" to if (changed) 1 else 0, "doubted" to if (final.getOrNull(i)?.let { OpeningDoubts.Key.of(it) } in doubts) 1 else 0,
+                )
+            }
             val tookMs = SystemClock.elapsedRealtime() - began
             Log.i(TAG, "Listening check of $bookId: ${missing.size} openings heard (%.0f s of audio) in $tookMs ms (model load $loadMs ms); "
                 .format(heardMs / 1000.0) + "verdicts ${heard.filterNotNull().groupingBy { it.kind }.eachCount()}; " +

@@ -422,6 +422,11 @@ class BookViewModel(
     /** Saves the Timing value for the profile in use now. */
     fun saveOffset(view: TimingView, ms: Int) {
         val store = timingStore ?: return
+        // W10 detailed log: the Timing offset and the kind of output (never its name)
+        com.trnzdeus.reed.audio.sync.SyncLog.record(
+            openId.value, com.trnzdeus.reed.data.SyncLogKind.OUTPUT, "offset_ms" to ms, "bluetooth" to if (view.bluetooth) 1 else 0,
+            "extra_ms" to view.extraDelayMs,
+        )
         appScope.launch { store.save(view.key, view.name, ms) }
     }
 

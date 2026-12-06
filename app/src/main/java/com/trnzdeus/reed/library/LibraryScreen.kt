@@ -176,6 +176,21 @@ fun LibraryRoute(
         }
     }
 
+    // W10: Settings → Sync reports; Export on Android 8–9 goes through Android's own Save picker
+    val syncReportRows by viewModel.syncReportRows.collectAsStateWithLifecycle()
+    val reportMessage by viewModel.reportMessage.collectAsStateWithLifecycle()
+    val reportWords = ReportWords(
+        deleted = stringResource(R.string.sync_reports_deleted),
+        exported = stringResource(R.string.sync_reports_exported),
+        exportFailed = stringResource(R.string.sync_reports_export_failed),
+    )
+    val reportActions = remember(viewModel, reportWords) { viewModel.reportActions(reportWords) }
+    val savePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> viewModel.onExportPicked(uri, reportWords) }
+    val exportName by viewModel.exportPicker.collectAsStateWithLifecycle()
+    LaunchedEffect(exportName) { exportName?.let { runCatching { savePicker.launch(it) } } }
+
     // null = still loading the books: show the plain background for that split second
     val loaded = ui ?: return
     LibraryScreen(
@@ -205,6 +220,9 @@ fun LibraryRoute(
         earphones = earphones,
         onRemoveEarphones = viewModel::removeEarphones,
         onCheckTiming = viewModel::checkTiming,
+        syncReports = syncReportRows,
+        syncReportsMessage = reportMessage,
+        syncReportActions = reportActions,
         overlay = { overlay(loaded) },
     )
 }
@@ -249,6 +267,10 @@ fun LibraryScreen(
     earphones: List<EarphoneRow> = emptyList(),
     onRemoveEarphones: (key: String) -> Unit = {},
     onCheckTiming: () -> Unit = {},
+    /** W10: Settings → Sync reports and the books' detailed logging switches (null: hidden). */
+    syncReports: List<SyncReportRow>? = null,
+    syncReportsMessage: Pair<String, Boolean>? = null,
+    syncReportActions: LibrarySyncReportActions = LibrarySyncReportActions(),
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -336,7 +358,14 @@ fun LibraryScreen(
     // Removing a book: its menu, "Remove <title>?", then "Removed <title> · Undo" above the pill
     UndoRemoveBar(pendingRemoval, onUndoRemove)
     menuFor?.let { (book, at) ->
-        val actions = listOf(MenuAction(stringResource(R.string.menu_remove)) { onRemove(book) })
+        val logging = syncReportActions.logging(book.id)
+        val actions = listOfNotNull(
+            // W10: detailed sync logging for this book (ebook + audiobook books only)
+            logging?.let { on ->
+                MenuAction(stringResource(if (on) R.string.library_logging_on else R.string.library_logging_off)) { syncReportActions.setLogging(book.id, !on) }
+            },
+            MenuAction(stringResource(R.string.menu_remove)) { onRemove(book) },
+        )
         DarkMenu(at, actions, onDismiss = { menuFor = null })
     }
     RemovePanel(removeAsk, onRemove = onRemoveConfirmed, onCancel = onRemoveCancelled)
@@ -347,7 +376,19 @@ fun LibraryScreen(
     AskPreparePanel(askPrepare, preparing, onDone = onPrepareAnswered)
     SettingsPanel(settingsOpen, preparing, onChange = onPreparingChanged, onDismiss = { settingsOpen = false },
         earphones = earphones, onRemoveEarphones = onRemoveEarphones,
-        onCheckTiming = { settingsOpen = false; onCheckTiming() })
+        onCheckTiming = { settingsOpen = false; onCheckTiming() },
+        syncReports = syncReports, syncReportsMessage = syncReportsMessage,
+        syncReportsActions = SyncReportsActions(
+            onOpen = { row ->
+                settingsOpen = false
+                syncReportActions.onOpen(row) { book -> onOpenBook(book, com.trnzdeus.reed.ui.cover.shelfSlot(book.id)) }
+            },
+            onFixed = syncReportActions.onFixed,
+            onLogging = syncReportActions.onLogging,
+            onDelete = syncReportActions.onDelete,
+            onUndoDelete = syncReportActions.onUndoDelete,
+            onExport = syncReportActions.onExport,
+        ))
 
     // Messages, above the player pill AND above the panels (Step 49): a problem found while "Add a book" is open ("This
     // comic is password-protected…", "already in your Library") used to show behind the panel, where nobody saw it

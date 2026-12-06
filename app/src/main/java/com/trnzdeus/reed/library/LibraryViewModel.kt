@@ -181,7 +181,111 @@ class LibraryViewModel(
     private val openPulseCheck: () -> Unit = {},
     /** Comics (Step 48); null in tests without them. */
     private val comics: ComicImports? = null,
+    /** W10: sync problem reports (Settings → Sync reports, the books' logging switch); null in tests without them. */
+    private val syncReports: com.trnzdeus.reed.data.SyncReports? = null,
+    private val reportExporter: SyncReportExporter? = null,
+    /** Moves a book's page and audio together (the report's "Open the book there"). */
+    private val jumpWithPage: (bookId: String, audioMs: Long?, at: com.trnzdeus.reed.epub.SentenceId?) -> Unit = { _, _, _ -> },
+    private val repositoryForReports: LibraryRepository? = null,
+    private val chaptersOf: suspend (bookId: String) -> List<com.trnzdeus.reed.data.BookChapter> = { emptyList() },
 ) : ViewModel() {
+
+    // ---- W10: sync problem reports
+
+    /** Every book as last described (the report's "Open the book there" finds its book here). */
+    @Volatile private var allBooks: List<LibraryBook> = emptyList()
+
+    /** Settings → Sync reports, newest first (null = reports are off). */
+    val syncReportRows: StateFlow<List<SyncReportRow>?> = (syncReports?.let { reports ->
+        combine(reports.reports, reports.logging) { list, logging ->
+            val until = logging.associate { it.bookId to it.untilMs }
+            val now = System.currentTimeMillis()
+            val labels = HashMap<String, List<com.trnzdeus.reed.data.BookChapter>>()
+            list.map { r ->
+                val chapters = labels.getOrPut(r.bookId) { runCatching { chaptersOf(r.bookId) }.getOrDefault(emptyList()) }
+                val ch = r.audioChapter?.let { i ->
+                    com.trnzdeus.reed.player.PillText.number(chapters, i)?.let { "CH %02d".format(it) }
+                        ?: chapters.getOrNull(i)?.let { "CH %02d".format(i + 1) }
+                } ?: if (r.section >= 0) "CH %02d".format(r.section + 1) else null
+                val status = com.trnzdeus.reed.data.SyncReportStatus.of(r.status)
+                SyncReportRow(
+                    id = r.id, bookId = r.bookId, title = r.bookTitle,
+                    line = listOfNotNull(ch, ReportDates.day(r.createdAt), com.trnzdeus.reed.data.SyncReportChoice.of(r.choice).label).joinToString(" · "),
+                    status = status.label, fixed = status == com.trnzdeus.reed.data.SyncReportStatus.FIXED,
+                    logging = until[r.bookId]?.takeIf { it > now }?.let { "LOGGING ON · UNTIL ${ReportDates.day(it)}" },
+                )
+            }
+        }
+    } ?: kotlinx.coroutines.flow.flowOf(null)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Books whose detailed logging is on (the Library's long-press menu). */
+    private val loggingBooks: StateFlow<Map<String, Long>> = (syncReports?.logging?.map { rows -> rows.associate { it.bookId to it.untilMs } }
+        ?: kotlinx.coroutines.flow.flowOf(emptyMap())).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _reportMessage = MutableStateFlow<Pair<String, Boolean>?>(null)
+    /** The last export's or delete's line in the section (true = with Undo). */
+    val reportMessage: StateFlow<Pair<String, Boolean>?> = _reportMessage.asStateFlow()
+    private var deletedReport: com.trnzdeus.reed.data.db.SyncReportEntity? = null
+
+    fun reportActions(words: ReportWords): LibrarySyncReportActions {
+        val reports = syncReports ?: return LibrarySyncReportActions()
+        return LibrarySyncReportActions(
+            onOpen = { row, open ->
+                viewModelScope.launch {
+                    val r = reports.report(row.id) ?: return@launch
+                    val at = r.sentenceChapter?.let { c -> r.sentence?.let { com.trnzdeus.reed.epub.SentenceId(c, it) } }
+                    if (at != null) repositoryForReports?.saveReadingPosition(r.bookId, at, null)
+                    jumpWithPage(r.bookId, r.audioMs, at)
+                    allBooks.firstOrNull { it.id == r.bookId }?.let(open)
+                }
+            },
+            onFixed = { row, fixed ->
+                viewModelScope.launch {
+                    reports.setStatus(row.id, if (fixed) com.trnzdeus.reed.data.SyncReportStatus.FIXED else com.trnzdeus.reed.data.SyncReportStatus.STILL_WRONG)
+                }
+            },
+            onLogging = { row, on -> viewModelScope.launch { reports.setLogging(row.bookId, on, reportId = if (on) row.id else null) } },
+            onDelete = { row ->
+                viewModelScope.launch {
+                    deletedReport = reports.delete(row.id)
+                    _reportMessage.value = words.deleted to true
+                }
+            },
+            onUndoDelete = {
+                val r = deletedReport ?: return@LibrarySyncReportActions
+                deletedReport = null
+                _reportMessage.value = null
+                viewModelScope.launch { reports.restore(r) }
+            },
+            onExport = {
+                val exporter = reportExporter
+                if (exporter != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) viewModelScope.launch {
+                    val name = exporter.exportToDownloads()
+                    _reportMessage.value = (if (name != null) words.exported.format(name) else words.exportFailed) to false
+                } else _exportPicker.value = exporter?.fileName()
+            },
+            logging = { bookId ->
+                val book = allBooks.firstOrNull { it.id == bookId }?.book
+                if (book == null || !book.kind.hasAudio || !book.hasEbook || book.kind == BookKind.COMIC) null
+                else (loggingBooks.value[bookId] ?: 0L) > System.currentTimeMillis()
+            },
+            setLogging = { bookId, on -> viewModelScope.launch { reports.setLogging(bookId, on) } },
+        )
+    }
+
+    private val _exportPicker = MutableStateFlow<String?>(null)
+    /** Android 8–9: the Save picker should open with this file name (then [onExportPicked]). */
+    val exportPicker: StateFlow<String?> = _exportPicker.asStateFlow()
+
+    fun onExportPicked(uri: android.net.Uri?, words: ReportWords) {
+        _exportPicker.value = null
+        val exporter = reportExporter ?: return
+        if (uri == null) return
+        viewModelScope.launch {
+            val name = exporter.exportTo(uri)
+            _reportMessage.value = (if (name != null) words.exported.format(name) else words.exportFailed) to false
+        }
+    }
 
     /** Settings → Earphones: speaker and wired always, then the other profiles, most recently used first. */
     val earphones: StateFlow<List<EarphoneRow>> = run {
@@ -262,6 +366,7 @@ class LibraryViewModel(
         val pills = books.filter { it.started || it.listening != null }.associate { it.id to PillText.pillBook(it, facts[it.id]) }
         val lastPlayed = books.filter { it.listening != null }.maxByOrNull { it.listenedAt ?: 0L }?.id
         android.util.Log.i("LibraryViewModel", "Library described: ${books.size} books in ${(System.nanoTime() - began) / 1_000_000} ms")
+        allBooks = described
         Described(described, pills, lastPlayed)
     }.flowOn(Dispatchers.Default)
 
@@ -643,6 +748,11 @@ class LibraryViewModel(
                         override suspend fun import(comic: com.trnzdeus.reed.data.importing.PreparedComic, onProgress: (Int, Int) -> Unit) =
                             app.comicImporter.import(comic, onProgress)
                     },
+                    syncReports = app.syncReports,
+                    reportExporter = SyncReportExporter(app, app.syncReports),
+                    jumpWithPage = { id, ms, at -> app.audioPlayer.jumpWithPage(id, ms, at) },
+                    repositoryForReports = app.libraryRepository,
+                    chaptersOf = app.chapterLoader::chapters,
                 )
             }
         }
