@@ -87,6 +87,15 @@ class PictureMoments {
         }
     }
 
+    /**
+     * Is the narrator reading a picture's words at [eyeMs], after a sentence that started at [sentenceStartMs]? Then that
+     * sentence has been said in full (its sweep is complete while the picture is read).
+     */
+    fun readingPictureAfter(sentenceStartMs: Long, eyeMs: Long): Boolean {
+        val m = activeRow?.let { byRow[it] } ?: return false
+        return eyeMs >= m.startMs && eyeMs < m.endMs && sentenceStartMs < m.startMs
+    }
+
     /** Stopped, or another chapter: nothing is on. */
     fun clear() {
         activeRow = null
@@ -204,7 +213,7 @@ private suspend fun paperColors(file: File, moment: PictureMoment): List<Color>?
 
 /**
  * A picture full screen (design.md "Pictures read aloud" › Taps): pinch and double-tap to zoom, drag to look around (the
- * comic reader's [PageZoom]), on a plain surround in the theme's comic colour; back (or a tap when not zoomed) closes it.
+ * comic reader's [PageZoom]), on a plain surround in the theme's comic colour; Back closes it.
  */
 @Composable
 fun PictureFullScreen(file: File, widthPx: Int?, heightPx: Int?, surround: Color, description: String?, onClose: () -> Unit) {
@@ -226,7 +235,7 @@ fun PictureFullScreen(file: File, widthPx: Int?, heightPx: Int?, surround: Color
                 .pointerInput(box) {
                     detectTapGestures(
                         onDoubleTap = { p -> view = PageZoom.doubleTap(view, p.x, p.y, box, areaW, areaH, PageZoom.View()) },
-                        onTap = { if (!view.zoomed) onClose() },
+                        onTap = { }, // taken here, so a tap never reaches the page underneath; only Back closes it
                     )
                 }
                 .pointerInput(box) {

@@ -162,6 +162,9 @@ private val Ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 /** The menu keeps below the top bar while it shows (the bar's height under the status bar, with a little room). */
 private val TOP_BAR_ROOM = 64.dp
 
+/** W8: a sweep front past any sentence's end: the whole sentence in full ink. */
+private const val SWEEP_ALL_SAID = 1_000_000f
+
 /** The menu's hidden slots: switched on by the steps that build them (Step 33 highlights and notes, Step 34 the
  * dictionary, Milestone 7 "Narrator is here"). */
 private const val HIGHLIGHTS_READY = true
@@ -348,6 +351,7 @@ fun BookRoute(
             // (Step 41e: none for a chapter whose sync is unsure: its sentence times can't be trusted)
             timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.timeline,
             pictureLines = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.pictures.orEmpty(),
+            pictureStartMs = { file, picture -> viewModel.pictureStartMs(bookId, file, picture) },
             audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
             pillBook = pillBook,
             player = player,
@@ -633,6 +637,8 @@ private fun BookScreen(
     timeline: SyncTimeline?,
     /** W8: the playing chapter's pictures with read lines (only with a trusted [timeline]). */
     pictureLines: Map<Pair<Int, Int>, List<PictureMoment.Line>> = emptyMap(),
+    /** W8: when the narrator starts a picture's words (file, picture), for its "Play from here"; null = not read. */
+    pictureStartMs: suspend (file: Int, picture: Int) -> Long? = { _, _ -> null },
     audioChapters: List<BookChapter>,
     pillBook: PillBook?,
     player: ReedAudioPlayer,
@@ -928,6 +934,8 @@ private fun BookScreen(
                         val end = next ?: (start + (timing.total * 250).toLong())
                         highlight.sweep.floatValue = timing.position(at - start, end - start)
                     }
+                    // W8: while the narrator reads a picture's words, the sentence before the picture is said in full
+                    if (pictureMoments.readingPictureAfter(nowStart, at)) highlight.sweep.floatValue = SWEEP_ALL_SAID
                 }
             }
         }
@@ -1233,9 +1241,11 @@ private fun BookScreen(
                     pictureMenu = null
                     following = true
                     // a picture the narrator reads: from just before its words; else from the sentence after it
-                    val start = pictureMoments.byRow[pictureRow]?.let { it.startMs - PictureMomentStyle.BEFORE_MS }?.takeIf { audio.thisBook }
-                        ?: timeline?.startOf(r.at)?.takeIf { audio.thisBook }
-                    if (start != null) player.playFrom(start.coerceAtLeast(0)) else player.listenFromSentence(bookId, r.at)
+                    pictureScope.launch {
+                        val words = pictureMoments.byRow[pictureRow]?.startMs ?: pictureStartMs(r.chapter, r.picture)
+                        if (words != null) player.playBookFrom(bookId, (words - PictureMomentStyle.BEFORE_MS).coerceAtLeast(0))
+                        else player.listenFromSentence(bookId, r.at)
+                    }
                 })
             }
             com.trnzdeus.reed.ui.DarkMenu(at, actions, onDismiss = { pictureMenu = null })

@@ -660,6 +660,15 @@ class BookViewModel(
         }
     }
 
+    /** W8: when the narrator starts reading picture [picture] of EPUB file [file] (its first timed word), or null. */
+    suspend fun pictureStartMs(bookId: String, file: Int, picture: Int): Long? = try {
+        pictureDao?.allTimings(bookId)?.filter { it.fileIndex == file && it.pictureIndex == picture }?.minOfOrNull { it.startMs }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     /** W8: the read picture lines of [audioChapter] with their timed words (Step 52), by (file, picture). */
     private suspend fun pictureLines(bookId: String, audioChapter: Int): Map<Pair<Int, Int>, List<PictureMoment.Line>> = try {
         val dao = pictureDao ?: return emptyMap()
