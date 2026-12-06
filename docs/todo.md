@@ -124,7 +124,23 @@ W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype 
     here before the book is loaded. Left: check the last parked commit compiles and its tests pass, the full computer
     tests + floors, the emulator check on TEST 51 + screenshots for the weekend issue, the "Choices I made" line, merge.
     Not counted against its 5 h cap beyond the 20 min used.
-    IN PROGRESS: night 2026-12-06 RUN 1 (restarted 14:54), step-52b-picture-moment
+    DONE 2026-12-06, 58be16c: the picture moment built (centring, band + sweep in the picture's own paper colour, gentle
+    zoom for small words, taps, full screen, long-press menu, TalkBack; the look in `PictureMomentStyle`, a CHOICE);
+    computer tests 653 / 0 failed, five floors pass; emulator app 82 + data 147 / 0 failed; screenshots of TEST 51 in
+    docs/screenshots/w8/. The zoom wasn't seen on the emulator (the poem's chapter wasn't synced): phone checklist.
+    docs/results-w8.md.
+W8b. [night] (added by 2026-12-06, found in W8) An unread caption under a read picture gets a sync time overlapping the
+    picture's words, so it's tinted as the current sentence while the picture is read (TEST 51 chapter 4: the poster's
+    caption isn't narrated). Find where the aligner places text with no audio next to a read picture and keep that
+    caption out of the picture's stretch (or skip its tint while a picture moment reads); five floors, Dawnshard
+    byte-for-byte if sync data can change. Cap 2h.
+W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio chapter 12 fails on the emulator
+    ("Cannot coerce value to an empty range: maximum -5690 is less than minimum 0", ChapterSyncer.kt:369, in wordPass);
+    its sweep keeps the estimate. Find which book and why the range is negative (a chapter end before its start?), fix,
+    with a unit test. Cap 1h.
+W8d. [night] (added by 2026-12-06, found in W8) TEST 51 on the emulator: chapters 5–7 show "PREPARING SYNC" while the
+    background queue logs "nothing left" (nothing prepares them). Check why the queue skips them (engine / finder
+    version, "I'll pick", a failed state), fix if it's Reed's bug, else note it. Cap 1h.
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names
