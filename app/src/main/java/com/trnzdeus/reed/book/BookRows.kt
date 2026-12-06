@@ -93,6 +93,8 @@ sealed interface BookRow {
         val headingIcon: Boolean = false,
         /** The number (in its file) of the first sentence at or after this block. */
         val sentence: Int = 0,
+        /** W8: a picture's place among its file's pictures (as Step 52's `picture_index`); −1 for other blocks. */
+        val picture: Int = -1,
     ) : BookRow {
         override val key get() = "b$chapter-$index"
         override val at get() = SentenceId(chapter, sentence)
@@ -108,10 +110,12 @@ fun bookRows(chapters: List<Chapter>): List<BookRow> = buildList {
         val title = chapter.title
         if (!hasOwnHeading && title != null) add(BookRow.ChapterTitle(chapter.index, title))
         var sentence = 0
+        var picture = 0
         chapter.blocks.forEachIndexed { i, block ->
             val nextToHeading = block is Block.Image && i < 4 &&
                 (chapter.blocks.getOrNull(i - 1) is Block.Heading || chapter.blocks.getOrNull(i + 1) is Block.Heading)
-            add(BookRow.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null), headingIcon = nextToHeading, sentence = sentence))
+            add(BookRow.TextBlock(chapter.index, i, block, firstInChapter = i == 0 && (hasOwnHeading || title == null), headingIcon = nextToHeading,
+                sentence = sentence, picture = if (block is Block.Image) picture++ else -1))
             sentence += block.sentencesOrEmpty.size
         }
     }

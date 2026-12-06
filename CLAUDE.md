@@ -262,6 +262,11 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   the sync map (`aligned_ms` keeps the aligner's start) + `picture_starts`; the word pieces around it are redone; Step 47
   treats it as fixed; a re-synced chapter forgets its moves. TEST 51: 5 of 5 within 0.5 s (were 5–20 s early). Switch:
   `PicturePass.MOVE_STARTS`.
+- Step 52b DONE (W8, 6 Dec 2026, no DB change, docs/results-w8.md; a CHOICE, Terry hasn't confirmed the look): the picture
+  moment ("Hear the picture", design.md "Pictures read aloud"): while a picture's words are read in a confidently synced
+  chapter, the picture is centred, a band + sweep run over its read lines (wash = the picture's own paper colour), small
+  words get a gentle zoom inside the frame (≤ 2.2×); tap = whole picture / full screen (`PictureFullScreen`, PageZoom),
+  long-press = View full screen · Play from here. Every look value in `PictureMomentStyle`; off with `PICTURES_ON`.
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

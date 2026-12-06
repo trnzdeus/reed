@@ -274,6 +274,25 @@ class ReedAudioPlayer(
         }
     }
 
+    /**
+     * W8: plays [bookId] from [positionMs] (whole-book audio time): a seek when it's loaded, else its saved listening place
+     * first, then it loads and plays from there (as [listenFromSentence] does for a sentence).
+     */
+    fun playBookFrom(bookId: String, positionMs: Long) {
+        mainScope.launch {
+            val c = controller.await()
+            if (_state.value.bookId == bookId && c.mediaItemCount > 0) {
+                seek(c, positionMs)
+                c.play()
+                return@launch
+            }
+            val book = repository.bookForListening(bookId) ?: return@launch
+            val time = BookTime(withContext(Dispatchers.IO) { book.audioFiles.map(AudioFiles::durationOf) })
+            repository.saveListeningPosition(bookId, time.filePosition(positionMs))
+            load(bookId)
+        }
+    }
+
     /** Jumps to [positionMs] (whole-book audio time) and plays from there. */
     fun playFrom(positionMs: Long) = withController { c ->
         seek(c, positionMs)

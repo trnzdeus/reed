@@ -60,6 +60,8 @@
     <string name="highlight_off">Off</string>
     <string name="book_back_to_narrator">Back to narrator</string>
     <string name="book_play_from_here">Play from here</string>
+    <!-- W8: a picture's long-press menu (design.md "Pictures read aloud") -->
+    <string name="picture_view_full">View full screen</string>
     <string name="book_text_and_theme">Text and theme</string>
 
     <!-- Reader -->

@@ -510,6 +510,11 @@ example a `PictureMomentStyle` object), so changing the look later is a one-file
 change it (the style object) and how to turn it off (PICTURES_ON). Screenshots: the emulator with the public-domain
 TEST 51 book ("Reed Test Pictures TEST 51"), never Dawnshard or Razorblade Tears.
 
+**Built** in W8 (6 Dec 2026, docs/results-w8.md; screenshots in docs/screenshots/w8/): the look in `PictureMomentStyle`
+(app/.../book/PictureMoment.kt). The wash colour is the line's paper: the pixels round the line split into a lighter and
+a darker group, the paper being the group that covers more (dark letters on light paper and light letters on a coloured
+poster alike).
+
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with
   one text box (the keyboard raises the panel, as for a note) and the sentences found below it: mono "CH 07" on the left and
