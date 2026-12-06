@@ -103,6 +103,17 @@ class PictureMoment(val file: Int, val picture: Int, val frameW: Float, val fram
     /** Are the words being read (band shown, sweep running)? */
     fun isReading(eyeMs: Long): Boolean = !isEmpty && eyeMs >= startMs - PictureMomentStyle.BAND_EARLY_MS && eyeMs < endMs
 
+    /** The last word's start (whole-book audio ms). */
+    val lastWordMs: Long get() = endMs - PictureMomentStyle.LAST_WORD_MS
+
+    /**
+     * W8b: does a sentence that starts at [sentenceStartMs] start AMONG this picture's words (from the band's early start
+     * to the last word's start)? The narrator is reading the picture there, so such a sentence (an unread caption the
+     * aligner laid over the picture's words) isn't being spoken and gets no tint while the picture is read.
+     */
+    fun startsAmongWords(sentenceStartMs: Long): Boolean =
+        !isEmpty && sentenceStartMs >= startMs - PictureMomentStyle.BAND_EARLY_MS && sentenceStartMs <= lastWordMs
+
     /** The band's strength 0..1: in over [PictureMomentStyle.BAND_FADE_MS] before it shows fully, out over the same after the last word. */
     fun bandAlpha(eyeMs: Long): Float {
         if (isEmpty) return 0f
