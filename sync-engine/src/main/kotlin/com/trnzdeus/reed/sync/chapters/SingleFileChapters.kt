@@ -260,7 +260,7 @@ object SingleFileChapters {
                 val window = (c.first - CONFIRM_BEFORE_MS).coerceAtLeast(0)..(c.last + CONFIRM_AFTER_MS).coerceAtMost(totalMs)
                 val frames = listen(window)
                 listened += window.last - window.first
-                val br = confirm(frames, window.first, c, needs)
+                val br = confirm(frames, window.first, c, needs)?.takeIf { inOrder(i, it.startMs) }
                 if (br != null) {
                     record(i, br.startMs, br.pauseMs)
                     return Found(i, br.startMs, br, Stage.CANDIDATE, asked, listened)
@@ -308,6 +308,8 @@ object SingleFileChapters {
                     // A narrow listen is trusted only when the usual rule picks the same pause too (a real, shorter break
                     // near the guess would otherwise lose to a long pause after a spoken heading)
                     ?.takeIf { !narrow || pickBreak(frames, p.window.first, p.guessMs, p.sigmaMs, taken)?.startMs == it.startMs }
+                    // W8c: never past a neighbour already found (a chapter would end before it starts)
+                    ?.takeIf { inOrder(i, it.startMs) }
                 if (br != null) {
                     record(i, br.startMs, br.pauseMs)
                     return Found(i, br.startMs, br, stage, p, listened)
@@ -337,6 +339,7 @@ object SingleFileChapters {
             return quiet.asSequence()
                 .filter { it.last - it.first >= minMs && it.last in p.window }
                 .filter { r -> taken.none { abs(it - (r.last - LEAD_IN_MS)) < TAKEN_MS } }
+                .filter { r -> inOrder(i, maxOf(r.first, r.last - LEAD_IN_MS)) }
                 .sortedByDescending { r ->
                     val z = (r.last - p.guessMs) / sigma
                     ln((r.last - r.first).toDouble()) - 0.5 * z * z
@@ -365,6 +368,18 @@ object SingleFileChapters {
 
         @Synchronized
         private fun taken(i: Int): List<Long> = known.filterKeys { it != i }.values.toList()
+
+        /**
+         * W8c (6 Dec 2026): may boundary [i] be at [ms]? Only strictly between the boundaries already found before and after
+         * it. A break picked past a found neighbour (its window reaches beyond it; or the neighbour was moved to its heard
+         * title, Step 52d) made a chapter that ends before it starts (TEST 51 as one MP3: −5.7 s), whose word pass failed.
+         */
+        @Synchronized
+        fun inOrder(i: Int, ms: Long): Boolean {
+            val after = known.headMap(i).values.maxOrNull()
+            val before = known.tailMap(i + 1).values.minOrNull()
+            return (after == null || ms > after) && (before == null || ms < before)
+        }
 
         /** Boundary [i] isn't found after all (to look for it again). */
         @Synchronized
