@@ -150,7 +150,7 @@ W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio c
 W8d. [night] (added by 2026-12-06, found in W8) TEST 51 on the emulator: chapters 5–7 show "PREPARING SYNC" while the
     background queue logs "nothing left" (nothing prepares them). Check why the queue skips them (engine / finder
     version, "I'll pick", a failed state), fix if it's Reed's bug, else note it. Cap 1h.
-    DONE 2026-12-06, HASH: Reed's bug. The queue judged a saved sync by its audio stretch only, the pill (and the
+    DONE 2026-12-06, f767597: Reed's bug. The queue judged a saved sync by its audio stretch only, the pill (and the
     sync itself) by audio AND text; TEST 51's sections moved after it was synced (chapters 4–12 kept syncs made for the
     previous chapter's text), so the queue saw nothing to do and the pill waited forever. One rule now
     (`ChapterText.samePairing`). Emulator: exactly those 9 chapters synced again, nothing in any other book; Dawnshard
