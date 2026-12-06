@@ -142,6 +142,7 @@ W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio c
     ("Cannot coerce value to an empty range: maximum -5690 is less than minimum 0", ChapterSyncer.kt:369, in wordPass);
     its sweep keeps the estimate. Find which book and why the range is negative (a chapter end before its start?), fix,
     with a unit test. Cap 1h.
+    IN PROGRESS: night 2026-12-06 RUN 3, step-w8c-word-pass-range
 W8d. [night] (added by 2026-12-06, found in W8) TEST 51 on the emulator: chapters 5–7 show "PREPARING SYNC" while the
     background queue logs "nothing left" (nothing prepares them). Check why the queue skips them (engine / finder
     version, "I'll pick", a failed state), fix if it's Reed's bug, else note it. Cap 1h.
