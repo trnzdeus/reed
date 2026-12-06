@@ -116,6 +116,12 @@ W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype 
     Design arrived 6 Dec 2026 from the Reed chat: applied in 67643da (docs/design.md "Pictures read aloud",
     design/prototype/reed-prototype.html = v14).
     IN PROGRESS: night 2026-12-06 RUN 1, step-52b-picture-moment
+    PART BUILT (parked 2026-12-06 09:01, the Mac went on battery 20 min into the run): on step-52b-picture-moment
+    (pushed, 4 commits, c3be3ee): the picture-moment maths + PictureMomentStyle (one place for the look) with unit tests,
+    the Book-screen moment (band, sweep, gentle zoom, centring, taps, full screen, long-press menu, TalkBack), Play from
+    here before the book is loaded. Left: check the last parked commit compiles and its tests pass, the full computer
+    tests + floors, the emulator check on TEST 51 + screenshots for the weekend issue, the "Choices I made" line, merge.
+    Not counted against its 5 h cap beyond the 20 min used.
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names
