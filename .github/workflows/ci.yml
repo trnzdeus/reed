@@ -39,6 +39,9 @@ jobs:
       - name: The phone test counts (W11b; old build-type folders aren't added; ~1 s)
         run: tools/test/test-check-test-minimums.sh
 
+      - name: Fetching sync reports from the phone (W10; a fake adb, ~1 s)
+        run: tools/test/test-fetch-reports.sh
+
       - name: Java 21
         uses: actions/setup-java@v6
         with:
