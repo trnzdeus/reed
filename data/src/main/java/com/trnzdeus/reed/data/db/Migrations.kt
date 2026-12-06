@@ -459,10 +459,37 @@ internal val MIGRATION_31_32 = object : Migration(31, 32) {
     }
 }
 
+/**
+ * Version 33 (W10, docs/plan-sync-reports.md): sync problem reports, the detailed sync log and the per-book logging
+ * switch. Additive only: every existing row stays as it was.
+ */
+internal val MIGRATION_32_33 = object : Migration(32, 33) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_reports` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, " +
+                "`book_title` TEXT NOT NULL, `section` INTEGER NOT NULL, `audio_chapter` INTEGER, `audio_ms` INTEGER, " +
+                "`sentence_chapter` INTEGER, `sentence` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                "`choice` TEXT NOT NULL, `note` TEXT NOT NULL, `tried` TEXT NOT NULL, `repaired_from` INTEGER, `repaired_to` INTEGER, " +
+                "`starts_moved` INTEGER, `outcome` TEXT, `status` TEXT NOT NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_reports_book_id` ON `sync_reports` (`book_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, " +
+                "`at_ms` INTEGER NOT NULL, `kind` TEXT NOT NULL, `data` TEXT NOT NULL, `bytes` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_log_book_id_id` ON `sync_log` (`book_id`, `id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_logging` (`book_id` TEXT NOT NULL, `started_at` INTEGER NOT NULL, " +
+                "`until_ms` INTEGER NOT NULL, `report_id` INTEGER, PRIMARY KEY(`book_id`), " +
+                "FOREIGN KEY(`book_id`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
     MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
     MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28,
-    MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32,
+    MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
 )

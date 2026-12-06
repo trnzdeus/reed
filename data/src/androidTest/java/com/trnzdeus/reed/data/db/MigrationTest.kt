@@ -1317,6 +1317,70 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM picture_starts").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    /** A version-32 file: everything before plus a moved picture start. */
+    private fun fillVersion32(db: SupportSQLiteDatabase) = fillVersion31(db).apply {
+        val book = query("SELECT id FROM books ORDER BY id LIMIT 1").use { c -> c.moveToFirst(); c.getString(0) }
+        execSQL("INSERT INTO picture_starts VALUES ('$book', 3, 5, 2, 61000, 66300, 1)")
+    }
+
+    @Test
+    fun version32To33AddsSyncReportsAndKeepsEveryRow() {
+        val name = "migration-test-33.db"
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 32).apply {
+            fillVersion32(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 33, true, MIGRATION_32_33)
+        // every existing table: the same rows, value for value (the sync map, word timings, picture starts…)
+        assertEquals(before, everyRow(db, columns))
+        assertTrue("the test file has sync map rows to compare", before.getValue("sync_map").isNotEmpty())
+        assertTrue("the test file has picture starts to compare", before.getValue("picture_starts").isNotEmpty())
+        android.util.Log.i("MigrationTest", "32 -> 33 rows per table: " + before.mapValues { it.value.size })
+        for (t in listOf("sync_reports", "sync_log", "sync_logging")) {
+            db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+        }
+        // the new tables take rows; removing the book removes its logging switch but keeps its reports and log
+        db.execSQL("PRAGMA foreign_keys = ON")
+        val book = before.getValue("books").first()[columns.getValue("books").indexOf("id")]
+        db.execSQL(
+            "INSERT INTO sync_reports VALUES (NULL, '$book', 'A Title', 7, 6, 5045000, 4, 112, 10, 11, 'ahead', '', " +
+                "'listen,resync', NULL, NULL, 0, 'nothing', 'still_wrong')",
+        )
+        db.execSQL("INSERT INTO sync_log VALUES (NULL, '$book', 12, 'jump', 'to_ms=61000', 60)")
+        db.execSQL("INSERT INTO sync_logging VALUES ('$book', 10, 1209600010, 1)")
+        db.execSQL("DELETE FROM books WHERE id = '$book'")
+        db.query("SELECT COUNT(*) FROM sync_logging").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM sync_reports").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM sync_log").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
+
+    /** The app's own way of opening a version-32 file: every row kept, foreign keys fine. */
+    @Test
+    fun theAppOpeningAVersion32DatabaseKeepsEveryRow() {
+        val name = "migration-test-33-app.db"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(name)
+        lateinit var columns: Map<String, List<String>>
+        lateinit var before: Map<String, List<List<String?>>>
+        helper.createDatabase(name, 32).apply {
+            fillVersion32(this)
+            columns = tableColumns(this); before = everyRow(this, columns)
+            close()
+        }
+        val room = Room.databaseBuilder(context, ReedDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(before, everyRow(db, columns))
+            db.query("PRAGMA foreign_key_check").use { c -> assertFalse("no row points at a missing book", c.moveToFirst()) }
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     /** The app's own way of opening a version-31 file: every row kept, foreign keys fine. */
     @Test
     fun theAppOpeningAVersion31DatabaseKeepsEveryRow() {

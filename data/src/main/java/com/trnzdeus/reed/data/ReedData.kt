@@ -55,6 +55,9 @@ class ReedData(context: Context) {
 
     val highlightStore: HighlightStore by lazy { HighlightStore(database.highlightDao()) }
 
+    /** W10: sync problem reports and the per-book detailed sync log. */
+    val syncReports: SyncReports by lazy { SyncReports(database.syncReportDao(), backgroundScope) }
+
     /** The Timing offsets per kind of audio output (Step 35). */
     val timingStore: TimingStore by lazy { TimingStore(database.outputProfileDao()) }
 
