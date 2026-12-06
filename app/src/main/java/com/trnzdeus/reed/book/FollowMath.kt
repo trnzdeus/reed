@@ -11,6 +11,8 @@ import kotlin.math.pow
 object FollowMath {
     /** The spoken line sits this far down the part of the page you can see (above the player). */
     const val TARGET_SHARE = 0.4f
+    /** W8: while a picture's words are read, the picture's centre sits here (the middle of the visible page). */
+    const val PICTURE_SHARE = 0.5f
     /** Share of the remaining distance moved per frame at 60 frames a second. */
     const val STEP_AT_60FPS = 0.085f
     /** Further than this many screens away (a seek, a chapter jump): jump instead of gliding. */

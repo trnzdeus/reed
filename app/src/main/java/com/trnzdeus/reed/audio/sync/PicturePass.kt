@@ -227,6 +227,7 @@ class PicturePass(
                 pictures.saveChapter(found.map { it.file to it.index }, rows, timings,
                     PictureChapterEntity(bookId, audioChapter, OCR_VERSION, PictureLineRule.VERSION, found.size, rows.size, placed, ocrMs, slowest, System.currentTimeMillis()),
                     moves.values.toList(), redo)
+                if (moves.isEmpty() && placed > 0) store.announceChange() // W8: an open book picks up its picture moments
                 if (moves.isNotEmpty()) {
                     store.announceChange()
                     Log.i(TAG, "PictureStarts for audio chapter $audioChapter: ${moves.size} moved (" +

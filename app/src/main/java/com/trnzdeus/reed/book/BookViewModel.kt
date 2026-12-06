@@ -109,7 +109,13 @@ data class HighlightInfo(val highlight: Highlight, val chapterNumber: Int?, val 
 data class BookmarkInfo(val id: SentenceId, val createdAt: Long, val chapterNumber: Int?, val startMs: Long?, val partName: String? = null)
 
 /** The sync map of the audio chapter playing, for highlighting and following ([timeline] empty while it isn't synced). */
-class ChapterMap(val bookId: String, val audioChapter: Int, val timeline: SyncTimeline)
+class ChapterMap(
+    val bookId: String,
+    val audioChapter: Int,
+    val timeline: SyncTimeline,
+    /** W8: the chapter's pictures with read lines, by (EPUB file, picture index in the file): their timed lines. */
+    val pictures: Map<Pair<Int, Int>, List<PictureMoment.Line>> = emptyMap(),
+)
 
 /**
  * The Book screen's "brain" (reading and listening on one screen): loads a book's text (the first chapters appear as
@@ -157,6 +163,8 @@ class BookViewModel(
     private val schedulePreparing: (replace: Boolean) -> Unit = {},
     /** A comic's page bookmarks (Step 48b); null in tests without them. */
     private val comicBookmarkStore: com.trnzdeus.reed.data.ComicBookmarkStore? = null,
+    /** W8: the pictures' read lines (Step 52); null in tests without them. */
+    private val pictureDao: com.trnzdeus.reed.data.db.PictureDao? = null,
 ) : ViewModel() {
 
     // ---- Step 43: adding the missing half
@@ -647,8 +655,29 @@ class BookViewModel(
             val starts = if (range == null) emptyList() else syncStore.sentenceStarts(bookId, range)
             val clauses = if (range == null) emptyList() else syncStore.clauseStarts(bookId, range)
             val words = if (range == null) emptyList() else syncStore.wordTimings(bookId, audioChapter) // Step 46
-            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses, words))
+            val pictures = if (range == null) emptyMap() else pictureLines(bookId, audioChapter) // W8, the same R2 rule
+            if (mapKey == key) _chapterMap.value = ChapterMap(bookId, audioChapter, SyncTimeline(starts, clauses, words), pictures)
         }
+    }
+
+    /** W8: the read picture lines of [audioChapter] with their timed words (Step 52), by (file, picture). */
+    private suspend fun pictureLines(bookId: String, audioChapter: Int): Map<Pair<Int, Int>, List<PictureMoment.Line>> = try {
+        val dao = pictureDao ?: return emptyMap()
+        val timings = dao.timings(bookId, audioChapter)
+        if (timings.isEmpty()) emptyMap() else {
+            val boxes = timings.map { it.fileIndex }.distinct().flatMap { dao.lines(bookId, it) }
+                .associateBy { Triple(it.fileIndex, it.pictureIndex, it.lineIndex) }
+            timings.sortedWith(compareBy({ it.fileIndex }, { it.pictureIndex }, { it.lineIndex })).mapNotNull { t ->
+                val b = boxes[Triple(t.fileIndex, t.pictureIndex, t.lineIndex)] ?: return@mapNotNull null
+                val w = t.words.split(',').mapNotNull { it.trim().toLongOrNull() }.sorted().toLongArray()
+                (t.fileIndex to t.pictureIndex) to PictureMoment.Line(b.x0, b.y0, b.x1, b.y1, b.text, w)
+            }.groupBy({ it.first }, { it.second })
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't load the pictures' read lines", e)
+        emptyMap()
     }
 
     /**
@@ -836,6 +865,7 @@ class BookViewModel(
                     chaptersVersion = app.chapterLoader.version,
                     output = app.audioOutput.output,
                     comicBookmarkStore = app.comicBookmarkStore,
+                    pictureDao = app.pictureDao.takeIf { ReedApplication.PICTURES_ON },
                 )
             }
         }

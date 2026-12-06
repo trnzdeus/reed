@@ -347,6 +347,7 @@ fun BookRoute(
             spokenLength = spokenLength,
             // (Step 41e: none for a chapter whose sync is unsure: its sentence times can't be trusted)
             timeline = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.timeline,
+            pictureLines = chapterMap?.takeIf { it.bookId == bookId && it.audioChapter == audio.audioChapter && audio.thisBook && !audio.unsure }?.pictures.orEmpty(),
             audioChapters = audioChapters.ifEmpty { if (audio.thisBook) live.value.chapters else emptyList() },
             pillBook = pillBook,
             player = player,
@@ -630,6 +631,8 @@ private fun BookScreen(
     /** How long each word takes to say (Step 40: phonemes); null until the book's words are looked up = syllables. */
     spokenLength: SpokenLength?,
     timeline: SyncTimeline?,
+    /** W8: the playing chapter's pictures with read lines (only with a trusted [timeline]). */
+    pictureLines: Map<Pair<Int, Int>, List<PictureMoment.Line>> = emptyMap(),
     audioChapters: List<BookChapter>,
     pillBook: PillBook?,
     player: ReedAudioPlayer,
@@ -777,6 +780,32 @@ private fun BookScreen(
         highlight.animate = !reduceMotion
         highlight.style = if (reduceMotion && chosenStyle == HighlightStyle.FLOW) HighlightStyle.SENTENCE else chosenStyle
     }
+    // ---- W8: the picture moments of the chapter playing (docs/design.md "Pictures read aloud")
+    val pictureMoments = remember { PictureMoments() }
+    val momentsByRow = remember(rows, pictureLines) {
+        if (pictureLines.isEmpty()) emptyMap() else buildMap {
+            rows.forEachIndexed { i, r ->
+                val image = (r as? BookRow.TextBlock)?.block as? Block.Image ?: return@forEachIndexed
+                val lines = pictureLines[r.chapter to r.picture] ?: return@forEachIndexed
+                val w = image.widthPx ?: return@forEachIndexed
+                val h = image.heightPx ?: return@forEachIndexed
+                val (fw, fh) = PictureMoment.frameFor(w, h)
+                PictureMoment(r.chapter, r.picture, fw, fh, lines).takeIf { !it.isEmpty }?.let { put(i, it) }
+            }
+        }
+    }
+    SideEffect {
+        pictureMoments.byRow = momentsByRow
+        pictureMoments.reduceMotion = reduceMotion
+        pictureMoments.style = highlight.style
+        pictureMoments.textSizeSp = textSizeSp
+        pictureMoments.following = following && audio.playing
+    }
+    LaunchedEffect(momentsByRow) { if (momentsByRow.isEmpty()) pictureMoments.clear() }
+    // A picture full screen (a tap outside its moment), and a picture's long-press menu
+    var fullPicture by remember { mutableStateOf<Pair<Block.Image, java.io.File>?>(null) }
+    var pictureMenu by remember { mutableStateOf<Pair<Int, androidx.compose.ui.geometry.Offset>?>(null) }
+    val pictureScope = rememberCoroutineScope()
     // Where each sentence is in the list (row, sentence in the row)
     val where = remember(rows) {
         HashMap<SentenceId, Pair<Int, Int>>().also { map ->
@@ -886,6 +915,7 @@ private fun BookScreen(
             }
             val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
             if (h != heard) heard = h
+            pictureMoments.update(at) // W8: read only while drawing the pictures; a moment starting or ending recomposes
             // The sweep: written every frame, read only while drawing the row being spoken
             if (highlight.style == HighlightStyle.FLOW && i >= 0) {
                 val nowStart = timeline.startAt(i)
@@ -1127,6 +1157,9 @@ private fun BookScreen(
                 playing = audio.playing,
                 highlight = highlight,
                 loadImage = loadImage,
+                pictureMoments = pictureMoments,
+                onOpenPicture = { image, file -> fullPicture = image to file },
+                onPictureMenu = { row, at -> pictureMenu = row to at },
                 onSavePosition = onSavePosition,
                 onTapPage = onTapPage,
                 onLongPressText = onLongPressText,
@@ -1150,6 +1183,7 @@ private fun BookScreen(
             chapterStart = audio.chapterStart.takeIf { timeline == null || timeline.isEmpty },
             audioChapter = audio.audioChapter ?: -1,
             timeline = timeline,
+            pictureRow = { pictureMoments.activeRow },
         )
 
         // The status bar area keeps the page colour, so text never runs under the clock
@@ -1182,6 +1216,36 @@ private fun BookScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
+            )
+        }
+
+        // W8: a picture's long-press menu ("View full screen · Play from here") and the picture full screen
+        pictureMenu?.let { (pictureRow, at) ->
+            val r = rows.getOrNull(pictureRow) as? BookRow.TextBlock
+            val image = r?.block as? Block.Image
+            if (r == null || image == null) { pictureMenu = null; return@let }
+            val actions = buildList {
+                add(com.trnzdeus.reed.ui.MenuAction(stringResource(R.string.picture_view_full)) {
+                    pictureMenu = null
+                    pictureScope.launch { loadImage(image.path)?.let { fullPicture = image to it } }
+                })
+                if (hasAudio && ChapterSync.hasAudio(audioChapters, r.at)) add(com.trnzdeus.reed.ui.MenuAction(stringResource(R.string.book_play_from_here)) {
+                    pictureMenu = null
+                    following = true
+                    // a picture the narrator reads: from just before its words; else from the sentence after it
+                    val start = pictureMoments.byRow[pictureRow]?.let { it.startMs - PictureMomentStyle.BEFORE_MS }?.takeIf { audio.thisBook }
+                        ?: timeline?.startOf(r.at)?.takeIf { audio.thisBook }
+                    if (start != null) player.playFrom(start.coerceAtLeast(0)) else player.listenFromSentence(bookId, r.at)
+                })
+            }
+            com.trnzdeus.reed.ui.DarkMenu(at, actions, onDismiss = { pictureMenu = null })
+        }
+        fullPicture?.let { (image, file) ->
+            PictureFullScreen(
+                file = file, widthPx = image.widthPx, heightPx = image.heightPx,
+                surround = com.trnzdeus.reed.ui.theme.comicSurround(theme),
+                description = image.alt.takeIf { it.isNotBlank() },
+                onClose = { fullPicture = null },
             )
         }
 
@@ -1566,6 +1630,9 @@ private fun BookPage(
     playing: Boolean,
     highlight: Highlight,
     loadImage: suspend (path: String) -> java.io.File?,
+    pictureMoments: PictureMoments,
+    onOpenPicture: (Block.Image, java.io.File) -> Unit,
+    onPictureMenu: (row: Int, atInWindow: androidx.compose.ui.geometry.Offset) -> Unit,
     onSavePosition: (bookId: String, position: SentenceId, progress: Float?) -> Unit,
     onTapPage: () -> Unit,
     onLongPressText: (row: Int, offset: Int) -> Unit,
@@ -1708,7 +1775,12 @@ private fun BookPage(
                     when {
                         row is BookRow.Cover -> CoverPage(state.book, topPadding = 72.dp)
                         row is BookRow.ChapterTitle -> ChapterTitleText(row.title, textSizeSp)
-                        row is BookRow.TextBlock && row.block is Block.Image -> ImageBlock(row.block, row.headingIcon, loadImage)
+                        row is BookRow.TextBlock && row.block is Block.Image -> ImageBlock(
+                            row.block, row.headingIcon, loadImage,
+                            moment = pictureMoments.byRow[index], moments = pictureMoments, row = index,
+                            onOpen = { f -> onOpenPicture(row.block, f) },
+                            onLongPress = { at -> onPictureMenu(index, at) },
+                        )
                         row is BookRow.TextBlock -> {
                             BookTextRow(
                                 block = row.block,
@@ -1762,6 +1834,8 @@ private fun FollowNarrator(
     /** Step 45: the chapter's timeline; when it's replaced by better timings (landmarks), the page glides, never jumps. */
     audioChapter: Int = -1,
     timeline: Any? = null,
+    /** W8: the row of a picture being read now: its centre is kept in the middle of the visible page instead. */
+    pictureRow: () -> Int? = { null },
 ) {
     val density = LocalDensity.current
     val currentRows by rememberUpdatedState(rows)
@@ -1776,6 +1850,19 @@ private fun FollowNarrator(
                 val dt = if (last == 0L) 16_666_667L else now - last
                 last = now
                 if (keeper.frozenAt != null) return@withFrameNanos null
+                pictureRow()?.let { p ->
+                    val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == p } ?: return@withFrameNanos p
+                    val r = currentRows.getOrNull(p) ?: return@withFrameNanos null
+                    val top = with(density) { r.topSpace().toPx() }
+                    val bottom = with(density) { 16.dp.toPx() } // ImageBlock's space below an illustration
+                    val centre = item.offset + top + (item.size - top - bottom) / 2f
+                    val d = centre - visible() * FollowMath.PICTURE_SHARE
+                    if (FollowMath.isFar(d, visible())) return@withFrameNanos p
+                    justSynced = false
+                    val step = FollowMath.step(d, dt)
+                    if (step != 0f) listState.dispatchRawDelta(step)
+                    return@withFrameNanos null
+                }
                 val (row, k) = placeState.value ?: return@withFrameNanos null
                 val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row } ?: return@withFrameNanos row
                 val r = currentRows.getOrNull(row) as? BookRow.TextBlock ?: return@withFrameNanos null
