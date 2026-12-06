@@ -22,8 +22,8 @@ android {
         // Versions (27 Nov 2026, docs/decisions.md): versionName X.Y.Z (Y = the last merged step: 0.52.0 after Step 52),
         // versionCode = X*10000 + Y*100 + Z, so it only ever goes up; tools/release.sh refuses a code that isn't higher
         // than the last release's.
-        versionCode = 5201
-        versionName = "0.52.1"
+        versionCode = 5202
+        versionName = "0.52.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // on-phone tests
         // The speech model's native libraries: arm64 only (both phones and the emulator are arm64)
         ndk {
