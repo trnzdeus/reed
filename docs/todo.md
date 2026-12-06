@@ -150,7 +150,11 @@ W8c. [night] (added by 2026-12-06, found in W8) One book's word pass for audio c
 W8d. [night] (added by 2026-12-06, found in W8) TEST 51 on the emulator: chapters 5–7 show "PREPARING SYNC" while the
     background queue logs "nothing left" (nothing prepares them). Check why the queue skips them (engine / finder
     version, "I'll pick", a failed state), fix if it's Reed's bug, else note it. Cap 1h.
-    IN PROGRESS: night 2026-12-06 RUN 4, step-w8d-queue-skips
+    DONE 2026-12-06, HASH: Reed's bug. The queue judged a saved sync by its audio stretch only, the pill (and the
+    sync itself) by audio AND text; TEST 51's sections moved after it was synced (chapters 4–12 kept syncs made for the
+    previous chapter's text), so the queue saw nothing to do and the pill waited forever. One rule now
+    (`ChapterText.samePairing`). Emulator: exactly those 9 chapters synced again, nothing in any other book; Dawnshard
+    byte-for-byte identical. Unit test +1 (fails on the old rule).
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names

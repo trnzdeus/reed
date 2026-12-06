@@ -504,8 +504,9 @@ class SyncQueue(
         val states = books.mapNotNull { book ->
             val chapters = source.chapters(book.id).ifEmpty { return@mapNotNull null }
             val synced = source.synced(book.id)
-            // A saved sync counts only for the same stretch of audio (if the chapter finder moved a chapter, it's redone)
-            val matching = synced.filter { s -> chapters.getOrNull(s.audioChapter)?.let { it.startMs == s.startMs && it.endMs == s.endMs } == true }
+            // A saved sync counts only for the same stretch of audio and the same text (if the chapter finder moved a
+            // chapter, or its sentences changed, it's redone; W8d: the same rule as the pill's)
+            val matching = synced.filter { s -> chapters.getOrNull(s.audioChapter)?.let { ChapterText.samePairing(s, it) } == true }
             val inIt = book.id == now.focus
             SyncPlan.BookState(
                 book.id, chapters,
