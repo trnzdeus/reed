@@ -267,6 +267,8 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   chapter, the picture is centred, a band + sweep run over its read lines (wash = the picture's own paper colour), small
   words get a gentle zoom inside the frame (≤ 2.2×); tap = whole picture / full screen (`PictureFullScreen`, PageZoom),
   long-press = View full screen · Play from here. Every look value in `PictureMomentStyle`; off with `PICTURES_ON`.
+  W8b (6 Dec 2026, docs/results-w8b.md, screen only): while a picture's words are read, a sentence whose start lies among
+  them (an unread caption the aligner laid there) isn't tinted; the tint stays on the sentence before the picture.
 
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two

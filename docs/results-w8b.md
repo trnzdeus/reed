@@ -22,3 +22,9 @@ and the "never back a sentence" hold are unchanged.
 ## Tests
 - Unit tests +3 (PictureMomentsStateTest): the caption skipped only while the words are read; a sentence after the words
   never touched; only captions at a chapter's start = no tint; the window's exact edges.
+- Computer tests: 656 ran, 0 failed (app 307, archive 15, data 68, epub 64, sync-engine 202); the five floors pass, all
+  five books ran (Dawnshard included).
+- Emulator (Pixel 8, debug build through tools/device-test.sh): on-phone app tests 82 / 0 failed; Reed's data intact.
+  By hand on TEST 51 chapter 4, at the same moment as W8's screenshot: the band is on the poster, the sentence above it
+  keeps its tint (fully read), and the caption has NO tint (docs/screenshots/w8b-caption-1..3.png: just before, the band
+  appearing, the words being read). Before the fix: docs/screenshots/w8/1-picture-moment-poster.png.
