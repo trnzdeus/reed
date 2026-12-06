@@ -157,6 +157,13 @@ class PictureMomentTest {
         val px = IntArray(10 * 4) { if (it % 3 == 0) ink else paper }
         assertEquals(0xECDFC2, PictureMoment.paperColor(px, 10, 4, 0, 0, 10, 4))
         assertNull(PictureMoment.paperColor(px, 10, 4, 5, 5, 5, 6))
+        // light letters on a red poster: the paper is the red, which covers more of the line
+        val red = 0xFFC3352E.toInt()
+        val cream = 0xFFF3E0AA.toInt()
+        val poster = IntArray(10 * 4) { if (it % 3 == 0) cream else red }
+        assertEquals(0xC3352E, PictureMoment.paperColor(poster, 10, 4, 0, 0, 10, 4))
+        // one flat colour
+        assertEquals(0xC3352E, PictureMoment.paperColor(IntArray(4) { red }, 2, 2, 0, 0, 2, 2))
     }
 
     @Test

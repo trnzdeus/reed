@@ -243,8 +243,10 @@ class PictureMoment(val file: Int, val picture: Int, val frameW: Float, val fram
         }
 
         /**
-         * The picture's paper colour round a line: the mean of the brightest half of the pixels in [x0]..[x1] × [y0]..[y1]
-         * of an ARGB picture [px] ([w] × [h]); null when there are none. (The letters are the dark half.)
+         * The picture's paper colour round a line: the pixels in [x0]..[x1] × [y0]..[y1] of an ARGB picture [px] ([w] × [h])
+         * split into a lighter and a darker group (two-means on brightness); the paper is the group covering more of the box
+         * (the letters cover less), dark letters on light paper or light letters on a dark poster alike. Its mean colour;
+         * null when the box is empty.
          */
         fun paperColor(px: IntArray, w: Int, h: Int, x0: Int, y0: Int, x1: Int, y1: Int): Int? {
             val a = x0.coerceIn(0, w)
@@ -252,13 +254,28 @@ class PictureMoment(val file: Int, val picture: Int, val frameW: Float, val fram
             val c = y0.coerceIn(0, h)
             val d = y1.coerceIn(0, h)
             if (b <= a || d <= c) return null
-            val all = ArrayList<Int>((b - a) * (d - c))
-            for (y in c until d) for (x in a until b) all += px[y * w + x]
-            fun lum(p: Int) = 299 * ((p shr 16) and 255) + 587 * ((p shr 8) and 255) + 114 * (p and 255)
-            val bright = all.sortedByDescending(::lum).take(max(1, all.size / 2))
-            val r = bright.sumOf { (it shr 16) and 255 } / bright.size
-            val g = bright.sumOf { (it shr 8) and 255 } / bright.size
-            val bl = bright.sumOf { it and 255 } / bright.size
+            val all = IntArray((b - a) * (d - c))
+            var n = 0
+            for (y in c until d) for (x in a until b) all[n++] = px[y * w + x]
+            fun lum(p: Int) = 0.299f * ((p shr 16) and 255) + 0.587f * ((p shr 8) and 255) + 0.114f * (p and 255)
+            val l = FloatArray(n) { lum(all[it]) }
+            var lo = l.min()
+            var hi = l.max()
+            var light = BooleanArray(n)
+            repeat(8) {
+                val cut = (lo + hi) / 2
+                light = BooleanArray(n) { l[it] > cut }
+                val lights = l.indices.filter { light[it] }
+                val darks = l.indices.filter { !light[it] }
+                if (lights.isNotEmpty()) hi = lights.map { l[it] }.average().toFloat()
+                if (darks.isNotEmpty()) lo = darks.map { l[it] }.average().toFloat()
+            }
+            val lightCount = light.count { it }
+            val paperIsLight = lightCount * 2 >= n
+            val paper = all.indices.filter { light[it] == paperIsLight }.ifEmpty { all.indices.toList() }
+            val r = paper.sumOf { (all[it] shr 16) and 255 } / paper.size
+            val g = paper.sumOf { (all[it] shr 8) and 255 } / paper.size
+            val bl = paper.sumOf { all[it] and 255 } / paper.size
             return (r shl 16) or (g shl 8) or bl
         }
     }
