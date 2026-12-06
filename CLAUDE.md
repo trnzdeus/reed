@@ -270,6 +270,13 @@ finer than that, and spoken word boundaries are naturally fuzzy by ~20–50 ms.
   W8b (6 Dec 2026, docs/results-w8b.md, screen only): while a picture's words are read, a sentence whose start lies among
   them (an unread caption the aligner laid there) isn't tinted; the tint stays on the sentence before the picture.
 
+## Sync problem reports (W10 DONE, 6 Dec 2026, DB v33, docs/results-w10.md; the look a CHOICE until Terry tries it)
+- Aa "Sync looks wrong?" / Chapters long-press "Report a sync problem" → what's wrong → "Try a fix" (`SyncFixer`:
+  re-listen the opening, re-pair, re-sync, then offer tap-to-lock = "Narrator is here").
+- A report turns on detailed logging for that book (numbers only, never book text; 14 days, 20 MB cap; Library long-press
+  switch). Settings → Sync reports (rows, Export to Downloads); `tools/fetch-reports.sh` pulls the exports from the one
+  real phone, read-only (refused in night and day runs).
+
 ## Brand & app icon
 - Logo (final, chosen 1 Nov 2026): a row of books seen from their page edges (fore-edge: two
   thin cover strips + cream page block with fine page lines) that gradually turns into rounded

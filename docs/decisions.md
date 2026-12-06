@@ -2012,3 +2012,20 @@ Question for Terry: is a release file on the private repo OK for these public-do
   (docs/releases/v0.52.1.md) instead of a 0.52.2 nobody would ever see 0.52.1 before.
 - Why: one release, one install, one set of spot checks on the Redmi. To switch: bump to 0.52.2 / 5202 in
   app/build.gradle.kts and move the "Also in this release" part into docs/releases/v0.52.2.md.
+
+## 6 Dec 2026 – W10: sync problem reports kept inside Reed (DB v33)
+- Decision: "Report a sync problem" (Aa → "Sync looks wrong?", the Chapters long-press) first tries a fix on the phone
+  (the chapter-opening listening check heard again, re-paired only when clearly strong, then the chapter re-synced; the
+  old sync stays in use until the new one is saved), then keeps a report. Reports and a per-book detailed sync log live
+  in Reed's database (v33: `sync_reports`, `sync_log`, `sync_logging`). "Export reports" writes one zip to Downloads;
+  `tools/fetch-reports.sh` (Terry only, phone plugged in) copies it to local/reports/ and prints a summary.
+- No book text: a log entry is a kind plus named NUMBERS (`SyncLogEvent` has no place for text); reports hold IDs,
+  times, the book's own title and the reader's own note. The on-emulator run checks every 4-word run of the chapter's
+  text against the export.
+- Reports have no foreign key: they stay until deleted, even after their book is removed (its title is copied). The
+  logging switch goes with its book. Logging: 14 days at most, off when its report is marked fixed, 20 MB per book (the
+  oldest entries dropped), no internet permission.
+- Why: apps can repair their own data (a pairing, a chapter's timings), but a bug in Reed's code needs a developer: the
+  phone tries first, and only what it can't fix reaches the Mac, with numbers Claude Code can diagnose.
+- How to turn it off: remove the `syncReport = …` line in BookScreen.kt (no entry points), and the Settings section by
+  passing `syncReports = null`; the tables stay (additive).

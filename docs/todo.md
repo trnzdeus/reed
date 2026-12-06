@@ -45,6 +45,7 @@
 - v32 = R3 (the chapter-opening listening check) IF it needs a database change (5 Dec 2026); otherwise unused.
 - v32 = 52c (moved starts next to read pictures, `picture_starts`): R3 needed no database change, so W6 took v32
   (5 Dec 2026). v33 is free again.
+- v33 = W10 (sync problem reports: `sync_reports`, `sync_log`, `sync_logging`; 6 Dec 2026). v34 is free.
 - Only one database-changing item at a time.
 
 ## The list

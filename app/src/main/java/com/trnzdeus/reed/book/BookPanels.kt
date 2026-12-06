@@ -233,6 +233,8 @@ fun AaPanelContent(
     onTimingDone: (Int) -> Unit = {},
     /** "Check timing…" (Step 37): opens "Match the pulse"; null hides the button. */
     onCheckTiming: (() -> Unit)? = null,
+    /** W10 "Sync looks wrong?": opens the report panel for the chapter playing / on the page; null hides it. */
+    onSyncLooksWrong: (() -> Unit)? = null,
     /** Step 42: false for a book with no audio: no Narrator row (and no [timing]: Size and Theme only). */
     narrator: Boolean = true,
     /** Step 42b: false for a book with no text (an audiobook alone): Theme only. */
@@ -317,7 +319,7 @@ fun AaPanelContent(
             modifier = Modifier.weight(1f),
         )
     }
-    if (timing != null) TimingRow(timing, onTimingChange, onTimingDone, onCheckTiming)
+    if (timing != null) TimingRow(timing, onTimingChange, onTimingDone, onCheckTiming, onSyncLooksWrong)
 }
 
 /** The Timing row's state: the offset shown (ms, + = later), and the name of the output (earphone profile) it's for. */
@@ -331,7 +333,7 @@ data class AaTiming(val offsetMs: Int, val outputName: String)
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -> Unit, onCheckTiming: (() -> Unit)?) {
+private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -> Unit, onCheckTiming: (() -> Unit)?, onSyncLooksWrong: (() -> Unit)? = null) {
     var value by remember(timing.offsetMs) { mutableFloatStateOf(timing.offsetMs.toFloat()) }
     val ms = (value / 10f).roundToInt() * 10
     val description = when {
@@ -365,9 +367,16 @@ private fun TimingRow(timing: AaTiming, onChange: (Int) -> Unit, onDone: (Int) -
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).testTag(TIMING_OUTPUT_TAG))
             }
             // "Match the pulse" (Step 37): a quick check of this output's timing
-            if (onCheckTiming != null) {
-                com.trnzdeus.reed.ui.PanelTextButton(stringResource(R.string.pulse_check_timing), onCheckTiming,
-                    Modifier.offset(x = (-14).dp).testTag(CHECK_TIMING_TAG))
+            // "Check timing…" and (W10) "Sync looks wrong?", side by side
+            if (onCheckTiming != null || onSyncLooksWrong != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onCheckTiming != null) {
+                    com.trnzdeus.reed.ui.PanelTextButton(stringResource(R.string.pulse_check_timing), onCheckTiming,
+                        Modifier.offset(x = (-14).dp).testTag(CHECK_TIMING_TAG))
+                }
+                if (onSyncLooksWrong != null) {
+                    com.trnzdeus.reed.ui.PanelTextButton(stringResource(R.string.sync_looks_wrong), onSyncLooksWrong,
+                        Modifier.offset(x = (-14).dp).testTag(SYNC_LOOKS_WRONG_TAG))
+                }
             }
         }
     }
@@ -462,6 +471,8 @@ class ChapterPreparing(
     val onResync: (Int) -> Unit,
     /** Step 41h: "Retry" on a chapter that couldn't be prepared. */
     val onRetry: (Int) -> Unit = {},
+    /** W10: "Report a sync problem" on a chapter's long-press menu (an audio chapter index); null hides it. */
+    val onReport: ((Int) -> Unit)? = null,
 )
 
 /**
@@ -512,7 +523,7 @@ fun ChaptersPanelContent(
                                 }
                             else -> Modifier.combinedClickable(
                                 onClick = { onPick(line) },
-                                onLongClick = if (preparing != null && line.ready == true && line.audioIndex != null) {
+                                onLongClick = if (preparing != null && line.audioIndex != null && (line.ready == true || preparing.onReport != null)) {
                                     { menu = line.audioIndex to placed.centre }
                                 } else null,
                             )
@@ -619,7 +630,12 @@ fun ChaptersPanelContent(
         }
     }
     menu?.let { (index, at) ->
-        DarkMenu(at, listOf(MenuAction(stringResource(R.string.chapters_resync)) { preparing.onResync(index) }), onDismiss = { menu = null }, overDarkPanel = true)
+        val ready = lines.firstOrNull { it.audioIndex == index }?.ready == true
+        val actions = buildList {
+            if (ready) add(MenuAction(stringResource(R.string.chapters_resync)) { preparing.onResync(index) })
+            preparing.onReport?.let { report -> add(MenuAction(stringResource(R.string.chapters_report)) { report(index) }) }
+        }
+        DarkMenu(at, actions, onDismiss = { menu = null }, overDarkPanel = true)
     }
 }
 

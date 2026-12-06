@@ -86,6 +86,10 @@ fun BoxScope.SettingsPanel(
     earphones: List<EarphoneRow> = emptyList(),
     onRemoveEarphones: (key: String) -> Unit = {},
     onCheckTiming: () -> Unit = {},
+    /** W10: Settings → Sync reports (null hides the section). */
+    syncReports: List<SyncReportRow>? = null,
+    syncReportsMessage: Pair<String, Boolean>? = null,
+    syncReportsActions: SyncReportsActions = SyncReportsActions(),
 ) {
     BackHandler(enabled = visible, onBack = onDismiss)
     Panel(visible, stringResource(R.string.settings), onDismiss = onDismiss) {
@@ -108,6 +112,11 @@ fun BoxScope.SettingsPanel(
         // Earphone profiles (Step 36)
         MonoLabel(stringResource(R.string.settings_earphones), Modifier.padding(top = 22.dp, bottom = 2.dp))
         EarphonesSection(earphones, onRemoveEarphones, onCheckTiming)
+        // W10: sync problem reports (after Earphones)
+        if (syncReports != null) {
+            MonoLabel(stringResource(R.string.settings_sync_reports), Modifier.padding(top = 22.dp, bottom = 2.dp))
+            SyncReportsSection(syncReports, syncReportsMessage, syncReportsActions)
+        }
         // The built-in dictionary's sources (Step 34): their licences ask for this credit
         MonoLabel(stringResource(R.string.settings_dictionary), Modifier.padding(top = 22.dp, bottom = 6.dp))
         Text(

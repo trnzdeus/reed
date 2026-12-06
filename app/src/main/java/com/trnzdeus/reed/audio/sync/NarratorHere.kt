@@ -117,6 +117,13 @@ class NarratorHere(
         val k = sentences.indexOfFirst { it.id == sentence }.takeIf { it >= 0 }
             ?: return notReady("not in audio chapter $audioChapter (text ${text.range}, ${sentences.size} timed sentences)")
         val away = NarratorHereRules.distance(starts, k, atMs, chapter.endMs)
+        // W10 detailed log: where the highlight had this sentence vs where the reader says the narrator was
+        val highlighted = starts.indexOfLast { it <= atMs }.takeIf { it >= 0 }?.let { sentences[it].id }
+        SyncLog.record(
+            bookId, com.trnzdeus.reed.data.SyncLogKind.CORRECTION, "audio_ch" to audioChapter, "at_ms" to atMs,
+            "ch" to sentence.chapter, "s" to sentence.sentence, "old_start_ms" to starts[k], "away_ms" to away,
+            "hl_ch" to highlighted?.chapter, "hl_s" to highlighted?.sentence,
+        )
         if (away > NarratorHereRules.MAX_AWAY_MS) {
             Log.i(TAG, "Narrator is here: $sentence is ${away / 1000} s from the narrator's ${atMs} ms; nothing changed")
             return Result.TooFar(away)

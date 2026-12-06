@@ -95,6 +95,17 @@ class OpeningPass(
             val doubts = doubtsOf(final, sections, saved)
             save(bookId, saved, doubts)
             OpeningDoubts.set(bookId, doubts)
+            // W10 detailed log: each opening heard now, its verdict and scores, and the pairing it led to (numbers only)
+            for (c in missing) {
+                val v = saved[c.startMs] ?: continue
+                val i = chapters.indexOf(c)
+                val now = final.getOrNull(i)?.text?.let { t -> sections.indexOfFirst { it.range == t }.takeIf { it >= 0 } }
+                SyncLog.record(
+                    bookId, com.trnzdeus.reed.data.SyncLogKind.PAIRING, "audio_ch" to i, "kind" to v.kind.ordinal, "best" to v.best,
+                    "score" to v.bestScore, "second" to v.second, "second_score" to v.secondScore, "heard_words" to v.heardWords,
+                    "section" to now, "changed" to if (changed) 1 else 0, "doubted" to if (final.getOrNull(i)?.let { OpeningDoubts.Key.of(it) } in doubts) 1 else 0,
+                )
+            }
             val tookMs = SystemClock.elapsedRealtime() - began
             Log.i(TAG, "Listening check of $bookId: ${missing.size} openings heard (%.0f s of audio) in $tookMs ms (model load $loadMs ms); "
                 .format(heardMs / 1000.0) + "verdicts ${heard.filterNotNull().groupingBy { it.kind }.eachCount()}; " +
@@ -156,6 +167,20 @@ class OpeningPass(
 
     /** The saved verdicts by chapter start (ms). */
     internal fun load(bookId: String): Map<Long, OpeningCheck.Verdict> = text(bookId)?.let { readVerdicts(it) }.orEmpty()
+
+    /**
+     * W10 "Try a fix": forgets what was heard at [startMs] so the next [run] hears that opening again (with the latest
+     * rule). Returns the old verdict (null = none was saved).
+     */
+    fun forget(bookId: String, startMs: Long): OpeningCheck.Verdict? {
+        val verdicts = load(bookId).toMutableMap()
+        val old = verdicts.remove(startMs) ?: return null
+        save(bookId, verdicts, savedDoubts(bookId))
+        return old
+    }
+
+    /** The saved verdict for the chapter starting at [startMs] (W10's log). */
+    fun verdict(bookId: String, startMs: Long): OpeningCheck.Verdict? = load(bookId)[startMs]
 
     /** The saved doubts (read when [OpeningDoubts] first needs this book: no EPUB to open, nothing heard). */
     fun savedDoubts(bookId: String): Map<OpeningDoubts.Key, String> = text(bookId)?.let { readDoubts(it) }.orEmpty()

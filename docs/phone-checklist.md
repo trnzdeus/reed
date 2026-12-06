@@ -721,3 +721,27 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   above the poster, and watch the caption "A poster from the summer fair." while the poster's words are read.
   **Pass:** the caption is never tinted while the band is on the poster; the sentence above the poster keeps its tint,
   fully read; after the poster's words the highlight moves on to the next sentence normally.
+
+## W10: sync problem reports (6 Dec 2026, docs/results-w10.md; the look is a CHOICE)
+- [ ] **Report a sync problem (Redmi first). Do:** in an ebook + audiobook book, play a chapter, open Aa → "Sync looks
+  wrong?", choose "The highlight is ahead of the voice", type a short note, tap "Try a fix"; close the panel while it
+  works. **Pass:** the panel shows "LISTENING TO THE OPENING…" then "RE-SYNCING CHAPTER N…"; playback never stops; after
+  it the toast says "Chapter N re-synced · tap where the narrator is?" (or "Nothing to fix automatically · report
+  saved"); the listening check takes at most a few minutes on the Redmi (time it).
+- [ ] **Tap-to-lock. Do:** tap "Tap" on that toast, then tap the sentence the narrator is reading. **Pass:** the pill
+  "Tap the sentence the narrator is reading" shows above the player; the tap gives "Narrator is here · re-aligned N
+  sentences" with Undo, and the highlight follows the voice from there.
+- [ ] **Chapters long-press. Do:** long-press a chapter (ready and not ready) in the Chapters panel. **Pass:** "Report a
+  sync problem" is in the menu (under "Re-sync this chapter" on a ready chapter) and opens the report panel for that
+  chapter.
+- [ ] **Settings → Sync reports. Do:** open Settings (the Reed circle). **Pass:** each report shows book, "CH 07 · 6 DEC ·
+  HIGHLIGHT AHEAD", its status, and "LOGGING ON · UNTIL …"; tap → Open the book there (page and audio together), Mark as
+  fixed (logging turns off), Detailed logging On/Off, Delete report (Undo under the list).
+- [ ] **Export (both phones; the Redmi is Android 12, so straight to Downloads). Do:** "Export reports", then Files →
+  Downloads. **Pass:** "reed-sync-reports-<date>.zip" is there; the reports now say EXPORTED (unless fixed); nothing asks
+  for a storage permission. Then on the Mac with the phone plugged in: `tools/fetch-reports.sh` copies it into
+  local/reports/ and prints a plain summary.
+- [ ] **Logging stays light. Do:** keep a book's detailed logging on for a day of normal reading and listening.
+  **Pass:** no slowdown; Settings → Sync reports still opens at once (the log is capped at 20 MB per book).
+- [ ] **Library long-press. Do:** long-press an ebook + audiobook book. **Pass:** "Detailed sync logging · On / Off" is in
+  the menu above Remove (not on ebook-only, audiobook-only books or comics).

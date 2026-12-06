@@ -50,7 +50,21 @@ class AppSyncSource(
 
     override suspend fun synced(bookId: String): List<SyncedChapter> = store.syncedChapters(bookId)
 
-    override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus =
+    override suspend fun sync(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus {
+        val began = android.os.SystemClock.elapsedRealtime()
+        SyncLog.record(bookId, com.trnzdeus.reed.data.SyncLogKind.STATUS, "audio_ch" to audioChapter, "state" to SyncLog.PREPARING, "force" to if (force) 1 else 0)
+        val status = syncOne(bookId, audioChapter, waitedFor, force, post)
+        // W10 detailed log: how the sync ended (numbers only), and its versions
+        val s = if (status is SyncStatus.Failed) null else runCatching { store.syncedChapter(bookId, audioChapter) }.getOrNull()
+        SyncLog.record(
+            bookId, com.trnzdeus.reed.data.SyncLogKind.STATUS, "audio_ch" to audioChapter,
+            "state" to if (status is SyncStatus.Failed) SyncLog.FAILED else SyncLog.SYNCED, "took_ms" to android.os.SystemClock.elapsedRealtime() - began,
+            "sentences" to s?.sentenceCount, "words" to s?.words, "start_ms" to s?.startMs, "end_ms" to s?.endMs, "engine" to s?.engineVersion,
+        )
+        return status
+    }
+
+    private suspend fun syncOne(bookId: String, audioChapter: Int, waitedFor: Boolean, force: Boolean, post: (SyncStatus) -> Unit): SyncStatus =
         if (waitedFor) {
             syncer.syncOne(bookId, audioChapter, force = force, post = post)
         } else {
