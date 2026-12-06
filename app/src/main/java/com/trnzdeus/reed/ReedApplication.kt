@@ -49,6 +49,8 @@ class ReedApplication : Application() {
         PrepareSyncWorker.schedule(this)
         // R3: chapters the listening check doubted, read from each book's saved file the first time it's asked about
         com.trnzdeus.reed.audio.sync.OpeningDoubts.saved = { id -> openingPass?.savedDoubts(id).orEmpty() }
+        // W10: the detailed sync log (only books whose logging is on write anything)
+        com.trnzdeus.reed.audio.sync.SyncLog.sink = { id, event -> data.syncReports.record(id, event) }
         audioOutput // starts watching the audio output, so every change is logged
         // Step 43: audio-time bookmarks of a book that gained its text become sentence bookmarks as chapters are synced
         appScope.launch { audioBookmarkConverter.watch(syncQueue.finished) }
@@ -198,6 +200,17 @@ class ReedApplication : Application() {
     /** The Chapters panel's preparing: readiness, a book's mode, "Prepare…" and "Re-sync" (Step 31). */
     val bookPreparing: BookPreparing by lazy {
         BookPreparing(syncQueue, data.syncStore, libraryRepository, chapterLoader, schedule = { PrepareSyncWorker.schedule(this) })
+    }
+
+    /** W10: sync problem reports and the per-book detailed sync log. */
+    val syncReports get() = data.syncReports
+
+    /** W10 "Try a fix": re-listen, re-pair, re-sync one reported chapter. */
+    val syncFixer: com.trnzdeus.reed.audio.sync.SyncFixer by lazy {
+        com.trnzdeus.reed.audio.sync.SyncFixer(
+            appScope, data.syncReports, chapterLoader, data.syncStore, syncQueue, openingPass,
+            resync = { id, ch -> bookPreparing.resync(id, ch) },
+        )
     }
 
     /** Prepares chapters before you reach them: the one playing first, then the next, then the rest (Step 30). */

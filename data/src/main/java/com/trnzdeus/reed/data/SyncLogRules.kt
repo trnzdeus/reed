@@ -126,6 +126,23 @@ object SyncLogRules {
         return last
     }
 
+    /** How a fix ended: something changed (re-paired, or starts moved), nothing changed, or the re-sync failed. */
+    fun outcomeOf(repaired: Boolean, startsMoved: Int?, resyncFailed: Boolean): SyncReportOutcome = when {
+        repaired || (startsMoved ?: 0) > 0 -> SyncReportOutcome.CHANGED
+        resyncFailed -> SyncReportOutcome.FAILED
+        else -> SyncReportOutcome.NOTHING
+    }
+
+    /** What the toast at the end of a fix offers (design.md "Try a fix" step 4–5). */
+    enum class FixToast { OFFER_TAP, OFFER_STILL_WRONG, NOTHING_TO_FIX, FAILED }
+
+    fun toastFor(choice: SyncReportChoice, outcome: SyncReportOutcome): FixToast = when (outcome) {
+        SyncReportOutcome.CHANGED ->
+            if (choice == SyncReportChoice.AHEAD || choice == SyncReportChoice.BEHIND) FixToast.OFFER_TAP else FixToast.OFFER_STILL_WRONG
+        SyncReportOutcome.NOTHING -> FixToast.NOTHING_TO_FIX
+        SyncReportOutcome.FAILED -> FixToast.FAILED
+    }
+
     /** The status after the fix's toast: no tap = fixed; "Still wrong" or nothing to fix = still wrong. */
     fun statusAfterFix(outcome: SyncReportOutcome, stillWrongTapped: Boolean): SyncReportStatus = when {
         stillWrongTapped -> SyncReportStatus.STILL_WRONG

@@ -157,6 +157,20 @@ class OpeningPass(
     /** The saved verdicts by chapter start (ms). */
     internal fun load(bookId: String): Map<Long, OpeningCheck.Verdict> = text(bookId)?.let { readVerdicts(it) }.orEmpty()
 
+    /**
+     * W10 "Try a fix": forgets what was heard at [startMs] so the next [run] hears that opening again (with the latest
+     * rule). Returns the old verdict (null = none was saved).
+     */
+    fun forget(bookId: String, startMs: Long): OpeningCheck.Verdict? {
+        val verdicts = load(bookId).toMutableMap()
+        val old = verdicts.remove(startMs) ?: return null
+        save(bookId, verdicts, savedDoubts(bookId))
+        return old
+    }
+
+    /** The saved verdict for the chapter starting at [startMs] (W10's log). */
+    fun verdict(bookId: String, startMs: Long): OpeningCheck.Verdict? = load(bookId)[startMs]
+
     /** The saved doubts (read when [OpeningDoubts] first needs this book: no EPUB to open, nothing heard). */
     fun savedDoubts(bookId: String): Map<OpeningDoubts.Key, String> = text(bookId)?.let { readDoubts(it) }.orEmpty()
 

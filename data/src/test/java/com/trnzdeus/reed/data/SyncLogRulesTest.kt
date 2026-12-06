@@ -1,5 +1,6 @@
 package com.trnzdeus.reed.data
 
+import com.trnzdeus.reed.data.SyncLogRules.FixToast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,6 +59,21 @@ class SyncLogRulesTest {
         assertEquals(SyncReportStatus.FIXED, SyncLogRules.statusAfterExport(SyncReportStatus.FIXED))
         assertEquals(SyncReportStatus.EXPORTED, SyncLogRules.statusAfterExport(SyncReportStatus.STILL_WRONG))
         assertEquals("reed-sync-reports-2026-12-06.zip", SyncLogRules.exportName("2026-12-06"))
+    }
+
+    @Test
+    fun howAFixEndsAndWhatItsToastOffers() {
+        assertEquals(SyncReportOutcome.CHANGED, SyncLogRules.outcomeOf(repaired = true, startsMoved = null, resyncFailed = true))
+        assertEquals(SyncReportOutcome.CHANGED, SyncLogRules.outcomeOf(repaired = false, startsMoved = 3, resyncFailed = false))
+        assertEquals(SyncReportOutcome.NOTHING, SyncLogRules.outcomeOf(repaired = false, startsMoved = 0, resyncFailed = false))
+        assertEquals(SyncReportOutcome.FAILED, SyncLogRules.outcomeOf(repaired = false, startsMoved = null, resyncFailed = true))
+        val t = SyncLogRules
+        assertEquals(FixToast.OFFER_TAP, t.toastFor(SyncReportChoice.AHEAD, SyncReportOutcome.CHANGED))
+        assertEquals(FixToast.OFFER_TAP, t.toastFor(SyncReportChoice.BEHIND, SyncReportOutcome.CHANGED))
+        assertEquals(FixToast.OFFER_STILL_WRONG, t.toastFor(SyncReportChoice.WRONG_TEXT, SyncReportOutcome.CHANGED))
+        assertEquals(FixToast.OFFER_STILL_WRONG, t.toastFor(SyncReportChoice.OTHER, SyncReportOutcome.CHANGED))
+        assertEquals(FixToast.NOTHING_TO_FIX, t.toastFor(SyncReportChoice.AHEAD, SyncReportOutcome.NOTHING))
+        assertEquals(FixToast.FAILED, t.toastFor(SyncReportChoice.OTHER, SyncReportOutcome.FAILED))
     }
 
     @Test
