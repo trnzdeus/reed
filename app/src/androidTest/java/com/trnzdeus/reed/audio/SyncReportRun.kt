@@ -47,7 +47,7 @@ import java.util.zip.ZipInputStream
 class SyncReportRun {
 
     @Test
-    fun reportFixLogAndExport() = runBlocking {
+    fun reportFixLogAndExport() = runBlocking<Unit> {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Run with -e w10 true", args.getString("w10") == "true")
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ReedApplication
@@ -118,7 +118,8 @@ class SyncReportRun {
             val logFile = Regex("\"log_file\": \"(log-\\d+\\.tsv)\"").find(files.getValue("report-$reportId.json"))!!.groupValues[1]
             assertTrue("the log is in the export", files.getValue(logFile).lines().size > 3)
             val epub = app.libraryRepository.bookForReading(book.id)!!.epubFile
-            val sentences = EpubFile.open(epub).use { e -> ChapterText.sentences(e.chapters().toList(), chapter.text!!) }
+            // the whole book's text (a test copy's chapter can be short)
+            val sentences = EpubFile.open(epub).use { e -> ChapterText.sentences(e.chapters().toList(), com.trnzdeus.reed.data.TextRange.ofPages(0, null)) }
             val everything = files.values.joinToString("\n")
             var checked = 0
             for (s in sentences) {
@@ -131,8 +132,8 @@ class SyncReportRun {
                     checked++
                 }
             }
-            assertTrue("the chapter's text was checked", checked > 50)
-            log.append("4. export: ${files.size} files, ${bytes.size} bytes, $checked runs of the chapter's text checked: none inside\n")
+            assertTrue("the book's text was checked ($checked runs)", checked > 50)
+            log.append("4. export: ${files.size} files, ${bytes.size} bytes, $checked runs of the book's text checked: none inside\n")
 
             // 5. logging off: nothing more is logged
             reports.setLogging(book.id, on = false)

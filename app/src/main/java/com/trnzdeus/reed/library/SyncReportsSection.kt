@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -116,10 +117,10 @@ fun SyncReportsSection(rows: List<SyncReportRow>, message: Pair<String, Boolean>
                 MonoLabel(row.status, Modifier.padding(start = 10.dp), color = PanelMuted)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PanelTextButton(stringResource(R.string.sync_reports_export), actions.onExport, Modifier.testTag(SYNC_REPORTS_EXPORT_TAG))
-            MonoLabel(stringResource(R.string.sync_reports_export_note), Modifier.weight(1f).padding(start = 4.dp))
-        }
+        // (as "Check timing…": the text button's own padding sits outside the column's edge)
+        PanelTextButton(stringResource(R.string.sync_reports_export), actions.onExport,
+            Modifier.offset(x = (-14).dp).padding(top = 4.dp).testTag(SYNC_REPORTS_EXPORT_TAG))
+        MonoLabel(stringResource(R.string.sync_reports_export_note))
         message?.let { (text, undo) ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag(SYNC_REPORTS_MESSAGE_TAG)) {
                 MonoLabel(text.uppercase(), Modifier.weight(1f))
