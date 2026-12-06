@@ -165,7 +165,55 @@ class BookViewModel(
     private val comicBookmarkStore: com.trnzdeus.reed.data.ComicBookmarkStore? = null,
     /** W8: the pictures' read lines (Step 52); null in tests without them. */
     private val pictureDao: com.trnzdeus.reed.data.db.PictureDao? = null,
+    /** W10: sync problem reports and "Try a fix"; null in tests without them. */
+    private val syncReports: com.trnzdeus.reed.data.SyncReports? = null,
+    private val syncFixer: com.trnzdeus.reed.audio.sync.SyncFixer? = null,
+    private val sectionsOf: suspend (bookId: String) -> List<com.trnzdeus.reed.audio.BookSections.Section>? = { null },
 ) : ViewModel() {
+
+    // ---- W10: sync problem reports
+
+    /** The Book screen's hooks for reports, or null when they're off (tests). */
+    fun syncReportHooks(bookId: String): SyncReportHooks? {
+        val reports = syncReports ?: return null
+        val fixer = syncFixer ?: return null
+        return SyncReportHooks(
+            progress = fixer.progress,
+            done = fixer.done,
+            consumeDone = fixer::consumeDone,
+            submit = { audioChapter, choice, note, audioMs, at ->
+                appScope.launch {
+                    val book = repository.bookForListening(bookId)
+                    val chapters = runCatching { loadChapters(bookId) }.getOrDefault(emptyList())
+                    val text = chapters.getOrNull(audioChapter)?.text
+                    val section = text?.let { t -> sectionsOf(bookId)?.indexOfFirst { it.range == t }?.takeIf { it >= 0 } } ?: -1
+                    val now = System.currentTimeMillis()
+                    val id = reports.create(
+                        com.trnzdeus.reed.data.db.SyncReportEntity(
+                            bookId = bookId, bookTitle = book?.title.orEmpty(), section = section, audioChapter = audioChapter,
+                            audioMs = audioMs, sentenceChapter = at?.chapter, sentence = at?.sentence, createdAt = now, updatedAt = now,
+                            choice = choice.code, note = note, tried = "", repairedFrom = null, repairedTo = null, startsMoved = null,
+                            outcome = null, status = com.trnzdeus.reed.data.SyncReportStatus.TRYING.code,
+                        ),
+                    )
+                    reports.record(bookId, com.trnzdeus.reed.data.SyncLogEvent.of(
+                        com.trnzdeus.reed.data.SyncLogKind.FIX, "report" to id, "audio_ch" to audioChapter, "section" to section,
+                        "choice" to choice.ordinal, "audio_ms" to audioMs, "at_ch" to at?.chapter, "at_s" to at?.sentence,
+                    ))
+                    fixer.start(id, bookId, audioChapter, choice)
+                }
+            },
+            stillWrong = { id, tapped -> appScope.launch { fixer.stillWrong(id, tapped) } },
+            tapped = { id ->
+                appScope.launch {
+                    reports.report(id)?.let { r ->
+                        val tried = (r.tried.split(',').filter(String::isNotEmpty) + com.trnzdeus.reed.data.SyncFixStep.TAP.code).distinct().joinToString(",")
+                        reports.update(r.copy(tried = tried))
+                    }
+                }
+            },
+        )
+    }
 
     // ---- Step 43: adding the missing half
 
@@ -875,6 +923,9 @@ class BookViewModel(
                     output = app.audioOutput.output,
                     comicBookmarkStore = app.comicBookmarkStore,
                     pictureDao = app.pictureDao.takeIf { ReedApplication.PICTURES_ON },
+                    syncReports = app.syncReports,
+                    syncFixer = app.syncFixer,
+                    sectionsOf = app.chapterLoader::sectionsOf,
                 )
             }
         }

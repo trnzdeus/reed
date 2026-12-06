@@ -195,7 +195,7 @@ private data class BookAudio(
 }
 
 /** Which panel is open over the book. */
-private enum class OpenPanel { NONE, AA, CHAPTERS, NOTE, FIND }
+private enum class OpenPanel { NONE, AA, CHAPTERS, NOTE, FIND, REPORT }
 
 /**
  * The Book screen: reading and listening on one screen (design: "Book screen"). Connects it to its ViewModel and the
@@ -392,6 +392,7 @@ fun BookRoute(
                 onRemoveAudioBookmark = { ms -> viewModel.removeAudioBookmark(bookId, ms) },
                 syncing = firstSync?.first == bookId,
                 glideRequests = glides,
+                syncReport = remember(bookId) { viewModel.syncReportHooks(bookId) },
             )
         }
         // Step 43: the listening view fading out over the page, its big cover shrinking into the pill
@@ -686,6 +687,8 @@ private fun BookScreen(
     syncing: Boolean = false,
     /** Step 43: the page glides to these sentences (the narrator's place once its chapter is synced). */
     glideRequests: Flow<SentenceId> = emptyFlow(),
+    /** W10: sync problem reports (null: off). */
+    syncReport: SyncReportHooks? = null,
 ) {
     // The earphone profile in use (Step 36); null until the profiles are read (then the phone speaker's default)
     val timingNow = timingView ?: TimingView.SPEAKER
@@ -1033,6 +1036,58 @@ private fun BookScreen(
     val farWord = stringResource(R.string.narrator_here_far)
     val resources = LocalContext.current.resources
 
+    // ---- W10: sync problem reports. The report panel's chapter (audio index), the panel's key, and the tap-to-lock pill
+    // (set to the report's id after "Still wrong" / "Tap": the next tap on a sentence is "Narrator is here")
+    var reportChapter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var reportKey by rememberSaveable { mutableStateOf(0L) }
+    var reportAudioMs by remember { mutableStateOf<Long?>(null) }
+    var tapLock by remember { mutableStateOf<Long?>(null) }
+    val reportProgress = syncReport?.progress?.collectAsStateWithLifecycle()?.value
+    fun openReport(audioChapter: Int) {
+        reportChapter = audioChapter
+        reportKey = System.currentTimeMillis()
+        reportAudioMs = live.value.takeIf { audio.thisBook }?.positionMs
+        marks.clear()
+        panel = OpenPanel.REPORT
+    }
+    fun chapterLabel(index: Int): String =
+        com.trnzdeus.reed.player.PillText.number(audioChapters, index)?.let { "%02d".format(it) }
+            ?: com.trnzdeus.reed.player.PillText.name(audioChapters, index) ?: "%02d".format(index + 1)
+    val fixedWord = stringResource(R.string.report_fixed_toast)
+    val fixedTapWord = stringResource(R.string.report_fixed_tap_toast)
+    val stillWrongWord = stringResource(R.string.report_still_wrong)
+    val tapWord = stringResource(R.string.report_tap)
+    val nothingWord = stringResource(R.string.report_nothing_toast)
+    val failedWord = stringResource(R.string.report_failed_toast)
+    if (syncReport != null) {
+        val done = syncReport.done.collectAsStateWithLifecycle().value
+        LaunchedEffect(done) {
+            val d = done ?: return@LaunchedEffect
+            syncReport.consumeDone()
+            if (panel == OpenPanel.REPORT) panel = OpenPanel.NONE
+            val label = chapterLabel(d.audioChapter)
+            when (d.toast) {
+                com.trnzdeus.reed.data.SyncLogRules.FixToast.OFFER_TAP -> toast.show(fixedTapWord.format(label), actionLabel = tapWord) {
+                    syncReport.stillWrong(d.reportId, true)
+                    tapLock = d.reportId
+                }
+                com.trnzdeus.reed.data.SyncLogRules.FixToast.OFFER_STILL_WRONG -> toast.show(fixedWord.format(label), actionLabel = stillWrongWord) {
+                    syncReport.stillWrong(d.reportId, true)
+                    tapLock = d.reportId
+                }
+                com.trnzdeus.reed.data.SyncLogRules.FixToast.NOTHING_TO_FIX -> toast.show(nothingWord)
+                com.trnzdeus.reed.data.SyncLogRules.FixToast.FAILED -> toast.show(failedWord)
+            }
+        }
+    }
+    /** What the listener hears now (whole-book audio ms, Timing applied): the tap-to-lock moment. */
+    fun heardNow(): Long? {
+        val s = live.value
+        if (s.bookId != bookId || s.pulse) return null
+        val p = if (s.isPlaying) predictor.predict(System.nanoTime()) else s.positionMs
+        return com.trnzdeus.reed.audio.Timing.displayAt(p, 0, correction.value)
+    }
+
     // ---- Highlights (Step 33): kept as text places; turned into places in the rows only to draw them
     val page = remember(rows, where) {
         object : PageText {
@@ -1115,7 +1170,27 @@ private fun BookScreen(
     }
 
     // A tap on a highlight opens its menu (instead of showing or hiding the top bar)
-    val onTapText = { row: Int, offset: Int ->
+    val onTapText = tap@{ row: Int, offset: Int ->
+        val lock = tapLock
+        val tapped = lock?.let { (rows.getOrNull(row) as? BookRow.TextBlock)?.block?.sentencesOrEmpty?.lastOrNull { it.start <= offset }?.id }
+        if (lock != null && tapped != null) {
+            // W10 tap-to-lock: this tap is "Narrator is here" (a user correction, its usual toast and Undo)
+            tapLock = null
+            val at = heardNow()
+            if (at != null) scope.launch {
+                when (val r = onNarratorIsHere(tapped, at)) {
+                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Applied -> {
+                        syncReport?.tapped(lock)
+                        following = true
+                        val count = resources.getQuantityString(R.plurals.narrator_here_realigned, r.changed, r.changed)
+                        toast.show("$narratorWord · $count") { onUndoNarratorIsHere(r.landmarkId) }
+                    }
+                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.TooFar -> toast.show(farWord)
+                    else -> Unit
+                }
+            }
+            return@tap true
+        }
         val id = if (marks.selection == null) HighlightMath.hit(rowMarks, row, offset) else null
         val h = id?.let { savedHighlights.firstOrNull { it.id == id } }
         val selection = h?.let { HighlightMath.selectionOf(it, page) }
@@ -1217,6 +1292,15 @@ private fun BookScreen(
             onFind = { marks.clear(); panel = OpenPanel.FIND },
         )
 
+        // W10: after "Still wrong" / "Tap": the next tap on a sentence locks the narrator's place there
+        if (tapLock != null) {
+            TapToLockPill(
+                onCancel = { tapLock = null },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { translationY = -(sheet.coveredDp(navDp) + 12) * density.density },
+            )
+        } else
         // Scrolled away while listening: a way back to the narrator, just above the player
         if (audio.playing && !following && place != null) {
             val narratorBelow by remember { derivedStateOf { (placeState.value?.first ?: 0) > listState.firstVisibleItemIndex } }
@@ -1413,6 +1497,7 @@ private fun BookScreen(
                 jumpRequests.value = JumpRequest(id.chapter, id)
             }
         }
+        val keyboard0 = LocalSoftwareKeyboardController.current
         Panel(panel == OpenPanel.AA, stringResource(R.string.panel_reading), onDismiss = { panel = OpenPanel.NONE }, keepBuilt = true) {
             AaPanelContent(
                 settings = settings ?: ReaderSettings(),
@@ -1433,6 +1518,27 @@ private fun BookScreen(
                 onCheckTiming = {
                     panel = OpenPanel.NONE
                     onCheckTiming()
+                },
+                // W10: the chapter playing (this book loaded), else the chapter on the page
+                onSyncLooksWrong = if (syncReport == null || !hasAudio || audioChapters.isEmpty()) null else ({
+                    val chapter = audio.audioChapter.takeIf { audio.thisBook }
+                        ?: currentPlace?.let { ChapterSync.audioChapterFor(audioChapters, it) }
+                    if (chapter != null) openReport(chapter)
+                }),
+            )
+        }
+        // W10: the report panel (a chapter's sync problem): Try a fix runs on, even if it's closed
+        Panel(panel == OpenPanel.REPORT && reportChapter != null, stringResource(R.string.report_title), onDismiss = { keyboard0?.hide(); panel = OpenPanel.NONE }) {
+            val chapter = reportChapter ?: 0
+            val where = listOfNotNull("CH " + chapterLabel(chapter), reportAudioMs?.let(BookmarkText::clock)).joinToString(" · ")
+            SyncReportPanelContent(
+                key = reportKey,
+                where = where,
+                progress = reportProgress?.takeIf { it.audioChapter == chapter },
+                onCancel = { keyboard0?.hide(); panel = OpenPanel.NONE },
+                onTryFix = { choice, note ->
+                    keyboard0?.hide()
+                    syncReport?.submit(chapter, choice, note, reportAudioMs, currentPlace)
                 },
             )
         }
@@ -1521,6 +1627,7 @@ private fun BookScreen(
                     onPrepare = onPrepareChapters,
                     onResync = onResync,
                     onRetry = onRetry,
+                    onReport = syncReport?.let { { index: Int -> openReport(index) } },
                 )
             }
             val bookmarkLines = remember(bookmarks, rows, where) {
