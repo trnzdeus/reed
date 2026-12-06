@@ -136,14 +136,17 @@ class SyncFixer(
         val oldSync = store.syncedChapter(bookId, audioChapter)
         val oldStarts = chapter.text?.let { startsOf(bookId, it) }.orEmpty()
         resync(bookId, audioChapter)
-        val newSync = withTimeoutOrNull(resyncTimeoutMs) {
-            combine(queue.finished, queue.failed) { _, failed -> failed }.first { failed ->
-                (bookId to audioChapter) in failed || store.syncedChapter(bookId, audioChapter)?.let { s ->
-                    s.syncedAt > (oldSync?.syncedAt ?: -1) && (oldSync?.startVersion == null || s.startVersion != null)
-                } == true
-            }
-            store.syncedChapter(bookId, audioChapter)?.takeIf { it.syncedAt > (oldSync?.syncedAt ?: -1) }
+        suspend fun newer() = store.syncedChapter(bookId, audioChapter)?.takeIf { it.syncedAt > (oldSync?.syncedAt ?: -1) }
+        // the new sync saved (or the queue gave up on the chapter)
+        withTimeoutOrNull(resyncTimeoutMs) {
+            combine(queue.finished, queue.failed) { _, failed -> failed }.first { failed -> (bookId to audioChapter) in failed || newer() != null }
         }
+        // compare like with like: when the old starts had been corrected from the word times (Step 47), wait (a while)
+        // for the new ones to be corrected too
+        if (newer() != null && oldSync?.startVersion != null) {
+            withTimeoutOrNull(START_WAIT_MS) { while (newer()?.startVersion == null) kotlinx.coroutines.delay(5_000) }
+        }
+        val newSync = newer()
         val moved = newSync?.let { s -> s.text?.let { SyncLogRules.startsMoved(oldStarts, startsOf(bookId, it)) } }
         note(moved)
         log(SyncLogEvent.of(
@@ -162,5 +165,7 @@ class SyncFixer(
 
     companion object {
         private const val TAG = "SyncFixer"
+        /** How long to wait for the re-synced chapter's starts to be corrected from its word times. */
+        private const val START_WAIT_MS = 10 * 60_000L
     }
 }
