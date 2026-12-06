@@ -4,6 +4,8 @@ import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.BookChapter
 import com.trnzdeus.reed.data.PrepareMode
 import com.trnzdeus.reed.data.SyncedChapter
+import com.trnzdeus.reed.data.TextRange
+import com.trnzdeus.reed.epub.SentenceId
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -136,6 +138,23 @@ class SyncQueueTest {
         library.synced.clear()
         queue.prepareAhead()
         assertEquals("nothing is ever redone", emptyList<Triple<String, Int, Boolean>>(), library.synced)
+    }
+
+    /**
+     * W8d: a chapter whose saved sync was made for other text (the sections were found again; the audio stretch is the
+     * same) isn't done: the pill shows it as preparing, so the queue must prepare it (it used to say "nothing left").
+     */
+    @Test
+    fun aChapterWhoseTextChangedIsSyncedAgainNotLeftPreparingForever() = runTest {
+        val library = FakeLibrary(listOf(book("a")))
+        library.saved["a"] = (1..5).map { i ->
+            val c = chapters[i]
+            val old = SyncedChapter(i, c.startMs, c.endMs, PauseRhythmAligner.ENGINE_VERSION, 0, 1, 0, 0)
+            if (i == 3) old.copy(text = TextRange(SentenceId(3, 12), SentenceId(4, 0))) else old
+        }.toMutableList()
+        assertTrue("the pill's rule: chapter 3 isn't up to date", !ChapterText.isUpToDate(library.saved["a"]!![2], chapters[3]))
+        queue(library).prepareAhead()
+        assertEquals(listOf(3), library.synced.map { it.second })
     }
 
     // ---- R3: the listening check ----

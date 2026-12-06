@@ -95,8 +95,15 @@ object ChapterText {
         engineVersion: Int = PauseRhythmAligner.ENGINE_VERSION,
         text: TextRange? = chapter.text,
     ): Boolean =
-        synced != null && synced.engineVersion == engineVersion && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs &&
-            sameText(synced.text, text)
+        synced != null && synced.engineVersion == engineVersion && samePairing(synced, chapter, text)
+
+    /**
+     * W8d (6 Dec 2026): was [synced] made for THIS pairing of [chapter]: the same stretch of audio AND the same text?
+     * The one rule for the pill, the highlight and the background queue (the queue once checked the audio only, so a
+     * chapter whose text changed looked done to it while the pill waited for it: "PREPARING SYNC" forever).
+     */
+    fun samePairing(synced: SyncedChapter, chapter: BookChapter, text: TextRange? = chapter.text): Boolean =
+        synced.startMs == chapter.startMs && synced.endMs == chapter.endMs && sameText(synced.text, text)
 
     /**
      * R2 (5 Dec 2026): may the sentence highlight use [synced]'s saved times for [chapter]? Only if they were made for
@@ -105,8 +112,7 @@ object ChapterText {
      * sentences now belong to other audio), no sync yet (still preparing), or an unsure one is not: no sweep there.
      */
     fun mayHighlight(synced: SyncedChapter?, chapter: BookChapter?): Boolean =
-        synced != null && chapter != null && synced.startMs == chapter.startMs && synced.endMs == chapter.endMs &&
-            sameText(synced.text, chapter.text) && statusOf(synced, chapter) is SyncStatus.Synced
+        synced != null && chapter != null && samePairing(synced, chapter) && statusOf(synced, chapter) is SyncStatus.Synced
 
     /** The words of [sentences] (Step 41e: the "Sync unsure" check compares them with the chapter's audio). */
     fun words(sentences: List<BookSentence>): Int = sentences.sumOf { s -> s.text.split(WHITESPACE).count { it.isNotEmpty() } }
