@@ -477,6 +477,9 @@ scrolling stops following and shows "Back to narrator", as usual.
   because its picture is made up). Lines already finished have no wash; lines not reached yet are fully washed.
 - Sweep position: spread over the characters of the read lines in order (a line break counts as one character), driven
   by the picture lines' own timed words from Step 52 (word timings where Step 46 has them, else the even spread).
+- The text around it (W8 + W8b, 6 Dec 2026): while the picture's words are read, the sentence before the picture keeps its
+  tint and counts as said in full; a sentence whose sync time falls among the picture's words (typically an unread
+  caption under it) is not tinted then. After the last word, the text highlight carries on as usual.
 
 **3. The gentle zoom.** Only when the words in the picture look smaller on screen than the book's own reading text:
 if a read line's height on screen is less than the reading text size × 1.15, the picture zooms inside its own frame

@@ -910,8 +910,11 @@ private fun BookScreen(
             predictor.report(s.positionMs, s.positionAtNanos, s.speed, s.isPlaying && !s.isBuffering)
             val predicted = predictor.predict(nowNanos)
             val at = com.trnzdeus.reed.audio.Timing.displayAt(predicted, Highlight.LEAD_MS, correction.value)
-            val i = hold.index(timeline, timeline.indexAt(at), at)
-            if (i >= 0) { lastShown.id = timeline.idAt(i); lastShown.startMs = timeline.startAt(i) ?: 0 }
+            val held = hold.index(timeline, timeline.indexAt(at), at)
+            if (held >= 0) { lastShown.id = timeline.idAt(held); lastShown.startMs = timeline.startAt(held) ?: 0 }
+            pictureMoments.update(at) // W8: read only while drawing the pictures; a moment starting or ending recomposes
+            // W8b: while a picture's words are read, a sentence laid over them (an unread caption) isn't tinted
+            val i = pictureMoments.shownSentence(held, at, timeline::startAt)
             if (i != spoken) {
                 spoken = i // only a CHANGE recomposes (and only the marks are repainted)
                 // Step 47: when the highlight changes sentence vs that sentence's start (to check it's on time; one line per
@@ -921,7 +924,6 @@ private fun BookScreen(
             }
             val h = timeline.indexAt(predicted + Highlight.LEAD_MS)
             if (h != heard) heard = h
-            pictureMoments.update(at) // W8: read only while drawing the pictures; a moment starting or ending recomposes
             // The sweep: written every frame, read only while drawing the row being spoken
             if (highlight.style == HighlightStyle.FLOW && i >= 0) {
                 val nowStart = timeline.startAt(i)

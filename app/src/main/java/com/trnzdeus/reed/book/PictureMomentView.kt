@@ -96,6 +96,24 @@ class PictureMoments {
         return eyeMs >= m.startMs && eyeMs < m.endMs && sentenceStartMs < m.startMs
     }
 
+    /**
+     * W8b: the sentence to tint at [eyeMs] when the timeline says [index]. While a picture's words are read, sentences
+     * that start among those words (an unread caption laid over them by the aligner) are skipped back over, so the tint
+     * stays on the sentence before the picture (said in full, [readingPictureAfter]); −1 when there is none. [startAt] =
+     * the timeline's start of a sentence (null = unknown: kept as it is).
+     */
+    fun shownSentence(index: Int, eyeMs: Long, startAt: (Int) -> Long?): Int {
+        val m = activeRow?.let { byRow[it] } ?: return index
+        if (!m.isReading(eyeMs)) return index
+        var k = index
+        while (k >= 0) {
+            val start = startAt(k) ?: break
+            if (!m.startsAmongWords(start)) break
+            k--
+        }
+        return k
+    }
+
     /** Stopped, or another chapter: nothing is on. */
     fun clear() {
         activeRow = null
