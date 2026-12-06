@@ -185,7 +185,8 @@ W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sy
     Needs Terry.
     Brief and design arrived 6 Dec 2026 from the Reed chat: docs/inbox/2026-12-06-design-sync-reports.md (parts a-f
     word for word + the look); apply it first (night.md step 2), replace the DRAFT plan, then build in parts. DB v33.
-    IN PROGRESS: night 2026-12-06 RUN 5, step-w10-sync-reports
+    DONE 2026-12-06, 2ae3e3b: report a sync problem (Aa / Chapters), Try a fix, per-book detailed logging (numbers
+    only), Settings → Sync reports + Export, tools/fetch-reports.sh; DB v33. docs/results-w10.md.
 W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/flaky-tests.md three times this week, and
     PicturePassRun twice. Likely not flaky tests: tools/device-test.sh's rerun passes only `-P…class=<failed>` and drops the
     other runner arguments, so an on-request run (needs its argument) just skips on the rerun and counts as "passed on its
