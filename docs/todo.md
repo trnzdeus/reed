@@ -25,6 +25,8 @@
    - Blocks nothing yet; must wait for you (it needs your login).
 
 ## Answered
+- 6 Dec 2026, weekend report 2026-12-06 (issue #58; read by the night run 2026-12-06 RUN 1, afternoon): no boxes
+  ticked, no comments. The run was restarted on the charger (issue #59), so W8 continues from its branch.
 - 6 Dec 2026, weekend report 2026-12-05 (issue #56; read by the night run 2026-12-06): no boxes ticked, no comments.
   W8 and W10 were answered in effect with A: the Reed chat wrote both designs into docs/inbox/ (applied in 67643da).
   Still open: install 0.52.1 on the phone, the W9b follow-up (A recommended, blocks nothing), deleting
@@ -122,6 +124,7 @@ W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype 
     here before the book is loaded. Left: check the last parked commit compiles and its tests pass, the full computer
     tests + floors, the emulator check on TEST 51 + screenshots for the weekend issue, the "Choices I made" line, merge.
     Not counted against its 5 h cap beyond the 20 min used.
+    IN PROGRESS: night 2026-12-06 RUN 1 (restarted 14:54), step-52b-picture-moment
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names
