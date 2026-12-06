@@ -38,8 +38,8 @@ The owner (Terry) is a complete beginner at app development and is using this pr
   regression test (accuracy must not get worse).
 - GitHub Actions CI (set up 24 Nov 2026, `.github/workflows/ci.yml`; since 27 Nov a second check on pushes to main and on
   demand only: see "Night shift"): it builds the debug app and
-  runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :archive, :app; ~610 pass, ~40 that
-  need testdata/ skip themselves; 5 Dec 2026). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
+  runs the tests that need no phone (:sync-engine, :epub, and the unit tests of :data, :speech, :archive, :app; ~637 pass, ~42 that
+  need testdata/ skip themselves; 6 Dec 2026). The emulator tests stay on the Mac (tools/device-test.sh); the Mac speed benchmark
   never runs there (REED_BENCH only, needs testdata). Gradle, the speech model and the pinned NDK (28.2, checked before it's cached; Step 50) are cached: a typical run ~4 min (first
   run on a new branch or after a model change ~6–8 min). A test-count table is on each run's page and in its log.
 - After every step that's merged into main: push main and the step branch to GitHub, then check that CI passes and
@@ -403,7 +403,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   - The release key: ~/.reed-keys/reed-release.jks, its password only in the macOS Keychain ("reed-release-keystore");
     never in the repo, never on GitHub, never made again (a lost key = an uninstall = the phone's library wiped). Terry
     keeps his own backup of both. Releases only on this Mac in a session Terry is at, never in GitHub Actions. Versions:
-    docs/decisions.md (0.52.0 = code 5200; the code only goes up).
+    docs/decisions.md (0.52.0 = code 5200; the code only goes up; ready since W12, 6 Dec: 0.52.2 = 5202, notes in
+    docs/releases/).
   - Safety: every adb tool targets the emulator only (tools/emulator-serial.sh: an "emulator-" serial that reports
     qemu = 1; device-test.sh refuses anything else). Night and day runs never install on, uninstall from, clear data on,
     push files to or test on a physical device: adb only as `adb -e` / `adb -s emulator-…`, and the rest refused

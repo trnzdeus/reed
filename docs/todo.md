@@ -215,7 +215,10 @@ W12. [night] (added 6 Dec 2026 by the Reed chat) Final re-test again after W8 an
     all six books with Razorblade 47 of 47; the 16 KB check; the GitHub emulator job once; CI green). Update the docs
     (progress, CLAUDE.md, todo). Release 0.52.2 ready for Terry (version + notes covering W8 and W10; no APK). If W8 or
     W10 ended BLOCKED or unmerged, re-test what is on main and say so. Cap 4h.
-    IN PROGRESS: night 2026-12-06 RUN 6, step-w12-final-retest
+    DONE 2026-12-06, MERGE: main (W8 + W10 merged) re-tested: computer tests 667 run, 0 failed (5 floor books
+    ran, identical to W11); Razorblade 47 of 47 paired, both credit tracks caught; 16 KB OK (debug + R8 release); GitHub
+    emulator job app 88 + data 154 passed, 0 failed, no reruns (run 47644013725); Mac emulator the same, Reed's data
+    intact. Release ready: 0.52.2 (code 5202), docs/releases/v0.52.2.md (no APK).
 
 Done before:
 0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).

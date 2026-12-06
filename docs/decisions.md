@@ -2029,3 +2029,10 @@ Question for Terry: is a release file on the private repo OK for these public-do
   phone tries first, and only what it can't fix reaches the Mac, with numbers Claude Code can diagnose.
 - How to turn it off: remove the `syncReport = …` line in BookScreen.kt (no entry points), and the Settings section by
   passing `syncReports = null`; the tables stay (additive).
+
+## 6 Dec 2026 – W12: the release ready for Terry is 0.52.2 (code 5202)
+- Decision: W12 (written by the Reed chat) asked for 0.52.2 after W8 and W10, so the version goes 0.52.1 → 0.52.2
+  (5201 → 5202) although 0.52.1 was never built or installed. docs/releases/v0.52.2.md lists W8 and W10 and points to
+  v0.52.1.md for the rest since 0.52.0 (the phone still has 0.52.0).
+- Why: W8 and W10 (DB v33, a new screen) are a visible change worth their own version; codes only go up, so skipping
+  5201 costs nothing. Replaces W11's "ships as 0.52.1" entry above.
