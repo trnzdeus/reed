@@ -345,7 +345,9 @@ class ChapterSyncer(
             if (!ChapterText.isUpToDate(synced, chapter)) return SyncStatus.Synced // its normal sync comes first
             val text = chapterSentences(bookId, chapter) ?: return SyncStatus.Failed("Couldn't read the book")
             val chapterMs = chapter.endMs - chapter.startMs
-            if (SectionCheck.check(ChapterText.words(text.sentences), chapterMs).unsure) {
+            // W8c: a chapter with no audio length (its end found before its start; one-file books before W8c) has nothing to
+            // hear, and the ranges below would be empty: treated like "sync unsure"
+            if (chapterMs <= 0 || SectionCheck.check(ChapterText.words(text.sentences), chapterMs).unsure) {
                 // no sentence highlight in a "sync unsure" chapter, so no word times either
                 if (!burst) {
                     store.setWordVersion(bookId, audioChapter, com.trnzdeus.reed.sync.words.WordAligner.VERSION)

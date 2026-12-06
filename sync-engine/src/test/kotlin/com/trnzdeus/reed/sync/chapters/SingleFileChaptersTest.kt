@@ -64,6 +64,28 @@ class SingleFileChaptersTest {
         }
     }
 
+    /**
+     * W8c: the next boundary was already placed 5 s before this one's real break (moved to a heard title, TEST 51 as one
+     * MP3). The real break is now past a found neighbour: taking it would make a chapter that ends before it starts.
+     */
+    @Test
+    fun aBreakIsNeverPickedPastANeighbourAlreadyFound() {
+        val b = book(1)
+        val total = b.loudness.size * 10L
+        val search = SingleFileChapters.Search(b.words, total)
+        search.record(3, b.trueStartsMs[3])
+        val early = b.trueStartsMs[4] - 5_000
+        search.record(5, early)
+        val f = runSuspend { search.find(4) { w -> b.loudness.copyOfRange((w.first / 10).toInt(), (w.last / 10).toInt().coerceAtMost(b.loudness.size)) } }
+        assertTrue(f.ms > b.trueStartsMs[3] && f.ms < early, "boundary 4 at ${f.ms}, must lie between ${b.trueStartsMs[3]} and $early")
+        val all = search.all()
+        (1 until all.size).forEach { i -> assertTrue(all[i] >= all[i - 1], "boundary $i at ${all[i]} before boundary ${i - 1} at ${all[i - 1]}") }
+        // the rule itself
+        assertTrue(search.inOrder(4, early - 1))
+        assertTrue(!search.inOrder(4, early) && !search.inOrder(4, b.trueStartsMs[3]) && !search.inOrder(4, b.trueStartsMs[4]))
+        assertTrue(search.inOrder(6, early + 1) && !search.inOrder(6, early - 1)) // nothing found after 5: no upper limit
+    }
+
     @Test
     fun guessesShareTheWordsAndFollowWhatIsFound() {
         val words = listOf(100, 300, 600)
