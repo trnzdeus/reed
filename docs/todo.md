@@ -109,11 +109,8 @@ W7. [night] The rest of 52d (docs/plan-step-52d.md): part 1, the contents fix (J
 W8. [night] 52b: the picture moment ("Hear the picture") built to the prototype v14 look (docs/design.md; Terry hasn't
     confirmed it: put it on "Choices I made" with how to change it, and keep the look in one place so it's easy to
     adjust). Screenshots of the emulator in the weekend issue (public-domain book only). Cap 5h. Needs W6.
-    BLOCKED 2026-12-05: needs the prototype v14 look, missing: it isn't on this Mac (docs/design.md has no picture-moment
-    section, docs/inbox/ had no file for it, design/prototype is v5; the v14 prototype lives only in the Reed chat).
-    To unblock: Claude in the Reed chat writes the v14 "Hear the picture" section into docs/inbox/ (what shows, where,
-    when it appears and goes, sizes and colours, the setting if any); then remove this BLOCKED line. Nothing built, no
-    branch (night 2026-12-05 RUN 9).
+    Design arrived 6 Dec 2026 from the Reed chat: docs/inbox/2026-12-06-design-hear-the-picture.md and the v14
+    prototype (docs/inbox/2026-12-06-reed-prototype-v14.html); apply them first (night.md step 2), then build.
 W9a. [night] Polish round: the polish items that need no new look decision (Find in this book, badge legibility on light
     covers, clean chapter titles); anything that needs a look decision goes on "Needs Terry". Cap 5h.
     DONE 2026-12-05, c0cf3bc: Find folds the book once per opening (P&P: < 1 ms per search on the Mac); chapter names
@@ -141,10 +138,8 @@ W9d. [night] Baseline Profile (include the :archive helper's start path), R8 for
 W10. [night] Sync problem reports inside Reed (Terry, 5 Dec): write docs/plan-sync-reports.md first (parts a–f of the
     weekend brief, copied into the plan), then build it in parts. Cap 6h. Add "Try Report a sync problem on the phone" to
     Needs Terry.
-    BLOCKED 2026-12-05: needs the weekend brief's parts a–f, missing: they aren't on this Mac (not in docs/, the inbox,
-    local/ or the git history; only the cap table's "plan, DB, UI, logging, export, fetch tool"). docs/plan-sync-reports.md
-    holds a DRAFT outline from those words only. To unblock: the brief's parts a–f into docs/inbox/ (or a comment on the
-    weekend issue); then remove this BLOCKED line. Nothing built, no branch (night 2026-12-05 RUN 4).
+    Brief and design arrived 6 Dec 2026 from the Reed chat: docs/inbox/2026-12-06-design-sync-reports.md (parts a-f
+    word for word + the look); apply it first (night.md step 2), replace the DRAFT plan, then build in parts. DB v33.
 W10b. [night] (added by 2026-12-05, flaky-test rule) TitleBreakRun is in docs/flaky-tests.md three times this week, and
     PicturePassRun twice. Likely not flaky tests: tools/device-test.sh's rerun passes only `-P…class=<failed>` and drops the
     other runner arguments, so an on-request run (needs its argument) just skips on the rerun and counts as "passed on its
@@ -169,6 +164,10 @@ W11b. [night] (added by 2026-12-06) check-test-minimums.py phone counts every re
     by the current run (newer than its start), or only the build type that ran. Cap 1h.
     DONE 2026-12-05 (night run 7), 7f67b6b: per module only the build type written last counts; `--since
     build/device-test-start` (device-test.sh touches it) counts only that run's files; 8 checks on CI.
+W12. [night] (added 6 Dec 2026 by the Reed chat) Final re-test again after W8 and W10, exactly as W11 (all tests;
+    all six books with Razorblade 47 of 47; the 16 KB check; the GitHub emulator job once; CI green). Update the docs
+    (progress, CLAUDE.md, todo). Release 0.52.2 ready for Terry (version + notes covering W8 and W10; no APK). If W8 or
+    W10 ended BLOCKED or unmerged, re-test what is on main and say so. Cap 4h.
 
 Done before:
 0. [night] This setup (night shift). DONE 27 Nov 2026 (docs/reports/2026-11-27-setup.md).

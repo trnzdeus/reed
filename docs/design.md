@@ -169,6 +169,90 @@ Chapters panel:
 - The moment used is when the long-press began (what was being heard then, Timing applied), not the tap on the menu;
   about a second of slack either way.
 
+## Sync problem reports (W10, 6 Dec 2026; built as a CHOICE, Terry hasn't seen the look yet)
+
+(From docs/inbox/done/2026-12-06-design-sync-reports.md; the brief is in docs/plan-sync-reports.md.)
+
+Only existing pieces: the small dark menu, the dark slide-up panel, option rows like "+ Import", the note text box, the
+dark toast, the Settings panel sections. No new colours, no warning colours, no new screens.
+
+**Where it starts (two places, ebook + audiobook books only).**
+- Aa panel: under the Timing row, next to "Check timing…", a text button "Sync looks wrong?".
+- Chapters panel: long-press a chapter → the small dark menu gains "Report a sync problem" (under "Re-sync this
+  chapter"). It reports that chapter.
+- Ebook-only, audiobook-only books and comics: not shown (nothing is synced).
+
+**The report panel** (dark slide-up panel over the book, like the Note panel):
+- Title "Sync problem" (Fraunces 22). Under it in mono: "CH 07 · 1:24:05" (the chapter and the audio time now).
+- "What's wrong?" as four option rows (night background, 18 dp corners, a cream outline on the chosen one; one choice):
+  "The highlight is ahead of the voice" · "The highlight is behind the voice" · "Wrong chapter or wrong text" ·
+  "Something else".
+- A text box "Add a note (optional)…" (the Note panel's box).
+- Bottom row: "Cancel" (text button) and a cream "Try a fix" pill (disabled until a choice is made).
+
+**Try a fix (on the phone, in this order, playback never stops):**
+1. Re-listen: run the chapter-opening listening check (R3) on this chapter again, with the latest rules.
+2. Re-pair: if the check says this audio belongs to a different section, re-pair it (the same decision rule as R3:
+   listening wins only when clearly strong; otherwise SYNC UNSURE at chapter level).
+3. Re-sync: re-sync the chapter in the background ("Re-sync this chapter"; the pill shows "PREPARING SYNC"; the old sync
+   stays in use until the new one is ready).
+While it works, the panel shows one line of mono progress ("LISTENING TO THE OPENING…", "RE-PAIRING…",
+"RE-SYNCING CHAPTER 7…") over a thin progress line (the Chapters panel's preparing line). The reader can close the panel;
+the fix carries on and ends with the toast below.
+4. When it's done, the panel closes (if still open) and the dark toast says "Chapter 7 re-synced · is it right now?"
+   with the action "Still wrong" (instead of Undo), for 6 s.
+   - No tap → the report is "Fixed on phone".
+   - "Still wrong" → a dark pill above the player (like "Back to narrator"): "Tap the sentence the narrator is reading"
+     with a "Cancel" text button. The next tap on a sentence is "Narrator is here" (saved as a user correction, its usual
+     toast "Narrator is here · re-aligned 14 sentences" with Undo). The report becomes "Still wrong" until the reader
+     marks it fixed in Settings.
+   - For "ahead" and "behind", step 4 offers the tap straight away (the toast reads "Chapter 7 re-synced · tap where the
+     narrator is?" with the action "Tap").
+5. If re-listening finds nothing to change and the re-sync gives the same timings: toast "Nothing to fix automatically ·
+   report saved" and the report is "Still wrong".
+
+**Every report is saved** (even after Cancel during a fix): book, chapter, date and time, the choice and note, what Reed
+tried, what changed (re-paired from/to section numbers, timings moved or not), and the status.
+
+**Settings panel, new section "Sync reports"** (after "Earphones"):
+- One row per report, newest first: the book title (Manrope 14.5, 600); under it mono "CH 07 · 6 DEC · HIGHLIGHT AHEAD";
+  on the right the status in mono in the secondary colour ("FIXED ON PHONE" / "STILL WRONG" / "EXPORTED"); when the
+  book's detailed logging is on, a second mono line "LOGGING ON · UNTIL 20 DEC".
+- Tap a row → the small dark menu: "Open the book there" (page and audio jump to that place together) · "Mark as fixed"
+  or "Still wrong" · "Detailed logging: On / Off" · "Delete report" (toast with Undo).
+- Under the list: a text button "Export reports" and a mono note "ONE FILE TO DOWNLOADS · NO BOOK TEXT".
+- Empty state, one plain sentence: "No sync reports. If the highlight and the voice ever disagree, use Aa › Sync looks
+  wrong?"
+
+**Detailed logging (per book).**
+- Turned on by a report for that book, and switchable in the book's menu (long-press the book in the Library: "Detailed
+  sync logging · On / Off") and in the report row's menu.
+- Records, for that book only, while reading and listening: chapter pairing decisions (with scores), sync status
+  changes (preparing / synced / unsure / guess), chapter taps and every jump (from where to where, text and audio),
+  where the highlight was vs. where the reader corrected it, playback speed and timing offset, audio output kind,
+  the engine/finder/landmark/word-rule versions, and timings. Sentence IDs and audio times only: NO book text (no
+  sentences, words, heard words or titles from inside the book; the book's own title is fine).
+- Turns itself off after 14 days, or when its report is marked fixed. Capped at 20 MB per book (oldest entries dropped
+  first). Works in the release build. Stored in Reed's own app storage. No internet permission.
+
+**Export.**
+- "Export reports" writes one file `reed-sync-reports-YYYY-MM-DD.zip` to the phone's Downloads: on Android 10 and newer
+  straight to Downloads (no permission needed); on Android 8–9 through Android's own "Save" picker opened at Downloads
+  (no storage permission added). Inside: one JSON per report plus that book's logs, the device model, Android and Reed
+  versions. No book text.
+- After export, those reports' status becomes "EXPORTED" (unless "Fixed on phone"), and the toast says "Exported ·
+  Downloads › reed-sync-reports-2026-12-06.zip".
+
+**The Mac tool `tools/fetch-reports.sh`** (run only when Terry types it, with the phone plugged in):
+- Finds the one plugged-in real phone (refuses if there is none, or more than one, or only the emulator), pulls only
+  `/sdcard/Download/reed-sync-reports-*.zip` (read-only; never deletes or changes anything on the phone), copies it to
+  `local/reports/` (git-ignored, refused by the commit check), unzips it there and prints a plain summary per report
+  (book, chapter, choice, what Reed tried, status, the pairing table with scores, the jumps around the reported time).
+- It is the only tool besides `tools/release.sh --to-phone` allowed to touch the phone, and only when Terry runs it.
+
+**Why it's a CHOICE.** Terry asked for the feature (the brief above) but hasn't seen this look. Put the entry points,
+the toast wording and the Settings section on "Choices I made", with how to change each.
+
 ## Match the pulse (v4.6, Step 37)
 A quick timing check for an audio output (instead of tapping along).
 - Opened from a small "Check timing…" text button in the Aa panel's Timing row and from each Bluetooth row in Settings →
@@ -363,6 +447,69 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
   - Pages are drawn on white (the page's paper colour shows for the moment before a page is drawn, as with pictures).
   - A password-protected PDF says "This comic is password-protected. Reed can't open protected files."; one Android
     can't read says "This file looks damaged. Nothing was added."; over 2,000 pages (now a CBZ too) says "too big".
+## Pictures read aloud (prototype v14, 27 Nov 2026; built as a CHOICE, Terry hasn't confirmed the look yet)
+
+(From docs/inbox/done/2026-12-06-design-hear-the-picture.md. The exact maths is in the prototype's `picUpdate()` and
+`picTap()`, search for "Picture moment"; where this text and the prototype differ, the prototype wins.)
+
+Step 52 finds the words inside pictures and times them when the narrator reads them. Step 52b shows that moment. The
+picture keeps its normal place and size on the page. Only three things are added, and only while the narrator is
+reading the picture's words.
+
+**When it shows.** In an ebook + audiobook book, in a chapter that is confidently synced (never while preparing or
+SYNC UNSURE: the R2 rule), for a picture that has timed read lines. The moment starts 0.7 s before the picture's first
+timed word and ends 0.9 s after its last (both measured with the usual 120 ms lead). Never in ebook-only books,
+audiobook-only books or comics.
+
+**1. Following.** While the picture is being read, the page keeps the picture's centre at the middle of the visible area
+above the player (instead of the usual line at ~40%). It eases there like the normal following, never jumping. Manual
+scrolling stops following and shows "Back to narrator", as usual.
+
+**2. The band and the sweep (the picture's version of the sentence tint and the eye-flow sweep).**
+- Band: one soft rounded rectangle behind all the lines being read (their combined box, padded by ~1.7% of the picture's
+  width left and right and ~1% top and bottom; corner radius about 0.4 × the line height). Colour tan #C08A5B at 12%
+  opacity in Paper and Sepia, 20% in Night. It shows from 0.15 s before the first word until the last word, then fades
+  (350 ms). Shown when the Narrator style is Flow or Sentence; hidden when it's Off.
+- Sweep (Flow only): the words already read stay at full strength; the part of each line still to come is covered by a
+  wash of the picture's own paper colour at 68%, so those words look lighter, like the 60% ink of the text sweep. The
+  wash starts with a soft gradient edge (about 4% of the picture's width) just behind the sweep point, so the edge
+  glides. The wash colour is sampled from the picture right around that line (the prototype uses a fixed #ECDFC2 only
+  because its picture is made up). Lines already finished have no wash; lines not reached yet are fully washed.
+- Sweep position: spread over the characters of the read lines in order (a line break counts as one character), driven
+  by the picture lines' own timed words from Step 52 (word timings where Step 46 has them, else the even spread).
+
+**3. The gentle zoom.** Only when the words in the picture look smaller on screen than the book's own reading text:
+if a read line's height on screen is less than the reading text size × 1.15, the picture zooms inside its own frame
+until that line matches, up to 2.2× at most.
+- The frame keeps its size and place on the page; the picture zooms and moves inside it (clipped at the frame).
+- Where it looks: the line being read. If the whole line fits in the zoomed view (line width plus a small margin), the
+  line is centred. If not, the view travels along the line with the sweep, keeping the sweep point a little right of
+  centre (~12% of the view), never showing past the line's ends by more than a small margin, and never past the
+  picture's edges.
+- Motion: every change (zooming in, moving to the next line, zooming back out) eases continuously, about 63% of the
+  remaining way every 0.2 s, so nothing jumps. At the end of the moment it eases back to the whole picture.
+- No zoom when: the words are already big enough; the reader has scrolled away (not following); "Remove animations" is
+  on; or the reader tapped for the whole picture (below). The zoom happens in every Narrator style (it's part of
+  following, like the page scroll), but only while following.
+
+**Taps.**
+- Tap the picture during its moment: show the whole picture (zoom eases out; band and sweep carry on). Tap again: back to
+  the following zoom. This choice resets when the moment ends.
+- Tap a picture at any other time: open it full screen (pinch to zoom, like a comic page). If Reed doesn't do this yet,
+  build it with the comic reader's zoom (`PageZoom`) on a plain surround in the theme's comic colour; back closes it.
+- Long-press a picture: the small dark menu "View full screen · Play from here".
+
+**Settings.** No new user switch (none in the v14 mockup). The developer switch `ReedApplication.PICTURES_ON` stays.
+Keep every look value (colours, opacities, padding, 1.15, 2.2×, timings, easing rate) in one place in the code (for
+example a `PictureMomentStyle` object), so changing the look later is a one-file change.
+
+**Accessibility.** TalkBack describes the picture as "Picture: <caption>. Words in the picture: <the found words>".
+"Remove animations" on: band only (no sweep, no zoom).
+
+**Why it's a CHOICE.** Terry hasn't confirmed this look in the prototype yet. Put it on "Choices I made" with how to
+change it (the style object) and how to turn it off (PICTURES_ON). Screenshots: the emulator with the public-domain
+TEST 51 book ("Reed Test Pictures TEST 51"), never Dawnshard or Razorblade Tears.
+
 ## Find in this book (v5.0, Step 42; built before a mockup)
 - A magnifier in the Book screen's top bar (48 dp, between the chapter label and Aa) opens a dark panel "Find in this book" with
   one text box (the keyboard raises the panel, as for a note) and the sentences found below it: mono "CH 07" on the left and
