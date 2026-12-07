@@ -69,7 +69,8 @@
       "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd *)",
       "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager list*)",
       "Bash(/Users/terence-9431/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --list*)",
-      "Bash(/Users/terence-9431/Library/Android/sdk/emulator/emulator *)"
+      "Bash(/Users/terence-9431/Library/Android/sdk/emulator/emulator *)",
+      "Bash(/usr/bin/time -l ./gradlew *)"
     ],
     "deny": [
       "Bash(sudo *)",

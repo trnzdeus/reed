@@ -45,10 +45,23 @@
 - v32 = R3 (the chapter-opening listening check) IF it needs a database change (5 Dec 2026); otherwise unused.
 - v32 = 52c (moved starts next to read pictures, `picture_starts`): R3 needed no database change, so W6 took v32
   (5 Dec 2026). v33 is free again.
-- v33 = W10 (sync problem reports: `sync_reports`, `sync_log`, `sync_logging`; 6 Dec 2026). v34 is free.
+- v33 = W10 (sync problem reports: `sync_reports`, `sync_log`, `sync_logging`; 6 Dec 2026).
+- v34 = RW2 (Narrator is here v2) IF it needs a database change (7 Dec 2026); otherwise free.
 - Only one database-changing item at a time.
 
 ## The list
+RHYTHM OF WAR FIRST (Terry, 7 Dec 2026): RW1–RW3 come before everything else; plan and rules, word for word:
+docs/plan-rhythm-of-war.md (local-only files, no book text in anything committed or posted). Start:
+`tools/night.sh --until "Tue 06:30"`.
+
+RW1. [night] Rhythm of War as the seventh local regression book (docs/plan-rhythm-of-war.md "RW1"). Cap 3h. No app code
+    changes. Done when the answer key (local/rhythm-of-war/), the local regression check (skipped without the files) and
+    the two sample-chapter timings exist, and anything paired wrong or SYNC UNSURE is written up with a fix item after RW3.
+RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). Cap 5h. Branch step-rw2-narrator-here.
+    DB v34 if the database changes. Merge only if every check in the plan passes.
+RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
+    (re-test what merged). Release 0.52.3 ready if the app changed (version + notes; no APK), else 0.52.2 stays.
+
 WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until "Mon 06:30"`. Caps and rules:
 docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
 committed or posted). An item at its cap, or failed twice, is parked on its branch and marked BLOCKED; the run moves on.
@@ -227,7 +240,7 @@ Done before:
 
 Not in the weekend run (needs Terry or a design round in the chat; also on the weekend issue's "Needs Terry"):
 2. [terry] GitHub notifications on your phone for the reed repo (the GitHub mobile app; the repo set to "Watching").
-8. [chat][terry] Fold8 big-screen layouts mockup (the wide inside screen, the cover screen = the phone layout, tabletop
+8. [chat][terry] ON HOLD (Terry, 7 Dec 2026). Fold8 big-screen layouts mockup (the wide inside screen, the cover screen = the phone layout, tabletop
    posture, comics' two-page spreads, any size, orientation and split screen); then the build on the foldable emulator.
 10. [chat][terry] Polish mockup round for what needs a look decision (a Credits and licences screen; the default for "How
     should Reed prepare your books?").
