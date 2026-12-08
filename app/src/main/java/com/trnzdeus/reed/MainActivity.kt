@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
 
                 val top = stack.last()
                 val density = LocalDensity.current
-                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val navBottom = com.trnzdeus.reed.ui.steadyNavBottom() // F2: steady when the bars hide
                 CompositionLocalProvider(LocalCoverTransition provides transition) {
                     Box(
                         Modifier

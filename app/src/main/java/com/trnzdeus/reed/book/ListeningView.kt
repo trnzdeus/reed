@@ -65,7 +65,10 @@ import com.trnzdeus.reed.player.PlayerSheetState
 import com.trnzdeus.reed.player.SheetMath
 import com.trnzdeus.reed.player.pillActions
 import com.trnzdeus.reed.player.rememberChapterNumbering
+import com.trnzdeus.reed.ui.ImmersiveBars
 import com.trnzdeus.reed.ui.ToastState
+import com.trnzdeus.reed.ui.steadyNavBottom
+import com.trnzdeus.reed.ui.steadyStatusTop
 import com.trnzdeus.reed.ui.UndoToast
 import com.trnzdeus.reed.ui.cover.FlyingCover
 import com.trnzdeus.reed.ui.cover.LISTEN_OPEN_SLOT
@@ -117,13 +120,16 @@ fun ListeningView(
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+    // F2: the bars' sizes whether or not they show (the page never moves when they come and go)
+    val statusTop = steadyStatusTop()
+    val navDp = steadyNavBottom().value
     val numbered = rememberChapterNumbering()
     val theme = resolvedTheme(settings?.theme)
     var panel by rememberSaveable { mutableStateOf(ListeningPanel.NONE) }
     var tab by rememberSaveable { mutableStateOf(ChaptersTab.CHAPTERS) }
     val bar = rememberTopBarState(autoHide = false)
+    // the phone's own bars hidden while listening; they peek when the top bar is shown (F2)
+    ImmersiveBars(controlsShown = bar.shown)
     BackHandler(enabled = panel != ListeningPanel.NONE) { panel = ListeningPanel.NONE }
 
     // The sheet opens expanded when the book opens (design); the cover flies to where it will be once it's open

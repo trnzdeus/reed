@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.trnzdeus.reed.R
 import com.trnzdeus.reed.book.Panel
+import com.trnzdeus.reed.ui.ImmersiveBars
+import com.trnzdeus.reed.ui.steadySafeArea
 import com.trnzdeus.reed.data.Book
 import com.trnzdeus.reed.data.ComicDirection
 import com.trnzdeus.reed.data.ComicFit
@@ -192,6 +194,9 @@ fun ComicReader(
         }
     }
 
+    // the phone's own bars hidden while reading; they peek when the comic controls are shown (F2)
+    ImmersiveBars(controlsShown = state.controls)
+
     DisposableEffect(comic.id) {
         onDispose {
             renderer.close()
@@ -255,7 +260,8 @@ fun ComicReader(
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
         // The page fits inside the safe area (clear of the status bar, the camera cut-out and the gesture bar)
-        val insets = WindowInsets.safeDrawing
+        // (F2: the bars' sizes whether or not they show, so the page stays put when they come and go)
+        val insets = steadySafeArea()
         val insetL = insets.getLeft(density, LayoutDirection.Ltr).toFloat()
         val insetT = insets.getTop(density).toFloat()
         val insetR = insets.getRight(density, LayoutDirection.Ltr).toFloat()

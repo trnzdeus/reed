@@ -216,7 +216,7 @@ fun PlayerPill(
     syncing: Boolean = false,
 ) {
     val density = LocalDensity.current
-    val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navDp = com.trnzdeus.reed.ui.steadyNavBottom() // F2: steady when the bars hide
     val tapIdle = actions.onTapIdle.takeIf { !loaded }
     // Which parts can be touched: decided only when crossing these thresholds, not on every frame of the movement
     val miniActive by remember { derivedStateOf { sheet.openness < 0.3f } }
