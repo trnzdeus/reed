@@ -401,8 +401,18 @@ class BookViewModel(
      * "Narrator is here": the narrator was inside [sentence] (of audio chapter [audioChapter]) at [atMs]. Re-aligns the
      * stretch around it; null without the feature.
      */
-    suspend fun narratorIsHere(bookId: String, audioChapter: Int, sentence: SentenceId, atMs: Long) =
-        narratorHere?.apply(bookId, audioChapter, sentence, atMs)
+    suspend fun narratorIsHere(bookId: String, sentence: SentenceId, atMs: Long) =
+        narratorHere?.tap(bookId, sentence, atMs)
+
+    /** RW2: "Move sync here" on the confirm panel (after [narratorIsHere] asked). */
+    suspend fun moveSyncHere(bookId: String, plan: com.trnzdeus.reed.audio.sync.NarratorHere.Plan, sentence: SentenceId, atMs: Long) =
+        narratorHere?.move(bookId, plan, sentence, atMs)
+
+    /** RW2: Undo of an anchor (and of a moved pairing): runs on in the app's scope. */
+    fun undoAnchor(bookId: String, anchored: com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) {
+        val n = narratorHere ?: return
+        appScope.launch { n.undoAnchor(bookId, anchored) }
+    }
 
     /** Undo of a "Narrator is here" correction (the toast's Undo). */
     fun undoNarratorIsHere(bookId: String, audioChapter: Int, landmarkId: Long) {

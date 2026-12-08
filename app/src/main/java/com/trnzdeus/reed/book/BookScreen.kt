@@ -384,8 +384,10 @@ fun BookRoute(
             onSaveOffset = viewModel::saveOffset,
             onTimingUsed = viewModel::markUsed,
             onCheckTiming = { (activity?.application as? com.trnzdeus.reed.ReedApplication)?.pulseCheck?.value = true },
-            onNarratorIsHere = { id, atMs -> audio.audioChapter?.let { viewModel.narratorIsHere(bookId, it, id, atMs) } },
+            onNarratorIsHere = { id, atMs -> viewModel.narratorIsHere(bookId, id, atMs) },
             onUndoNarratorIsHere = { landmarkId -> audio.audioChapter?.let { viewModel.undoNarratorIsHere(bookId, it, landmarkId) } },
+            onMoveSyncHere = { plan, id, atMs -> viewModel.moveSyncHere(bookId, plan, id, atMs) },
+            onUndoAnchor = { anchored -> viewModel.undoAnchor(bookId, anchored) },
                 toastState = toast,
                 onAddAudiobook = { pick(JoinHalf.AUDIOBOOK) },
                 audioBookmarks = audioBookmarks,
@@ -676,6 +678,9 @@ private fun BookScreen(
     /** "Narrator is here" (Step 38): the narrator was inside this sentence at this audio time; and its Undo. */
     onNarratorIsHere: suspend (SentenceId, Long) -> com.trnzdeus.reed.audio.sync.NarratorHere.Result? = { _, _ -> null },
     onUndoNarratorIsHere: (landmarkId: Long) -> Unit = {},
+    /** RW2: "Move sync here" on the confirm panel, and the Undo of an anchor (or a moved pairing). */
+    onMoveSyncHere: suspend (com.trnzdeus.reed.audio.sync.NarratorHere.Plan, SentenceId, Long) -> com.trnzdeus.reed.audio.sync.NarratorHere.Result? = { _, _, _ -> null },
+    onUndoAnchor: (com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) -> Unit = {},
     /** The toast, shared with the listening view (Step 43: a toast shown as the book changes kind isn't lost). */
     toastState: ToastState? = null,
     /** Step 43: "Add audiobook…" in the Chapters panel of an ebook alone (opens the file picker). */
@@ -1034,7 +1039,33 @@ private fun BookScreen(
     // ---- "Narrator is here" (Step 38)
     val narratorWord = stringResource(R.string.narrator_here_toast)
     val farWord = stringResource(R.string.narrator_here_far)
+    val anchorWord = stringResource(R.string.narrator_here_syncing)
+    val movedWord = stringResource(R.string.narrator_here_moved)
+    val cantMoveWord = stringResource(R.string.narrator_here_cant_move)
     val resources = LocalContext.current.resources
+    // RW2: the "Move the sync here?" panel's question (null = closed)
+    var moveAsk by remember { mutableStateOf<MoveSyncAsk?>(null) }
+    /** RW2: what a "Narrator is here" tap (or "Move sync here") came to: its toast, or the confirm panel. True if it changed the sync. */
+    fun narratorResult(r: com.trnzdeus.reed.audio.sync.NarratorHere.Result?, sentence: SentenceId, at: Long): Boolean = when (r) {
+        is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Applied -> {
+            following = true // the page follows the narrator again, from the corrected place
+            val count = resources.getQuantityString(R.plurals.narrator_here_realigned, r.changed, r.changed)
+            toast.show("$narratorWord · $count") { onUndoNarratorIsHere(r.landmarkId) }
+            true
+        }
+        is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored -> {
+            following = true
+            toast.show(if (r.repaired) movedWord else anchorWord) { onUndoAnchor(r) }
+            true
+        }
+        is com.trnzdeus.reed.audio.sync.NarratorHere.Result.NeedsConfirm -> {
+            moveAsk = MoveSyncAsk(r.plan, sentence, at)
+            false
+        }
+        is com.trnzdeus.reed.audio.sync.NarratorHere.Result.TooFar -> { toast.show(farWord); false }
+        com.trnzdeus.reed.audio.sync.NarratorHere.Result.CouldNotMove -> { toast.show(cantMoveWord); false }
+        else -> false
+    }
 
     // ---- W10: sync problem reports. The report panel's chapter (audio index), the panel's key, and the tap-to-lock pill
     // (set to the report's id after "Still wrong" / "Tap": the next tap on a sentence is "Narrator is here")
@@ -1178,16 +1209,7 @@ private fun BookScreen(
             tapLock = null
             val at = heardNow()
             if (at != null) scope.launch {
-                when (val r = onNarratorIsHere(tapped, at)) {
-                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Applied -> {
-                        syncReport?.tapped(lock)
-                        following = true
-                        val count = resources.getQuantityString(R.plurals.narrator_here_realigned, r.changed, r.changed)
-                        toast.show("$narratorWord · $count") { onUndoNarratorIsHere(r.landmarkId) }
-                    }
-                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.TooFar -> toast.show(farWord)
-                    else -> Unit
-                }
+                if (narratorResult(onNarratorIsHere(tapped, at), tapped, at)) syncReport?.tapped(lock)
             }
             return@tap true
         }
@@ -1435,23 +1457,14 @@ private fun BookScreen(
                             val start = timeline?.startOf(id)
                             if (audio.thisBook && start != null) player.playFrom(start) else player.listenFromSentence(bookId, id)
                         },
-                        // "Narrator is here" (Step 38): this chapter is prepared and in the player (playing or paused)
+                        // "Narrator is here" (RW2, version 2): this book is in the player (playing or paused), whatever the
+                        // chapter's state and wherever the audio is; what the tap does is decided on tap (NarratorHere.tap)
                         SelectionMenuItem(
                             stringResource(R.string.menu_narrator_here), R.drawable.ic_narrator,
-                            visible = NARRATOR_HERE_READY && audio.thisBook && timeline?.startOf(id) != null && narratorMoment != null,
+                            visible = NARRATOR_HERE_READY && audio.thisBook && narratorMoment != null,
                         ) {
                             val at = narratorMoment ?: return@SelectionMenuItem
-                            scope.launch {
-                                when (val r = onNarratorIsHere(id, at)) {
-                                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Applied -> {
-                                        following = true // the page follows the narrator again, from the corrected place
-                                        val count = resources.getQuantityString(R.plurals.narrator_here_realigned, r.changed, r.changed)
-                                        toast.show("$narratorWord · $count") { onUndoNarratorIsHere(r.landmarkId) }
-                                    }
-                                    is com.trnzdeus.reed.audio.sync.NarratorHere.Result.TooFar -> toast.show(farWord)
-                                    else -> Unit
-                                }
-                            }
+                            scope.launch { narratorResult(onNarratorIsHere(id, at), id, at) }
                         },
                     ),
                     onDone = { marks.clear() },
@@ -1714,6 +1727,23 @@ private fun BookScreen(
                 }
             }
         }
+
+        // RW2: "Move the sync here?" (a far "Narrator is here", or one in another chapter than the audio's)
+        val chapterWord = stringResource(R.string.move_sync_chapter)
+        fun spoken(index: Int): String = com.trnzdeus.reed.player.PillText.number(audioChapters, index)?.let { chapterWord.format(it) }
+            ?: com.trnzdeus.reed.player.PillText.name(audioChapters, index) ?: chapterWord.format(index + 1)
+        val ask = moveAsk
+        MoveSyncPanel(
+            ask,
+            thought = ask?.plan?.playingChapter?.let(::spoken).orEmpty(),
+            here = ask?.plan?.sentenceChapter?.let(::spoken),
+            onCancel = { moveAsk = null },
+            onMove = {
+                val a = moveAsk
+                moveAsk = null
+                if (a != null) scope.launch { narratorResult(onMoveSyncHere(a.plan, a.sentence, a.atMs), a.sentence, a.atMs) }
+            },
+        )
 
         // The toast, over everything (also over a panel: removing a bookmark there): just above the player, or above the
         // sheet when it's open, like "Back to narrator"

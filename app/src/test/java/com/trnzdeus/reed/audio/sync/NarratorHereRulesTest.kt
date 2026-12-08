@@ -4,6 +4,7 @@ import com.trnzdeus.reed.data.LandmarkText
 import com.trnzdeus.reed.data.Landmark
 import com.trnzdeus.reed.data.SentenceStart
 import com.trnzdeus.reed.epub.SentenceId
+import com.trnzdeus.reed.audio.sync.NarratorHereRules.Action as a
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,6 +32,25 @@ class NarratorHereRulesTest {
         // Near the chapter's start and end: the edges
         assertEquals(0, NarratorHereRules.window(starts, 2, 11_000, emptyList()).first)
         assertEquals(239, NarratorHereRules.window(starts, 238, 1_191_000, emptyList()).last)
+    }
+
+    @Test
+    fun version2DecidesCorrectAnchorOrAskByChapterStateAndDistance() {
+        // Near, in a confident sync: the Step 38 correction (the ~3 min rule: up to and including MAX_AWAY_MS)
+        assertEquals(a.CORRECT, NarratorHereRules.decide(4, 4, confident = true, awayMs = 0))
+        assertEquals(a.CORRECT, NarratorHereRules.decide(4, 4, confident = true, awayMs = NarratorHereRules.MAX_AWAY_MS))
+        // Far in the same, synced chapter: ask first
+        assertEquals(a.MOVE, NarratorHereRules.decide(4, 4, confident = true, awayMs = NarratorHereRules.MAX_AWAY_MS + 1))
+        // Preparing, unsure or a guess (not confident), the audio in this chapter: an anchor, whatever the distance
+        assertEquals(a.ANCHOR, NarratorHereRules.decide(4, 4, confident = false, awayMs = null))
+        assertEquals(a.ANCHOR, NarratorHereRules.decide(4, 4, confident = false, awayMs = 10 * 60_000L))
+        // Confident but the sentence has no start: an anchor too
+        assertEquals(a.ANCHOR, NarratorHereRules.decide(4, 4, confident = true, awayMs = null))
+        // The audio is in another chapter, or no audio chapter has this text: ask first
+        assertEquals(a.MOVE, NarratorHereRules.decide(3, 4, confident = true, awayMs = 0))
+        assertEquals(a.MOVE, NarratorHereRules.decide(null, 4, confident = false, awayMs = null))
+        // The player is outside every chapter: nothing
+        assertEquals(null, NarratorHereRules.decide(4, null, confident = true, awayMs = 0))
     }
 
     @Test

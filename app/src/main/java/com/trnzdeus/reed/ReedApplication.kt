@@ -166,7 +166,13 @@ class ReedApplication : Application() {
         if (!OPENINGS_ON || !LANDMARKS_ON) null else com.trnzdeus.reed.audio.sync.OpeningPass(
             libraryRepository, chapterLoader, com.trnzdeus.reed.speech.ModelSpeech(assets),
             folderOf = { id -> filesDir.resolve(com.trnzdeus.reed.data.importing.BookImporter.BOOKS_FOLDER).resolve(id) },
+            userPairings = userPairings,
         )
+    }
+
+    /** RW2: the reader's own pairings ("Narrator is here" → "Move the sync here"), books/<id>/user-pairing.tsv. */
+    val userPairings: com.trnzdeus.reed.audio.sync.UserPairings by lazy {
+        com.trnzdeus.reed.audio.sync.UserPairings { id -> filesDir.resolve(com.trnzdeus.reed.data.importing.BookImporter.BOOKS_FOLDER).resolve(id) }
     }
 
     /** The saved chapters (R3's on-request emulator run sets a wrong pairing on a TEST copy to see the check repair it). */
@@ -188,7 +194,8 @@ class ReedApplication : Application() {
 
     /** "Narrator is here" (Step 38). */
     val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere by lazy {
-        com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore, wordLengths = wordLengths)
+        com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore, wordLengths = wordLengths,
+            openingPass = openingPass, userPairings = userPairings, resync = { id, ch -> bookPreparing.resync(id, ch) })
     }
 
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
