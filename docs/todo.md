@@ -136,6 +136,7 @@ F3. [night] Comic reader: momentum when panning and zooming. Cap 3h. Branch step
     - Tests: unit tests for the decay maths in PageZoom (speed to distance, edge clamp, a touch stops the glide),
       emulator gesture tests on a public-domain TEST comic (a fling keeps moving, stops at the edge, never turns the
       page; double-tap animates). Update docs/design.md "Comics". Merge if every check passes.
+    IN PROGRESS: night 2026-12-08 RUN 4, step-f3-comic-fling
 
 T2. [night] Re-test and hand over (after P1, F1, F2 and F3; re-test what merged). Cap 3h.
     - If the app changed: the full re-test as in W12 (the five floors, Razorblade 47 of 47, Rhythm of War as its answer
