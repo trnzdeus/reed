@@ -38,7 +38,8 @@ class OpeningTuningExport {
             Triple("pp", "pp-one-test.epub", "pp-joins.json"),
         )) joined(name, dir.resolve(epub), dir.resolve(key))
         dawnshard()
-        razorblade()
+        m4b("razorblade", "razorblade-tears")
+        m4b("rhythm-of-war", "rhythm-of-war")
     }
 
     /** One joined MP3 (`<book>-one-test.mp3`) and its joins: one audio chapter per original file. */
@@ -63,14 +64,17 @@ class OpeningTuningExport {
         write("dawnshard", epub, dir.resolve("dawnshard-mp3-test.mp3"), audio)
     }
 
-    /** Razorblade Tears (the R3 regression book, never tuned on): its M4B's markers. */
-    private fun razorblade() {
-        val m4b = dir.resolve("razorblade-tears/razorblade-tears.m4b")
-        val epub = dir.resolve("razorblade-tears/razorblade-tears.epub")
-        if (!m4b.exists() || !epub.exists()) return println("razorblade: missing, skipped")
+    /**
+     * A local M4B regression book (never tuned on): its markers, as the app's import reads them. Razorblade Tears (R3)
+     * and Rhythm of War (RW1, docs/plan-rhythm-of-war.md): testdata/<folder>/<folder>.epub + .m4b.
+     */
+    private fun m4b(name: String, folder: String) {
+        val m4b = dir.resolve("$folder/$folder.m4b")
+        val epub = dir.resolve("$folder/$folder.epub")
+        if (!m4b.exists() || !epub.exists()) return println("$name: missing, skipped")
         val markers = FileSource(m4b).use(Mp4Chapters::read)
         val audio = ChapterFinder.find(listOf(AudioFileInfo(m4b.name, markers.maxOf { it.endMs }, markers = markers)))!!
-        write("razorblade", epub, m4b, audio)
+        write(name, epub, m4b, audio)
     }
 
     private fun write(name: String, epub: File, audioFile: File, audio: List<AudioChapter>) {

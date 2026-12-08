@@ -29,7 +29,10 @@ class OpeningListenStudy {
     private val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
     private val local = File(root, "local/r3")
 
-    private class Book(val audio: List<AudioChapter>, val files: List<File>, val truth: List<Int?>, val sections: List<OpeningCheck.Section>, val text: List<TextSection>)
+    private class Book(
+        val audio: List<AudioChapter>, val files: List<File>, val truth: List<Int?>, val sections: List<OpeningCheck.Section>,
+        val text: List<TextSection>, val names: List<String>,
+    )
 
     private fun load(name: String): Book? {
         val audioTsv = File(local, "$name-audio.tsv")
@@ -44,6 +47,7 @@ class OpeningListenStudy {
             truth = a.map { it[5].toIntOrNull() },
             sections = s.map { OpeningCheck.Section.of(it[1], it[3]) },
             text = s.map { TextSection(it[6], it[2].toInt(), it[4].toBoolean(), it[5].toBoolean()) },
+            names = s.map { it[1] },
         )
     }
 
@@ -78,6 +82,82 @@ class OpeningListenStudy {
             "with listening ${truth.indices.count { withListening[it] == truth[it] }} of 47")
         println("razorblade: verdicts agree with the result: ${truth.indices.count { verdicts[it].agreesWith(withListening[it], words) }} of 47")
         assertEquals(truth, withListening, "Razorblade: every chapter paired as heard, both credit tracks audio only")
+    }
+
+    /**
+     * RW1 (8 Dec 2026, docs/plan-rhythm-of-war.md, docs/diagnosis-rhythm-of-war.md): Rhythm of War, the seventh local
+     * regression book (Terry's copy; skips without it, so never on CI). The answer key local/rhythm-of-war/answer-key.tsv
+     * = Reed's pairing WITH listening on 8 Dec (audio chapter → section name, empty = audio only; SYNC UNSURE by words per
+     * minute or doubted by its opening), checked by ear against the first look and the heard openings. Not all of it is
+     * right: [RW_WRONG_PAIRING] and [RW_WRONGLY_UNSURE] are the known misses (the diagnosis). Every other audio chapter must
+     * stay exactly as in the key (never worse); the known misses may change (a fix makes them right, then the key and the
+     * two sets are updated). Key written with REED_RW1_WRITE_KEY=1. Also writes local/rhythm-of-war/rw1-pairing.tsv.
+     */
+    @Test
+    fun rhythmOfWarPairsAsTheAnswerKey() {
+        val book = load("rhythm-of-war") ?: return
+        assumeTrue(book.audio.size == 136, "the exported Rhythm of War copy (136 markers)")
+        val verdicts = verdicts("rhythm-of-war", book) ?: return
+        val words = book.text.map { it.words }
+        val without = ChapterMatcher.match(book.audio, book.text).map { it.textIndex }
+        val with = ChapterMatcher.match(book.audio, book.text, verdicts).map { it.textIndex }
+        val rows = book.audio.indices.map { i ->
+            val j = with[i]
+            val check = j?.let { SectionCheck.check(words[it], book.audio[i].endMs - book.audio[i].startMs) }
+            val doubted = j != null && !verdicts[i].agreesWith(j, words)
+            Triple(j, check, doubted)
+        }
+        val dir = File(root, "local/rhythm-of-war").apply { mkdirs() }
+        File(dir, "rw1-pairing.tsv").writeText(buildString {
+            append("audio\tstart_ms\tend_ms\twithout_listening\twith_listening\twords\twpm\twpm_unsure\tdoubted\tverdict\tbest\tbest_score\tsecond\tsecond_score\n")
+            book.audio.forEachIndexed { i, a ->
+                val (j, c, d) = rows[i]
+                val v = verdicts[i]
+                append("${i + 1}\t${a.startMs}\t${a.endMs}\t${without[i] ?: ""}\t${j ?: ""}\t${j?.let(words::get) ?: ""}\t${c?.let { "%.0f".format(it.wpm) } ?: ""}\t" +
+                    "${c?.unsure ?: ""}\t$d\t${v.kind}\t${v.best ?: ""}\t${"%.2f".format(v.bestScore)}\t${v.second ?: ""}\t${"%.2f".format(v.secondScore)}\n")
+            }
+        })
+        // by section NAME (BOOK TEXT-ish: local file only), so a fix that splits sections (new indexes) is still compared
+        val result = rows.map { (j, c, d) -> j?.let { book.names[it] }.orEmpty() to ((c?.unsure ?: false) || d) }
+        println("rhythm-of-war: verdicts " + verdicts.groupingBy { it.kind }.eachCount())
+        println("rhythm-of-war: listening changed ${with.indices.count { with[it] != without[it] }} pairings; audio only ${with.count { it == null }}; " +
+            "unsure by pace ${rows.count { it.second?.unsure == true }}; doubted ${rows.count { it.third }}; " +
+            "verdicts agree ${book.audio.indices.count { verdicts[it].agreesWith(with[it], words) }} of ${book.audio.size}")
+        val key = File(dir, "answer-key.tsv")
+        if (System.getenv("REED_RW1_WRITE_KEY") == "1")
+            key.writeText("audio\tsection\tunsure\n" + result.mapIndexed { i, (s, u) -> "${i + 1}\t$s\t$u" }.joinToString("\n") + "\n")
+        assumeTrue(key.exists(), "no answer key yet (REED_RW1_WRITE_KEY=1)")
+        val expected = key.readLines().drop(1).filter { it.isNotBlank() }.map { it.split("\t") }.map { it[1] to it[2].toBoolean() }
+        assertEquals(expected.size, result.size, "audio chapters")
+        val worse = expected.indices.mapNotNull { i ->
+            val n = i + 1
+            val (s, u) = result[i]
+            when {
+                n !in RW_WRONG_PAIRING && s != expected[i].first -> "audio $n: paired differently from the key"
+                n !in RW_WRONG_PAIRING && n !in RW_WRONGLY_UNSURE && u != expected[i].second -> "audio $n: unsure $u, key ${expected[i].second}"
+                else -> null
+            }
+        }
+        val pairedRight = expected.size - RW_WRONG_PAIRING.size
+        println("rhythm-of-war: $pairedRight of ${expected.size} audio chapters paired right as in the key, " +
+            "${pairedRight - RW_WRONGLY_UNSURE.size} of them with the right sync status; known misses: pairing " +
+            "${RW_WRONG_PAIRING.size}, wrongly unsure ${RW_WRONGLY_UNSURE.size}; now different from the key: ${worse.size}")
+        assertEquals(emptyList<String>(), worse, "Rhythm of War: every right audio chapter as in the answer key")
+    }
+
+    private companion object {
+        /**
+         * Rhythm of War's known pairing misses (docs/diagnosis-rhythm-of-war.md): each group of three interludes is ONE
+         * section, so the first track of a group gets all three interludes' text and the other two none (23–25, 50–52,
+         * 82–84, 110–112); track 136 (closing credits) is paired with About the Author.
+         */
+        val RW_WRONG_PAIRING = setOf(23, 24, 25, 50, 51, 52, 82, 83, 84, 110, 111, 112, 136)
+
+        /**
+         * Paired right but SYNC UNSURE (doubted by the listening check): 18 (its chapter title ends in a word on the
+         * matcher's audio-only list), 26 and 85 (the narrator first reads a Part page whose words are pictures).
+         */
+        val RW_WRONGLY_UNSURE = setOf(18, 26, 85)
     }
 
     /** Hears (or reads back) each audio chapter's opening and judges it. Null if the model or the audio isn't there. */
