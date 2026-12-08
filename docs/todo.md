@@ -148,7 +148,7 @@ T2. [night] Re-test and hand over (after P1, F1, F2 and F3; re-test what merged)
     - The run report says plainly what's new to try on the phone (docs/phone-checklist.md F1, F2, F3 plus RW2 and RW4),
       that Terry installs it with tools/release.sh --to-phone, and where the built APK file ends up so he can send it
       to a friend.
-    DONE 2026-12-09, MERGEHASH: main re-tested after RW4, RW5, P1, F1, F2, F3: computer 687 ran, 0 failed (5 floor books
+    DONE 2026-12-09, 5302295: main re-tested after RW4, RW5, P1, F1, F2, F3: computer 687 ran, 0 failed (5 floor books
     ran); Razorblade 47 of 47; Rhythm of War as its key (135 of 136, 0 different; fingerprints checked); 16 KB OK
     (debug + release); emulator app 97 + data 154 passed on the Mac and on GitHub (run 48135301258), no reruns. Fixed:
     F3's frame-speed test failed on GitHub's software-graphics emulator (~60 ms a frame there), now judged on real
