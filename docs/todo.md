@@ -25,6 +25,9 @@
    - Blocks nothing yet; must wait for you (it needs your login).
 
 ## Answered
+- 8 Dec 2026, weekend report 2026-12-06 (issue #60; read by the night run 2026-12-08 RUN 1): no boxes ticked, no
+  comments. Answered in effect: Terry installed 0.52.2 on the Redmi (7 Dec, docs/plan-rhythm-of-war.md) and added RW1–RW3.
+  Still open: the W8 look, trying "Sync looks wrong?", the tidy-up by hand, the W9b follow-up, and question 1 above.
 - 6 Dec 2026, weekend report 2026-12-06 (issue #58; read by the night run 2026-12-06 RUN 1, afternoon): no boxes
   ticked, no comments. The run was restarted on the charger (issue #59), so W8 continues from its branch.
 - 6 Dec 2026, weekend report 2026-12-05 (issue #56; read by the night run 2026-12-06): no boxes ticked, no comments.
@@ -57,6 +60,7 @@ docs/plan-rhythm-of-war.md (local-only files, no book text in anything committed
 RW1. [night] Rhythm of War as the seventh local regression book (docs/plan-rhythm-of-war.md "RW1"). Cap 3h. No app code
     changes. Done when the answer key (local/rhythm-of-war/), the local regression check (skipped without the files) and
     the two sample-chapter timings exist, and anything paired wrong or SYNC UNSURE is written up with a fix item after RW3.
+    IN PROGRESS: night 2026-12-08 RUN 1, step-rw1-rhythm-of-war
 RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). Cap 5h. Branch step-rw2-narrator-here.
     DB v34 if the database changes. Merge only if every check in the plan passes.
 RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
