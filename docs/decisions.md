@@ -2083,3 +2083,9 @@ and MOVE branches → the old TooFar / NotReady answers, and the menu's `visible
 - Misses 2 and 3 (closing credits; Part pages read from pictures) left unchanged: the "opening heard later" rule would
   also accept 13 deliberately wrong pairings on Rhythm of War (docs/results-rw5.md).
 - How to switch back: `BEAMS = doubleArrayOf(25.0)`.
+
+## 8 Dec 2026 – T2: the release ready for Terry is 0.52.4 (code 5204)
+- Decision: F1, F2, F3 (and RW4, RW5 after 0.52.3 was made ready) changed the app, so as the T2 item says, 0.52.4 (5204)
+  is made ready: version + docs/releases/v0.52.4.md covering everything since 0.52.2 (0.52.3 never went on a phone), no
+  APK. No database change (v33), so it installs over 0.52.2 like any update.
+- 0.52.3 is skipped, never released: version codes only go up, and nothing was built or tagged for it.
