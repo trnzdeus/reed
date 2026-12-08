@@ -60,7 +60,9 @@ docs/plan-rhythm-of-war.md (local-only files, no book text in anything committed
 RW1. [night] Rhythm of War as the seventh local regression book (docs/plan-rhythm-of-war.md "RW1"). Cap 3h. No app code
     changes. Done when the answer key (local/rhythm-of-war/), the local regression check (skipped without the files) and
     the two sample-chapter timings exist, and anything paired wrong or SYNC UNSURE is written up with a fix item after RW3.
-    IN PROGRESS: night 2026-12-08 RUN 1, step-rw1-rhythm-of-war
+    DONE 2026-12-08, c06bd25: answer key (123 of 136 paired right; 13 + 3 known misses listed) and its Mac check
+    (OpeningListenStudy), Mac full sync of tracks 5 and 12 (~56 s per audio hour, 65× real time; docs/results-rw1.md),
+    docs/diagnosis-rhythm-of-war.md; fix items RW4, RW5 added after RW3.
 RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). Cap 5h. Branch step-rw2-narrator-here.
     DB v34 if the database changes. Merge only if every check in the plan passes.
 RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
