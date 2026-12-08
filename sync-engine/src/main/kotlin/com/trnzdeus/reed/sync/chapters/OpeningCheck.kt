@@ -11,7 +11,9 @@ package com.trnzdeus.reed.sync.chapters
  */
 object OpeningCheck {
     /** Raise when the rule or its numbers change: books are heard and judged again. */
-    const val VERSION = 1
+    // 2 (RW4): one-word audio-only names ("Music") only as a whole name ([ChapterMatcher.isExtra]); and a book whose
+    //   sections changed (finder 9) must not keep verdicts that name sections by their old numbers
+    const val VERSION = 2
 
     /** How much audio is decoded from an audio chapter's start, at most (the first word must be heard in it). */
     const val HEAR_MS = 90_000L

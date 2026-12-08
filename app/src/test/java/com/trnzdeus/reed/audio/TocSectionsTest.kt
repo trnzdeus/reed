@@ -213,22 +213,86 @@ class TocSectionsTest {
         assertEquals(listOf("THE FIRST TALE", "THE SECOND TALE", "PART THREE"), sections(book).map { it.entry.title })
     }
 
-    /** Step 52d: the real books' sections are exactly what they were before the nested-runs rule (finder 8 keeps them). */
+    /**
+     * (g) RW4: interludes nested under a title page whose headings are pictures (the name only in the alt text, as in
+     * Rhythm of War) are sections of their own; a picture outside a heading, or one whose alt text isn't the entry's
+     * name, doesn't count. Names stay the contents labels.
+     */
     @Test
-    fun theRealBooksSectionsAreUnchangedByNestedRuns() {
+    fun interludesWithPictureHeadingsAreSections() {
+        fun interlude(n: Int, alt: String = "I-$n. NAME $n") =
+            "i$n.xhtml" to """<h1 id="h$n"><a href="x.xhtml"><img alt="$alt" src="i$n.png"/></a></h1><p>${text("Interlude$n", 30)}</p>"""
+        val book = epub(
+            listOf(
+                "one.xhtml" to """<h1>1. The First</h1><p>${text("One", 40)}</p>""",
+                "group.xhtml" to """<h1><img alt="Interludes One" src="g.png"/></h1>""",
+                interlude(1), interlude(2), interlude(3),
+                "two.xhtml" to """<h1>2. The Second</h1><p>${text("Two", 40)}</p>""",
+                // a group whose pictures are outside the headings, or aren't named like the entries: stays one section
+                "group2.xhtml" to """<h1><img alt="Interludes Two" src="g2.png"/></h1>""",
+                "j1.xhtml" to """<div><img alt="J-1. NAME" src="j1.png"/></div><p>${text("J", 30)}</p>""",
+                "j2.xhtml" to """<h1><img alt="A map" src="j2.png"/></h1><p>${text("K", 30)}</p>""",
+                "j3.xhtml" to """<h1><img alt="" src="j3.png"/></h1><p>${text("L", 30)}</p>""",
+            ),
+            """<li><a href="one.xhtml">1. The First</a></li><li><a href="group.xhtml">Interludes</a><ol>""" +
+                (1..3).joinToString("") { """<li><a href="i$it.xhtml">I-$it. Name $it</a></li>""" } +
+                """</ol></li><li><a href="two.xhtml">2. The Second</a></li><li><a href="group2.xhtml">Interludes</a><ol>""" +
+                """<li><a href="j1.xhtml">J-1. Name</a></li><li><a href="j2.xhtml">J-2. Name</a></li><li><a href="j3.xhtml">J-3. Name</a></li></ol></li>""",
+        )
+        val sections = sections(book)
+        assertEquals(listOf("1. The First", "Interludes", "I-1. Name 1", "I-2. Name 2", "I-3. Name 3", "2. The Second", "Interludes"),
+            sections.map { it.name })
+        assertEquals(0, sections[1].section.words) // the group's title page has no words of its own
+        assertTrue(sections.subList(2, 5).all { it.section.words == 30 * 9 }) // 30 sentences of 9 words each
+        // The rule before RW4 (finder 8): each group is one section
+        val old = EpubFile.open(book).use { BookSections.of(it.chapters().toList(), it.tableOfContents(), pictureHeadings = false) }
+        assertEquals(listOf("1. The First", "Interludes", "2. The Second", "Interludes"), old.map { it.name })
+    }
+
+    /**
+     * Step 52d and RW4: the real books' sections are exactly what they were before the nested-runs rule and the picture
+     * headings (finder 9 keeps their chapters). Just So Stories (52d) and Rhythm of War (RW4) are meant to change.
+     */
+    @Test
+    fun theRealBooksSectionsAreUnchangedByNestedRunsAndPictureHeadings() {
         val dir = File(System.getProperty("user.dir")).parentFile.resolve("testdata")
-        // Every test EPUB, also those in the books' own folders (Razorblade, TEST 51), except Just So Stories (it should change)
-        val books = dir.walk().maxDepth(2).filter { it.extension == "epub" && "just-so-stories" !in it.path }.sortedBy { it.name }.toList()
+        // Every test EPUB, also those in the books' own folders (Razorblade, TEST 51), except the two that should change
+        val books = dir.walk().maxDepth(2)
+            .filter { it.extension == "epub" && "just-so-stories" !in it.path && "rhythm-of-war" !in it.path }.sortedBy { it.name }.toList()
         assumeTrue("needs testdata/", books.isNotEmpty())
         for (file in books) {
             val (new, old) = EpubFile.open(file).use { e ->
                 val ch = e.chapters().toList()
                 val toc = e.tableOfContents()
-                BookSections.of(ch, toc) to BookSections.of(ch, toc, nestedRuns = false)
+                BookSections.of(ch, toc) to BookSections.of(ch, toc, nestedRuns = false, pictureHeadings = false)
             }
             println("${file.name}: ${new.size} sections")
             assertEquals(file.name, old.map { it.range to it.name }, new.map { it.range to it.name })
         }
+    }
+
+    /**
+     * RW4 (local only, skips without Terry's copy): in Rhythm of War exactly the four interlude groups change: each group's
+     * title page keeps no words and its three interludes are sections of their own (12 more sections); every other
+     * section has the same text and name as under finder 8.
+     */
+    @Test
+    fun rhythmOfWarSplitsOnlyItsInterludes() {
+        val file = File(System.getProperty("user.dir")).parentFile.resolve("testdata/rhythm-of-war/rhythm-of-war.epub")
+        assumeTrue("needs Terry's Rhythm of War (local only)", file.exists())
+        val (new, old) = EpubFile.open(file).use { e ->
+            val ch = e.chapters().toList()
+            val toc = e.tableOfContents()
+            BookSections.of(ch, toc) to BookSections.of(ch, toc, pictureHeadings = false)
+        }
+        assertEquals(old.size + 12, new.size)
+        val added = new.filter { n -> old.none { it.range.start == n.range.start } }
+        assertEquals(12, added.size)
+        assertTrue(added.all { it.name.startsWith("I-") })
+        val groups = old.filter { o -> new.none { it.range == o.range } }
+        assertEquals(4, groups.size) // the four "Interludes" sections, now cut short at their first interlude
+        assertTrue(groups.all { g -> new.single { it.range.start == g.range.start }.section.words == 0 })
+        assertEquals(old.size - 4, old.count { o -> new.any { it.range == o.range && it.name == o.name } })
     }
 
     /** The old rule (before Step 41e): sections start at the contents' files (+ named unlisted pages), whole files. */

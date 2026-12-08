@@ -147,17 +147,19 @@ class OpeningListenStudy {
 
     private companion object {
         /**
-         * Rhythm of War's known pairing misses (docs/diagnosis-rhythm-of-war.md): each group of three interludes is ONE
-         * section, so the first track of a group gets all three interludes' text and the other two none (23–25, 50–52,
-         * 82–84, 110–112); track 136 (closing credits) is paired with About the Author.
+         * Rhythm of War's known pairing misses (docs/diagnosis-rhythm-of-war.md): track 136 (closing credits) is paired
+         * with About the Author. (Until RW4 also the interlude tracks 23–25, 50–52, 82–84, 110–112: each group of three
+         * interludes was ONE section; their headings are pictures. RW4 made each interlude its own section; key rewritten.)
          */
-        val RW_WRONG_PAIRING = setOf(23, 24, 25, 50, 51, 52, 82, 83, 84, 110, 111, 112, 136)
+        val RW_WRONG_PAIRING = setOf(136)
 
         /**
-         * Paired right but SYNC UNSURE (doubted by the listening check): 18 (its chapter title ends in a word on the
-         * matcher's audio-only list), 26 and 85 (the narrator first reads a Part page whose words are pictures).
+         * Paired right but SYNC UNSURE (doubted by the listening check): 26 and 85 (the narrator first reads a Part page
+         * whose words are pictures), and since RW4 82 (I-7: first the group's title page and a sketchbook page, both
+         * pictures; the same kind, left for RW5). (Until RW4 also 18: its chapter title ends in "Music", then a word on the
+         * matcher's audio-only list.)
          */
-        val RW_WRONGLY_UNSURE = setOf(18, 26, 85)
+        val RW_WRONGLY_UNSURE = setOf(26, 82, 85)
     }
 
     /** Hears (or reads back) each audio chapter's opening and judges it. Null if the model or the audio isn't there. */

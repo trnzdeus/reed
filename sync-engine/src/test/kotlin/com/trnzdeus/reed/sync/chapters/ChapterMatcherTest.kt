@@ -72,6 +72,18 @@ class ChapterMatcherTest {
         assertTrue(ChapterMatcher.titleCost("Chapter 3", "Chapter 4") > 0)
     }
 
+    /** RW4: a one-word audio-only name ("Music") counts only as the whole name, never inside a chapter's name. */
+    @Test
+    fun audioOnlyWordsMatchAWholeNameOnly() {
+        assertTrue(ChapterMatcher.isExtra("Music"))
+        assertTrue(ChapterMatcher.isExtra("03 - Credits"))
+        assertTrue(ChapterMatcher.isExtra("Opening Credits"))
+        assertTrue(ChapterMatcher.isExtra("A Book - Opening Credits")) // the longer phrases still count anywhere
+        assertTrue(ChapterMatcher.isExtra("Copyright Page")) // the not-narrated list is unchanged
+        assertTrue(!ChapterMatcher.isExtra("15. The Light and the Music"))
+        assertTrue(!ChapterMatcher.isExtra("Intro to the Sea"))
+    }
+
     @Test
     fun aPerfectOneToOneBook() {
         val a = audio("Chapter 1" to 600_000L, "Chapter 2" to 900_000L, "Chapter 3" to 700_000L)

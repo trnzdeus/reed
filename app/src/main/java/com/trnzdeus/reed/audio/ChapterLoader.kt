@@ -50,32 +50,34 @@ class ChapterLoader(
     }
 
     private suspend fun saved(bookId: String): List<BookChapter>? =
-        (store.chapters(bookId, FINDER_VERSION) ?: keptFromFinder7(bookId))?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }
+        (store.chapters(bookId, FINDER_VERSION) ?: keptFromOlderFinder(bookId))?.takeIf { it.isNotEmpty() || !isOneFile(bookId) }
 
     /**
-     * Step 52d: finder 8 changed only which nested contents entries are sections (stories under a title page). A book
-     * saved by finder 7 whose sections are the same under both rules keeps its chapters exactly as they are (found breaks,
-     * pairing; so nothing is synced again); only books whose sections changed (Just So Stories) are looked at again.
+     * Finders 8 (Step 52d: stories nested under a title page) and 9 (RW4: titles drawn as pictures) changed only which
+     * contents entries are sections and their names. A book saved by finder 7 or 8 whose sections are the same under the
+     * old and the new rule keeps its chapters exactly as they are (found breaks, pairing; so nothing is synced again);
+     * only books whose sections changed (Just So Stories, Rhythm of War's interludes) are looked at again.
      */
-    private suspend fun keptFromFinder7(bookId: String): List<BookChapter>? {
-        val old = store.chapters(bookId, 7) ?: return null
+    private suspend fun keptFromOlderFinder(bookId: String): List<BookChapter>? {
+        val (version, old) = listOf(8, 7).firstNotNullOfOrNull { v -> store.chapters(bookId, v)?.let { v to it } } ?: return null
         val epub = repository.bookForReading(bookId)?.epubFile
         val same = try {
             epub == null || !epub.exists() || EpubFile.open(epub).use { e ->
                 val chapters = e.chapters().toList()
                 val toc = e.tableOfContents()
-                BookSections.of(chapters, toc).map { it.range to it.name } == BookSections.of(chapters, toc, nestedRuns = false).map { it.range to it.name }
+                val before = BookSections.of(chapters, toc, nestedRuns = version >= 8, pictureHeadings = false)
+                BookSections.of(chapters, toc).map { it.range to it.name } == before.map { it.range to it.name }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't compare the sections; the chapters are looked for again", e)
             false
         }
         if (!same) {
-            Log.i(TAG, "Finder 8: this book's contents give other sections now; its chapters are looked for again")
+            Log.i(TAG, "Finder $FINDER_VERSION: this book's contents give other sections than finder $version; its chapters are looked for again")
             return null
         }
         store.save(bookId, FINDER_VERSION, old)
-        Log.i(TAG, "Finder 8: sections unchanged, the ${old.size} saved chapters are kept")
+        Log.i(TAG, "Finder $FINDER_VERSION: sections unchanged since finder $version, the ${old.size} saved chapters are kept")
         return old
     }
 
@@ -247,7 +249,9 @@ class ChapterLoader(
         // 6: chapter names from the chapter's own heading, without picture captions (Step 41h; matching unchanged)
         // 7: one file: front/back matter may be unread; the pattern of chapter lengths finds where the reading is (Step 41i)
         // 8: chapters nested under a title page are sections (Step 52d; books whose sections didn't change keep theirs)
-        const val FINDER_VERSION = 8
+        // 9: a title drawn as a picture counts by its alt text (RW4: Rhythm of War's interludes; books whose sections didn't
+        //    change keep theirs); one-word audio-only names ("Music") only as a whole name
+        const val FINDER_VERSION = 9
         private const val TAG = "ChapterLoader"
     }
 }

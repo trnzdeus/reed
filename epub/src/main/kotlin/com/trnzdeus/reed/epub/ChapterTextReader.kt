@@ -183,7 +183,7 @@ internal object ChapterTextReader {
         /** A picture ends the text before it; text after it starts a new paragraph. */
         fun image(block: Block.Image) {
             flush()
-            blocks += block
+            blocks += if (headingLevel != null) block.copy(heading = headingLevel) else block // RW4: a title drawn as a picture
         }
 
         // ---- Step 41h: decorated first letters ("drop caps") ----
