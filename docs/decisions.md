@@ -2042,3 +2042,13 @@ Terry asked that a night run no longer needs the charging cable. tools/night.sh 
 charge (REED_BATT_START) and winds down safely below 25% (REED_BATT_FLOOR: the current step gets 10 more minutes, then
 the wind-down, which needs ~20 minutes of charge). Why a floor and not "never stop": a Mac that dies mid-run leaves a
 half-written branch and no report. How to switch back: REED_BATT_START=101 (never starts on battery).
+
+## 8 Dec 2026: "Narrator is here" v2 keeps the reader's pairings in a file, not the database (RW2)
+"Move the sync here" pairs the audio playing with the tapped sentence's section. That choice is saved per book in
+books/<id>/user-pairing.tsv (audio chapter start ms, the tapped sentence, when; numbers only) and given to the chapter
+matcher as a sure listening verdict, so every re-pairing keeps it and the listening check never overrides it. Why a file:
+the listening check's verdicts already live in a file next to it (opening-check.tsv) and the matcher takes them as costs,
+so no database version was needed (DB stays v33). The anchor itself is an ordinary user correction (table `landmarks`).
+Also chosen: an anchor syncs its whole chapter again at once (first in the queue; a running sync of it restarts) instead
+of a ±90 s stretch first, which would need a "partly synced" chapter state. How to switch back: NarratorHere.tap's ANCHOR
+and MOVE branches → the old TooFar / NotReady answers, and the menu's `visible` back to `timeline?.startOf(id) != null`.
