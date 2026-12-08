@@ -144,7 +144,7 @@ fun BoxScope.Panel(
             .background(Color(0xFF120A0A).copy(alpha = 0.38f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
     )
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val nav = com.trnzdeus.reed.ui.steadyNavBottom() // F2: steady when the bars hide
     Column(
         Modifier
             .align(Alignment.BottomCenter)
@@ -168,7 +168,7 @@ fun BoxScope.Panel(
                 },
             )
             // Above the keyboard when one is open (the Note panel's text box); the navigation bar is already counted
-            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            .windowInsetsPadding(WindowInsets.ime.exclude(com.trnzdeus.reed.ui.navBarsSteady()))
             .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 30.dp + nav),
     ) {
         // (The word card shows its headword large instead; [title] still names the panel for TalkBack)

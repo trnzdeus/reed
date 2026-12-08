@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,7 +48,8 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class ComicReaderTest {
 
-    @get:Rule val compose = createComposeRule()
+    // F2: edge to edge like Reed's own activity, so hiding the phone's bars never resizes the screen under the test
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "comic-reader-test")
     private val pages = mutableListOf<Int>()
@@ -56,6 +59,7 @@ class ComicReaderTest {
     fun setUp() {
         dir.deleteRecursively()
         dir.mkdirs()
+        compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
     }
 
     @After

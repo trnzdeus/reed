@@ -1,6 +1,9 @@
 package com.trnzdeus.reed.book
 
+import com.trnzdeus.reed.ui.ImmersiveBars
 import com.trnzdeus.reed.ui.SelectionMenu
+import com.trnzdeus.reed.ui.steadyNavBottom
+import com.trnzdeus.reed.ui.steadyStatusTop
 import com.trnzdeus.reed.ui.SelectionMenuItem
 import com.trnzdeus.reed.ui.ToastState
 import com.trnzdeus.reed.ui.UndoToast
@@ -720,12 +723,15 @@ private fun BookScreen(
     val jumpRequests = remember { mutableStateOf<JumpRequest?>(null) }
     var panel by rememberSaveable { mutableStateOf(OpenPanel.NONE) }
     var following by remember { mutableStateOf(true) }
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+    // F2: the bars' sizes whether or not they show, so the page never moves when the phone's bars come and go
+    val statusTop = steadyStatusTop()
+    val navDp = steadyNavBottom().value
 
     // ---- The top bar: a tap anywhere toggles it, scrolling up shows it, scrolling down hides it; it hides by itself
     // (after 4 s) only while following the narrator, so while paused it stays where you can reach it
     val bar = rememberTopBarState(autoHide = audio.playing && following && panel == OpenPanel.NONE)
+    // ---- The phone's own bars (time, battery; F2) are hidden while reading and peek only when the top bar is shown
+    ImmersiveBars(controlsShown = bar.shown)
     // ---- The reader's marks: the selection (long-press) and the bookmark ribbons; and where each text row is on screen
     val marks = remember { PageMarks() }
     val placedText = remember { HashMap<Int, LayoutCoordinates>() }
