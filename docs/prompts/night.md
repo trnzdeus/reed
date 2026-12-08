@@ -32,6 +32,9 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
 - Do it on its branch (`step-…`), WIP commits after each verified piece. Heavy settings are fine: tools/gradle-heavy.sh,
   the Mac emulator through tools/device-test.sh (tools/emulator.sh light; never a timing session unless the item says so),
   the project's Python venvs (smallest model that works, stopped right after).
+- Progress for Terry's live view (tools/night-watch.sh, P1): at the start of every step of your item, run
+  `tools/night-step.sh "<k>/<n> <what this step does>"` (for example "4/7 emulator gesture tests"; plain words and
+  numbers, never book text). Plan the n steps when you start; if the plan grows, raise n.
 - Tests: `export REED_REQUIRE_FLOORS=1`; the computer tests, then `python3 -I tools/check-test-minimums.py unit
   --floors 5` (all five books incl. Dawnshard); Dawnshard's byte-for-byte check (tools/dump-book-tables.sh before and
   after) when the item can touch sync data; emulator tests through tools/device-test.sh (their counts: `python3 -I
@@ -67,6 +70,9 @@ tools/night.sh adds a line at the end: `MODE=item` or `MODE=wind-down`, `DATE=<Y
   (checkboxes, recommendation first) 3. Problems found and how they were solved 4. Process corrections 5. Health 6. Next.
   Health: tests against minimums, the five floors (how many books ran), flaky tests, `tools/minutes.sh`, any usage-limit
   stop (tools/night.sh writes it into docs/reports/<DATE>-runs.md), disk.
+  End it with a short "WHILE IT RUNS" box for the next run (docs/operating-plan.md has it word for word): watch a run
+  live with `tools/night-watch.sh` (Ctrl+C closes the view, the run goes on), `tools/night.sh status | pause | resume |
+  stop`.
 - Commit and push it (docs only). tools/night.sh then opens the GitHub issue from it and adds the memory numbers after
   tools/free-memory.sh.
 - Quiet limits back (gradle.properties: 2 workers, 1.5 GB, Kotlin 1 GB, 60 s idle; tools/gradle-heavy.sh changes

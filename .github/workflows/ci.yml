@@ -42,6 +42,9 @@ jobs:
       - name: Fetching sync reports from the phone (W10; a fake adb, ~1 s)
         run: tools/test/test-fetch-reports.sh
 
+      - name: The night run's live progress view (P1; a fake state folder, ~8 s)
+        run: tools/test/test-night-watch.sh
+
       - name: Java 21
         uses: actions/setup-java@v6
         with:

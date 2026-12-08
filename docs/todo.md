@@ -377,5 +377,9 @@ Not in the weekend run (needs Terry or a design round in the chat; also on the w
     diagnoses it. The Mac emulator is a Pixel 8 AVD and the tests pass there, so the phone model alone is unlikely to be
     the cause. Book-style risks to check then: no quotation marks, very long sentences, contractions without
     apostrophes ("dont").
+19. [terry] (small; P1 follow-up, added by 2026-12-08) tools/night.sh's start message names `tools/night-watch.sh`,
+    and night.sh clears the old step file (`$STATE/step`) when an item starts. Only while NO run is going (editing
+    night.sh during a run can break it), e.g. at the start of a day session Terry is at. Today night-watch.sh already
+    ignores a step written before the current item began, so nothing is wrong meanwhile.
 
 Optional, for Terry to decide later: onnxruntime memory trim.
