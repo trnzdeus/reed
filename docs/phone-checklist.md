@@ -759,3 +759,15 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   gives "Sync moved here · syncing from here", and Undo puts the chapters back exactly as they were (Chapters panel).
 - [ ] **Near, synced (as before). Do:** in a ready chapter, long-press the sentence being read. **Pass:** "Narrator is here ·
   re-aligned N sentences" with Undo, no panel.
+
+## RW4: interludes as their own chapters (8 Dec 2026; the Redmi; Rhythm of War, docs/results-rw4.md)
+- [ ] **Interludes. Do:** after updating, open Rhythm of War and leave it a few minutes (on the charger if you can: its
+  chapters are looked at again and every opening is heard once more in the background). Open the Chapters panel.
+  **Pass:** each interlude (I-1 … I-12) is its own row; playing I-2 (or I-5, I-8, I-11) highlights that interlude's
+  words, not the next Part's title page.
+- [ ] **Chapter 15. Do:** play chapter 15. **Pass:** no SYNC UNSURE pill once it's prepared; the highlight follows.
+- [ ] **Nothing else moved. Do:** in another book you've read (e.g. Razorblade Tears), open your place. **Pass:** same
+  place, its chapters ready as before (no "preparing" dots coming back).
+- [ ] **Time it. Do:** note how long the background listening takes for Rhythm of War (roughly: when the Chapters
+  panel's thin lines stop; logcat "Listening check of …" gives the exact time). Mac: ~2 min; the Redmi
+  maybe ~10 min.

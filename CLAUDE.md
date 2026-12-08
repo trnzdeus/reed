@@ -83,6 +83,10 @@ One shared engine. Only the first step (finding where chapters are) differs by f
 - Finder version 8 (Step 52d): stories nested under a title page are sections (`BookSections.nestedRuns`: ≥ 3 entries at
   their own headings, parent ≤ 300 words; page-number entries never). Just So Stories 12 of 12 paired (was 1); every other
   test book's sections identical, and books whose sections didn't change keep their saved chapters (nothing re-synced).
+- Finder version 9 (RW4, 8 Dec 2026, docs/results-rw4.md): a title drawn as a picture inside a heading counts there by its
+  alt text (`Block.Image.heading`; names still from the contents label); one-word audio-only names ("Music") only as a
+  whole name; listening rule v2 (every book's openings heard once more). Rhythm of War's interludes are sections: 135 of
+  136 paired right (was 123); every other book's sections identical and kept.
 All adapters output the same thing: a list of (chapter, audio start, audio end).
 - A "chapter" of text is a table-of-contents SECTION (Step 41e, docs/results-toc-sections.md): the sentences from one
   contents link (its #anchor) to the next. It can be part of an EPUB file (A Christmas Carol: staves 1–4 in one file), a
@@ -626,8 +630,8 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   title and end in "TEST … <step>", and are removed after testing.
 - Local pairing books (Terry's own copies, local only, same rules as Dawnshard; skipped on CI): Razorblade Tears (47 of 47,
   OpeningListenStudy) and, since RW1 (8 Dec 2026), Rhythm of War (one M4B, 136 tracks, two narrators): its answer key
-  local/rhythm-of-war/answer-key.tsv, 123 of 136 paired right; the known misses (interlude groups as one section, closing
-  credits, three wrongly unsure) are listed in OpeningListenStudy and docs/diagnosis-rhythm-of-war.md; every other chapter
+  local/rhythm-of-war/answer-key.tsv, 135 of 136 paired right since RW4 (was 123); the known misses (closing credits,
+  three wrongly unsure: 26, 82, 85, pages read from pictures) are listed in OpeningListenStudy and docs/diagnosis-rhythm-of-war.md; every other chapter
   must stay as in the key. Mac timing of a full sync: docs/results-rw1.md (~56 s per audio hour, 65× real time).
 
 ## Night shift (Terry, 27 Nov 2026)

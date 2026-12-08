@@ -2053,6 +2053,16 @@ Also chosen: an anchor syncs its whole chapter again at once (first in the queue
 of a ±90 s stretch first, which would need a "partly synced" chapter state. How to switch back: NarratorHere.tap's ANCHOR
 and MOVE branches → the old TooFar / NotReady answers, and the menu's `visible` back to `timeline?.startOf(id) != null`.
 
+## 8 Dec 2026 – RW4: a title drawn as a picture counts as a heading (finder 9), listening rule 2
+- Decision: in `BookSections.nestedRuns` a picture inside a heading counts by its alt text when no heading of text opens
+  the entry (Rhythm of War's interludes become sections). Shown names are NOT taken from the alt text (capitals tidy
+  worse than the contents label). One-word audio-only names ("Music", "Credits") count only as a whole name; longer
+  phrases ("Opening Credits") anywhere, as before (a CHOICE: the plan said whole names only). Listening rule v2: every
+  book's openings are heard again once, because verdicts name sections by number and Rhythm of War's numbers changed.
+- Why: docs/diagnosis-rhythm-of-war.md misses 1 and 3/track 18; results in docs/results-rw4.md (123 → 135 of 136).
+- How to switch back: `BookSections.of(…, pictureHeadings = false)` by default and FINDER_VERSION 8; ChapterMatcher's
+  `looksLike` back to one rule for both lists; OpeningCheck.VERSION 1.
+
 ## 8 Dec 2026 – RW3: the release ready for Terry is 0.52.3 (code 5203)
 - Decision: RW2 changed the app ("Narrator is here" v2), so as docs/plan-rhythm-of-war.md "RW3" says, 0.52.3 (5203) is
   made ready: version + docs/releases/v0.52.3.md, no APK (Terry runs `tools/release.sh --to-phone`). RW1 changed only Mac
