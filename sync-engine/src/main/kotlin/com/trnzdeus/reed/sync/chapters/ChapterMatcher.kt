@@ -221,9 +221,17 @@ object ChapterMatcher {
     /** A section that's normally not read aloud (contents, copyright, "Also by"…) or audio-only (credits). */
     fun isExtra(title: String?): Boolean = looksLike(title, NOT_NARRATED) || looksLike(title, AUDIO_ONLY)
 
+    /**
+     * Does [title] contain one of [phrases] as whole words? RW4: a ONE-word audio-only phrase ([AUDIO_ONLY]: "music",
+     * "credits", "intro"…) must be the whole name ("Music", "01 Credits"), never a word inside a chapter's name ("15. The
+     * Light and the Music"); the longer ones ("opening credits", "this is audible") still count anywhere in a name.
+     */
     private fun looksLike(title: String?, phrases: List<String>): Boolean {
         val t = title?.lowercase()?.replace(Regex("[^a-z ]"), " ")?.replace(Regex("\\s+"), " ")?.trim() ?: return false
-        return phrases.any { phrase -> t == phrase || t.startsWith("$phrase ") || t.endsWith(" $phrase") || t.contains(" $phrase ") }
+        return phrases.any { phrase ->
+            if (phrases === AUDIO_ONLY && ' ' !in phrase) t == phrase
+            else t == phrase || t.startsWith("$phrase ") || t.endsWith(" $phrase") || t.contains(" $phrase ")
+        }
     }
 
     private val AUDIO_ONLY = listOf(

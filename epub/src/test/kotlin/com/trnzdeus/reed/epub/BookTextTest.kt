@@ -88,6 +88,20 @@ class BookTextTest {
     }
 
     @Test
+    fun `a title drawn as a picture inside a heading knows its heading level (RW4)`() {
+        val book = bookWithNav(
+            """
+            <h1 class="cnn"><a href="x.html"><img src="../images/title.png" alt="I-1. A NAME"/></a></h1>
+            <p>The text begins. <img src="../images/map.png" alt="A map"/>And goes on.</p>
+            """,
+        )
+        val blocks = chapters(book)[1].blocks
+        assertEquals(Block.Image("OEBPS/images/title.png", "I-1. A NAME", null, null, heading = 1), blocks[0])
+        assertEquals(Block.Image("OEBPS/images/map.png", "A map", null, null), blocks[2]) // outside a heading: null
+        assertEquals(listOf(SentenceId(1, 0), SentenceId(1, 1)), blocks.flatMap { it.sentencesOrEmpty }.map { it.id })
+    }
+
+    @Test
     fun `an SVG-wrapped cover picture is found`() {
         val book = bookWithNav(
             """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><title>Cover art</title>

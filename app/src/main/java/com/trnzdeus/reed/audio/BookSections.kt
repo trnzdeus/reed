@@ -53,9 +53,14 @@ object BookSections {
      *    decorated title page "JVST SO STORIES") are sections of their own, see [nestedRuns]. [nestedRuns] = false gives
      *    the rule before 52d (only used to tell whether a saved book's sections changed).
      *
+     * 5. RW4: **a title drawn as a picture** (`<h1><img alt="I-1. …"/></h1>`, Rhythm of War's interludes) counts as a
+     *    heading named by its alt text in [nestedRuns], wherever no heading of text opens the entry (names unchanged).
+     *    [pictureHeadings] = false gives the rule before RW4 (finder 8; only used to tell whether a saved book's sections
+     *    changed).
+     *
      * For a book whose contents link to whole files, this is exactly what it was before Step 41e (whole files).
      */
-    fun of(chapters: List<Chapter>, tocEntries: List<TocEntry>, nestedRuns: Boolean = true): List<Section> {
+    fun of(chapters: List<Chapter>, tocEntries: List<TocEntry>, nestedRuns: Boolean = true, pictureHeadings: Boolean = true): List<Section> {
         val byIndex = chapters.associateBy { it.index }
         val toc = tocEntries.ifEmpty { headingEntries(chapters) }
         fun at(entry: TocEntry): SentenceId {
@@ -64,7 +69,7 @@ object BookSections {
             } ?: 0 // unknown anchor: the file's start
             return SentenceId(entry.chapterIndex, anchor)
         }
-        val promoted = if (nestedRuns) nestedRuns(chapters, toc, ::at) else emptySet()
+        val promoted = if (nestedRuns) nestedRuns(chapters, toc, ::at, pictureHeadings) else emptySet()
         val listed = toc.filterIndexed { i, entry ->
             i in promoted || !(nestedRuns && pageNumber(entry.title)) &&
                 (i == 0 || entry.depth == 0 || looksLikeChapter(entry.title) || !nestedUnderPrevious(toc, i))
@@ -91,16 +96,13 @@ object BookSections {
      * - The first heading at the section's start (pictures before it don't matter), without its captions, plus a
      *   subtitle heading straight after it ("STAVE ONE." + "MARLEY'S GHOST." → "Stave One: Marley's Ghost").
      * - Tidied by [tidyName]. No heading where the section starts: the contents label, tidied the same way.
+     * - RW4: a title drawn as a picture is NOT used for the name (only for which entries are sections, [nestedRuns]):
+     *   its alt text is often in capitals ("3. THE FOURTH BRIDGE") and tidied worse than the contents label, which
+     *   already holds the same words wherever the picture would count.
      */
     fun nameOf(chapter: Chapter?, start: SentenceId, label: String): String {
         val blocks = chapter?.blocks.orEmpty()
-        var sentence = 0
-        var first = blocks.size
-        for ((i, b) in blocks.withIndex()) {
-            if (sentence >= start.sentence && b.sentencesOrEmpty.isNotEmpty()) { first = i; break }
-            sentence += b.sentencesOrEmpty.size
-        }
-        val after = blocks.drop(first).filter { it !is Block.Image && it != Block.SceneBreak }
+        val after = blocks.drop(firstTextAt(blocks, start)).filter { it !is Block.Image && it != Block.SceneBreak }
         val heading = after.firstOrNull() as? Block.Heading ?: return tidyName(label)
         val base = (heading.name ?: heading.text).trim()
         // Only a heading the contents label is made of (the label = the heading plus text next to it, like a caption);
@@ -164,7 +166,7 @@ object BookSections {
      * stay inside it: they don't start at a heading named like them (a caption) or come alone (a stave's subtitle), and a
      * chapter has more than a few hundred words before its first picture.
      */
-    private fun nestedRuns(chapters: List<Chapter>, toc: List<TocEntry>, at: (TocEntry) -> SentenceId): Set<Int> {
+    private fun nestedRuns(chapters: List<Chapter>, toc: List<TocEntry>, at: (TocEntry) -> SentenceId, pictureHeadings: Boolean): Set<Int> {
         val byIndex = chapters.associateBy { it.index }
         val parentOf = toc.indices.associateWith { i -> (i - 1 downTo 0).firstOrNull { toc[it].depth < toc[i].depth } }
         val out = mutableSetOf<Int>()
@@ -172,7 +174,7 @@ object BookSections {
             val sameLevel = run.filter { toc[it].depth == toc[parent].depth + 1 }
             val headed = sameLevel.filter { i ->
                 val start = at(toc[i])
-                !pageNumber(toc[i].title) && headingNamed(byIndex[start.chapter], start, toc[i].title)
+                !pageNumber(toc[i].title) && headingNamed(byIndex[start.chapter], start, toc[i].title, pictureHeadings)
             }
             if (headed.size < MIN_RUN) continue
             val parentStart = at(toc[parent])
@@ -194,23 +196,45 @@ object BookSections {
     /** Step 52d: a contents entry that is only a printed page number ("[12]", "p. 12", "Page 12"). */
     fun pageNumber(title: String): Boolean = PAGE_NUMBER.matches(title)
 
-    /** Does [chapter]'s text at [start] open with a heading whose words are [label]'s (pictures before it don't matter)? */
-    private fun headingNamed(chapter: Chapter?, start: SentenceId, label: String): Boolean {
-        val heading = headingAt(chapter, start) ?: return false
-        val base = letters(heading.name ?: heading.text)
+    /**
+     * Does [chapter]'s text at [start] open with a heading whose words are [label]'s (pictures before it don't matter)?
+     * RW4: with no heading of text there, a title drawn as a picture just before the text counts by its alt text.
+     */
+    private fun headingNamed(chapter: Chapter?, start: SentenceId, label: String, pictureHeadings: Boolean): Boolean {
+        val blocks = chapter?.blocks.orEmpty()
+        val heading = headingAt(blocks, start)
+        val name = when {
+            heading != null -> heading.name ?: heading.text
+            pictureHeadings -> pictureHeadingAt(blocks, start) ?: return false
+            else -> return false
+        }
+        val base = letters(name)
         return base.isNotEmpty() && base in letters(label)
     }
 
-    /** The first heading at [start], when nothing but pictures and scene breaks comes before it. */
-    private fun headingAt(chapter: Chapter?, start: SentenceId): Block.Heading? {
-        val blocks = chapter?.blocks.orEmpty()
+    /** The index of the first block with text at or after [start] (blocks.size if none). */
+    private fun firstTextAt(blocks: List<Block>, start: SentenceId): Int {
         var sentence = 0
-        var first = blocks.size
         for ((i, b) in blocks.withIndex()) {
-            if (sentence >= start.sentence && b.sentencesOrEmpty.isNotEmpty()) { first = i; break }
+            if (sentence >= start.sentence && b.sentencesOrEmpty.isNotEmpty()) return i
             sentence += b.sentencesOrEmpty.size
         }
-        return blocks.drop(first).firstOrNull { it !is Block.Image && it != Block.SceneBreak } as? Block.Heading
+        return blocks.size
+    }
+
+    /** The first heading at [start], when nothing but pictures and scene breaks comes before it. */
+    private fun headingAt(blocks: List<Block>, start: SentenceId): Block.Heading? =
+        blocks.drop(firstTextAt(blocks, start)).firstOrNull { it !is Block.Image && it != Block.SceneBreak } as? Block.Heading
+
+    /**
+     * RW4: the alt text of a title drawn as a picture (a picture inside a heading, with letters in its alt text) between
+     * the text before [start] and the text at it; the last such picture if there are several. Null if there's none.
+     */
+    private fun pictureHeadingAt(blocks: List<Block>, start: SentenceId): String? {
+        val first = firstTextAt(blocks, start)
+        val before = (first - 1 downTo 0).firstOrNull { blocks[it].sentencesOrEmpty.isNotEmpty() } ?: -1
+        return blocks.subList(before + 1, first).filterIsInstance<Block.Image>()
+            .lastOrNull { it.heading != null && letters(it.alt).isNotEmpty() }?.alt
     }
 
     /** Is entry [i] nested under an earlier entry (a deeper level than some entry before it)? */

@@ -57,6 +57,11 @@ fails) and not the clause pieces (without them it also fails).
   that rules out every path, in a long chapter with fewer pauses per sentence: 794 pauses for 590 sentences, against
   1,032 for 619 in track 12).
 
+## After RW4 (night 2026-12-08, docs/results-rw4.md)
+Miss 1 and track 18 of miss 3 are fixed: 135 of 136 paired right, 132 with the right status. Track 82 (I-7) is now
+paired right but doubted, the same kind as tracks 26 and 85 (its opening is the group's title page and a sketchbook page,
+both pictures): RW5's miss 3 now covers 26, 82 and 85.
+
 ## Fix items (added after RW3, docs/todo.md)
 - RW4: interludes as their own sections (miss 1) and the "Music" title (miss 3, track 18).
 - RW5: why the aligner guesses in 7 rightly paired chapters (miss 4), then the closing credits (miss 2) and the Part

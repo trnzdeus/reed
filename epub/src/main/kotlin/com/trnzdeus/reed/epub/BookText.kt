@@ -63,8 +63,10 @@ sealed interface Block {
      * @param path the picture's file inside the EPUB
      * @param alt the book's description of the picture (for screen readers); empty if the book gives none
      * @param widthPx size of the picture file in pixels, read from its header; null if unknown
+     * @param heading RW4: the level (1–6) of the heading the picture sits in (`<h1><img alt="I-1. …"/></h1>`: a title
+     *   drawn as a picture, its name only in the alt text); null for a picture outside any heading
      */
-    data class Image(val path: String, val alt: String, val widthPx: Int?, val heightPx: Int?) : Block
+    data class Image(val path: String, val alt: String, val widthPx: Int?, val heightPx: Int?, val heading: Int? = null) : Block
 }
 
 /** Text of a Heading or Paragraph, null for a SceneBreak or Image. */
