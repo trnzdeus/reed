@@ -2,6 +2,8 @@ package com.trnzdeus.reed.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -79,8 +81,15 @@ class ImmersiveBarsTest {
     private fun statusBarVisible(): Boolean {
         var visible = false
         compose.runOnUiThread {
-            val insets = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-            visible = insets?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
+            val decor = compose.activity.window.decorView
+            visible = if (Build.VERSION.SDK_INT >= 30) {
+                ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
+            } else {
+                // Android 8–10: with the edge-to-edge "stable layout" flag the insets keep the status bar's size even
+                // while it's hidden, so ask the window which flags the system actually applied (a swipe clears them)
+                @Suppress("DEPRECATION")
+                (decor.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0
+            }
         }
         return visible
     }
@@ -131,12 +140,14 @@ class ImmersiveBarsTest {
             }
         }
         waitForStatusBar(false)
+        screen("plain-hidden")
         val top = compose.onNodeWithTag("line").getUnclippedBoundsInRoot().top
         assertTrue("room for the status bar is kept while it's hidden", top > 0.dp)
         controls = false
         compose.waitForIdle()
         controls = true
         waitForStatusBar(true)
+        screen("plain-peek")
         assertEquals("the line didn't move", top, compose.onNodeWithTag("line").getUnclippedBoundsInRoot().top)
         waitForStatusBar(false, 8_000) // by itself after 4 s
         reading = false
