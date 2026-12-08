@@ -13,9 +13,10 @@ import kotlin.math.abs
 /**
  * The page reader's fingers (Steps 48, 48b; the prototype's pointer handling):
  * - one finger: drags the page when it's zoomed or larger than the screen, and the strip once the page's edge is reached
- *   (or at once when it isn't); let go to turn or spring back;
- * - two fingers: pinch zoom (1–4×) around their middle; the strip goes back to its place first; the finger left after a
- *   pinch only moves the page;
+ *   (or at once when it isn't); let go to turn or spring back; let go of a page drag and it glides on, slowing to a stop
+ *   at its edges (F3; never turns the page; the next touch stops it);
+ * - two fingers: pinch zoom (1–4×, giving way softly past them and easing back on letting go) with the point between them
+ *   following the fingers; the strip goes back to its place first; the finger left after a pinch only moves the page;
  * - a tap: the outer 28% turns (not while zoomed), the middle shows or hides the controls after a short wait, and two taps
  *   in the middle (or anywhere on a zoomed page) are a double-tap zoom. A tap on an edge never starts a double-tap, so
  *   tapping fast flips pages.
@@ -37,6 +38,7 @@ fun Modifier.comicGestures(state: ComicReaderState): Modifier = pointerInput(sta
         var dragging = false
         var multi = false
         var pinch: Triple<Float, PageZoom.View, Offset>? = null // (distance, view, middle) when the pinch started
+        var lastMid = Offset.Zero // the pinch's middle last seen
         while (true) {
             val event = awaitPointerEvent()
             val pressed = event.changes.filter { it.pressed }
@@ -65,11 +67,14 @@ fun Modifier.comicGestures(state: ComicReaderState): Modifier = pointerInput(sta
                     }
                 } else {
                     lastTapCounts = false
-                    if (state.offset != 0f) {
-                        tracker.addPosition(up.uptimeMillis, up.position)
-                        state.release(tracker.calculateVelocity().x / 1000f / density) // dp per ms
-                    } else {
-                        state.clampView()
+                    tracker.addPosition(up.uptimeMillis, up.position)
+                    when {
+                        state.offset != 0f -> state.release(tracker.calculateVelocity().x / 1000f / density) // dp per ms
+                        // after a pinch: past 1× or 4× the page eases back into range
+                        multi -> state.pinchEnd(lastMid)
+                        // F3: the page glides on after the finger lifts and slows to a stop (never turns the page)
+                        dragging -> tracker.calculateVelocity().let { state.fling(it.x, it.y, density) }
+                        else -> state.clampView()
                     }
                 }
                 break
@@ -83,10 +88,12 @@ fun Modifier.comicGestures(state: ComicReaderState): Modifier = pointerInput(sta
                     pinch = it
                     state.stripBack()
                 }
-                state.pinch(start.second, start.second.zoom * distance / start.first, start.third)
+                lastMid = (a + b) / 2f
+                state.pinch(start.second, start.second.zoom * distance / start.first, start.third, lastMid)
                 event.changes.forEach { it.consume() }
                 continue
             }
+            if (pinch != null) state.pinchEnd(lastMid) // one finger lifted: back into 1–4× if past it
             pinch = null // the finger left after a pinch moves the page
             val change = pressed[0]
             if (change.id != tracked) {
