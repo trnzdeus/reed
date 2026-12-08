@@ -388,6 +388,7 @@ fun BookRoute(
             onUndoNarratorIsHere = { landmarkId -> audio.audioChapter?.let { viewModel.undoNarratorIsHere(bookId, it, landmarkId) } },
             onMoveSyncHere = { plan, id, atMs -> viewModel.moveSyncHere(bookId, plan, id, atMs) },
             onUndoAnchor = { anchored -> viewModel.undoAnchor(bookId, anchored) },
+            onAwaitAnchorSync = { anchored -> viewModel.awaitAnchorSync(bookId, anchored) },
                 toastState = toast,
                 onAddAudiobook = { pick(JoinHalf.AUDIOBOOK) },
                 audioBookmarks = audioBookmarks,
@@ -681,6 +682,8 @@ private fun BookScreen(
     /** RW2: "Move sync here" on the confirm panel, and the Undo of an anchor (or a moved pairing). */
     onMoveSyncHere: suspend (com.trnzdeus.reed.audio.sync.NarratorHere.Plan, SentenceId, Long) -> com.trnzdeus.reed.audio.sync.NarratorHere.Result? = { _, _, _ -> null },
     onUndoAnchor: (com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) -> Unit = {},
+    /** RW2: waits for an anchor's chapter to be synced from it (true: highlighting), for the "Synced around here" toast. */
+    onAwaitAnchorSync: suspend (com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) -> Boolean? = { null },
     /** The toast, shared with the listening view (Step 43: a toast shown as the book changes kind isn't lost). */
     toastState: ToastState? = null,
     /** Step 43: "Add audiobook…" in the Chapters panel of an ebook alone (opens the file picker). */
@@ -1042,6 +1045,7 @@ private fun BookScreen(
     val anchorWord = stringResource(R.string.narrator_here_syncing)
     val movedWord = stringResource(R.string.narrator_here_moved)
     val cantMoveWord = stringResource(R.string.narrator_here_cant_move)
+    val syncedHereWord = stringResource(R.string.narrator_here_synced)
     val resources = LocalContext.current.resources
     // RW2: the "Move the sync here?" panel's question (null = closed)
     var moveAsk by remember { mutableStateOf<MoveSyncAsk?>(null) }
@@ -1055,7 +1059,10 @@ private fun BookScreen(
         }
         is com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored -> {
             following = true
-            toast.show(if (r.repaired) movedWord else anchorWord) { onUndoAnchor(r) }
+            var undone = false
+            toast.show(if (r.repaired) movedWord else anchorWord) { undone = true; onUndoAnchor(r) }
+            // then, once the chapter is synced from the anchor: "Synced around here" (only if it may highlight)
+            scope.launch { if (onAwaitAnchorSync(r) == true && !undone) toast.show(syncedHereWord) }
             true
         }
         is com.trnzdeus.reed.audio.sync.NarratorHere.Result.NeedsConfirm -> {

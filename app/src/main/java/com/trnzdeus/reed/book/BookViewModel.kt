@@ -408,6 +408,10 @@ class BookViewModel(
     suspend fun moveSyncHere(bookId: String, plan: com.trnzdeus.reed.audio.sync.NarratorHere.Plan, sentence: SentenceId, atMs: Long) =
         narratorHere?.move(bookId, plan, sentence, atMs)
 
+    /** RW2: true / false when [anchored]'s chapter is synced from its anchor (may / may not highlight); null if not in time. */
+    suspend fun awaitAnchorSync(bookId: String, anchored: com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) =
+        narratorHere?.awaitSync(bookId, anchored)
+
     /** RW2: Undo of an anchor (and of a moved pairing): runs on in the app's scope. */
     fun undoAnchor(bookId: String, anchored: com.trnzdeus.reed.audio.sync.NarratorHere.Result.Anchored) {
         val n = narratorHere ?: return

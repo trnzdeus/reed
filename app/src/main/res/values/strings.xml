@@ -369,6 +369,7 @@
     <!-- RW2 ("Narrator is here" v2): the confirm panel's words and the toasts are a CHOICE (Terry hasn't seen them) -->
     <string name="narrator_here_syncing">Narrator is here · syncing from here</string>
     <string name="narrator_here_moved">Sync moved here · syncing from here</string>
+    <string name="narrator_here_synced">Synced around here</string>
     <string name="narrator_here_cant_move">Couldn’t pair what’s playing with this part · nothing changed</string>
     <string name="move_sync_title">Move the sync here?</string>
     <string name="move_sync_chapter">chapter %1$s</string>

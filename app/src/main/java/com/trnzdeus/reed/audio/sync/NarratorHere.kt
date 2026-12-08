@@ -19,6 +19,7 @@ import com.trnzdeus.reed.sync.align.NarratorLearning
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import com.trnzdeus.reed.sync.align.StartPreference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -137,7 +138,7 @@ class NarratorHere(
          * [repaired]: the chapter was paired with the tapped sentence's section first ("Move the sync here"); [undo] = what
          * Undo needs.
          */
-        data class Anchored(val landmarkId: Long, val audioChapter: Int, val repaired: Boolean, val undo: MoveUndo?) : Result
+        data class Anchored(val landmarkId: Long, val audioChapter: Int, val repaired: Boolean, val undo: MoveUndo?, val syncedBefore: Long? = null) : Result
         /** RW2: "Move the sync here" couldn't pair the audio with that text (the matcher kept another pairing): nothing changed. */
         data object CouldNotMove : Result
         /** RW2: far, or the audio is in another chapter: ask first ("Move the sync here?"), then [move] with [plan]. */
@@ -305,7 +306,26 @@ class NarratorHere(
         resync?.invoke(bookId, audioChapter)
         Log.i(TAG, "Narrator is here: $sentence at $atMs ms saved as an anchor for audio chapter $audioChapter" +
             "${if (repaired) " (paired with it first)" else ""}; ${replaces.size} older correction(s) replaced; its sync asked for")
-        return Result.Anchored(id, audioChapter, repaired, undo)
+        return Result.Anchored(id, audioChapter, repaired, undo, synced?.syncedAt)
+    }
+
+    /**
+     * RW2: waits (at most [timeoutMs]) until [anchored]'s chapter has a new sync saved (made with the anchor), and says
+     * whether it may highlight. Null if it didn't come in time. Logs how long it took (the phone round compares).
+     */
+    suspend fun awaitSync(bookId: String, anchored: Result.Anchored, timeoutMs: Long = 10 * 60_000L): Boolean? {
+        val began = SystemClock.elapsedRealtime()
+        suspend fun newer() = store.syncedChapter(bookId, anchored.audioChapter)?.takeIf { it.syncedAt > (anchored.syncedBefore ?: Long.MIN_VALUE) }
+        val synced = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { store.version.first { newer() != null }; newer() } ?: run {
+            Log.i(TAG, "Narrator is here: audio chapter ${anchored.audioChapter} not synced ${timeoutMs / 1000} s after the anchor")
+            return null
+        }
+        val chapter = chapterLoader.chapters(bookId).getOrNull(anchored.audioChapter)
+        val confident = chapter != null && ChapterText.mayHighlight(synced, chapter) && OpeningDoubts.reason(bookId, chapter) == null &&
+            !syncer.isGuess(bookId, chapter, anchored.audioChapter)
+        Log.i(TAG, "Narrator is here: audio chapter ${anchored.audioChapter} synced from the anchor ${SystemClock.elapsedRealtime() - began} ms " +
+            "after the tap (${if (confident) "highlighting" else "not confident: chapter-level follow"})")
+        return confident
     }
 
     /**
