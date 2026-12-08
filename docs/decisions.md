@@ -2069,3 +2069,17 @@ and MOVE branches → the old TooFar / NotReady answers, and the menu's `visible
   tests. No database change (v33), so it installs over 0.52.2 like any update.
 - Why a patch number and not 0.53: the middle number follows the last merged numbered step (Step 52); RW items aren't
   numbered steps.
+
+## 8 Dec 2026 – RW5: the aligner retries with a wider beam when it finds no placement
+- Decision: `PauseRhythmAligner.BEAMS` = 25, 50, 100. The search runs with 25 as always; only if it finds no placement
+  (it would spread the sentences evenly, a guess) is it run again with 50, then 100. Only without anchors or preferences
+  (with them, LandmarkAlign's own "leave the landmark out" handles a failure). Engine version stays 10 (a CHOICE).
+- Why: in long chapters a cheap wrong answer (skipping audio as "no text") pushed the right one out of the beam; 7 rightly
+  paired Rhythm of War chapters guessed until the landmark pass (docs/results-rw5.md). A chapter that fits with 25 is
+  placed exactly as before: the five books' numbers are identical, Dawnshard byte-for-byte.
+- Engine version: not raised, because only chapters that used to guess change; raising it would re-sync every chapter of
+  every book in the background for nothing. Chapters saved as a guess before keep their landmark-pass timings (which
+  already fixed them on track 5). To re-sync them anyway: ENGINE_VERSION 11.
+- Misses 2 and 3 (closing credits; Part pages read from pictures) left unchanged: the "opening heard later" rule would
+  also accept 13 deliberately wrong pairings on Rhythm of War (docs/results-rw5.md).
+- How to switch back: `BEAMS = doubleArrayOf(25.0)`.

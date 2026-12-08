@@ -130,7 +130,16 @@ object PauseRhythmAligner {
     private const val TITLE_MAX_FRAMES = 600
     /** By default the first sentence may start anywhere in the first 60 s (a narrator's intro at the start of a book). */
     const val DEFAULT_FIRST_START_WINDOW_MS = 60_000L
-    private const val BEAM = 25.0
+    /**
+     * How much dearer than the cheapest answer an answer may be and still be kept, tried in turn (RW5, 8 Dec 2026). The
+     * search compares answers that have placed the same number of sentences, wherever they are in the audio: one that
+     * skipped a long stretch of audio as "no text" (cheap) and placed its sentences on the best-fitting pauses can be
+     * cheaper so far than the right one, though it runs out of audio later. In long chapters (Rhythm of War: 7 chapters
+     * of 27–55 min, 410–806 sentences) the right answer fell more than 25 behind them and was dropped, every kept answer
+     * reached the last pause with sentences left, and the chapter was spread evenly (a guess). 50 fits all 7; the first
+     * beam is unchanged, so every chapter that fitted before is placed exactly as before. With anchors only the first.
+     */
+    internal val BEAMS = doubleArrayOf(25.0, 50.0, 100.0)
     private const val LOOK_AHEAD = 12
     private const val MERGE_LOOK_AHEAD = 20
     /**
@@ -292,10 +301,20 @@ object PauseRhythmAligner {
         // (a narrator's intro or a music break would otherwise make every sentence seem a bit longer than it is).
         // With a learned pace (Step 41) one pass is enough.
         var pace = settings.framesPerUnit ?: framesPerUnit(map, units, map.firstSpeech)
-        val first = search(settings, map, expectedAt(pace), wanted, window, limits)
+        // RW5: a search that runs out of placements is tried again with a wider beam (see [BEAMS]); a chapter that fits
+        // with the first beam is placed exactly as before. Only without anchors or preferences: with them a failed search
+        // means a landmark that doesn't fit, which LandmarkAlign finds and leaves out by aligning again many times (each
+        // of those would also try the wider beams, and landmarks would be kept that the first beam can't fit)
+        var beam = BEAMS.first()
+        var first: IntArray? = null
+        for (b in if (limits.any) BEAMS.take(1) else BEAMS.asList()) {
+            beam = b
+            first = search(settings, map, expectedAt(pace), wanted, window, limits, b)
+            if (first != null) break
+        }
         val starts = if (first != null && settings.framesPerUnit == null) {
             val second = framesPerUnit(map, units, first.first())
-            search(settings, map, expectedAt(second), wanted, window, limits)?.also { pace = second } ?: first
+            search(settings, map, expectedAt(second), wanted, window, limits, beam)?.also { pace = second } ?: first
         } else first ?: spreadEvenly(map, expectedAt(pace), limits)
         val aligned = sentences.mapIndexed { k, s ->
             val clauses = (firstPiece[k] + 1 until firstPiece[k + 1]).map { ClauseStart(pieceChar[it], starts[it] * FRAME_MS) }
@@ -431,6 +450,7 @@ object PauseRhythmAligner {
         wanted: DoubleArray,
         firstStartWindow: Int,
         limits: Limits,
+        beam: Double,
     ): IntArray? {
         val c = map.candidates
         val n = expected.size
@@ -478,7 +498,7 @@ object PauseRhythmAligner {
             if (layer.isEmpty()) return null
             // Keep only the promising answers (the "beam")
             val best = layer.values.minOf { it.cost }
-            layer.entries.removeAll { it.value.cost > best + BEAM }
+            layer.entries.removeAll { it.value.cost > best + beam }
             if (i == n - 1) break
 
             for ((k, from) in layer) {

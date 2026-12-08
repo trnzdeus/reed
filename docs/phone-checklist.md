@@ -771,3 +771,12 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
 - [ ] **Time it. Do:** note how long the background listening takes for Rhythm of War (roughly: when the Chapters
   panel's thin lines stop; logcat "Listening check of …" gives the exact time). Mac: ~2 min; the Redmi
   maybe ~10 min.
+
+## RW5: long chapters no longer "guess" (8 Dec 2026, docs/results-rw5.md)
+- [ ] **A long chapter, new sync. Do:** in a book imported after this update (or a chapter you Re-sync from the
+  Chapters panel: long-press → "Re-sync this chapter"), play a long chapter (40+ min; in Rhythm of War e.g. chapter 3,
+  audio track 5). **Pass:** once it's prepared the highlight follows the voice at once, no SYNC UNSURE pill while
+  the background listening is still going.
+- [ ] **Time it. Do:** logcat (tag ChapterSyncer) "Synced audio chapter N …" for that chapter: its align time; and no
+  "no placement fitted, sentences spread evenly (a guess)" line for it. **Pass:** aligning takes under ~10 s on the
+  Redmi (Mac: 2 s for 44 min of audio).

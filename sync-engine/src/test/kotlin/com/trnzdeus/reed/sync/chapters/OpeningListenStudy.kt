@@ -145,7 +145,63 @@ class OpeningListenStudy {
         assertEquals(emptyList<String>(), worse, "Rhythm of War: every right audio chapter as in the answer key")
     }
 
+    /**
+     * RW5 study (numbers only, REED_RW5_STUDY=1): for every book's audio chapters, how much of a section's first
+     * [STUDY_N] words is found, in order, anywhere in the whole heard opening (all of [OpeningCheck.HEAR_MS], not only the
+     * 45 s window). Printed for the right pairing and, where one is known, a wrong one (Razorblade without listening,
+     * one chapter late), so a rule "the paired section's opening is heard later" can be judged on both.
+     */
+    @Test
+    fun rw5LaterOpeningStudy() {
+        assumeTrue(System.getenv("REED_RW5_STUDY") == "1", "only on request")
+        val out = StringBuilder()
+        fun later(name: String, i: Int, section: Int?, book: Book): Double? {
+            section ?: return null
+            val heard = heardAll(name)[i]
+            val opening = book.sections[section].tokens.take(STUDY_N)
+            if (opening.isEmpty()) return null
+            return OpeningCheck.score(opening, heard)
+        }
+        for (name in listOf("jekyll", "cotw", "carol", "pp", "dawnshard", "razorblade", "rhythm-of-war")) {
+            val book = load(name) ?: continue
+            val verdicts = verdicts(name, book) ?: continue
+            val words = book.text.map { it.words }
+            val right = when (name) {
+                "razorblade" -> (1..47).map { n -> if (n == 1 || n == 47) null else n + 3 }
+                "rhythm-of-war" -> ChapterMatcher.match(book.audio, book.text, verdicts).map { it.textIndex }
+                else -> book.truth
+            }
+            val wrong = ChapterMatcher.match(book.audio, book.text).map { it.textIndex }
+            for (i in book.audio.indices) {
+                val r = later(name, i, right[i], book)
+                val w = if (wrong[i] != right[i]) later(name, i, wrong[i], book) else null
+                val agrees = right[i] == null || verdicts[i].agreesWith(right[i], words)
+                if (!agrees || w != null || (r != null && r < 0.6))
+                    out.append("$name\t${i + 1}\tagrees $agrees\t${verdicts[i].kind}\tright later %s\twrong later %s\n".format(
+                        r?.let { "%.2f".format(it) } ?: "-", w?.let { "%.2f".format(it) } ?: "-"))
+            }
+            // wrong on purpose: each rightly paired chapter against the sections just before and after its own
+            val shifted = book.audio.indices.flatMap { i ->
+                val j = right[i] ?: return@flatMap emptyList()
+                listOf(j - 1, j + 1).filter { it in book.sections.indices }.mapNotNull { later(name, i, it, book) }
+            }.sorted()
+            out.append("$name: shifted pairings ${shifted.size}, later score ≥ 0.6: ${shifted.count { it >= 0.6 }}, ≥ 0.5: " +
+                "${shifted.count { it >= 0.5 }}, top five ${shifted.takeLast(5).joinToString { "%.2f".format(it) }}\n")
+            val rs = book.audio.indices.mapNotNull { later(name, it, right[it], book) }
+            out.append("$name: right pairings ${rs.size}, later score min %.2f, below 0.5: ${rs.count { it < 0.5 }}\n".format(rs.minOrNull() ?: 0.0))
+        }
+        println(out)
+        File(root, "local/rhythm-of-war/rw5-later-study.txt").writeText(out.toString())
+    }
+
+    /** Every heard word of each opening (the whole [OpeningCheck.HEAR_MS]), through [OpeningCheck.tokens]. */
+    private fun heardAll(name: String): List<List<String>> = File(local, "$name-heard.tsv").readLines().drop(1).map { line ->
+        line.split("\t").getOrElse(1) { "" }.split(" ").filter { "@" in it }.flatMap { OpeningCheck.tokens(it.substringBefore("@")) }
+    }
+
     private companion object {
+        const val STUDY_N = 30
+
         /**
          * Rhythm of War's known pairing misses (docs/diagnosis-rhythm-of-war.md): track 136 (closing credits) is paired
          * with About the Author. (Until RW4 also the interlude tracks 23–25, 50–52, 82–84, 110–112: each group of three
