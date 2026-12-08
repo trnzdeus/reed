@@ -148,6 +148,7 @@ T2. [night] Re-test and hand over (after P1, F1, F2 and F3; re-test what merged)
     - The run report says plainly what's new to try on the phone (docs/phone-checklist.md F1, F2, F3 plus RW2 and RW4),
       that Terry installs it with tools/release.sh --to-phone, and where the built APK file ends up so he can send it
       to a friend.
+    IN PROGRESS: night 2026-12-08 RUN 5, step-t2-retest
 
 RHYTHM OF WAR FIRST (Terry, 7 Dec 2026): RW1–RW3 come before everything else; plan and rules, word for word:
 docs/plan-rhythm-of-war.md (local-only files, no book text in anything committed or posted). Start:
