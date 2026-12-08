@@ -780,3 +780,14 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
 - [ ] **Time it. Do:** logcat (tag ChapterSyncer) "Synced audio chapter N …" for that chapter: its align time; and no
   "no placement fitted, sentences spread evenly (a guess)" line for it. **Pass:** aligning takes under ~10 s on the
   Redmi (Mac: 2 s for 44 min of audio).
+
+## F1: comic reader on black (8 Dec 2026; both phones; any comic)
+- [ ] **Black in every theme. Do:** open a comic; in Aa switch Paper, Sepia, Night. **Pass:** around the page is plain
+  black each time (like the screen is off), the page itself looks as before; the top bar's back arrow, caption, Aa and
+  grid icon are cream and easy to read; the clock and battery icons at the top are light (until F2 hides them).
+- [ ] **Opening and closing. Do:** open a comic from the Library and go back. **Pass:** the area around the flying page
+  is black, never a beige or dark-red flash.
+- [ ] **Progress line. Do:** turn a few pages. **Pass:** the thin line along the very bottom is cream and grows; its
+  track is a faint cream.
+- [ ] **Pictures in books unchanged. Do:** in an ebook, tap a picture → full screen. **Pass:** its surround is the
+  theme's colour as before (not black).
