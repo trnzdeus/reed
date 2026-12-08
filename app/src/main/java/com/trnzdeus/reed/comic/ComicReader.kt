@@ -98,7 +98,10 @@ import com.trnzdeus.reed.ui.cover.reportPlanned
 import com.trnzdeus.reed.ui.theme.Cream
 import com.trnzdeus.reed.ui.theme.DarkSurface
 import com.trnzdeus.reed.ui.theme.ReedText
-import com.trnzdeus.reed.ui.theme.comicSurround
+import com.trnzdeus.reed.ui.theme.ComicSurround
+import android.app.Activity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.trnzdeus.reed.data.comics.ComicThumbs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -169,11 +172,25 @@ fun ComicReader(
     val thumbnails = remember(comic.id) { Thumbnails(comic.pages, scope, makeMissing = comic.pdf == null) }
     var sharp by remember { mutableStateOf<Sharp?>(null) }
     val focus = remember { FocusRequester() }
-    val surround = comicSurround(theme)
+    // F1 (Terry, 8 Dec 2026): black around the page in every theme, so the controls on it are cream (the dark controls'
+    // colour); the caption is cream at 70% (contrast ~7:1 on black, WCAG AA), the progress line cream on a faint track
+    val surround = ComicSurround
     val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onBackground
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = Cream
+    val secondary = Cream.copy(alpha = 0.70f)
     val marked = remember(bookmarks) { bookmarks.toSet() }
+    // light status-bar and navigation-bar icons on the black surround; the theme's own icons come back on leaving
+    val view = LocalView.current
+    if (!view.isInEditMode) DisposableEffect(theme) {
+        val bars = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = false
+        bars?.isAppearanceLightNavigationBars = false
+        onDispose {
+            val light = theme != ReadingTheme.NIGHT
+            bars?.isAppearanceLightStatusBars = light
+            bars?.isAppearanceLightNavigationBars = light
+        }
+    }
 
     DisposableEffect(comic.id) {
         onDispose {
@@ -444,7 +461,7 @@ fun ComicReader(
                     .align(if (state.rtl) Alignment.CenterEnd else Alignment.CenterStart)
                     .fillMaxWidth((page + 1f) / count)
                     .fillMaxHeight()
-                    .background(accent),
+                    .background(Cream), // F1: cream in every theme (Paper's and Sepia's oxblood would vanish on black)
             )
         }
 
