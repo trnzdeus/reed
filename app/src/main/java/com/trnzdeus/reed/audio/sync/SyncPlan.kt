@@ -111,6 +111,9 @@ object SyncPlan {
             if (wanted(i, youAreIn || outdatedToo) && i!! !in picks) picks[i] = Pick(book.bookId, i, kind, resync = i in book.saved)
         }
 
+        // RW2: a re-sync asked for the chapter playing (a "Narrator is here" anchor, or Re-sync in the Chapters panel) first
+        book.playing?.takeIf { book.requests[it] == true && it in 0 until n && hasText(book.chapters, it) }
+            ?.let { picks[it] = Pick(book.bookId, it, Kind.NOW, resync = it in book.saved) }
         add(book.playing, Kind.NOW, youAreIn = true)
         add(book.reading, Kind.NOW, youAreIn = true)
         book.playing?.let { add(it + 1, Kind.NOW) }

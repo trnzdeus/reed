@@ -212,6 +212,20 @@ class SyncQueue(
         }
     }
 
+    /**
+     * RW2: a "Narrator is here" anchor was saved for [audioChapter] (and its re-sync asked for). If that chapter's sentences
+     * are being synced right now, that sync read the corrections before the anchor existed: it stops (its request stays),
+     * so the chapter is synced again from the start with the anchor. Its other passes (landmarks, words…) aren't touched.
+     */
+    fun restartSync(bookId: String, audioChapter: Int) {
+        val stopped = synchronized(lock) {
+            running?.takeIf { (p, _) -> p.bookId == bookId && p.audioChapter == audioChapter && !p.landmarks && !p.words && !p.pictures && !p.opening }
+                ?.second?.cancel() != null
+        }
+        if (stopped) log("Audio chapter $audioChapter of $bookId: its sync stopped for a new correction; it starts again with it")
+        kick()
+    }
+
     /** Step 41h: "Retry" in the Chapters panel: tries a chapter that gave up (or is waiting for its next try) now. */
     fun retry(bookId: String, audioChapter: Int) {
         synchronized(lock) {

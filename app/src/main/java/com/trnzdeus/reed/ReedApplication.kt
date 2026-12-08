@@ -195,7 +195,9 @@ class ReedApplication : Application() {
     /** "Narrator is here" (Step 38). */
     val narratorHere: com.trnzdeus.reed.audio.sync.NarratorHere by lazy {
         com.trnzdeus.reed.audio.sync.NarratorHere(libraryRepository, chapterLoader, chapterSyncer, data.syncStore, data.landmarkStore, wordLengths = wordLengths,
-            openingPass = openingPass, userPairings = userPairings, resync = { id, ch -> bookPreparing.resync(id, ch) })
+            openingPass = openingPass, userPairings = userPairings,
+            // (asked for first, then a sync of that chapter already running is stopped, so it starts again with the anchor)
+            resync = { id, ch -> bookPreparing.resync(id, ch); syncQueue.restartSync(id, ch) })
     }
 
     /** The audio output and the delay Android reports for it (developer readout; logged when it changes). */
