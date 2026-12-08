@@ -116,6 +116,7 @@ F2. [night] Hide the phone's status bar while reading. Cap 3h. Branch step-f2-im
     - Test on the Pixel 8 AVD and the API 26 AVD, with gesture navigation and three-button navigation; screenshots.
       Update docs/design.md "Book screen" and "Comics". The 4 s and the swipe behaviour are a CHOICE. Merge if every
       check passes.
+    IN PROGRESS: night 2026-12-08 RUN 3, step-f2-immersive
 
 F3. [night] Comic reader: momentum when panning and zooming. Cap 3h. Branch step-f3-comic-fling.
     - Terry (8 Dec): zooming and sliding a zoomed page feels static; the picture should keep sliding with momentum after
