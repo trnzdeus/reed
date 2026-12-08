@@ -83,6 +83,7 @@ P1. [night] A live progress view for night and weekend runs (Terry, 8 Dec: "why 
     - Light: reads local files only, no network calls, well under 1% CPU.
     - Tests: a test script with a fake state folder (running, paused, usage-limit wait, finished, no run), run in CI.
       Add the command to the run report's "WHILE IT RUNS" box and to docs/operating-plan.md.
+    IN PROGRESS: night 2026-12-08 RUN 1, step-p1-watch
 
 F1. [night] Comic reader: black background. Cap 1h. Branch step-f1-comic-black.
     - Terry (phone feedback, 8 Dec): the surround behind comic pages should be plain black, like the screen is off. In
