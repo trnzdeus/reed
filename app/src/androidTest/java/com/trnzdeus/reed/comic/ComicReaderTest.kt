@@ -153,7 +153,7 @@ class ComicReaderTest {
         val r = reader!!
         // a short, very fast flick left: the finger stays well inside the page; the glide carries it to the edge
         compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput {
-            swipeLeft(startX = centerX + width * 0.08f, endX = centerX - width * 0.08f, durationMillis = 20)
+            swipeLeft(startX = centerX + width * 0.1f, endX = centerX - width * 0.1f, durationMillis = 50)
         }
         compose.waitForIdle()
         val v = view()
