@@ -95,7 +95,9 @@ F1. [night] Comic reader: black background. Cap 1h. Branch step-f1-comic-black.
       black at least WCAG AA.
     - Update docs/design.md "Comics" (surround black, owner's choice 8 Dec). Screenshots in Paper and Night with a
       public-domain TEST comic only. Emulator check; merge if every check passes.
-    IN PROGRESS: night 2026-12-08 RUN 2, step-f1-comic-black
+    DONE 2026-12-08, 7f4bd54: black surround in every theme (cream controls, light system-bar icons, cream progress
+    line, a CHOICE); book pictures full screen keep the theme colours (a CHOICE); ComicReaderTest +1 (black in all three
+    themes, screenshots); phone-checklist F1.
 
 F2. [night] Hide the phone's status bar while reading. Cap 3h. Branch step-f2-immersive.
     - Terry (8 Dec): the time and battery icons at the top stay visible inside a book; they should go away, and come back
