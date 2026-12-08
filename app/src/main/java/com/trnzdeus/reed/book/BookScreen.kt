@@ -1368,7 +1368,7 @@ private fun BookScreen(
         fullPicture?.let { (image, file) ->
             PictureFullScreen(
                 file = file, widthPx = image.widthPx, heightPx = image.heightPx,
-                surround = com.trnzdeus.reed.ui.theme.comicSurround(theme),
+                surround = com.trnzdeus.reed.ui.theme.pictureSurround(theme),
                 description = image.alt.takeIf { it.isNotBlank() },
                 onClose = { fullPicture = null },
             )

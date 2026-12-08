@@ -56,10 +56,16 @@ val NightTokens = ThemeTokens(
 )
 
 /**
- * The surround around a comic's page (Step 48, design.md "Comics"): a little darker than the theme's background, so the
- * page stands out.
+ * The surround around a comic's page (F1, Terry's choice 8 Dec 2026, design.md "Comics"): plain black in every theme, as
+ * if the screen were off around the page. The controls on it are cream.
  */
-fun comicSurround(theme: com.trnzdeus.reed.data.ReadingTheme): Color = when (theme) {
+val ComicSurround = Color(0xFF000000)
+
+/**
+ * The surround around a full-screen picture in a book (`PictureFullScreen`; Step 48's comic colours, kept there): a
+ * little darker than the theme's background, so the picture stands out.
+ */
+fun pictureSurround(theme: com.trnzdeus.reed.data.ReadingTheme): Color = when (theme) {
     com.trnzdeus.reed.data.ReadingTheme.PAPER -> Color(0xFFE4D9C3)
     com.trnzdeus.reed.data.ReadingTheme.SEPIA -> Color(0xFFD8C6A4)
     com.trnzdeus.reed.data.ReadingTheme.NIGHT -> Color(0xFF110B0C)
