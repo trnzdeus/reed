@@ -81,6 +81,7 @@ RW4. [night] (added by 2026-12-08, from RW1) Rhythm of War: interludes as their 
     `ChapterMatcher.AUDIO_ONLY` words match a whole name only. Done when tracks 23–25, 50–52, 82–84, 110–112 and 18 are
     right in OpeningListenStudy (key and known-miss lists updated), every other key chapter unchanged, the five floors,
     Razorblade 47 of 47, Dawnshard byte-for-byte, the other books' sections unchanged.
+    IN PROGRESS: night 2026-12-08 RUN 4, step-rw4-interludes
 RW5. [night] (added by 2026-12-08, from RW1) Rhythm of War: why the sentence aligner guesses (spreads evenly) in 7
     rightly paired chapters with no anchors (miss 4: tracks 5, 15, 45, 90, 92, 106, 126;
     `RhythmOfWarSyncTiming.everyChapter`), then the closing credits (miss 2) and the Part pages read from pictures
