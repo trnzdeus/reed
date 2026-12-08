@@ -403,8 +403,8 @@ highlight ✅ (design build done, 9 Nov 2026).
   - The release key: ~/.reed-keys/reed-release.jks, its password only in the macOS Keychain ("reed-release-keystore");
     never in the repo, never on GitHub, never made again (a lost key = an uninstall = the phone's library wiped). Terry
     keeps his own backup of both. Releases only on this Mac in a session Terry is at, never in GitHub Actions. Versions:
-    docs/decisions.md (0.52.0 = code 5200; the code only goes up; ready since W12, 6 Dec: 0.52.2 = 5202, notes in
-    docs/releases/).
+    docs/decisions.md (0.52.0 = code 5200; the code only goes up; 0.52.2 = 5202 on the Redmi since 7 Dec; ready since
+    RW3, 8 Dec: 0.52.3 = 5203, notes in docs/releases/).
   - Safety: every adb tool targets the emulator only (tools/emulator-serial.sh: an "emulator-" serial that reports
     qemu = 1; device-test.sh refuses anything else). Night and day runs never install on, uninstall from, clear data on,
     push files to or test on a physical device: adb only as `adb -e` / `adb -s emulator-…`, and the rest refused
