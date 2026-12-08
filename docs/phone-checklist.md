@@ -777,5 +777,6 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   Chapters panel: long-press → "Re-sync this chapter"), play a long chapter (40+ min; in Rhythm of War e.g. chapter 3,
   audio track 5). **Pass:** once it's prepared the highlight follows the voice at once, no SYNC UNSURE pill while
   the background listening is still going.
-- [ ] **Time it. Do:** logcat "aligned" line for that chapter. **Pass:** the sentence sync takes under ~10 s on the
+- [ ] **Time it. Do:** logcat (tag ChapterSyncer) "Synced audio chapter N …" for that chapter: its align time; and no
+  "no placement fitted, sentences spread evenly (a guess)" line for it. **Pass:** aligning takes under ~10 s on the
   Redmi (Mac: 2 s for 44 min of audio).
