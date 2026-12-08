@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import com.trnzdeus.reed.data.ComicFit
 import com.trnzdeus.reed.data.ReadableComic
@@ -20,8 +21,6 @@ import kotlinx.coroutines.launch
 
 /** How long a page turn glides (the prototype's .36 s with its ease). */
 private const val TURN_MS = 360
-/** How long a double-tap's zoom glides (the prototype's .3 s). */
-private const val ZOOM_MS = 300
 
 /**
  * The page reader's state and what it can do (Steps 48, 48b): the page shown, the strip's pull, the open turn, the
@@ -204,11 +203,61 @@ class ComicReaderState(
         if (!panOnly && stripDx != 0f) offset = PageSwipe.drag(offset, stripDx, page, count, rtl)
     }
 
-    /** A pinch: [zoom] from [from] (the view when it started), around [mid] (screen px). */
-    fun pinch(from: PageZoom.View, zoom: Float, mid: Offset) {
+    /**
+     * A pinch: [zoom] from [from] (the view when it started with the fingers' middle at [start]), the middle now at [mid]
+     * (screen px): the point between the fingers moves with them; past 1× / 4× it gives way softly.
+     */
+    fun pinch(from: PageZoom.View, zoom: Float, start: Offset, mid: Offset) {
         stopZoom()
-        setView(PageZoom.zoomAt(from, zoom, mid.x - areaLeft, mid.y - areaTop, boxOf(page), areaW, areaH))
+        setView(
+            PageZoom.pinch(
+                from, zoom, start.x - areaLeft, start.y - areaTop, mid.x - areaLeft, mid.y - areaTop, boxOf(page), areaW, areaH,
+            ),
+        )
     }
+
+    /** The pinch's fingers lifted with their middle at [mid] (screen px): past 1× or 4× the page eases back into range. */
+    fun pinchEnd(mid: Offset) {
+        if (viewPage != page) return
+        val target = PageZoom.pinchEnd(shownView, mid.x - areaLeft, mid.y - areaTop, boxOf(page), areaW, areaH)
+        if (target != shownView) glideTo(target)
+    }
+
+    /**
+     * Let go of a drag on the page at ([vx], [vy]) px/s: it glides on with Android's fling and slows to a stop at the
+     * page's edges; a touch stops it ([stopZoom]). It never moves the strip, so it never turns the page.
+     */
+    fun fling(vx: Float, vy: Float, density: Float) {
+        stopZoom()
+        clampView()
+        val glide = PageZoom.fling(viewOf(page), vx, vy, density, boxOf(page), areaW, areaH) ?: return
+        val on = page
+        zooming = scope.launch {
+            val start = withFrameNanos { it }
+            var last = start
+            var frames = 0
+            var worst = 0L
+            while (true) {
+                val now = withFrameNanos { it }
+                if (page != on) break
+                frames++
+                worst = maxOf(worst, now - last)
+                last = now
+                val ms = (now - start) / 1_000_000f
+                setView(glide.at(ms))
+                if (ms >= glide.ms) break
+            }
+            lastGlide = GlideStats(frames, (last - start) / 1_000_000L, worst / 1_000_000f)
+            android.util.Log.i("ReedComic", "glide ${lastGlide}")
+        }
+    }
+
+    /** How the last fling's glide ran (frames drawn, how long, the longest gap between two frames): for the tests. */
+    data class GlideStats(val frames: Int, val ms: Long, val worstFrameMs: Float)
+    var lastGlide: GlideStats? = null
+        private set
+    /** A glide or a zoom is running (the tests wait for it). */
+    val gliding: Boolean get() = zooming?.isActive == true
 
     /** A double-tap at [at] (screen px): zoom to 2.2× there, or back out. */
     fun doubleTap(at: Offset) {
@@ -233,7 +282,7 @@ class ComicReaderState(
         stopZoom()
         val from = viewOf(page)
         zooming = scope.launch {
-            animate(0f, 1f, animationSpec = tween(ZOOM_MS, easing = CoverMath.Ease)) { t, _ -> setView(PageZoom.lerp(from, target, t)) }
+            animate(0f, 1f, animationSpec = tween(PageZoom.ZOOM_GLIDE_MS, easing = CoverMath.Ease)) { t, _ -> setView(PageZoom.lerp(from, target, t)) }
         }
     }
 

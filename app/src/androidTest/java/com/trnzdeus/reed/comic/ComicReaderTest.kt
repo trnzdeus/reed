@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.trnzdeus.reed.data.Book
@@ -97,6 +98,7 @@ class ComicReaderTest {
                         marks += p to on
                         bookmarks = if (on) (bookmarks + p).sorted() else bookmarks - p
                     },
+                    onState = { reader = it },
                 )
             }
         }
@@ -104,6 +106,101 @@ class ComicReaderTest {
     }
 
     private fun zoomPill() = compose.onAllNodesWithTag(COMIC_ZOOM_PILL_TAG).fetchSemanticsNodes()
+
+    private var reader: ComicReaderState? = null
+    private fun view(): PageZoom.View = compose.runOnIdle { reader!!.viewOf(reader!!.page) }
+    private fun viewNow(): PageZoom.View {
+        var v: PageZoom.View? = null
+        compose.runOnUiThread { v = reader!!.viewOf(reader!!.page) }
+        return v!!
+    }
+    private fun glidingNow(): Boolean {
+        var g = false
+        compose.runOnUiThread { g = reader!!.gliding }
+        return g
+    }
+
+    // ---- F3: momentum
+
+    @Test
+    fun aFlingKeepsTheZoomedPageGlidingAfterTheFingerLifts() {
+        show(comic(3))
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        // a quick flick up: 150 px in 30 ms (~5000 px/s)
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput {
+            swipeUp(startY = centerY + 75f, endY = centerY - 75f, durationMillis = 30)
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val lifted = viewNow()
+        assertTrue("gliding after the lift", glidingNow())
+        compose.mainClock.advanceTimeBy(200)
+        val later = viewNow()
+        assertTrue("moved on up after the lift (${lifted.y} → ${later.y})", later.y < lifted.y - 20f)
+        compose.mainClock.advanceTimeBy(5000)
+        assertTrue("stopped", !glidingNow())
+        compose.mainClock.autoAdvance = true
+        assertEquals(emptyList<Int>(), pages) // a fling never turns
+        assertEquals(0f, compose.runOnIdle { reader!!.offset }, 0f)
+    }
+
+    @Test
+    fun aSidewaysFlingStopsAtThePagesEdgeAndNeverTurns() {
+        show(comic(3))
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        val r = reader!!
+        // a short, very fast flick left: the finger stays well inside the page; the glide carries it to the edge
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput {
+            swipeLeft(startX = centerX + width * 0.1f, endX = centerX - width * 0.1f, durationMillis = 50)
+        }
+        compose.waitForIdle()
+        val v = view()
+        val (mx, _) = compose.runOnIdle { PageZoom.bounds(r.boxOf(r.page), v.zoom, r.areaW, r.areaH) }
+        assertEquals("at the right edge of the page, not past it", -mx, v.x, 0.5f)
+        assertEquals(emptyList<Int>(), pages)
+        assertEquals(0f, compose.runOnIdle { r.offset }, 0f)
+        compose.onNodeWithText("2.2× · DOUBLE-TAP TO RESET").assertExists()
+        // the glide's frames (virtual clock here; the real-time numbers come from ComicGlideFramesTest)
+        assertTrue(compose.runOnIdle { r.lastGlide!!.frames } > 5)
+    }
+
+    @Test
+    fun aTouchStopsTheGlideAtOnce() {
+        show(comic(3))
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput {
+            swipeUp(startY = centerY + 75f, endY = centerY - 75f, durationMillis = 30)
+        }
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue(glidingNow())
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeByFrame()
+        val held = viewNow()
+        assertTrue("stopped by the touch", !glidingNow())
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(held, viewNow())
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(emptyList<Int>(), pages)
+    }
+
+    @Test
+    fun aDoubleTapZoomGlidesInsteadOfJumping() {
+        show(comic(3))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { doubleClick(center) }
+        compose.mainClock.advanceTimeBy(100)
+        val mid = viewNow().zoom
+        assertTrue("part way at 100 ms ($mid)", mid > 1.05f && mid < 2.2f)
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals(2.2f, viewNow().zoom, 0.001f)
+        compose.mainClock.autoAdvance = true
+    }
 
     @Test
     fun aDoubleTapZoomsAndAnotherZoomsBackOut() {

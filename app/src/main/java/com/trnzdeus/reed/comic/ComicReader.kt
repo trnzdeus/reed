@@ -148,6 +148,8 @@ fun ComicReader(
     onBookmark: (Int, Boolean) -> Unit = { _, _ -> },
     /** The fit or direction changed: remembered for this comic. */
     onView: (ComicFit, ComicDirection) -> Unit = { _, _ -> },
+    /** For the tests: the reader's state (zoom, pan, the glide), once it's made. */
+    onState: (ComicReaderState) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -163,6 +165,7 @@ fun ComicReader(
             onEnd = { toastState.show(endText) },
         )
     }
+    LaunchedEffect(state) { onState(state) }
     val count = state.count
     val page = state.page
     var aa by remember { mutableStateOf(false) }

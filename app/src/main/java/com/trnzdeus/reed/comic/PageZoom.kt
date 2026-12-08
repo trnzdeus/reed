@@ -107,6 +107,141 @@ object PageZoom {
     fun doubleTap(view: View, px: Float, py: Float, box: PageFit.Box, areaW: Float, areaH: Float, unzoomed: View): View =
         if (view.zoomed) clamp(unzoomed, box, areaW, areaH) else zoomAt(view, DOUBLE_TAP, px, py, box, areaW, areaH)
 
+    // ---- F3: momentum (a fling after a drag) and a pinch that follows the fingers
+
+    /** How long a double-tap's or a pinch's ease back glides (ms; design.md "Comics": ~250 ms, ease-out). */
+    const val ZOOM_GLIDE_MS = 250
+    /** A pinch past [MIN] / [MAX] gives way this much of the extra (then eases back on letting go). */
+    private const val RUBBER = 0.35f
+    private const val RUBBER_LOW = MIN * 0.7f
+    private const val RUBBER_HIGH = MAX * 1.25f
+
+    /** The zoom a pinch shows for the fingers' [zoom]: past 1× or 4× it gives way less and less (a soft limit). */
+    fun rubber(zoom: Float): Float = when {
+        zoom < MIN -> max(RUBBER_LOW, MIN - (MIN - zoom) * RUBBER)
+        zoom > MAX -> min(RUBBER_HIGH, MAX + (zoom - MAX) * RUBBER)
+        else -> zoom
+    }
+
+    /**
+     * A pinch: [zoom] from [from] (the view when the pinch started at [startX], [startY]), the fingers' middle now at
+     * ([midX], [midY]). The page point that was between the fingers stays between them (it moves with them); the zoom gives
+     * way softly past 1× and 4× ([rubber]); the page never leaves a gap at its edges.
+     */
+    fun pinch(
+        from: View, zoom: Float, startX: Float, startY: Float, midX: Float, midY: Float,
+        box: PageFit.Box, areaW: Float, areaH: Float,
+    ): View {
+        val z = rubber(zoom)
+        val vx = (startX - areaW / 2 - from.x) / from.zoom
+        val vy = (startY - areaH / 2 - from.y) / from.zoom
+        return clamp(View(z, midX - areaW / 2 - vx * z, midY - areaH / 2 - vy * z), box, areaW, areaH)
+    }
+
+    /** Letting go of a pinch: past 1× or 4× it eases back into range around the fingers' last middle; else just clamped. */
+    fun pinchEnd(view: View, midX: Float, midY: Float, box: PageFit.Box, areaW: Float, areaH: Float): View =
+        if (view.zoom in MIN..MAX) clamp(view, box, areaW, areaH)
+        else zoomAt(view, view.zoom.coerceIn(MIN, MAX), midX, midY, box, areaW, areaH)
+
+    /**
+     * Android's own fling (the same feel as scrolling a list): OverScroller's / Compose's spline-based decay, ported so the
+     * maths is tested on the Mac. A finger speed in px/s gives a distance and a duration; the glide follows the spline.
+     */
+    object Fling {
+        private const val INFLEXION = 0.35f
+        private const val START_TENSION = 0.5f
+        private const val END_TENSION = 1.0f
+        private const val P1 = START_TENSION * INFLEXION
+        private const val P2 = 1f - END_TENSION * (1f - INFLEXION)
+        private const val SAMPLES = 100
+        /** Android's ViewConfiguration.getScrollFriction(). */
+        private const val FRICTION = 0.015f
+        private val DECELERATION = (ln(0.78) / ln(0.9)).toFloat()
+        /** Slower than this (dp/s) is a stop, not a fling (Android's minimum fling speed is 50 dp/s). */
+        const val MIN_DP_PER_S = 50f
+
+        private val positions = FloatArray(SAMPLES + 1).also { pos ->
+            var xMin = 0f
+            for (i in 0 until SAMPLES) {
+                val alpha = i.toFloat() / SAMPLES
+                var xMax = 1f
+                var x: Float
+                var coef: Float
+                while (true) {
+                    x = xMin + (xMax - xMin) / 2f
+                    coef = 3f * x * (1f - x)
+                    val tx = coef * ((1f - x) * P1 + x * P2) + x * x * x
+                    if (abs(tx - alpha) < 1e-5f) break
+                    if (tx > alpha) xMax = x else xMin = x
+                }
+                pos[i] = coef * ((1f - x) * START_TENSION + x) + x * x * x
+            }
+            pos[SAMPLES] = 1f
+        }
+
+        private fun physical(density: Float): Float = 9.80665f * 39.37f * density * 160f * 0.84f
+
+        /** How far (px, signed) a fling at [velocity] px/s travels before it stops. */
+        fun distance(velocity: Float, density: Float): Float {
+            if (velocity == 0f) return 0f
+            val k = FRICTION * physical(density)
+            val l = ln(INFLEXION * abs(velocity) / k)
+            return Math.copySign((k * kotlin.math.exp(DECELERATION / (DECELERATION - 1f) * l)).toDouble(), velocity.toDouble()).toFloat()
+        }
+
+        /** How long (ms) a fling that travels [distance] px takes. */
+        fun durationMs(distance: Float, density: Float): Float {
+            if (distance == 0f) return 0f
+            val k = FRICTION * physical(density)
+            val l = ln(abs(distance) / k) * (DECELERATION - 1f) / DECELERATION
+            return 1000f * kotlin.math.exp(l / (DECELERATION - 1f))
+        }
+
+        /** The share (0–1) of the distance travelled at time share [t] (0–1): fast at first, slowing smoothly to 0. */
+        fun fraction(t: Float): Float {
+            if (t <= 0f) return 0f
+            if (t >= 1f) return 1f
+            val i = (SAMPLES * t).toInt()
+            val tInf = i.toFloat() / SAMPLES
+            val dInf = positions[i]
+            val dSup = positions[i + 1]
+            return dInf + (t - tInf) * (dSup - dInf) * SAMPLES
+        }
+    }
+
+    /**
+     * A page gliding after a fling: each axis travels its own [dx] / [dy] (px) in [msX] / [msY] along Android's fling
+     * curve, from [from]. A fling that would run past the page's edge is cut to end exactly there, slowing to a soft stop
+     * (no bounce); it never moves the strip, so it never turns the page.
+     */
+    data class Glide(val from: View, val dx: Float, val dy: Float, val msX: Float, val msY: Float) {
+        val ms: Float get() = max(msX, msY)
+        fun at(ms: Float): View = View(
+            from.zoom,
+            (from.x + dx * Fling.fraction(if (msX > 0f) ms / msX else 1f)).plain(),
+            (from.y + dy * Fling.fraction(if (msY > 0f) ms / msY else 1f)).plain(),
+        )
+    }
+
+    /**
+     * The glide after letting go of a drag at ([vx], [vy]) px/s, or null when there's nothing to glide (too slow, or
+     * already against the edges it's thrown at). [density] = px per dp.
+     */
+    fun fling(view: View, vx: Float, vy: Float, density: Float, box: PageFit.Box, areaW: Float, areaH: Float): Glide? {
+        val min = Fling.MIN_DP_PER_S * density
+        if (abs(vx) < min && abs(vy) < min) return null
+        val (mx, my) = bounds(box, view.zoom, areaW, areaH)
+        fun axis(v: Float, at: Float, edge: Float): Float {
+            if (abs(v) < min) return 0f
+            val d = Fling.distance(v, density)
+            return (at + d).coerceIn(-edge, edge) - at
+        }
+        val dx = axis(vx, view.x, mx)
+        val dy = axis(vy, view.y, my)
+        if (abs(dx) < 0.5f && abs(dy) < 0.5f) return null
+        return Glide(view, dx, dy, Fling.durationMs(dx, density), Fling.durationMs(dy, density))
+    }
+
     /** What the pill says: "2.2×". */
     fun label(zoom: Float): String = "%.1f×".format(java.util.Locale.ROOT, zoom)
 

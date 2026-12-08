@@ -813,3 +813,20 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   same in both; with buttons, they appear at the bottom on a tap and the pill doesn't move.
 - [ ] **Fold8. Do:** the same on the cover screen and the inside screen, and while folding with a book open. **Pass:** the
   bars stay hidden after folding or unfolding.
+
+## F3: momentum in the comic reader (8 Dec 2026; both phones; any comic)
+- [ ] **A flick glides. Do:** double-tap a page to zoom in, then flick it up, down and sideways. **Pass:** the page keeps
+  moving after your finger lifts and slows down smoothly, like scrolling a list; it feels as smooth as scrolling the
+  Library (no stutter).
+- [ ] **Edges. Do:** flick hard towards an edge of the zoomed page. **Pass:** it stops softly exactly at the page's edge
+  (no bounce, no empty gap), and the page does NOT turn; a new sideways swipe from there turns it.
+- [ ] **A touch stops it. Do:** flick, then touch the page while it's still moving. **Pass:** it stops at once, under your
+  finger.
+- [ ] **Double-tap glides. Do:** double-tap to zoom in and again to zoom out. **Pass:** both glide (about a quarter of a
+  second) around the point you tapped, no jump.
+- [ ] **Pinch. Do:** pinch out with two fingers and move both fingers together while pinching; then pinch far past the
+  largest zoom and far below the smallest, and let go. **Pass:** the spot between your fingers stays under them; past the
+  limits the page gives way a little, then eases back to 4× / the whole page when you let go.
+- [ ] **Sharp. Do:** zoom into small lettering on a real scan, flick, and wait for it to stop. **Pass:** the lettering is
+  sharp a moment after the glide stops (it may be a bit soft while it moves). Note anything that feels too fast, too
+  slow or too slippery (the feel is a choice and easy to change).
