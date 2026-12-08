@@ -103,6 +103,9 @@ class ChapterSyncer(
     private fun guessKey(bookId: String, chapter: BookChapter, audioChapter: Int): List<Any> =
         listOf(bookId, audioChapter, chapter.startMs, chapter.endMs, PauseRhythmAligner.ENGINE_VERSION)
 
+    /** RW2: was [audioChapter]'s saved sync an aligner guess (sentences spread evenly), as far as this run of the app knows? */
+    fun isGuess(bookId: String, chapter: BookChapter, audioChapter: Int): Boolean = guessKey(bookId, chapter, audioChapter) in guesses
+
     private fun guessStatus(bookId: String, chapter: BookChapter, audioChapter: Int, status: SyncStatus): SyncStatus =
         if (status is SyncStatus.Synced && guessKey(bookId, chapter, audioChapter) in guesses) SyncStatus.Unsure(GUESS_REASON)
         else OpeningDoubts.apply(bookId, chapter, status) // R3: the listening check heard other text at its opening

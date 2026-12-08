@@ -366,6 +366,18 @@
     <string name="toast_sync_profile">Using sync profile</string>
     <string name="narrator_here_toast">Narrator is here</string>
     <string name="narrator_here_far">That\'s far from the narrator · use Play from here</string>
+    <!-- RW2 ("Narrator is here" v2): the confirm panel's words and the toasts are a CHOICE (Terry hasn't seen them) -->
+    <string name="narrator_here_syncing">Narrator is here · syncing from here</string>
+    <string name="narrator_here_moved">Sync moved here · syncing from here</string>
+    <string name="narrator_here_synced">Synced around here</string>
+    <string name="narrator_here_cant_move">Couldn’t pair what’s playing with this part · nothing changed</string>
+    <string name="move_sync_title">Move the sync here?</string>
+    <string name="move_sync_chapter">chapter %1$s</string>
+    <string name="move_sync_body">Reed thought the narrator was in %1$s. If the voice you hear is reading this sentence, Reed will pair what’s playing with %2$s and sync from here.</string>
+    <string name="move_sync_body_same">Reed thought the narrator was somewhere else in %1$s. If the voice you hear is reading this sentence, Reed will sync %1$s again from here.</string>
+    <string name="move_sync_body_unpaired">Reed thought the narrator was in %1$s. If the voice you hear is reading this sentence, Reed will pair what’s playing with this part and sync from here.</string>
+    <string name="move_sync_cancel">Cancel</string>
+    <string name="move_sync_move">Move sync here</string>
     <string name="pulse_check_timing">Check timing…</string>
     <string name="pulse_check_timing_action">Check timing</string>
     <string name="pulse_title">Match the pulse</string>

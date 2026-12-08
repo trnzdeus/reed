@@ -117,6 +117,18 @@ class SyncPlanTest {
         assertEquals(emptyList<Pick>(), SyncPlan.order(state.copy(requests = mapOf(4 to false))))
     }
 
+    @Test
+    fun aResyncOfTheChapterPlayingComesFirst() {
+        // RW2: a "Narrator is here" anchor in chapter 3 (synced) while chapter 4 has no sync yet: 3 is redone before 4
+        val state = BookState("b", book, upToDate = setOf(1, 2, 3), saved = setOf(1, 2, 3), playing = 3, requests = mapOf(3 to true))
+        val picks = SyncPlan.order(state)
+        assertEquals(Pick("b", 3, Kind.NOW, resync = true), picks.first())
+        assertEquals(1, picks.count { it.audioChapter == 3 && !it.landmarks && !it.words && !it.pictures })
+        // Not synced at all yet (still preparing): the same chapter first, as a first sync
+        val preparing = BookState("b", book, upToDate = emptySet(), playing = 3, requests = mapOf(3 to true))
+        assertEquals(Pick("b", 3, Kind.NOW, resync = false), SyncPlan.order(preparing).first())
+    }
+
     // ---- Step 45: landmark passes
 
     private fun steps(state: BookState) = SyncPlan.order(state).map { (if (it.landmarks) "L" else "S") + it.audioChapter + if (it.kind == Kind.NOW) "!" else "" }

@@ -745,3 +745,17 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
   **Pass:** no slowdown; Settings → Sync reports still opens at once (the log is capped at 20 MB per book).
 - [ ] **Library long-press. Do:** long-press an ebook + audiobook book. **Pass:** "Detailed sync logging · On / Off" is in
   the menu above Remove (not on ebook-only, audiobook-only books or comics).
+
+## RW2: "Narrator is here", version 2 (8 Dec 2026; both phones; an ebook + audiobook book, e.g. Rhythm of War)
+- [ ] **Shows everywhere. Do:** play a book, long-press a word in a chapter that is still preparing (a dot or a thin line in
+  the Chapters panel), in a SYNC UNSURE one, and in another chapter than the one playing. **Pass:** "Narrator is here" is
+  in the menu's second row each time (and never in an ebook-only or audiobook-only book, or a comic).
+- [ ] **Anchor in a preparing chapter. Do:** while it plays a chapter that isn't ready yet, long-press the sentence you
+  hear → Narrator is here. **Pass:** toast "Narrator is here · syncing from here"; time how long until "Synced around
+  here" (the emulator's number is in docs/results-rw2.md; the Redmi may take ~4× as long); then the highlight follows the
+  voice from that sentence.
+- [ ] **Far / other chapter. Do:** long-press a sentence in the NEXT chapter while this one plays → Narrator is here.
+  **Pass:** the dark "Move the sync here?" panel with the real chapter numbers; Cancel changes nothing; "Move sync here"
+  gives "Sync moved here · syncing from here", and Undo puts the chapters back exactly as they were (Chapters panel).
+- [ ] **Near, synced (as before). Do:** in a ready chapter, long-press the sentence being read. **Pass:** "Narrator is here ·
+  re-aligned N sentences" with Undo, no panel.

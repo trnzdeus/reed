@@ -169,6 +169,29 @@ Chapters panel:
 - The moment used is when the long-press began (what was being heard then, Timing applied), not the tap on the menu;
   about a second of slack either way.
 
+### Version 2 (RW2, 8 Dec 2026; Terry's idea; the words are a CHOICE until Terry sees them)
+- When it shows: in every ebook + audiobook book whose player has this book (playing or paused), whatever the chapter's
+  state (synced, preparing, SYNC UNSURE, a guess) and wherever the audio is. Never in ebook-only, audiobook-only books or
+  comics. What the tap does is decided on tap (`NarratorHereRules.decide`):
+  - Near (≤ ~3 min from the sentence's synced start) in a confidently synced chapter: exactly as above.
+  - The audio is in this sentence's chapter, but it isn't confidently synced (preparing, unsure, a guess): the tap is saved
+    as a correction (this sentence ↔ what was heard) and the chapter is synced again AT ONCE with it as a fixed point
+    (first in the queue; a sync of it already running restarts, so the anchor is never missed). Toast "Narrator is here ·
+    syncing from here" with Undo; when that sync is saved and may highlight: "Synced around here".
+  - Far (> ~3 min) or the audio in another chapter: the dark confirm panel (the pair-later style), title "Move the sync
+    here?", one plain sentence: "Reed thought the narrator was in chapter 2. If the voice you hear is reading this
+    sentence, Reed will pair what's playing with chapter 3 and sync from here." (same chapter: "…was somewhere else in
+    chapter 2 … Reed will sync chapter 2 again from here."), "Cancel" and a cream "Move sync here". Yes: the audio playing
+    is paired with this sentence's section (the reader's pairing, books/<id>/user-pairing.tsv: every re-pairing keeps it,
+    the listening check never overrides it), then anchored as above; toast "Sync moved here · syncing from here" with
+    Undo (the pairing as before, the correction removed, the chapter synced again). If the chapters can't be paired that
+    way: "Couldn't pair what's playing with this part · nothing changed".
+- Built differently from the plan (a CHOICE): the anchor's whole chapter is synced first (on the emulator ~tens of
+  seconds), not a ±90 s stretch around it first; the stretch-first version needs a "partly synced" chapter state.
+- Every tap is in the detailed sync log when it's on for the book (numbers only: chapter, sentence, times, anchor /
+  re-paired).
+- Words: app/src/main/res/values/strings.xml (`narrator_here_*`, `move_sync_*`).
+
 ## Sync problem reports (W10, 6 Dec 2026; built as a CHOICE, Terry hasn't seen the look yet)
 
 (From docs/inbox/done/2026-12-06-design-sync-reports.md; the brief is in docs/plan-sync-reports.md.)

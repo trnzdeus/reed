@@ -19,6 +19,7 @@ import com.trnzdeus.reed.sync.align.NarratorLearning
 import com.trnzdeus.reed.sync.align.PauseRhythmAligner
 import com.trnzdeus.reed.sync.align.StartPreference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -38,6 +39,30 @@ object NarratorHereRules {
 
     /** Two starts within this of each other agree (the ear check's own precision is ~10–25 ms). */
     const val AGREE_MS = 40L
+
+    /** RW2: what a "Narrator is here" tap does. */
+    enum class Action {
+        /** Near, in a confidently synced chapter: a correction, the nearby sentences re-aligned (Step 38). */
+        CORRECT,
+        /** The audio is in this sentence's chapter, but it isn't confidently synced yet: an anchor, then sync from it. */
+        ANCHOR,
+        /** Far from where Reed expects the narrator, or the audio is in another chapter: ask first ("Move the sync here?"). */
+        MOVE,
+    }
+
+    /**
+     * RW2: what a tap does. [sentenceChapter] = the audio chapter whose text holds the tapped sentence (null: none does);
+     * [playingChapter] = the audio chapter the player is in (null: outside every chapter = nothing to do); [confident] =
+     * that chapter's sync may highlight ([ChapterText.mayHighlight]); [awayMs] = the tap's distance from the sentence's
+     * synced start ([distance]; null without one).
+     */
+    fun decide(sentenceChapter: Int?, playingChapter: Int?, confident: Boolean, awayMs: Long?): Action? = when {
+        playingChapter == null -> null
+        sentenceChapter != playingChapter -> Action.MOVE
+        !confident || awayMs == null -> Action.ANCHOR
+        awayMs > MAX_AWAY_MS -> Action.MOVE
+        else -> Action.CORRECT
+    }
 
     /**
      * Keeps only the repair: going outward from [k] (an index in [old] and [new], the stretch's starts before and after
@@ -92,10 +117,32 @@ class NarratorHere(
     private val now: () -> Long = System::currentTimeMillis,
     /** Sentence lengths as the chapter's sync measured them (Step 40, phonemes); null in tests: syllables. */
     private val wordLengths: WordLengths? = null,
+    /** RW2: re-pairs a book's chapters with the reader's pairings ([OpeningPass.applyPairings]); null: no "Move" re-pairing. */
+    private val openingPass: OpeningPass? = null,
+    /** RW2: the reader's pairings ("Move the sync here"); null: no re-pairing. */
+    private val userPairings: UserPairings? = null,
+    /** RW2: asks for a chapter's (re-)sync with priority ([BookPreparing.resync]); null in tests. */
+    private val resync: (suspend (bookId: String, audioChapter: Int) -> Unit)? = null,
 ) {
+    /**
+     * RW2: what a tap would do ([NarratorHereRules.decide]): the [action], the audio chapter playing and the audio chapter
+     * whose text holds the sentence now (null: none), for the confirm panel's words.
+     */
+    data class Plan(val action: NarratorHereRules.Action, val playingChapter: Int, val sentenceChapter: Int?)
+
     sealed interface Result {
         /** Saved as landmark [landmarkId]; [changed] sentences got new starts. */
         data class Applied(val landmarkId: Long, val changed: Int) : Result
+        /**
+         * RW2: saved as landmark [landmarkId], an anchor for [audioChapter]'s sync, which was asked for (it keeps the anchor).
+         * [repaired]: the chapter was paired with the tapped sentence's section first ("Move the sync here"); [undo] = what
+         * Undo needs.
+         */
+        data class Anchored(val landmarkId: Long, val audioChapter: Int, val repaired: Boolean, val undo: MoveUndo?, val syncedBefore: Long? = null) : Result
+        /** RW2: "Move the sync here" couldn't pair the audio with that text (the matcher kept another pairing): nothing changed. */
+        data object CouldNotMove : Result
+        /** RW2: far, or the audio is in another chapter: ask first ("Move the sync here?"), then [move] with [plan]. */
+        data class NeedsConfirm(val plan: Plan) : Result
         /** The sentence is [awayMs] from where the narrator was: nothing changed. */
         data class TooFar(val awayMs: Long) : Result
         /** The chapter isn't synced, or the sentence has no start. */
@@ -194,6 +241,128 @@ class NarratorHere(
                 "Took ${SystemClock.elapsedRealtime() - began} ms (decoding ${loudness.decodeMs} ms)",
         )
         return Result.Applied(id, changedNew.size)
+    }
+
+    /** RW2: what Undo of a "Move the sync here" needs: the reader's pairings as they were before. */
+    data class MoveUndo(val pairingsBefore: List<UserPairing>)
+
+    /**
+     * RW2: a "Narrator is here" tap on [sentence], the voice heard at audio time [atMs]: near in a confident sync = a
+     * correction ([apply]); in a chapter not confidently synced = an anchor ([anchor]); far or another chapter = ask first.
+     */
+    suspend fun tap(bookId: String, sentence: SentenceId, atMs: Long): Result {
+        val plan = plan(bookId, sentence, atMs) ?: return Result.NotReady
+        return when (plan.action) {
+            NarratorHereRules.Action.CORRECT -> apply(bookId, plan.playingChapter, sentence, atMs)
+            NarratorHereRules.Action.ANCHOR -> anchor(bookId, plan.playingChapter, sentence, atMs)
+            NarratorHereRules.Action.MOVE -> Result.NeedsConfirm(plan)
+        }
+    }
+
+    /** RW2: what a tap on [sentence] at audio time [atMs] would do; null when the player is outside every chapter. */
+    suspend fun plan(bookId: String, sentence: SentenceId, atMs: Long): Plan? {
+        val chapters = chapterLoader.chapters(bookId)
+        val playing = chapters.indexOfFirst { atMs >= it.startMs && atMs < it.endMs }.takeIf { it >= 0 } ?: return null
+        val holder = chapters.indexOfFirst { it.text?.contains(sentence) == true }.takeIf { it >= 0 }
+        val chapter = chapters[playing]
+        val synced = store.syncedChapter(bookId, playing)
+        val confident = ChapterText.mayHighlight(synced, chapter) && OpeningDoubts.reason(bookId, chapter) == null && !syncer.isGuess(bookId, chapter, playing)
+        val away = if (!confident || holder != playing) null else chapter.text?.let { range ->
+            val starts = store.sentenceStarts(bookId, range).sortedBy { it.id }
+            val k = starts.indexOfFirst { it.id == sentence }.takeIf { it >= 0 } ?: return@let null
+            NarratorHereRules.distance(starts.map { it.startMs }, k, atMs, chapter.endMs)
+        }
+        val action = NarratorHereRules.decide(holder, playing, confident, away) ?: return null
+        Log.i(TAG, "Narrator is here: $sentence at $atMs ms → $action (audio chapter $playing playing, the sentence's is ${holder ?: "none"}, " +
+            "${if (confident) "confidently synced" else "not confidently synced"}, ${away?.let { "${it / 1000} s away" } ?: "no distance"})")
+        return Plan(action, playing, holder)
+    }
+
+    /**
+     * RW2: the narrator was inside [sentence] at [atMs], in audio chapter [audioChapter] (whose text holds it), which isn't
+     * confidently synced (or the tap was far): saved as a user correction and the chapter's sync asked for at once; that
+     * sync keeps the correction as a fixed point (as every re-sync does).
+     */
+    suspend fun anchor(bookId: String, audioChapter: Int, sentence: SentenceId, atMs: Long, repaired: Boolean = false, undo: MoveUndo? = null): Result {
+        val chapters = chapterLoader.chapters(bookId)
+        val chapter = chapters.getOrNull(audioChapter) ?: return Result.NotReady
+        val range = chapter.text?.takeIf { sentence in it } ?: return Result.NotReady
+        // An older correction it contradicts (out of order with it) is replaced, as in [apply]
+        val text = syncer.chapterSentences(bookId, chapter) ?: return Result.NotReady
+        val indexOf = text.sentences.withIndex().associate { it.value.id to it.index }
+        val k = indexOf[sentence] ?: return Result.NotReady
+        val existing = landmarks.forRange(bookId, range).filter { it.sentence in indexOf && it.audioMs in chapter.startMs until chapter.endMs }
+        val points = existing.map { Anchors.Point<Landmark?>(it, indexOf.getValue(it.sentence).toLong(), it.audioMs, it.createdAt) } +
+            Anchors.Point<Landmark?>(null, k.toLong(), atMs, Long.MAX_VALUE)
+        val replaces = Anchors.consistent(points).second.mapNotNull { it.item } +
+            // landmarks of other text inside this stretch of audio belong to the old pairing: they'd fight the new one
+            landmarks.forBook(bookId).filter { it.source == Landmark.USER && it.audioMs in chapter.startMs until chapter.endMs && it.sentence !in range }
+        val synced = store.syncedChapter(bookId, audioChapter)
+        val id = landmarks.addUser(bookId, sentence, atMs, now(), emptyList(), emptyList(), replaces.distinctBy { it.id }, synced?.syncedAt)
+        SyncLog.record(
+            bookId, com.trnzdeus.reed.data.SyncLogKind.CORRECTION, "audio_ch" to audioChapter, "at_ms" to atMs,
+            "ch" to sentence.chapter, "s" to sentence.sentence, "anchor" to 1, "repaired" to if (repaired) 1 else 0,
+        )
+        resync?.invoke(bookId, audioChapter)
+        Log.i(TAG, "Narrator is here: $sentence at $atMs ms saved as an anchor for audio chapter $audioChapter" +
+            "${if (repaired) " (paired with it first)" else ""}; ${replaces.size} older correction(s) replaced; its sync asked for")
+        return Result.Anchored(id, audioChapter, repaired, undo, synced?.syncedAt)
+    }
+
+    /**
+     * RW2: waits (at most [timeoutMs]) until [anchored]'s chapter has a new sync saved (made with the anchor), and says
+     * whether it may highlight. Null if it didn't come in time. Logs how long it took (the phone round compares).
+     */
+    suspend fun awaitSync(bookId: String, anchored: Result.Anchored, timeoutMs: Long = 10 * 60_000L): Boolean? {
+        val began = SystemClock.elapsedRealtime()
+        suspend fun newer() = store.syncedChapter(bookId, anchored.audioChapter)?.takeIf { it.syncedAt > (anchored.syncedBefore ?: Long.MIN_VALUE) }
+        val synced = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { store.version.first { newer() != null }; newer() } ?: run {
+            Log.i(TAG, "Narrator is here: audio chapter ${anchored.audioChapter} not synced ${timeoutMs / 1000} s after the anchor")
+            return null
+        }
+        val chapter = chapterLoader.chapters(bookId).getOrNull(anchored.audioChapter)
+        val confident = chapter != null && ChapterText.mayHighlight(synced, chapter) && OpeningDoubts.reason(bookId, chapter) == null &&
+            !syncer.isGuess(bookId, chapter, anchored.audioChapter)
+        Log.i(TAG, "Narrator is here: audio chapter ${anchored.audioChapter} synced from the anchor ${SystemClock.elapsedRealtime() - began} ms " +
+            "after the tap (${if (confident) "highlighting" else "not confident: chapter-level follow"})")
+        return confident
+    }
+
+    /**
+     * RW2 "Move the sync here" (after the reader said yes): the audio playing ([plan]'s chapter) reads [sentence]. If its
+     * text is another section, it's paired with that section first (the reader's pairing, kept by every re-pairing), then
+     * anchored as [anchor]. [Result.CouldNotMove] if the pairing couldn't be made (nothing is left changed then).
+     */
+    suspend fun move(bookId: String, plan: Plan, sentence: SentenceId, atMs: Long): Result {
+        val audioChapter = plan.playingChapter
+        if (plan.sentenceChapter == audioChapter) return anchor(bookId, audioChapter, sentence, atMs)
+        val pairs = userPairings ?: return Result.CouldNotMove
+        val pass = openingPass ?: return Result.CouldNotMove
+        val chapter = chapterLoader.chapters(bookId).getOrNull(audioChapter) ?: return Result.CouldNotMove
+        val before = pairs.load(bookId)
+        if (!pairs.save(bookId, UserPairingRules.with(before, UserPairing(chapter.startMs, sentence, now())))) return Result.CouldNotMove
+        pass.applyPairings(bookId)
+        val now = chapterLoader.chapters(bookId).getOrNull(audioChapter)
+        if (now?.text?.contains(sentence) != true) {
+            Log.i(TAG, "Move the sync here: audio chapter $audioChapter couldn't be paired with $sentence's text; nothing changed")
+            pairs.save(bookId, before)
+            pass.applyPairings(bookId)
+            return Result.CouldNotMove
+        }
+        Log.i(TAG, "Move the sync here: audio chapter $audioChapter now reads ${now.text} (was ${chapter.text})")
+        return anchor(bookId, audioChapter, sentence, atMs, repaired = true, undo = MoveUndo(before))
+    }
+
+    /** RW2: Undo of [anchored]: the correction removed, the pairing as it was (if it was moved), and the chapter synced again. */
+    suspend fun undoAnchor(bookId: String, anchored: Result.Anchored) {
+        landmarks.undo(anchored.landmarkId, store.syncedChapter(bookId, anchored.audioChapter)?.syncedAt)
+        val undo = anchored.undo
+        if (undo != null) {
+            userPairings?.save(bookId, undo.pairingsBefore)
+            openingPass?.applyPairings(bookId)
+        }
+        resync?.invoke(bookId, anchored.audioChapter)
+        Log.i(TAG, "Narrator is here undone: anchor ${anchored.landmarkId}${if (undo != null) ", pairing restored" else ""}; audio chapter ${anchored.audioChapter} synced again")
     }
 
     /** Undoes landmark [id] exactly (unless its chapter was re-synced since). */

@@ -40,6 +40,8 @@ class OpeningPass(
     private val speech: Speech?,
     /** books/<id>/ for a book id (removed with the book). */
     private val folderOf: (String) -> File,
+    /** RW2: the reader's own pairings ("Move the sync here"); null in tests without them. */
+    private val userPairings: UserPairings? = null,
 ) {
     /** Does [bookId] have chapters the check hasn't heard yet (with the current rule)? */
     suspend fun needed(bookId: String): Boolean {
@@ -88,13 +90,8 @@ class OpeningPass(
                     }
                 }
             }
-            val estimated = chapterLoader.isEstimated(bookId)
             val heard = chapters.map { saved[it.startMs] }
-            val changed = !estimated && chapterLoader.repair(bookId, sections, heard)
-            val final = if (changed) chapterLoader.chapters(bookId) else chapters
-            val doubts = doubtsOf(final, sections, saved)
-            save(bookId, saved, doubts)
-            OpeningDoubts.set(bookId, doubts)
+            val (changed, final, doubts) = pairAgain(bookId, chapters, sections, saved)
             // W10 detailed log: each opening heard now, its verdict and scores, and the pairing it led to (numbers only)
             for (c in missing) {
                 val v = saved[c.startMs] ?: continue
@@ -117,6 +114,38 @@ class OpeningPass(
             Log.w(TAG, "Listening check of $bookId failed", e)
             SyncStatus.Failed("Listening check failed: ${e.message}")
         }
+    }
+
+    private data class Paired(val changed: Boolean, val chapters: List<BookChapter>, val doubts: Map<OpeningDoubts.Key, String>)
+
+    /**
+     * Pairs the chapters again with what was heard ([saved]) and the reader's own pairings (RW2: they win), then saves
+     * the verdicts and the doubts. A one-file book without markers keeps its pairing (the text's order).
+     */
+    private suspend fun pairAgain(bookId: String, chapters: List<BookChapter>, sections: List<BookSections.Section>, saved: Map<Long, OpeningCheck.Verdict>): Paired {
+        val estimated = chapterLoader.isEstimated(bookId)
+        val users = userPairings?.load(bookId).orEmpty()
+        val ranges = sections.map { it.range }
+        val heard = UserPairingRules.merge(chapters.map { it.startMs }, saved, users, ranges)
+        val changed = !estimated && chapterLoader.repair(bookId, sections, heard)
+        val final = if (changed) chapterLoader.chapters(bookId) else chapters
+        // the doubts judge each chapter by what decided its pairing: the reader's word where there is one
+        val decided = saved + final.map { it.startMs }.zip(UserPairingRules.merge(final.map { it.startMs }, saved, users, ranges))
+            .mapNotNull { (start, v) -> v?.let { start to it } }
+        val doubts = doubtsOf(final, sections, decided)
+        save(bookId, saved, doubts)
+        OpeningDoubts.set(bookId, doubts)
+        return Paired(changed, final, doubts)
+    }
+
+    /**
+     * RW2: pairs [bookId]'s chapters again now, with the reader's pairings as they are saved (after "Move the sync here"
+     * or its Undo). Nothing is heard. True if the pairing changed.
+     */
+    suspend fun applyPairings(bookId: String): Boolean {
+        val chapters = chapterLoader.chapters(bookId)
+        val sections = chapterLoader.sectionsOf(bookId) ?: return false
+        return pairAgain(bookId, chapters, sections, load(bookId)).changed
     }
 
     /**
