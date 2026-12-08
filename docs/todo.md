@@ -92,6 +92,7 @@ RW5. [night] (added by 2026-12-08, from RW1) Rhythm of War: why the sentence ali
     `RhythmOfWarSyncTiming.everyChapter`), then the closing credits (miss 2) and the Part pages read from pictures
     (miss 3, tracks 26, 85 and, since RW4, 82). Cap 4h. Diagnose first; an aligner change follows CLAUDE.md's rules (Jekyll up or
     equal, Dawnshard held-out within 1 point, the five floors). Needs RW4.
+    IN PROGRESS: night 2026-12-08 RUN 5, step-rw5-aligner-guesses
 
 WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until "Mon 06:30"`. Caps and rules:
 docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
