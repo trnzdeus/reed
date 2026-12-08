@@ -160,6 +160,7 @@ class ImmersiveBarsTest {
             }
         }
         waitForStatusBar(false)
+        screen("comic-hidden")
         fun pageTop() = compose.onNodeWithContentDescription("Page 1 of 2").getUnclippedBoundsInRoot().top
         val top = pageTop()
         // the controls show on opening; the first tap in the middle hides them, the second shows them and the bars
@@ -170,6 +171,17 @@ class ImmersiveBarsTest {
         compose.onNodeWithTag(COMIC_STAGE_TAG).performTouchInput { click(center) }
         compose.mainClock.advanceTimeBy(600)
         waitForStatusBar(true)
+        screen("comic-peek")
         assertEquals("the page didn't move", top, pageTop())
+    }
+
+    /** The whole screen with the phone's own bars, for the run report (Android/data/com.trnzdeus.reed/files/f2-shots/). */
+    private fun screen(name: String) {
+        compose.waitForIdle()
+        Thread.sleep(400) // the bars' own slide animation
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "f2-shots")
+        dir.mkdirs()
+        File(dir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
