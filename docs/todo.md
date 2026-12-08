@@ -65,6 +65,7 @@ RW1. [night] Rhythm of War as the seventh local regression book (docs/plan-rhyth
     docs/diagnosis-rhythm-of-war.md; fix items RW4, RW5 added after RW3.
 RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). Cap 5h. Branch step-rw2-narrator-here.
     DB v34 if the database changes. Merge only if every check in the plan passes.
+    IN PROGRESS: night 2026-12-08 RUN 2, step-rw2-narrator-here
 RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
     (re-test what merged). Release 0.52.3 ready if the app changed (version + notes; no APK), else 0.52.2 stays.
 RW4. [night] (added by 2026-12-08, from RW1) Rhythm of War: interludes as their own sections, and the "Music" title
