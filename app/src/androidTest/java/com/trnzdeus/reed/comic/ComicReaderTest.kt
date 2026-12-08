@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -71,16 +73,16 @@ class ComicReaderTest {
         return ReadableComic("c1", "Test", list, 0, direction = direction)
     }
 
-    private fun show(comic: ReadableComic) {
+    private fun show(comic: ReadableComic, theme: ReadingTheme = ReadingTheme.PAPER) {
         compose.setContent {
             val scope = rememberCoroutineScope()
             val toast = remember { ToastState(scope) }
             var bookmarks by remember { mutableStateOf(emptyList<Int>()) }
-            ReedTheme(ReadingTheme.PAPER) {
+            ReedTheme(theme) {
                 ComicReader(
                     comic = comic,
-                    book = Book("c1", "Test", "", 0f, pageCount = comic.pages.size),
-                    theme = ReadingTheme.PAPER,
+                    book = Book("c1", "Reed Test Comic TEST F1", "", 0f, pageCount = comic.pages.size),
+                    theme = theme,
                     settings = null,
                     onSettingsChange = {},
                     onBack = {},
@@ -184,5 +186,43 @@ class ComicReaderTest {
         thumbs[4].performClick()
         compose.waitForIdle()
         assertEquals(listOf(4), pages)
+    }
+
+    /**
+     * F1 (Terry, 8 Dec 2026): the surround is plain black in every theme, the page keeps its own colours. A picture of each
+     * theme is kept in the app's files (Android/data/com.trnzdeus.reed/files/f1-shots/) for the run report.
+     */
+    @Test
+    fun theSurroundIsBlackInEveryTheme() {
+        val shots = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "f1-shots")
+        shots.mkdirs()
+        // a tall, narrow page (1 : 3), so the fitted page leaves black on both sides
+        val f = File(dir, "0001.png")
+        Bitmap.createBitmap(300, 900, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 180, 140)) }
+            .let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        val comic = ReadableComic("c1", "Test", listOf(ComicPage(f, 300, 900), ComicPage(f, 300, 900)), 0)
+        var theme by mutableStateOf(ReadingTheme.PAPER)
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val toast = remember { ToastState(scope) }
+            ReedTheme(theme) {
+                ComicReader(
+                    comic = comic, book = Book("c1", "Reed Test Comic TEST F1", "", 0f, pageCount = 2), theme = theme,
+                    settings = null, onSettingsChange = {}, onBack = {}, onPage = {}, toastState = toast,
+                )
+            }
+        }
+        for (t in ReadingTheme.entries) {
+            theme = t
+            compose.waitForIdle()
+            fun shot() = compose.onNodeWithTag(COMIC_STAGE_TAG).captureToImage().asAndroidBitmap()
+            // the page is decoded off the main thread: wait until it's drawn (its own colour in the middle)
+            compose.waitUntil(5_000) { shot().let { it.getPixel(it.width / 2, it.height / 2) } == Color.rgb(200, 180, 140) }
+            val image = shot()
+            File(shots, "comic-${t.name.lowercase()}.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // beside the page, halfway down: black
+            assertEquals("$t: the surround is black", Color.BLACK, image.getPixel(4, image.height / 2))
+            assertEquals("$t: the surround is black", Color.BLACK, image.getPixel(image.width - 5, image.height / 2))
+        }
     }
 }
