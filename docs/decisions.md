@@ -2052,3 +2052,10 @@ so no database version was needed (DB stays v33). The anchor itself is an ordina
 Also chosen: an anchor syncs its whole chapter again at once (first in the queue; a running sync of it restarts) instead
 of a ±90 s stretch first, which would need a "partly synced" chapter state. How to switch back: NarratorHere.tap's ANCHOR
 and MOVE branches → the old TooFar / NotReady answers, and the menu's `visible` back to `timeline?.startOf(id) != null`.
+
+## 8 Dec 2026 – RW3: the release ready for Terry is 0.52.3 (code 5203)
+- Decision: RW2 changed the app ("Narrator is here" v2), so as docs/plan-rhythm-of-war.md "RW3" says, 0.52.3 (5203) is
+  made ready: version + docs/releases/v0.52.3.md, no APK (Terry runs `tools/release.sh --to-phone`). RW1 changed only Mac
+  tests. No database change (v33), so it installs over 0.52.2 like any update.
+- Why a patch number and not 0.53: the middle number follows the last merged numbered step (Step 52); RW items aren't
+  numbered steps.
