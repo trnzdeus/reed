@@ -71,7 +71,7 @@ RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). C
     Undo exact; no DB change; docs/results-rw2.md. CHOICE: whole chapter first, not ±90 s first.
 RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
     (re-test what merged). Release 0.52.3 ready if the app changed (version + notes; no APK), else 0.52.2 stays.
-    DONE 2026-12-08, MERGEHASH: main re-tested after RW1 + RW2: computer 674 ran, 0 failed (5 floor books ran);
+    DONE 2026-12-08, 5b14bb6: main re-tested after RW1 + RW2: computer 674 ran, 0 failed (5 floor books ran);
     Razorblade 47 of 47; Rhythm of War as its key (123 of 136, 0 different); 16 KB OK (debug + R8 release); emulator app
     88 + data 154 passed on the Mac and on GitHub (run 48074286909), no reruns; CI green. Release ready: 0.52.3 (code
     5203), docs/releases/v0.52.3.md (no APK).
