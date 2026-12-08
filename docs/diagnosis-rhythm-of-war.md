@@ -62,6 +62,12 @@ Miss 1 and track 18 of miss 3 are fixed: 135 of 136 paired right, 132 with the r
 paired right but doubted, the same kind as tracks 26 and 85 (its opening is the group's title page and a sketchbook page,
 both pictures): RW5's miss 3 now covers 26, 82 and 85.
 
+## After RW5 (night 2026-12-08, docs/results-rw5.md)
+Miss 4 is fixed: the cause was the search's beam (a cheap wrong answer that skips audio pushed the right one out); a failed
+search is now run again with a wider beam. The 7 rightly paired chapters are placed (track 5: the landmark pass moves 5 of
+590 starts, was 587). Misses 2 and 3 are unchanged: no rule was found that fixes them without also accepting wrong
+pairings.
+
 ## Fix items (added after RW3, docs/todo.md)
 - RW4: interludes as their own sections (miss 1) and the "Music" title (miss 3, track 18).
 - RW5: why the aligner guesses in 7 rightly paired chapters (miss 4), then the closing credits (miss 2) and the Part

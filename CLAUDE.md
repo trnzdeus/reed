@@ -130,7 +130,9 @@ All adapters output the same thing: a list of (chapter, audio start, audio end).
   - stronger pauses expected at paragraph ends,
   - skip ability: audio with no text (narrator intro/credits, music) and text with no audio
     (contents, copyright, footnotes, "Also by"),
-  - beam pruning so cost grows linearly with length.
+  - beam pruning so cost grows linearly with length. RW5 (8 Dec 2026, docs/results-rw5.md): a search that finds no
+    placement is run again with a wider beam (25 → 50 → 100; without anchors only), so long chapters no longer "guess"
+    (Rhythm of War 12 → 4 guesses, the rest wrongly paired by an old export); a chapter that fits with 25 is unchanged.
 - Experiment 1 result (synthetic narrator, 46 min): ~3 s to align; 84–95% of sentences
   within 1 s, 96–100% within 3 s.
 - Real narrator (Dawnshard, engine v4, 6 Nov 2026, measured with tools/earcheck): 95% of

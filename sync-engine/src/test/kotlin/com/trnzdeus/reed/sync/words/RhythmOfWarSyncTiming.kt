@@ -185,6 +185,7 @@ class RhythmOfWarSyncTiming {
         val habits = ArrayList<com.trnzdeus.reed.sync.align.NarratorHabits>()
         val out = StringBuilder("audio\tminutes\tsentences\twords\twpm\tpauses\tfell_back\tlearned\talign_ms\n")
         var fell = 0
+        val fellIn = ArrayList<Int>()
         val began = System.nanoTime()
         for (file in files) {
             val lines = file.readLines()
@@ -202,11 +203,17 @@ class RhythmOfWarSyncTiming {
             r.own?.let { habits += it }
             if (r.fellBack) fell++
             val n = file.name.removePrefix("a").removeSuffix(".tsv").toInt()
+            if (r.fellBack) fellIn += n
             out.append("$n\t%.1f\t${sentences.size}\t$words\t%.0f\t${r.pauses?.pauses?.size}\t${r.fellBack}\t${r.own != null}\t$ms\n".format(
                 chapterMs / 60_000.0, SectionCheck.check(words, chapterMs).wpm))
         }
         File(local, "rw1-every-chapter.tsv").writeText(out.toString())
         println("rhythm-of-war: ${files.size} chapters synced (sentences only) in %.0f s; aligner fell back (guess) in $fell".format((System.nanoTime() - began) / 1e9))
+        // RW5: since the wider-beam retry only the tracks this export (RW1's pairing, before listening and RW4) gives the
+        // wrong text may guess: three interludes' text for one track. Before RW5 also 5, 15, 45, 90, 92, 106, 126 and 136.
+        val wronglyPaired = setOf(23, 51, 82, 110)
+        org.junit.jupiter.api.Assertions.assertEquals(emptyList<Int>(), fellIn.filter { it !in wronglyPaired },
+            "Rhythm of War: rightly paired chapters whose aligner guessed")
     }
 
     /**

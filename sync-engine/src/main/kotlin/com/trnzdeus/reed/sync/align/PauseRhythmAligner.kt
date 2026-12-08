@@ -137,7 +137,7 @@ object PauseRhythmAligner {
      * cheaper so far than the right one, though it runs out of audio later. In long chapters (Rhythm of War: 7 chapters
      * of 27–55 min, 410–806 sentences) the right answer fell more than 25 behind them and was dropped, every kept answer
      * reached the last pause with sentences left, and the chapter was spread evenly (a guess). 50 fits all 7; the first
-     * beam is unchanged, so every chapter that fitted before is placed exactly as before.
+     * beam is unchanged, so every chapter that fitted before is placed exactly as before. With anchors only the first.
      */
     internal val BEAMS = doubleArrayOf(25.0, 50.0, 100.0)
     private const val LOOK_AHEAD = 12
@@ -302,10 +302,12 @@ object PauseRhythmAligner {
         // With a learned pace (Step 41) one pass is enough.
         var pace = settings.framesPerUnit ?: framesPerUnit(map, units, map.firstSpeech)
         // RW5: a search that runs out of placements is tried again with a wider beam (see [BEAMS]); a chapter that fits
-        // with the first beam is placed exactly as before
+        // with the first beam is placed exactly as before. Only without anchors or preferences: with them a failed search
+        // means a landmark that doesn't fit, which LandmarkAlign finds and leaves out by aligning again many times (each
+        // of those would also try the wider beams, and landmarks would be kept that the first beam can't fit)
         var beam = BEAMS.first()
         var first: IntArray? = null
-        for (b in BEAMS) {
+        for (b in if (limits.any) BEAMS.take(1) else BEAMS.asList()) {
             beam = b
             first = search(settings, map, expectedAt(pace), wanted, window, limits, b)
             if (first != null) break
