@@ -624,6 +624,11 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
   git-ignored): RealBookAlignmentTest (sentence starts vs measured truth; floors = today minus 2 points),
   RealBookChaptersTest (chapter breaks), Mp3IndexTest (silence maps). Test copies get titles that start with the real
   title and end in "TEST … <step>", and are removed after testing.
+- Local pairing books (Terry's own copies, local only, same rules as Dawnshard; skipped on CI): Razorblade Tears (47 of 47,
+  OpeningListenStudy) and, since RW1 (8 Dec 2026), Rhythm of War (one M4B, 136 tracks, two narrators): its answer key
+  local/rhythm-of-war/answer-key.tsv, 123 of 136 paired right; the known misses (interlude groups as one section, closing
+  credits, three wrongly unsure) are listed in OpeningListenStudy and docs/diagnosis-rhythm-of-war.md; every other chapter
+  must stay as in the key. Mac timing of a full sync: docs/results-rw1.md (~56 s per audio hour, 65× real time).
 
 ## Night shift (Terry, 27 Nov 2026)
 Only this Mac and GitHub (Claude cloud sessions can't be used). Terry's day belongs to his job: by default NO Reed work

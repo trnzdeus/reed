@@ -65,6 +65,17 @@ RW2. [night] "Narrator is here", version 2 (docs/plan-rhythm-of-war.md "RW2"). C
     DB v34 if the database changes. Merge only if every check in the plan passes.
 RW3. [night] Re-test and hand over (docs/plan-rhythm-of-war.md "RW3"). Cap 3h. Needs RW1 and RW2 to have been TRIED
     (re-test what merged). Release 0.52.3 ready if the app changed (version + notes; no APK), else 0.52.2 stays.
+RW4. [night] (added by 2026-12-08, from RW1) Rhythm of War: interludes as their own sections, and the "Music" title
+    (docs/diagnosis-rhythm-of-war.md misses 1 and 3/track 18). Cap 4h. A picture heading's alt text counts as its name
+    in `BookSections.nestedRuns`/`nameOf` (finder version 9; books whose sections don't change keep their chapters);
+    `ChapterMatcher.AUDIO_ONLY` words match a whole name only. Done when tracks 23–25, 50–52, 82–84, 110–112 and 18 are
+    right in OpeningListenStudy (key and known-miss lists updated), every other key chapter unchanged, the five floors,
+    Razorblade 47 of 47, Dawnshard byte-for-byte, the other books' sections unchanged.
+RW5. [night] (added by 2026-12-08, from RW1) Rhythm of War: why the sentence aligner guesses (spreads evenly) in 7
+    rightly paired chapters with no anchors (miss 4: tracks 5, 15, 45, 90, 92, 106, 126;
+    `RhythmOfWarSyncTiming.everyChapter`), then the closing credits (miss 2) and the Part pages read from pictures
+    (miss 3, tracks 26 and 85). Cap 4h. Diagnose first; an aligner change follows CLAUDE.md's rules (Jekyll up or
+    equal, Dawnshard held-out within 1 point, the five floors). Needs RW4.
 
 WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until "Mon 06:30"`. Caps and rules:
 docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
