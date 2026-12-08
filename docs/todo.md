@@ -53,6 +53,90 @@
 - Only one database-changing item at a time.
 
 ## The list
+PHONE FEEDBACK (Terry, 8 Dec 2026; added by the Reed chat through the Mac link): P1, F1, F2, F3 and T2 come before
+everything else below, in this order. Start: `tools/night.sh --until "Wed 06:30"`. The usual rules hold (public-domain or
+TEST books only for screenshots and emulator checks; no book text in anything committed or posted; merge only when every
+check passes; look details are a CHOICE on "Choices I made").
+
+P1. [night] A live progress view for night and weekend runs (Terry, 8 Dec: "why can't the terminal show a progress bar
+    for the process that's running?"). Cap 2h. Branch step-p1-watch.
+    - A NEW script, tools/night-watch.sh. Do NOT edit tools/night.sh while a run is going (bash reads a running script
+      as it goes, so editing it can break that run). If night.sh itself needs a change, add a small follow-up item.
+    - Refreshes every 5 s in the Terminal window until Ctrl+C; closing it never affects the run. Plain characters only
+      (the full block and light shade characters), fits 80 columns, nothing to install. Like this:
+        Reed night run · started Tue 22:40 · stops Wed 06:30
+        Time   [####----------------]  about 1 h 32 min used · 6 h 18 min left
+        Jobs   [######--------------]  2 of 5 done · 0 blocked
+        Now    F3 Comic momentum · 41 min of its 3 h cap
+               step 4 of 7: emulator gesture tests
+        Next   T2
+        Last   22:51 F2 merged
+        Health heartbeat 1 min ago · on charger 92% · memory OK
+    - The jobs bar is exact (docs/todo.md with night.sh's own item rules); the time and cap bars are honest estimates
+      (nobody knows in advance how long a fix takes), so they say "about".
+    - The step line: every night run writes its current step to a one-line file in the run's state folder at each step of
+      its item (for example "4/7 emulator gesture tests"); add that rule to docs/prompts/night.md. `tools/night.sh status`
+      keeps working as it is.
+    - Plain-word warnings when they apply: on battery (with the %), waiting for a usage-limit reset (with the time),
+      paused from the phone, heartbeat older than 15 min. When no run is going: when the last run ended, why, and the
+      report issue's link.
+    - Light: reads local files only, no network calls, well under 1% CPU.
+    - Tests: a test script with a fake state folder (running, paused, usage-limit wait, finished, no run), run in CI.
+      Add the command to the run report's "WHILE IT RUNS" box and to docs/operating-plan.md.
+
+F1. [night] Comic reader: black background. Cap 1h. Branch step-f1-comic-black.
+    - Terry (phone feedback, 8 Dec): the surround behind comic pages should be plain black, like the screen is off. In
+      every theme (Paper, Sepia, Night) the comic reader's surround is #000000, replacing docs/design.md's #E4D9C3 /
+      #D8C6A4 / #110B0C, including the top bar's gradient and the area around a page while it flies in or out.
+    - Unchanged: the page itself; the dark controls (cream #E9D8B4 text in the top bar, the bottom pill, the zoom pill);
+      the Aa and Pages panels; the 2 dp progress line (its track becomes cream at low opacity on black). All text on
+      black at least WCAG AA.
+    - Update docs/design.md "Comics" (surround black, owner's choice 8 Dec). Screenshots in Paper and Night with a
+      public-domain TEST comic only. Emulator check; merge if every check passes.
+
+F2. [night] Hide the phone's status bar while reading. Cap 3h. Branch step-f2-immersive.
+    - Terry (8 Dec): the time and battery icons at the top stay visible inside a book; they should go away, and come back
+      when he taps the text.
+    - In the Book screen (text, and the audiobook-only listening view) and the comic reader: hide the status bar and the
+      navigation bar (Android's immersive mode via WindowInsetsControllerCompat, behaviour "show transient bars by
+      swipe", so a swipe from the screen edge still brings them up briefly).
+    - Opening a book or comic hides them. A tap that SHOWS Reed's top bar (or the comic controls) also shows the system
+      bars; a tap that hides the top bar hides them. The system bars also hide on their own after 4 s, even when Reed's
+      top bar stays (audio paused). "Scrolling up a little shows the bar" keeps working (BookGesturesTest). Panels over
+      the book (Aa, Chapters, Note, word card, sync report) don't bring them back.
+    - The page never moves or jumps when the bars come and go (draw edge to edge; Reed's top bar keeps its place; no
+      text under a camera cut-out).
+    - The Library, Settings and the import panels keep the bars visible. Returning to Reed from another app, or
+      rotating, keeps the reading state (hidden).
+    - Test on the Pixel 8 AVD and the API 26 AVD, with gesture navigation and three-button navigation; screenshots.
+      Update docs/design.md "Book screen" and "Comics". The 4 s and the swipe behaviour are a CHOICE. Merge if every
+      check passes.
+
+F3. [night] Comic reader: momentum when panning and zooming. Cap 3h. Branch step-f3-comic-fling.
+    - Terry (8 Dec): zooming and sliding a zoomed page feels static; the picture should keep sliding with momentum after
+      the finger lifts, like scrolling a list.
+    - Pan: after a drag on a zoomed page, the page keeps moving at the finger's speed and slows smoothly (Android's
+      standard fling decay, the same feel as list scrolling: Compose's spline-based decay or OverScroller), stopping
+      softly at the page's edges (no bounce past the edge). A touch stops the glide at once.
+    - Page turns while zoomed keep today's rule: a fling never turns the page; once an edge is reached, a new sideways
+      swipe turns it.
+    - Zoom: double-tap zoom in and out animates (~250 ms, the prototype's ease-out) around the tapped point instead of
+      jumping; a pinch keeps the point between the fingers under the fingers; letting go below 1x or above 4x eases back
+      into range.
+    - The sharp tiles for the zoomed view are decoded once the glide stops (the existing 100 ms rule), never per frame;
+      60 fps during the glide (measure frame times on the emulator and report them).
+    - Tests: unit tests for the decay maths in PageZoom (speed to distance, edge clamp, a touch stops the glide),
+      emulator gesture tests on a public-domain TEST comic (a fling keeps moving, stops at the edge, never turns the
+      page; double-tap animates). Update docs/design.md "Comics". Merge if every check passes.
+
+T2. [night] Re-test and hand over (after P1, F1, F2 and F3; re-test what merged). Cap 3h.
+    - If the app changed: the full re-test as in W12 (the five floors, Razorblade 47 of 47, Rhythm of War as its answer
+      key), and release 0.52.4 ready (version + notes covering everything since 0.52.2, because 0.52.3 was never put on
+      the phone; no APK).
+    - The run report says plainly what's new to try on the phone (docs/phone-checklist.md F1, F2, F3 plus RW2 and RW4),
+      that Terry installs it with tools/release.sh --to-phone, and where the built APK file ends up so he can send it
+      to a friend.
+
 RHYTHM OF WAR FIRST (Terry, 7 Dec 2026): RW1–RW3 come before everything else; plan and rules, word for word:
 docs/plan-rhythm-of-war.md (local-only files, no book text in anything committed or posted). Start:
 `tools/night.sh --until "Tue 06:30"`.
@@ -284,5 +368,13 @@ Not in the weekend run (needs Terry or a design round in the chat; also on the w
 15. [terry] Whole-app timing session (Terry restarts the Mac before it).
 16. [terry] Phone round: the Redmi and the Fold8, docs/phone-checklist.md item by item; fix what it finds.
 17. [terry][chat] Experiment 4 and the sync-route decision; Play Store work.
+18. [terry] Blood Meridian (Cormac McCarthy) doesn't sync on a friend's Google Pixel 8 (Terry, 8 Dec 2026). Waiting for:
+    the friend's Reed version (0.52.0 had the Razorblade bugs), what the player shows (PREPARING SYNC / SYNC UNSURE /
+    nothing), App battery usage set to Unrestricted, the audiobook's length (a full reading is roughly 12-14 hours; much
+    shorter = abridged), and with 0.52.2 or later an exported sync report zip (no book text). The friend's book files
+    are theirs: never copied to this Mac. When the zip arrives, Terry puts it in local/reports/ and a night item
+    diagnoses it. The Mac emulator is a Pixel 8 AVD and the tests pass there, so the phone model alone is unlikely to be
+    the cause. Book-style risks to check then: no quotation marks, very long sentences, contractions without
+    apostrophes ("dont").
 
 Optional, for Terry to decide later: onnxruntime memory trim.
