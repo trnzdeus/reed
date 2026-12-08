@@ -129,6 +129,96 @@ class PageZoomTest {
         assertFalse(piece.near(four))
     }
 
+    // ---- F3: momentum
+
+    private val density = 2.625f // a Pixel 8
+
+    @Test
+    fun aFasterFlingGoesFurtherAndLongerTheWayTheFingerMoved() {
+        val slow = PageZoom.Fling.distance(1000f, density)
+        val fast = PageZoom.Fling.distance(4000f, density)
+        assertTrue(slow > 0f)
+        assertTrue(fast > slow * 2f) // distance grows faster than speed, as in Android
+        assertEquals(-fast, PageZoom.Fling.distance(-4000f, density), 0.01f)
+        assertEquals(0f, PageZoom.Fling.distance(0f, density), 0f)
+        assertTrue(PageZoom.Fling.durationMs(fast, density) > PageZoom.Fling.durationMs(slow, density))
+        // a list-like feel: a brisk 4000 px/s flick glides somewhere between a quarter and two screens, for 0.5–3 s
+        assertTrue(fast in 500f..4000f)
+        assertTrue(PageZoom.Fling.durationMs(fast, density) in 500f..3000f)
+    }
+
+    @Test
+    fun theGlideStartsFastAndSlowsSmoothlyToAStop() {
+        assertEquals(0f, PageZoom.Fling.fraction(0f), 0f)
+        assertEquals(1f, PageZoom.Fling.fraction(1f), 0f)
+        var last = 0f
+        var lastStep = Float.MAX_VALUE
+        for (i in 1..20) {
+            val f = PageZoom.Fling.fraction(i / 20f)
+            val step = f - last
+            assertTrue("moves on at $i", step >= 0f)
+            assertTrue("slows down at $i", step <= lastStep + 1e-4f)
+            last = f
+            lastStep = step
+        }
+        assertTrue(PageZoom.Fling.fraction(0.1f) > 0.2f) // most of the way early, like a list
+        assertTrue(1f - PageZoom.Fling.fraction(0.95f) < 0.01f) // and almost still at the end
+    }
+
+    @Test
+    fun aFlingStopsExactlyAtThePagesEdgeAndNeverPastIt() {
+        val view = PageZoom.View(2.2f, 0f, 0f)
+        val (mx, my) = PageZoom.bounds(box, 2.2f, areaW, areaH)
+        val g = PageZoom.fling(view, -20000f, 0f, density, box, areaW, areaH)!!
+        assertEquals(-mx, g.at(g.ms).x, 0.01f) // to the edge, not past it
+        assertEquals(0f, g.dy, 0f)
+        for (t in 0..100) assertTrue(g.at(g.ms * t / 100f).x >= -mx - 0.01f)
+        // the cut glide still slows to a soft stop: its last tenth moves far less than its first
+        val first = g.at(g.ms * 0.1f).x - g.at(0f).x
+        val lastBit = g.at(g.ms).x - g.at(g.ms * 0.9f).x
+        assertTrue(kotlin.math.abs(lastBit) < kotlin.math.abs(first) / 10f)
+        // already against that edge: nothing to glide
+        assertNull(PageZoom.fling(view.copy(x = -mx, y = my), -5000f, 3000f, density, box, areaW, areaH))
+        // a gentle fling that stays inside goes its natural distance
+        val soft = PageZoom.fling(view, 0f, 800f, density, box, areaW, areaH)!!
+        assertEquals(PageZoom.Fling.distance(800f, density), soft.dy, 0.01f)
+        assertTrue(soft.dy < my)
+    }
+
+    @Test
+    fun aSlowLetGoIsAStopAndATouchFreezesTheGlideWhereItIs() {
+        val view = PageZoom.View(2f, 0f, 0f)
+        assertNull(PageZoom.fling(view, 40f * density, -40f * density, density, box, areaW, areaH))
+        val g = PageZoom.fling(view, 3000f, 0f, density, box, areaW, areaH)!!
+        // the reader shows at(t) each frame; a touch at t cancels the glide, so the page stays at at(t), between start and end
+        val touched = g.at(g.ms / 3f)
+        assertTrue(touched.x > 0f && touched.x < g.dx)
+        assertEquals(view.zoom, touched.zoom, 0f)
+    }
+
+    @Test
+    fun aPinchFollowsTheFingersAndGivesWaySoftlyPastItsLimits() {
+        val start = PageZoom.View(2f, 0f, 0f)
+        val point = under(start, 500f, 1000f)
+        // both fingers move 80 px right while spreading: the page point stays between them
+        val p = PageZoom.pinch(start, 2.5f, 500f, 1000f, 580f, 1000f, box, areaW, areaH)
+        val (sx, sy) = onScreen(p, point.first, point.second)
+        assertEquals(580f, sx, 0.5f)
+        assertEquals(1000f, sy, 0.5f)
+        // past 4×: some give, less than the fingers ask, never past 5×
+        val over = PageZoom.pinch(start, 6f, 500f, 1000f, 500f, 1000f, box, areaW, areaH)
+        assertTrue(over.zoom > 4f && over.zoom < 5f)
+        assertEquals(5f, PageZoom.rubber(100f), 0f)
+        assertEquals(0.7f, PageZoom.rubber(0.01f), 1e-6f)
+        // letting go eases back into range
+        assertEquals(4f, PageZoom.pinchEnd(over, 500f, 1000f, box, areaW, areaH).zoom, 0f)
+        val under1 = PageZoom.pinch(start, 0.8f, 500f, 1000f, 500f, 1000f, box, areaW, areaH)
+        assertTrue(under1.zoom < 1f)
+        assertEquals(PageZoom.View(), PageZoom.pinchEnd(under1, 500f, 1000f, box, areaW, areaH))
+        // in range: just where it is
+        assertEquals(p, PageZoom.pinchEnd(p, 580f, 1000f, box, areaW, areaH))
+    }
+
     @Test
     fun thePillSaysTheZoom() {
         assertEquals("2.2×", PageZoom.label(2.2f))
