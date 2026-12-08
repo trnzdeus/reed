@@ -445,6 +445,19 @@ A comic is a fourth kind of book. It is always added on its own (never paired wi
     taps zooms). Double-tap zoom is for the middle of the page, or anywhere once zoomed.
   - Added (not in the design): Ctrl + = / − and the keyboard zoom keys zoom around the middle of the screen.
   - After a pinch, the finger left on the screen only moves the page (it doesn't turn it).
+- Momentum (F3, owner's request 8 Dec 2026; the feel values are a CHOICE until Terry tries them):
+  - Letting go of a drag on a zoomed page (or one larger than the screen) lets it glide on at the finger's speed and
+    slow smoothly to a stop: Android's own fling curve (the same as scrolling a list; OverScroller's spline, ported to
+    `PageZoom.Fling`). A glide that would run past the page's edge is shortened to end exactly at the edge, still slowing
+    softly (no bounce, no gap). A touch stops it at once.
+  - A glide never turns the page (it never moves the strip): once the edge is reached, a new sideways swipe turns it, as
+    before.
+  - Double-tap zoom in and out glides in 250 ms with the ease-out curve (cubic-bezier .22, 1, .36, 1) around the tapped
+    point.
+  - A pinch keeps the point between the fingers under them, also when both fingers move; past 1× or 4× it gives way
+    softly (a third of the extra, at most 0.7× / 5×) and eases back into 1–4× in 250 ms when the fingers lift.
+  - The sharp piece of a zoomed page is decoded 100 ms after the glide stops, never during it. Emulator: the glide draws
+    a frame every 16.7 ms (60 fps, worst frame 16.7 ms; ComicGlideFramesTest).
   - ComicInfo.xml: the title is "Series #3: Title" (or what's there), Writer is the author line; a FrontCover that isn't
     page 1 is the cover, and such a comic opens with the fade (the cover isn't page 1, so it can't fly into it); a page's
     Bookmark name makes it a bookmark from the start, with the name as its mono note.
