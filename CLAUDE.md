@@ -629,7 +629,8 @@ Mockup first for each new screen; look confirmed in the prototype before buildin
 Only this Mac and GitHub (Claude cloud sessions can't be used). Terry's day belongs to his job: by default NO Reed work
 runs on the Mac by day, and Reed uses none of his daytime Claude usage.
 - **Night runs:** `tools/night.sh N` (hours) works through docs/todo.md ("work top to bottom"):
-  - it refuses to start off the charger (logs it, opens a short issue), detaches (keeps going if the Terminal window is
+  - it runs on the charger or on battery (Terry, 8 Dec 2026: on battery it starts only with ≥ 50% charge, else it logs
+    it and opens a short issue), detaches (keeps going if the Terminal window is
     closed), keeps the Mac awake (caffeinate) and stops hard at START + N;
   - one fresh headless Claude Code run per item (`claude -p` with docs/prompts/night.md), in a loop until START + N − 30
     min, nothing runnable, or Claude's usage limit (detected; the loop stops and the report says so);
@@ -647,8 +648,7 @@ runs on the Mac by day, and Reed uses none of his daytime Claude usage.
   Mac's clock; items stop then, the wind-down is done and proven by 07:00). `tools/night.sh status | stop | pause |
   resume`. night.sh gives Claude one item at a time (ITEM=…, the first [night] item not DONE/BLOCKED); each item has a cap
   ("Cap Nh", 2–6 h): at its cap or after two failed runs it's parked on its branch and marked BLOCKED. Claude's usage
-  limit: night.sh reads the reset time, waits awake and continues the same item; a weekly limit winds down. More than 10
-  minutes on battery: the step gets 10 more minutes, then the wind-down (no restart by itself). A heartbeat every 5
+  limit: night.sh reads the reset time, waits awake and continues the same item; a weekly limit winds down. Battery below 25%: the step gets 10 more minutes, then the wind-down (no restart by itself). A heartbeat every 5
   minutes; an hourly launchd check (tools/heartbeat-check.sh, its copy outside Documents) opens "Weekend run stopped
   unexpectedly" if it's older than 90 minutes. The issue "Reed weekend run <date>" shows Needs Terry, Choices I made and
   the queue, gets a comment per run, and takes Terry's comments (trnzdeus only): stop, pause, resume, status, "Add to the

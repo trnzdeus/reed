@@ -14,7 +14,8 @@
 #   tools/test-night.sh                 the pre-flight tests of everything below, with a fake Claude (no real items)
 #
 # Every run:
-# - refuses to start off the charger; detaches (keeps going when the Terminal window is closed); keeps the Mac awake
+# - runs on the charger or on battery (Terry, 8 Dec 2026): on battery it starts only with at least 50% charge, and below
+#   25% the current step gets 10 more minutes, then it's parked and the run winds down (no restart by itself); detaches (keeps going when the Terminal window is closed); keeps the Mac awake
 #   (caffeinate); stops hard at the end (anything still running is stopped, tools/free-memory.sh runs);
 # - picks the first [night] item of docs/todo.md that isn't DONE or BLOCKED and gives Claude exactly that item (ITEM=…),
 #   one fresh `claude -p` run at a time with docs/prompts/night.md, the permission lists of .claude/settings.json and the
@@ -23,8 +24,6 @@
 #   on its branch and marked BLOCKED with the reason, and the run moves on;
 # - Claude's usage limit: the reset time is read from the message, the run waits (awake) and continues the same item;
 #   a weekly limit winds down;
-# - power: more than 10 minutes on battery → the current step gets 10 more minutes, then it's parked and the run winds
-#   down (it never restarts by itself);
 # - between items: tools/mac-check.sh mac; heavy swapping → tools/free-memory.sh and a 5-minute wait;
 # - a heartbeat file every 5 minutes (~/Library/Logs/reed-night-state/heartbeat).
 # Weekend mode also:
@@ -51,7 +50,8 @@ TEST="${REED_TEST:-no}"              # yes: issues are titled TEST and closed ag
 MONITOR_S=${REED_MONITOR_S:-60}      # power + requests check
 POLL_S=${REED_POLL_S:-300}           # comments on the weekend issue
 HB_S=${REED_HEARTBEAT_S:-300}
-BATTERY_S=${REED_BATTERY_S:-600}     # on battery this long → stop
+BATT_START=${REED_BATT_START:-50}    # on battery: start only with at least this % charge
+BATT_FLOOR=${REED_BATT_FLOOR:-25}    # on battery: below this % → park and wind down
 FINISH_S=${REED_FINISH_S:-600}       # then the current step gets this long to finish
 WIND_S=${REED_WIND_S:-1200}          # weekend: the wind-down's Claude run ends this long after the stop time
 HARD_S=${REED_HARD_S:-1680}          # weekend: the hard stop this long after it (06:30 → 06:58)
@@ -92,6 +92,10 @@ case "${1:-}" in
 esac
 
 WEEKEND=no; DRY=no; HARDTEST=no; UNTIL=""
+power_now() { local p; p=$(cat "${REED_FAKE_POWER_FILE:-/dev/null}" 2>/dev/null); [ -n "$p" ] && printf "%s" "$p" || pmset -g batt; }
+on_battery() { ! power_now | head -1 | grep -q "AC Power"; }
+charge() { local c; c=$(power_now | grep -oE '[0-9]+%' | head -1 | tr -d %); echo "${c:-0}"; }
+
 case "${1:-}" in
   --dry-run) DRY=yes; HOURS=0.1667 ;;
   --test-hard-stop) DRY=yes; HARDTEST=yes; HOURS=0.025 ;;
@@ -101,14 +105,14 @@ esac
 
 # --- the parent: checks, then detach -------------------------------------------------------------------------------------
 if [ -z "${REED_NIGHT_CHILD:-}" ]; then
-  power=$(cat "${REED_FAKE_POWER_FILE:-/dev/null}" 2>/dev/null); [ -z "$power" ] && power=$(pmset -g batt | head -1)
-  if ! printf "%s" "$power" | grep -q "AC Power"; then
-    log "not started: the Mac is not on the charger"
-    [ "$TEST" = no ] && timeout 60 gh issue create --label night-report --title "Reed night run didn't start $DATE: not on the charger" \
-      --body "tools/night.sh refuses to run on battery. Plug the Mac in and start it again." >/dev/null 2>&1
-    echo "Not on the charger: the run did NOT start$( [ "$TEST" = no ] && echo " (logged, and an issue was opened)")."
+  if on_battery && [ "$(charge)" -lt "$BATT_START" ]; then
+    log "not started: on battery with $(charge)% (needs $BATT_START% or the charger)"
+    [ "$TEST" = no ] && timeout 60 gh issue create --label night-report --title "Reed night run didn't start $DATE: battery $(charge)%" \
+      --body "tools/night.sh starts on battery only with at least $BATT_START% charge. Plug the Mac in (or charge it) and start it again." >/dev/null 2>&1
+    echo "On battery with only $(charge)% (needs $BATT_START%, or the charger): the run did NOT start$( [ "$TEST" = no ] && echo " (logged, and an issue was opened)")."
     exit 1
   fi
+  on_battery && echo "On battery ($(charge)%): fine. Below $BATT_FLOOR% the run winds down by itself."
   alive && { echo "A run is already going (pid $(cat "$STATE/pid")): tools/night.sh status"; exit 1; }
   dpid="$HOME/Library/Logs/reed-day-state/pid"
   if [ "$TEST" = no ] && [ -f "$dpid" ] && kill -0 "$(cat "$dpid")" 2>/dev/null; then log "stopping the day session first"; tools/day.sh stop >> "$LOG" 2>&1; fi
@@ -313,13 +317,12 @@ WATCHDOG=$!
 (
   on_batt=""; poll=0; kill_at=""
   while kill -0 $$ 2>/dev/null; do
-    power=$(cat "${REED_FAKE_POWER_FILE:-/dev/null}" 2>/dev/null); [ -z "$power" ] && power=$(pmset -g batt | head -1)
-    if printf "%s" "$power" | grep -q "AC Power"; then on_batt=""
+    if ! on_battery; then on_batt=""
     else
-      [ -z "$on_batt" ] && { on_batt=$(date +%s); log "on battery: stopping in $((BATTERY_S / 60)) min unless the charger is back"; }
-      if [ $(( $(date +%s) - on_batt )) -ge "$BATTERY_S" ] && [ ! -f "$STATE/request" ]; then
-        echo "stop:more than $((BATTERY_S / 60)) minutes on battery" > "$STATE/request"; kill_at=$(( $(date +%s) + FINISH_S ))
-        log "on battery for $((BATTERY_S / 60)) min: the current step gets $((FINISH_S / 60)) more min, then the wind-down"
+      [ -z "$on_batt" ] && { on_batt=1; log "on battery ($(charge)%): the run winds down below $BATT_FLOOR%"; }
+      if [ "$(charge)" -lt "$BATT_FLOOR" ] && [ ! -f "$STATE/request" ]; then
+        echo "stop:the battery fell below $BATT_FLOOR%" > "$STATE/request"; kill_at=$(( $(date +%s) + FINISH_S ))
+        log "battery at $(charge)%: the current step gets $((FINISH_S / 60)) more min, then the wind-down"
       fi
     fi
     poll=$((poll + MONITOR_S)); if [ "$poll" -ge "$POLL_S" ]; then poll=0; read_comments; fi

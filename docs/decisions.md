@@ -2036,3 +2036,9 @@ Question for Terry: is a release file on the private repo OK for these public-do
   v0.52.1.md for the rest since 0.52.0 (the phone still has 0.52.0).
 - Why: W8 and W10 (DB v33, a new screen) are a visible change worth their own version; codes only go up, so skipping
   5201 costs nothing. Replaces W11's "ships as 0.52.1" entry above.
+
+## 8 Dec 2026: night runs may run on battery
+Terry asked that a night run no longer needs the charging cable. tools/night.sh now starts on battery with at least 50%
+charge (REED_BATT_START) and winds down safely below 25% (REED_BATT_FLOOR: the current step gets 10 more minutes, then
+the wind-down, which needs ~20 minutes of charge). Why a floor and not "never stop": a Mac that dies mid-run leaves a
+half-written branch and no report. How to switch back: REED_BATT_START=101 (never starts on battery).

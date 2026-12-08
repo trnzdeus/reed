@@ -2,7 +2,7 @@
 # Pre-flight tests of tools/night.sh (weekend mode) with a FAKE Claude (tools/test/fake-claude.sh): no real list item,
 # no git writes, no phone, no build. Each scenario has its own state folder, list and log, short timings, and checks the
 # log for what must happen. Test issues are titled TEST and closed with "Pre-flight test, not a fault."; test comments
-# are deleted again. Needs the charger for the real start check (the power reading is faked inside the scenarios).
+# are deleted again. The power reading is faked inside the scenarios (charger or battery both work).
 #
 #   tools/test-night.sh            all scenarios (~12 min)
 #   tools/test-night.sh battery    one (start-stop, done, pause, usage, weekly, battery, caps, heartbeat, release)
@@ -12,7 +12,7 @@ SLUG=trnzdeus/reed
 BASE="${TMPDIR:-/tmp}/reed-night-tests"
 PASS=0; FAIL=0; RESULTS=()
 export REED_TEST=yes REED_FAKE_CLAUDE="$PWD/tools/test/fake-claude.sh"
-export REED_MONITOR_S=2 REED_POLL_S=4 REED_HEARTBEAT_S=5 REED_WIND_S=5 REED_HARD_S=60 REED_BATTERY_S=8 REED_FINISH_S=4
+export REED_MONITOR_S=2 REED_POLL_S=4 REED_HEARTBEAT_S=5 REED_WIND_S=5 REED_HARD_S=60 REED_FINISH_S=4
 
 setup() {  # $1 = scenario name
   S="$BASE/$1"; rm -rf "$S"; mkdir -p "$S"
@@ -100,14 +100,20 @@ t_weekly() {
   waitend 120
   check weekly "the wind-down finishes" grep -q "weekend run finished" "$REED_NIGHT_LOG"
 }
+batt() { printf "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t%s%%; discharging; 3:00 remaining\n" "$1" > "$S/power"; }
 t_battery() {
   setup battery; export FAKE_MODE=long
-  start 200
+  batt 30; start 1 >/dev/null
+  check battery "refuses to start on battery below 50%" grep -q "the run did NOT start" "$S/start.out"
+  batt 80; start 200
+  check battery "starts on battery with 80%" grep -q "Weekend run started at" "$S/start.out"
   waitlog "run 1 (item X1) starts" 30
-  echo "Now drawing from 'Battery Power'" > "$S/power"
-  check battery "notices the battery" waitlog "on battery: stopping in" 20
-  check battery "after the limit: the step gets its extra time" waitlog "the current step gets" 30
-  check battery "then the run is parked and winds down" waitlog "item loop stopped: more than" 40
+  check battery "notices the battery" waitlog "on battery (80%)" 20
+  sleep 6
+  check battery "keeps going above 25%" bash -c "! grep -q 'battery at ' '$REED_NIGHT_LOG'"
+  batt 20
+  check battery "below 25%: the step gets its extra time" waitlog "battery at 20%: the current step gets" 30
+  check battery "then the run is parked and winds down" waitlog "item loop stopped: the battery fell below 25%" 40
   waitend 120
   check battery "never restarts by itself" bash -c "! grep -q 'run 2 ' '$REED_NIGHT_LOG'"
 }
@@ -158,7 +164,6 @@ t_release() {
   tools/night.sh stop >/dev/null; waitend 120
 }
 
-pmset -g batt | head -1 | grep -q "AC Power" || { echo "Plug the Mac in first (the start check needs the charger)."; exit 1; }
 all="start_stop done pause usage weekly battery caps cap_time heartbeat release"
 for t in ${1:-$all}; do t=${t//-/_}; echo "--- $t"; "t_$t"; done
 echo; printf "%s\n" "${RESULTS[@]}"; echo; echo "$PASS passed, $FAIL failed."
