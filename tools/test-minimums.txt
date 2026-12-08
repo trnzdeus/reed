@@ -7,5 +7,5 @@ unit:archive       15
 unit:data          77        # +9 W10 (SyncLogRulesTest, SyncReportExportTest)
 unit:epub          65        # +1 RW4 (a picture inside a heading)
 unit:sync-engine   195       # +7 R3 (OpeningCheckTest; the real-book listening tests count only on the Mac); +8 W6 (PictureStartRuleTest); +7 W7 (TitleBreakTest); +4 W9b (LandmarksTest filter 5); +1 W8c; +1 RW4
-phone:app          88      # GitHub emulator job, 27 Nov; +2 W9a (FindPanelTest); +2 W9d (R8SmokeTest); +6 W10 (SyncReportUiTest)
+phone:app          89      # GitHub emulator job, 27 Nov; +2 W9a (FindPanelTest); +2 W9d (R8SmokeTest); +6 W10 (SyncReportUiTest); +1 F1 (ComicReaderTest)
 phone:data         154       # +2 W6 (migration 31 -> 32); +7 W10 (migration 32 -> 33, SyncReportsTest)
