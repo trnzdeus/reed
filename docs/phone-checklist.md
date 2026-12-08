@@ -784,10 +784,32 @@ Remove, checking the name. Never Dawnshard for playback checks beyond a few seco
 ## F1: comic reader on black (8 Dec 2026; both phones; any comic)
 - [ ] **Black in every theme. Do:** open a comic; in Aa switch Paper, Sepia, Night. **Pass:** around the page is plain
   black each time (like the screen is off), the page itself looks as before; the top bar's back arrow, caption, Aa and
-  grid icon are cream and easy to read; the clock and battery icons at the top are light (until F2 hides them).
+  grid icon are cream and easy to read; the clock and battery icons at the top are light when they show (since F2 they show only for a moment after a tap).
 - [ ] **Opening and closing. Do:** open a comic from the Library and go back. **Pass:** the area around the flying page
   is black, never a beige or dark-red flash.
 - [ ] **Progress line. Do:** turn a few pages. **Pass:** the thin line along the very bottom is cream and grows; its
   track is a faint cream.
 - [ ] **Pictures in books unchanged. Do:** in an ebook, tap a picture → full screen. **Pass:** its surround is the
   theme's colour as before (not black).
+
+## F2: the phone's bars hidden while reading (8 Dec 2026; both phones; any book and any comic)
+- [ ] **Opening hides them. Do:** open an ebook, an audiobook-only book and a comic. **Pass:** the clock / battery row at
+  the top and the navigation bar (or gesture line) at the bottom are gone, though Reed's own top bar shows. The first
+  time, Android itself may show "Viewing full screen · Got it" once: tap Got it.
+- [ ] **A tap brings them back for a moment. Do:** tap the text to hide Reed's top bar, then tap again. **Pass:** the
+  phone's bars come back with the top bar, and go away again by themselves after about 4 s even though the top bar stays
+  (audio paused). A tap that hides the top bar hides them at once.
+- [ ] **Nothing jumps. Do:** watch the first line of text and the player pill while the bars come and go. **Pass:** the
+  text and the pill never move; no text sits under the camera hole.
+- [ ] **Swipe from the edge. Do:** with the bars hidden, swipe down from the top edge (and up from the bottom). **Pass:**
+  the bars show for a moment over the page and slide away again; the notification shade still opens with a second swipe.
+- [ ] **Panels. Do:** open Aa, Chapters, a word card, a note. **Pass:** the bars stay hidden; the Note panel's keyboard
+  still sits right under the panel (no gap, nothing hidden behind the keyboard).
+- [ ] **Leaving and coming back. Do:** go to the Library, Settings and the import panel; then open a book, switch to
+  another app and back, and rotate the phone. **Pass:** the Library, Settings and import show the bars; the book comes
+  back with them hidden.
+- [ ] **Both navigation styles. Do:** in the phone's settings switch between gestures and the three buttons (Redmi:
+  Settings → Additional settings → Full screen display; Fold8: Settings → Display → Navigation bar). **Pass:** the
+  same in both; with buttons, they appear at the bottom on a tap and the pill doesn't move.
+- [ ] **Fold8. Do:** the same on the cover screen and the inside screen, and while folding with a book open. **Pass:** the
+  bars stay hidden after folding or unfolding.
