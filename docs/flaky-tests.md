@@ -19,3 +19,4 @@ tools/test/test-rerun-check.sh). Whether those first-run failures were real is j
 - 2026-12-05 mac-emulator com.trnzdeus.reed.audio.TitleBreakRun#everyBreakStartsAtItsHeardTitle (NOT flaky: skipped on its rerun, W10b)
 - 2026-12-05 mac-emulator com.trnzdeus.reed.audio.TitleBreakRun#everyBreakStartsAtItsHeardTitle (NOT flaky: skipped on its rerun, W10b)
 - 2026-12-05 mac-emulator com.trnzdeus.reed.audio.TitleBreakRun#everyBreakStartsAtItsHeardTitle (NOT flaky: skipped on its rerun, W10b)
+- 2026-12-08 mac-emulator com.trnzdeus.reed.book.BookGesturesTest#scrollingUpALittleShowsTheBar
