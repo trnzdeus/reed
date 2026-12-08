@@ -209,6 +209,41 @@ class RhythmOfWarSyncTiming {
         println("rhythm-of-war: ${files.size} chapters synced (sentences only) in %.0f s; aligner fell back (guess) in $fell".format((System.nanoTime() - began) / 1e9))
     }
 
+    /**
+     * RW5 (8 Dec 2026, docs/results-rw5.md): the sentence aligner alone on the audio chapters named in REED_RW5 (e.g.
+     * "5,15,45"), with the pause counts, whether it still guesses, and its time. Writes local/rhythm-of-war/rw5-diagnosis.txt.
+     */
+    @Test
+    fun diagnoseGuesses() {
+        assumeTrue(System.getenv("REED_RW5") != null, "only on request")
+        val only = System.getenv("REED_RW5").split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        val cmu = CmuDict.pronunciations
+        assumeTrue(cmu != null, "no CMUdict")
+        val length = SpokenLength(cmu!!)
+        val out = StringBuilder()
+        for (n in only.sorted()) {
+            val file = File(local, "all/a%03d.tsv".format(n))
+            if (!file.exists()) continue
+            val lines = file.readLines()
+            val (start, end, window, path) = lines[0].removePrefix("#").split("\t")
+            val chapterMs = end.toLong() - start.toLong()
+            val sentences = lines.drop(1).filter { it.isNotBlank() }.map { it.split("\t") }.map { c ->
+                SentenceToAlign(c[0], c[3], c[1].toBoolean(), length.units(c[3]), Clauses.pieces(c[3]) { length.units(it) }, isHeading = c[2].toBoolean())
+            }
+            val pieces = sentences.sumOf { it.pieces?.size?.coerceAtLeast(1) ?: 1 }
+            val x = decode(File(path), start.toLong(), chapterMs)
+            val frames = LoudnessFrames(0, chapterMs * 1000).apply { addFloat(x, x.size, 1, Fbank.RATE, 0) }.result()
+            val map = Pauses.detect(frames)
+            out.append("track $n: ${sentences.size} sentences, $pieces pieces, ${map.pauses.size} pauses, ${map.candidates.size} candidates, " +
+                "first speech ${map.firstSpeech}, last ${map.lastSpeechEnd}, headings ${sentences.count { it.isHeading }}, paragraphs ${sentences.count { it.endsParagraph }}\n")
+            val t0 = System.nanoTime()
+            val r = PauseRhythmAligner.alignLearning(frames, sentences, window.toLong(), AlignerSettings(), prior = NarratorLearning.typical(emptyList()))
+            out.append("  fellBack ${r.fellBack}, learned ${r.own != null}, %d ms\n".format((System.nanoTime() - t0) / 1_000_000))
+        }
+        println(out)
+        File(local, "rw5-diagnosis.txt").writeText(out.toString())
+    }
+
     /** [ms] of audio from [startMs] of [file], 16 kHz mono floats (ffmpeg; Mac tests only). */
     private fun decode(file: File, startMs: Long, ms: Long): FloatArray {
         val p = ProcessBuilder("ffmpeg", "-v", "error", "-ss", "%.3f".format(startMs / 1000.0), "-t", "%.3f".format(ms / 1000.0),
