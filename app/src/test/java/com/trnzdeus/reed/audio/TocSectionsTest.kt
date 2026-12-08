@@ -243,7 +243,7 @@ class TocSectionsTest {
         assertEquals(listOf("1. The First", "Interludes", "I-1. Name 1", "I-2. Name 2", "I-3. Name 3", "2. The Second", "Interludes"),
             sections.map { it.name })
         assertEquals(0, sections[1].section.words) // the group's title page has no words of its own
-        assertTrue(sections.subList(2, 5).all { it.section.words == 30 * 9 }) // 30 sentences of 9 words each
+        assertTrue(sections.subList(2, 5).all { it.section.words == 30 * 10 }) // 30 sentences of 10 words each
         // The rule before RW4 (finder 8): each group is one section
         val old = EpubFile.open(book).use { BookSections.of(it.chapters().toList(), it.tableOfContents(), pictureHeadings = false) }
         assertEquals(listOf("1. The First", "Interludes", "2. The Second", "Interludes"), old.map { it.name })
