@@ -92,7 +92,12 @@ RW5. [night] (added by 2026-12-08, from RW1) Rhythm of War: why the sentence ali
     `RhythmOfWarSyncTiming.everyChapter`), then the closing credits (miss 2) and the Part pages read from pictures
     (miss 3, tracks 26, 85 and, since RW4, 82). Cap 4h. Diagnose first; an aligner change follows CLAUDE.md's rules (Jekyll up or
     equal, Dawnshard held-out within 1 point, the five floors). Needs RW4.
-    IN PROGRESS: night 2026-12-08 RUN 5, step-rw5-aligner-guesses
+    DONE 2026-12-08, 2182ef5: cause of miss 4 = the search's beam (a cheap wrong answer that skips audio pushed the
+    right one out in long chapters); a failed search now runs again with a wider beam (25 → 50 → 100, without anchors
+    only), so every chapter that fitted before is unchanged (five books identical, Dawnshard byte-for-byte). Rhythm of
+    War guesses 12 → 4 (the 4 = wrong text in RW1's old export); track 5's landmark pass moves 5 of 590 starts (was
+    587). Misses 2 and 3 studied, NOT changed: the "opening heard later" rule also accepts 13 wrong pairings on purpose,
+    and 26/85's own text isn't reached in the 90 s heard. CHOICE: engine version stays 10. docs/results-rw5.md.
 
 WEEKEND RUN (Terry, 5 Dec 2026): work top to bottom with `tools/night.sh --until "Mon 06:30"`. Caps and rules:
 docs/plan-weekend.md. Razorblade plan and rules: docs/plan-razorblade.md (local-only files, no book text in anything
